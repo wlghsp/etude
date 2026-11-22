@@ -12,6 +12,15 @@ def sh(c): return ['sh', '-c', c]
 def chk(label, cmd): return dict(label=label, cmd=cmd)
 
 
+def joined(path, checks):
+    """한 줄 명령 문제에서 줄 끝 역슬래시로 이어 쓴 답도 한 줄로 채점한다 (2026-11-22).
+    채점 전에 역슬래시+줄바꿈을 지워 이어 붙인 사본(path.j)을 만들고, 그 파일을 보는 체크들이 사본을 보게 바꾼다."""
+    import re
+    join = r"sed -e ':a' -e '/\\$/N; s/\\\n[[:space:]]*//; ta' " + path + ' > ' + path + '.j 2>/dev/null; '
+    pat = re.escape(path) + r'(?![\w.])'
+    return [dict(c, cmd=join + re.sub(pat, path + '.j', c['cmd'])) if re.search(pat, c['cmd']) else c for c in checks]
+
+
 class SetBuilder:
     def __init__(self, sid, title, desc, sandbox, category, unit_id, display_order, icon, docs, pos_seed):
         self.sid, self.title, self.desc, self.sandbox, self.category = sid, title, desc, sandbox, category
