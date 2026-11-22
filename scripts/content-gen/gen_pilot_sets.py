@@ -70,6 +70,23 @@ UPDATE quest_set SET display_order = {b.display_order}, unit_id = (SELECT id FRO
     return mig
 
 
+SYNC_COLS = ['title', 'description', 'hint', 'solution', 'setup_cmd', 'grade_cmd', 'kind', 'choices', 'answer_index', 'explanation', 'answer_spec', 'template', 'checks', 'docs']
+
+
+def sync_sql(bs):
+    """이미 배포된 세트의 문제 내용을 원본과 맞추는 마이그레이션 본문. 세트 마이그레이션은 NOT EXISTS 가드라 두 번째 실행에서 내용을 바꾸지 못한다.
+    임시 표에 원본 행을 넣고 (quest_set_id, order_index) 로 맞춰 UPDATE 한다. 문제 id 와 진행 기록은 그대로 둔다. 여러 번 실행해도 결과가 같다."""
+    rows = [r for b in bs for r in rows_of(b)[0]]
+    sets = ', '.join(str(b.sid) for b in bs)
+    upd = ', '.join(f'q.{c} = t.{c}' for c in SYNC_COLS)
+    return (f"-- 빈틈 보강 세트 {sets} 의 문제 내용을 세트 원본(scripts/content-gen/new_sets)과 맞춘다. 여러 번 실행해도 안전하다.\n"
+            "DROP TEMPORARY TABLE IF EXISTS tmp_quest_sync;\n"
+            "CREATE TEMPORARY TABLE tmp_quest_sync LIKE quest;\n"
+            f"INSERT INTO tmp_quest_sync ({COLS}) VALUES\n  " + ',\n  '.join(rows) + ';\n'
+            f"UPDATE quest q JOIN tmp_quest_sync t ON q.quest_set_id = t.quest_set_id AND q.order_index = t.order_index SET {upd};\n"
+            "DROP TEMPORARY TABLE tmp_quest_sync;\n")
+
+
 def preview(b):
     """로컬 DB 에만 세트를 넣는다 (검증용). 공유 파일(02·05·06·08)과 저장소는 건드리지 않는다. 같은 세트 번호는 지우고 다시 넣는다."""
     import subprocess
