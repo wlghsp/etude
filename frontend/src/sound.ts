@@ -57,6 +57,12 @@ export function playFail() {
     ;[220, 164.81].forEach((f, i) => tone(f, i * 0.12, 0.25, 'sawtooth', 0.04))
 }
 
+/** 단계 완료·연속 정답: 정답음 뒤에 이어지는 높은 반짝임 */
+export function playMilestone() {
+    if (!soundEnabled()) return
+    ;[1046.5, 1318.5, 1567.98, 2093].forEach((f, i) => tone(f, 0.32 + i * 0.07, 0.2, 'sine', 0.05))
+}
+
 /** 세트·단원 완료: 팡파르 */
 export function playFanfare() {
     if (!soundEnabled()) return
