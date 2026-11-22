@@ -58,6 +58,25 @@ export interface AdminCategory {
     accessUsers: { id: number; name: string; email: string }[]
 }
 
+// 이용 통계: 인원 수와 합계만 온다 (docs/specs/spec_admin_stats.md)
+export interface AdminStats {
+    generatedAt: string
+    members: number
+    firstLogin: number
+    passwordChanged: number
+    weeklyActive: { login: number; learning: number }
+    completions: { total: number; last7d: number; people: number }
+    learningSeconds: { total: number; last7d: number }
+    byCategory: { category: string; count: number }[]
+    feedback: { total: number; last7d: number }
+}
+
+export async function fetchAdminStats(): Promise<AdminStats> {
+    const res = await fetch(`${BASE}/admin/stats`, { headers: authHeaders() })
+    if (!res.ok) throw new Error('통계를 불러오지 못했습니다.')
+    return res.json()
+}
+
 export async function fetchAdminCategories(): Promise<AdminCategory[]> {
     const res = await fetch(`${BASE}/admin/categories`, { headers: authHeaders() })
     return res.json()

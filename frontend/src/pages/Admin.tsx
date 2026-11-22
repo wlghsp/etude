@@ -6,6 +6,7 @@ import {
   fetchAdminCategories, setCategoryPublic, grantCategoryAccess, revokeCategoryAccess,
   type AdminUser, type AdminQuestSet, type AdminCategory,
 } from "../api/admin"
+import { AdminStats } from "./AdminStats"
 
 const CATEGORY_ORDER = ['리눅스', '도커', 'k8s', 'Git', '미들웨어', '데이터베이스', '가상화', '스토리지', '네트워크', 'OpenStack']
 
@@ -34,6 +35,7 @@ export function Admin({ onHome, onProgress, onLeaderboard, onHall, onReview, onF
     const [onlyPrivate, setOnlyPrivate] = useState(false)
     // 분야는 접어 두고 필요한 것만 펼친다 (세트가 수십 개라 한 줄 목록은 찾기 어렵다)
     const [open, setOpen] = useState<Record<string, boolean>>({})
+    const [tab, setTab] = useState<'stats' | 'access'>('stats')
 
     const reload = () => {
         fetchAllUsers().then(setUsers)
@@ -98,6 +100,19 @@ export function Admin({ onHome, onProgress, onLeaderboard, onHall, onReview, onF
 
         <main className="flex-1 min-w-0 md:ml-60 flex flex-col items-center px-gutter py-8 bg-surface">
           <div className="w-full max-w-[900px] flex flex-col gap-8">
+            <div className="flex gap-2 border-b border-outline-variant" role="tablist">
+              {([['stats', '이용 통계'], ['access', '접근 관리']] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  role="tab"
+                  aria-selected={tab === key}
+                  onClick={() => setTab(key)}
+                  className={`-mb-px border-b-2 px-4 py-2 font-sans text-body-md ${tab === key ? 'border-info text-on-surface font-bold' : 'border-transparent text-on-surface-variant hover:text-on-surface'}`}
+                >{label}</button>
+              ))}
+            </div>
+
+            {tab === 'stats' ? <AdminStats /> : (<>
             <h1 className="font-sans text-headline-lg text-on-surface">퀘스트 세트 접근 관리</h1>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -226,6 +241,7 @@ export function Admin({ onHome, onProgress, onLeaderboard, onHall, onReview, onF
             {categories.every((c) => byCategory.get(c)!.length === 0) && (
               <p className="font-sans text-body-md text-on-surface-variant">조건에 맞는 세트가 없습니다.</p>
             )}
+            </>)}
           </div>
         </main>
       </div>
