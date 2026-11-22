@@ -1,0 +1,9 @@
+{
+  "setId": 620,
+  "answers": {
+    "1": "cat /tmp/members.log\nawk -F'|' 'NR>3 && $5 !~ /ONLINE/ && NF>4 {gsub(/ /,\"\",$2); print $2}' /tmp/members.log | sort > /tmp/bad_members.txt\ncat /tmp/bad_members.txt\n\n# web-b 는 ERROR(헬스 체크 실패), web-d 는 NO_MONITOR(헬스 모니터가 없어 상태를 모름)다. NO_MONITOR 는 문제가 아니지만 장애를 감지하지 못한다는 뜻이다",
+    "2": "echo 'openstack loadbalancer healthmonitor create --delay 5 --timeout 3 --max-retries 3 --max-retries-down 3 --type HTTP pool1' > /tmp/hm.txt\ncat /tmp/hm.txt\n\n# --max-retries 는 성공 횟수(ONLINE 전환), --max-retries-down 은 실패 횟수(기본 3)다. 모니터가 없으면 멤버 상태는 NO_MONITOR 로 남아 죽은 서버에도 트래픽이 간다. HTTP 모니터는 --url-path 로 확인 경로를 정할 수 있다",
+    "3": "grep bandwidth_limit /tmp/qos.log | awk -F'|' '{gsub(/ /,\"\",$4); print $4/1000}' > /tmp/mbps.txt\ncat /tmp/mbps.txt\n\n# 50000 kbps = 50 Mbit/s 다. egress 는 VM 에서 나가는 방향의 제한이다",
+    "4": "echo 'openstack network qos rule create --type bandwidth-limit --max-kbps 10000 --egress limit10' > /tmp/qos_rule.txt\ncat /tmp/qos_rule.txt\n\n# 만든 정책은 포트나 네트워크에 붙여야 적용된다(openstack port set --qos-policy limit10 PORT)"
+  }
+}

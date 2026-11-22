@@ -1,0 +1,10 @@
+{
+  "setId": 623,
+  "answers": {
+    "1": "cat /tmp/raw_tib.txt\necho $(( $(cat /tmp/raw_tib.txt) / 3 )) > /tmp/usable_rep.txt\ncat /tmp/usable_rep.txt\n\n# 120 / 3 = 40 TiB. 실제로는 nearfull(85%) 이전에 정리해야 하므로 더 적게 잡는다",
+    "2": "echo $(( $(cat /tmp/raw_tib.txt) * 4 / 6 )) > /tmp/usable_ec.txt\ncat /tmp/usable_ec.txt\n\n# 120 * 4 / 6 = 80 TiB 로 3복제(40 TiB)의 두 배다. 대신 장애·쓰기 성능과 복구 부하의 대가가 있다",
+    "3": "cat /tmp/ec_profile.log\ngrep '^m=' /tmp/ec_profile.log | cut -d= -f2 > /tmp/m.txt\ncat /tmp/m.txt\n\n# 장애 도메인이 host 이므로 호스트 2대가 동시에 죽어도 데이터는 유지된다. 이 프로파일은 최소 6대의 호스트(k+m)가 필요하다. 다만 데이터가 유지된다는 것이지 I/O 가 계속된다는 뜻은 아니다(기본 min_size 는 k+1 이라 2대 장애 때 I/O 가 멈출 수 있다)",
+    "4": "k=$(grep '^k=' /tmp/ec_profile.log | cut -d= -f2)\nm=$(grep '^m=' /tmp/ec_profile.log | cut -d= -f2)\necho $(( k + m )) > /tmp/min_hosts.txt\ncat /tmp/min_hosts.txt\n\n# 호스트가 5대뿐이면 이 풀에는 6조각을 서로 다른 호스트에 둘 수 없어 PG 가 만들어지지 않는다",
+    "5": "echo 'ceph osd erasure-code-profile set ec42 k=4 m=2' > /tmp/ec_cmd.txt\ncat /tmp/ec_cmd.txt\n\n# 프로파일은 풀을 만들 때 고정되어 나중에 바꿀 수 없다. crush-failure-domain=host 는 기본값이다. 풀 생성: ceph osd pool create 풀이름 erasure ec42"
+  }
+}

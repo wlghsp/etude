@@ -1,0 +1,10 @@
+{
+  "setId": 618,
+  "answers": {
+    "1": "cat /tmp/rbd_info.log\ngrep parent /tmp/rbd_info.log | sed 's|.*/||; s|@.*||' > /tmp/parent.txt\ncat /tmp/parent.txt\n\n# 부모가 있다는 것은 데이터를 복사하지 않고 Glance 이미지의 스냅샷을 CoW 로 복제했다는 뜻이다. overlap 이 부모와 공유하는 크기다",
+    "2": "awk 'NR>2 {n=0; for(i=1;i<=NF;i++) if($i==\"GiB\" && ++n==2) print $1, $(i-1)}' /tmp/ceph_df.log | sort -k2 -n | tail -1 | awk '{print $1}' > /tmp/big_pool.txt\ncat /tmp/big_pool.txt\n\n# volumes 풀이 가장 크다. USED 는 STORED 의 복제 배수만큼 커진다(3복제면 3배)",
+    "3": "echo $(( 600 / 200 )) > /tmp/replica.txt\ncat /tmp/replica.txt\n\n# 3복제 풀이다. 원본 200 GiB 를 담는 데 실제 디스크는 600 GiB 가 든다. 용량 계획은 USED 와 MAX AVAIL 로 한다",
+    "4": "sed -i 's/^stores = .*/stores = rbd,file,http/; s/^default_store = .*/default_store = rbd/; s/^show_image_direct_url = .*/show_image_direct_url = True/' /tmp/glance-api.conf\necho 'rbd_store_pool = images' >> /tmp/glance-api.conf\ncat /tmp/glance-api.conf\n\n# 실제로는 rbd_store_user(예: glance)와 rbd_store_ceph_conf 도 지정하고 서비스를 재시작한다",
+    "5": "printf '%s\\n' 'ceph osd pool create volumes 64' 'rbd pool init volumes' > /tmp/pool_cmds.txt\ncat /tmp/pool_cmds.txt\n\n# 숫자 64 는 PG 수다. 최신 Ceph 는 autoscaler 가 조정하므로 생략하거나 작게 시작해도 된다. images·vms 풀도 같은 방식으로 만든다"
+  }
+}
