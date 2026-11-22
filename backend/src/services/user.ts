@@ -17,7 +17,8 @@ export async function createUser(name: string, email: string, password: string) 
 
 export async function resetPassword(id: string, password: string) {
     const hashed = await bcrypt.hash(password, 10)
-    await db.query('UPDATE user SET password = ? WHERE id = ?', [hashed, id])
+    // 관리자가 정한 비밀번호로 돌아가므로 "본인이 아직 안 바꿈"으로 되돌린다
+    await db.query('UPDATE user SET password = ?, password_changed_at = NULL WHERE id = ?', [hashed, id])
 }
 
 export async function changeOwnPassword(userId: string, currentPassword: string, newPassword: string) {
@@ -33,7 +34,7 @@ export async function changeOwnPassword(userId: string, currentPassword: string,
   if (!match) throw new Error('현재 비밀번호가 올바르지 않습니다.')
 
   const hashed = await bcrypt.hash(newPassword, 10)
-    await db.query('UPDATE user SET password = ? WHERE id = ?', [hashed, userId])
+    await db.query('UPDATE user SET password = ?, password_changed_at = NOW() WHERE id = ?', [hashed, userId])
 }
 
 

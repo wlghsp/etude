@@ -59,7 +59,18 @@ CREATE TABLE user (
   email      VARCHAR(200) NOT NULL UNIQUE,
   password   VARCHAR(200) NOT NULL,
   role       ENUM('member', 'admin') NOT NULL DEFAULT 'member',
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  password_changed_at DATETIME NULL -- 본인이 비밀번호를 바꾼 시각 (관리자 초기화 시 NULL)
+);
+
+-- 로그인 성공 기록 (docs/specs/spec_login_record.md)
+CREATE TABLE login_event (
+  id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id      INT NOT NULL,
+  logged_in_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_login_event_time (logged_in_at),
+  INDEX idx_login_event_user (user_id),
+  FOREIGN KEY (user_id) REFERENCES user(id)
 );
 
 CREATE TABLE quest_set_access (
