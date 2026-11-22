@@ -32,7 +32,7 @@ b.nt('SQL 인젝션 재현: 조건이 항상 참이 된다', '쇼핑몰 로그�
 b.nt('주석으로 비밀번호 검사 건너뛰기', '이번에는 **비밀번호 조건 자체를 주석 처리**하는 입력입니다. 아이디 칸(`$U`)에 `admin\'-- ` 를 넣으면 뒤쪽이 주석이 되어 비밀번호 검사가 사라집니다. (MariaDB 에서 `--` 주석은 **뒤에 공백이 있어야** 하므로 `-- ` 끝에 공백을 둡니다.) 비밀번호 칸(`$P`)에는 아무 값이나 넣고, 같은 쿼리를 실행해 **결과를 `/tmp/admin.txt`** 에 저장하세요. 결과가 `admin` 한 행이어야 합니다.',
      '`U="admin\'-- "` (끝 공백 포함)으로 정하고 앞 문제와 같은 명령을 실행합니다. 완성된 쿼리를 머릿속으로 그려 보면 `pw=` 조건이 어떻게 사라지는지 보입니다.',
      "U=\"admin'-- \"\nP=anything\nmariadb -N -e \"SELECT name FROM shop.members WHERE name='$U' AND pw='$P'\" > /tmp/admin.txt\ncat /tmp/admin.txt\n\n# 완성된 쿼리: WHERE name='admin'-- ' AND pw='anything' . '-- ' 뒤는 전부 주석이라 name 조건만 남아, 비밀번호를 몰라도 admin 으로 통과한다",
-     BASE, [chk('파일이 있다', '[ -s /tmp/admin.txt ]'), chk('admin 한 행이다', '[ "$(cat /tmp/admin.txt)" = admin ]')])
+     BASE, [chk('파일이 있다', '[ -s /tmp/admin.txt ]'), chk('결과가 한 행이다', '[ "$(cat /tmp/admin.txt)" = admin ]')])
 b.choice('인젝션이 가능한 진짜 이유', '앞 두 실습에서 쿼리가 뚫린 근본 원인은 무엇인가요?', '입력값이 쿼리 안에서 "값"으로 취급됐는지, "문법"으로 취급됐는지 생각해 보세요.',
          ['사용자 입력을 SQL 문자열에 그대로 이어 붙여서, 입력 속 따옴표와 키워드가 SQL 문법으로 해석됐다', 'MariaDB 서버의 버전이 오래되어 보안 버그가 있었다', '비밀번호 컬럼이 VARCHAR 타입이라서', '접속 계정이 root 였기 때문에'], 0,
          '입력을 문자열로 이어 붙이면 DB 는 "데이터"와 "명령"을 구분하지 못합니다. 입력에 들어 있던 따옴표(`\'`)가 문자열을 끝내 버리고 뒤의 `OR`·`--` 가 명령으로 실행됐습니다. 서버 버전·컬럼 타입·접속 계정과는 무관합니다. (최소 권한 계정은 피해를 줄여 줄 뿐 인젝션 자체를 막지는 못합니다.)')
@@ -54,7 +54,7 @@ b.nt('노출 범위 줄이기: bind-address 를 127.0.0.1 로', '앞 문제에�
 b.nt('위험한 기본 계정 찾기: 비밀번호 없는 계정·익명 계정', '새로 설치했거나 오래 방치된 서버에는 **비밀번호가 없는 계정**이나 **익명(이름이 빈) 계정**이 남아 있을 수 있습니다. 누구나 비밀번호 없이 접속할 수 있어 위험합니다. 계정 정보는 `mysql.user` 테이블에 있고, 비밀번호 해시는 `authentication_string` 열입니다(비어 있으면 비밀번호 없음).\n\n비밀번호가 비어 있거나 이름이 빈 계정의 **`user`, `host`** 를 `/tmp/risky.txt` 에 저장하세요. (`mariadb.sys` 는 접속이 잠긴 내부 계정이라 나와도 괜찮고, `appuser` 처럼 비밀번호가 있는 계정은 나오면 안 됩니다.)',
      '`mysql.user` 에서 `authentication_string` 이 빈 행과 `user` 가 빈 행을 함께 찾습니다. 두 조건은 OR 로 잇습니다. 이 서버의 `root`·`mysql` 계정은 접속 방식이 달라 해시 열이 비어 있지 않습니다.',
      "mariadb -N -e \"SELECT user, host FROM mysql.user WHERE authentication_string = '' OR user = ''\" > /tmp/risky.txt\ncat /tmp/risky.txt\n\n# 이름이 빈 계정(''@'localhost')은 아무 이름으로나 접속할 수 있는 익명 계정이다. 비밀번호가 없는 'guest'@'%' 는 네트워크 어디서나 들어온다. 이런 계정은 비밀번호를 걸거나 지운다",
-     RISKY, [chk('파일이 있다', '[ -s /tmp/risky.txt ]'), chk('guest 가 있다', 'grep -q "^guest" /tmp/risky.txt'), chk('tmpuser 가 있다', 'grep -q "^tmpuser" /tmp/risky.txt'), chk('익명 계정(이름이 빈)이 있다', 'grep -q "^[[:space:]]" /tmp/risky.txt'), chk('비밀번호 있는 appuser 는 없다', '! grep -q appuser /tmp/risky.txt')])
+     RISKY, [chk('파일이 있다', '[ -s /tmp/risky.txt ]'), chk('위험 계정 하나를 찾았다', 'grep -q "^guest" /tmp/risky.txt'), chk('나머지 위험 계정도 찾았다', 'grep -q "^tmpuser" /tmp/risky.txt'), chk('익명 계정(이름이 빈)이 있다', 'grep -q "^[[:space:]]" /tmp/risky.txt'), chk('비밀번호 있는 appuser 는 없다', '! grep -q appuser /tmp/risky.txt')])
 b.nt('위험한 계정 정리하기', '앞에서 찾은 위험한 계정을 정리합니다.\n\n- 익명 계정(`\'\'@\'localhost\'`)과 `\'guest\'@\'%\'` 는 쓰지 않으므로 **삭제**\n- `\'tmpuser\'@\'localhost\'` 는 필요하므로 삭제하지 말고 **비밀번호를 `TmpPass7` 로 설정**\n\n끝나면 비밀번호 없는 계정이 남지 않아야 하고, `tmpuser` 는 새 비밀번호로만 접속되어야 합니다. `appuser` 는 건드리지 마세요.',
      '이름이 빈 계정은 `DROP USER \'\'@\'localhost\';` 처럼 작은따옴표 두 개로 씁니다. 비밀번호 설정은 `ALTER USER ... IDENTIFIED BY ...` 입니다. 확인은 앞 문제의 조회를 다시 실행해 보세요.',
      "mariadb -e \"DROP USER ''@'localhost'; DROP USER 'guest'@'%'; ALTER USER 'tmpuser'@'localhost' IDENTIFIED BY 'TmpPass7'\"\nmariadb -N -e \"SELECT user, host FROM mysql.user WHERE authentication_string = '' OR user = ''\"\n\n# 조회에 mariadb.sys(잠긴 내부 계정)만 남으면 정리가 끝난 것이다. 계정을 지울 때는 이름·호스트 두 부분을 정확히 쓴다",

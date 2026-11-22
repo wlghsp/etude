@@ -25,11 +25,11 @@ b = SetBuilder(616, '오버레이 네트워크 기본: VXLAN 의 MTU 계산과 �
 b.nt('VXLAN 오버레이 MTU', '`/tmp/underlay_mtu.txt` 에는 물리 네트워크(언더레이)의 MTU 가 있습니다. VXLAN 은 내부 이더넷(14)·VXLAN(8)·UDP(8)·외부 IP(20) 헤더로 **50바이트**를 더 쓰므로, 그 위의 가상 네트워크(오버레이)의 MTU 는 그만큼 작아야 합니다. **오버레이 MTU** 를 계산해 숫자만 `/tmp/overlay_mtu.txt` 에 저장하세요.',
      '언더레이 MTU 에서 헤더 크기를 뺍니다.',
      "cat /tmp/underlay_mtu.txt\necho $(( $(cat /tmp/underlay_mtu.txt) - 50 )) > /tmp/overlay_mtu.txt\ncat /tmp/overlay_mtu.txt\n\n# 1500 - 50 = 1450. 언더레이가 점보 프레임(9000)이면 8950 이다. 이 계산을 빼먹으면 작은 패킷은 되는데 큰 패킷만 사라지는 장애가 난다",
-     S116, [chk('1450 이다', '[ "$(tr -d " \\n" < /tmp/overlay_mtu.txt)" = 1450 ]')])
+     S116, [chk('저장한 값이 맞다', '[ "$(tr -d " \\n" < /tmp/overlay_mtu.txt)" = 1450 ]')])
 b.nt('WireGuard 터널 MTU', 'WireGuard 터널은 IPv4 위에서 **60바이트**(IP 20 + UDP 8 + WireGuard 32)를 더 씁니다. 같은 언더레이 MTU(`/tmp/underlay_mtu.txt`)에서 **터널 인터페이스의 MTU** 를 계산해 숫자만 `/tmp/wg_mtu.txt` 에 저장하세요.',
      '언더레이 MTU 에서 오버헤드를 뺍니다. 이번 오버헤드는 60 입니다.',
      "echo $(( $(cat /tmp/underlay_mtu.txt) - 60 )) > /tmp/wg_mtu.txt\ncat /tmp/wg_mtu.txt\n\n# 1440. wg-quick 의 기본값 1420 은 IPv6 위에서도 안전하도록 80바이트를 잡은 값이다",
-     S116, [chk('1440 이다', '[ "$(tr -d " \\n" < /tmp/wg_mtu.txt)" = 1440 ]')])
+     S116, [chk('저장한 값이 맞다', '[ "$(tr -d " \\n" < /tmp/wg_mtu.txt)" = 1440 ]')])
 b.nt('VXLAN 인터페이스 만들기', '`ip` 명령으로 **VNI 100, UDP 포트 4789** 를 쓰고 상대 `192.0.2.2` 로 터널을 맺는 VXLAN 인터페이스 `vxlan100` 을 만드는 명령 한 줄을 `/tmp/vxlan.txt` 에 적으세요. (실행하지 않습니다)',
      '링크 종류는 `vxlan` 이고, VNI·포트·상대 주소는 각각 이름 있는 옵션입니다.',
      "echo 'ip link add vxlan100 type vxlan id 100 dstport 4789 remote 192.0.2.2' > /tmp/vxlan.txt\ncat /tmp/vxlan.txt\n\n# 만든 뒤 ip link set vxlan100 up 으로 올리고 브리지에 붙인다. 상대가 여럿이면 remote 대신 멀티캐스트 그룹이나 FDB 로 상대를 알려 준다",
@@ -37,7 +37,7 @@ b.nt('VXLAN 인터페이스 만들기', '`ip` 명령으로 **VNI 100, UDP 포트
 b.nt('허용 대역 읽기', '`/tmp/wg0.conf` 는 WireGuard 설정 파일입니다. `[Peer]` 구역의 `AllowedIPs` 는 이 피어로 **보낼 수 있고 받을 수 있는 주소 대역**입니다. 그 값(예: `10.9.0.0/24`)만 `/tmp/allowed.txt` 에 저장하세요.',
      '`AllowedIPs =` 뒤의 값입니다. 앞뒤 공백을 정리하세요.',
      "cat /tmp/wg0.conf\ngrep AllowedIPs /tmp/wg0.conf | cut -d= -f2 | tr -d ' ' > /tmp/allowed.txt\ncat /tmp/allowed.txt\n\n# /32 는 피어 한 대의 주소만 허용한다는 뜻이다. 0.0.0.0/0 이면 모든 트래픽을 그 피어로 보낸다(전체 터널링)",
-     S116, [chk('10.8.0.2/32 이다', '[ "$(cat /tmp/allowed.txt)" = 10.8.0.2/32 ]')])
+     S116, [chk('저장한 값이 맞다', '[ "$(cat /tmp/allowed.txt)" = 10.8.0.2/32 ]')])
 b.nt('NAT 뒤 피어를 위한 keepalive', '이 호스트는 NAT 뒤에 있어, 공인 주소를 가진 피어(`Endpoint`)로 보낸 연결 정보가 한동안 통신이 없으면 사라집니다. `/tmp/wg0.conf` 의 `[Peer]` 구역 **맨 끝에 `PersistentKeepalive = 25`** 줄을 추가하세요. (기존 줄은 그대로)',
      '피어 구역은 파일 끝에 있습니다. 파일 끝에 줄을 덧붙이면 됩니다.',
      "echo 'PersistentKeepalive = 25' >> /tmp/wg0.conf\ncat /tmp/wg0.conf\n\n# 25초마다 빈 패킷을 보내 NAT 매핑을 유지한다. NAT 뒤의 호스트가 공인 서버 피어 쪽 설정에 넣는 것이 표준이고, 공인 주소를 가진 쪽에는 보통 필요하지 않다",
@@ -45,7 +45,7 @@ b.nt('NAT 뒤 피어를 위한 keepalive', '이 호스트는 NAT 뒤에 있어, 
 b.nt('키 쌍 만들기', 'WireGuard 는 비밀키와 공개키 한 쌍을 씁니다. 비밀키를 만들어 `privatekey` 파일에 저장하는 동시에 그 비밀키로 공개키를 만들어 `publickey` 파일에 저장하는 **파이프 한 줄**을 `/tmp/keygen.txt` 에 적으세요. (실행하지 않습니다)',
      '`wg` 의 하위 명령 두 개를 파이프로 잇습니다. 중간에 `tee` 로 비밀키를 파일에 남깁니다.',
      "echo 'wg genkey | tee privatekey | wg pubkey > publickey' > /tmp/keygen.txt\ncat /tmp/keygen.txt\n\n# privatekey 는 절대 공유하지 않고 파일 권한을 600 으로 한다. 상대에게는 publickey 만 전달한다",
-     S116, [chk('genkey 에서 비밀키를 파일에 남기고 pubkey 로 잇는다', r'''grep -Eq "^[[:space:]]*wg[[:space:]]+genkey[[:space:]]*[|][[:space:]]*(sudo[[:space:]]+)?tee[^|]*privatekey[^|]*[|][[:space:]]*wg[[:space:]]+pubkey" /tmp/keygen.txt'''), chk('공개키를 파일에 쓴다', r'''grep -Eq "(>|tee[[:space:]]+(-a[[:space:]]+)?)[[:space:]]*[^ ]*publickey" /tmp/keygen.txt''')])
+     S116, [chk('키 생성 파이프가 순서대로 이어진다', r'''grep -Eq "^[[:space:]]*wg[[:space:]]+genkey[[:space:]]*[|][[:space:]]*(sudo[[:space:]]+)?tee[^|]*privatekey[^|]*[|][[:space:]]*wg[[:space:]]+pubkey" /tmp/keygen.txt'''), chk('공개키를 파일에 쓴다', r'''grep -Eq "(>|tee[[:space:]]+(-a[[:space:]]+)?)[[:space:]]*[^ ]*publickey" /tmp/keygen.txt''')])
 b.choice('VXLAN 을 쓰는 이유', 'VLAN 대신 VXLAN 을 쓰는 가장 큰 이유로 알맞은 것은?', 'VLAN ID 는 12비트라 약 4천 개가 한계이고, L2 는 한 L2 도메인 안에서만 이어집니다.',
          ['L3 망 위에 L2 를 펼치고 약 1600만 개의 ID 를 쓴다', '추가 헤더가 없어서 MTU 가 오히려 더 늘어난다', '암호화가 기본으로 적용되어 별도 설정 없이 보안이 강해진다', '주소 할당이 자동이라서 DHCP 서버가 더는 필요 없어진다'], 0,
          'VXLAN 은 UDP 로 L2 프레임을 실어 L3 네트워크 위에 가상 L2 를 만들고 24비트 VNI 로 약 1600만 개를 구분합니다. 헤더 때문에 MTU 는 줄고 암호화는 기본이 아닙니다.')

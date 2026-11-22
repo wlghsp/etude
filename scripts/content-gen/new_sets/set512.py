@@ -37,8 +37,8 @@ b.nt('PVC 를 만들면 왜 Pending 일까', 'PVC(저장 공간 요청서)를 �
      PVC('pvc-a') + "\nsleep 2\nkubectl get pvc pvc-a -n $NS -o jsonpath='{.status.phase}' > /tmp/phase.txt\ncat /tmp/phase.txt\n\n# 사용하는 Pod 가 없어서 Pending. Pod 가 생기면 그때 볼륨이 만들어지고 Bound 가 된다",
      CLEAN,
      [chk('pvc-a 가 있다', 'kubectl get pvc pvc-a -n $NS >/dev/null 2>&1'),
-      chk('용량이 1Gi 이다', '[ "$(kubectl get pvc pvc-a -n $NS -o jsonpath=\'{.spec.resources.requests.storage}\' 2>/dev/null)" = 1Gi ]'),
-      chk('저장한 상태가 Pending 이다', '[ "$(cat /tmp/phase.txt)" = Pending ]')])
+      chk('용량이 맞다', '[ "$(kubectl get pvc pvc-a -n $NS -o jsonpath=\'{.spec.resources.requests.storage}\' 2>/dev/null)" = 1Gi ]'),
+      chk('저장한 상태가 맞다', '[ "$(cat /tmp/phase.txt)" = Pending ]')])
 # 2 -------------------------------------------------------------
 b.nt('Pod 가 쓰기 시작하면 Bound', '`pvc-a` 는 아직 쓰는 Pod 가 없어 `Pending` 입니다. `$NS` 네임스페이스에 **`app`** 이라는 Pod(이미지 `nginx`)를 만들어 PVC `pvc-a` 를 `/data` 에 마운트하세요. 그러면 볼륨이 만들어지고 PVC 가 `Bound` 가 됩니다.',
      'Pod 의 `volumes` 에 `persistentVolumeClaim.claimName` 으로 PVC 이름을 쓰고, 컨테이너의 `volumeMounts` 로 경로를 연결합니다. Pod 가 Ready 가 된 뒤 `kubectl get pvc` 로 상태를 확인하세요.',
@@ -52,8 +52,8 @@ b.nt('Bound 된 PVC 에서 PV 정보 읽기', 'PVC 가 `Bound` 가 되면 클러
      "kubectl get pvc pvc-a -n $NS -o jsonpath='{.spec.volumeName}' > /tmp/pv.txt\nkubectl get pvc pvc-a -n $NS -o jsonpath='{.status.capacity.storage}' > /tmp/cap.txt\nkubectl get pvc pvc-a -n $NS -o jsonpath='{.status.accessModes[0]}' > /tmp/mode.txt\ncat /tmp/pv.txt /tmp/cap.txt /tmp/mode.txt\n\n# 동적으로 만든 PV 는 pvc-<긴 ID> 같은 이름을 갖는다. PVC 의 volumeName 이 연결된 PV 를 가리킨다",
      BOUND_POD,
      [chk('PV 이름이 PVC 의 volumeName 과 같다', '[ -s /tmp/pv.txt ] && [ "$(cat /tmp/pv.txt)" = "$(kubectl get pvc pvc-a -n $NS -o jsonpath=\'{.spec.volumeName}\' 2>/dev/null)" ]'),
-      chk('용량이 1Gi 이다', '[ "$(cat /tmp/cap.txt)" = 1Gi ]'),
-      chk('접근 모드가 ReadWriteOnce 이다', '[ "$(cat /tmp/mode.txt)" = ReadWriteOnce ]')])
+      chk('용량이 맞다', '[ "$(cat /tmp/cap.txt)" = 1Gi ]'),
+      chk('접근 모드가 맞다', '[ "$(cat /tmp/mode.txt)" = ReadWriteOnce ]')])
 # 4 -------------------------------------------------------------
 b.nt('접근 모드가 안 맞을 때: 실패 이유 읽기', '`$NS` 에 PVC `data`(접근 모드 `ReadWriteMany`, 여러 노드가 동시에 읽고 쓰기)와 이를 쓰는 Pod `web` 이 만들어져 있습니다. 그런데 Pod 는 `Pending` 에서 움직이지 않습니다.\n\nPVC `data` 의 **이벤트에서 볼륨 만들기가 실패했다는 줄**(`ProvisioningFailed`)을 `/tmp/why.txt` 에 저장하세요. 이유가 적혀 있습니다.',
      '`kubectl describe pvc data` 의 맨 아래 `Events` 에 이유가 있습니다. 출력을 `grep` 으로 걸러 `>` 로 저장하세요.',
@@ -66,7 +66,7 @@ b.nt('접근 모드 고쳐서 Pod 띄우기', '앞 문제와 같은 상태입니
      '`accessModes` 는 생성 후 바꿀 수 없으니 PVC 를 지우고 같은 이름으로 다시 만듭니다. Pod 가 이미 있다면 PVC 를 새로 만든 뒤 Pod 가 Running 이 될 때까지 기다리세요. Pod 가 안 움직이면 Pod 도 다시 만드세요.',
      "kubectl delete pod web -n $NS --grace-period=1 --wait=true\nkubectl delete pvc data -n $NS --wait=true\n" + PVC('data') + "\n" + POD('web', 'data') + "\n" + WAIT('web') + "\nkubectl get pvc data -n $NS\n\n# accessModes 는 불변이라 지우고 다시 만든다. 새 PVC 가 RWO 이면 local-path 가 볼륨을 만들 수 있다",
      RWX_STATE,
-     [chk('접근 모드가 ReadWriteOnce 이다', '[ "$(kubectl get pvc data -n $NS -o jsonpath=\'{.spec.accessModes[0]}\' 2>/dev/null)" = ReadWriteOnce ]'),
+     [chk('접근 모드가 맞다', '[ "$(kubectl get pvc data -n $NS -o jsonpath=\'{.spec.accessModes[0]}\' 2>/dev/null)" = ReadWriteOnce ]'),
       chk('PVC 가 Bound 다', '[ "$(kubectl get pvc data -n $NS -o jsonpath=\'{.status.phase}\' 2>/dev/null)" = Bound ]'),
       chk('web Pod 가 Running 이다', '[ "$(kubectl get pod web -n $NS -o jsonpath=\'{.status.phase}\' 2>/dev/null)" = Running ]')])
 # 6 -------------------------------------------------------------
@@ -74,15 +74,15 @@ b.nt('없는 StorageClass 를 요구하면', '`$NS` 에 PVC `pvc-fast` 가 만�
      '이름은 `kubectl get pvc pvc-fast -o jsonpath=\'{.spec.storageClassName}\'`, 이유는 `kubectl describe pvc` 의 Events 에서 찾습니다.',
      "kubectl get pvc pvc-fast -n $NS -o jsonpath='{.spec.storageClassName}' > /tmp/sc.txt\nkubectl describe pvc pvc-fast -n $NS | grep ProvisioningFailed > /tmp/why.txt\ncat /tmp/sc.txt /tmp/why.txt\n\n# 요구한 이름의 StorageClass 가 클러스터에 없으면 볼륨을 만들 곳이 없어 영원히 Pending",
      CLEAN + "\n" + PVC('pvc-fast', sc='fast') + "\nsleep 3",
-     [chk('요구하는 클래스 이름이 fast 다', '[ "$(cat /tmp/sc.txt)" = fast ]'),
-      chk('이유 줄에 not found 가 있다', 'grep -q "not found" /tmp/why.txt')])
+     [chk('요구하는 클래스 이름이 맞다', '[ "$(cat /tmp/sc.txt)" = fast ]'),
+      chk('이유 줄을 찾았다', 'grep -q "not found" /tmp/why.txt')])
 # 7 -------------------------------------------------------------
 b.nt('storageClassName 을 빈 문자열로: 기존 PV 만 찾기', '`storageClassName: ""`(빈 문자열)로 쓰면 "동적으로 만들지 말고, **미리 만들어 둔 PV 중에서만** 찾아라" 라는 뜻입니다(정적 바인딩). 이 클러스터에는 미리 만든 PV 가 없습니다.\n\n`$NS` 에 PVC `pvc-static`(1Gi, `ReadWriteOnce`, `storageClassName: ""`)을 만들고, 이벤트에 적힌 **바인딩 못 한 이유**를 `/tmp/static.txt` 에 저장하세요.',
      '`storageClassName: ""` 는 따옴표 두 개입니다(줄을 아예 빼면 기본 StorageClass 가 붙습니다). 이벤트는 `kubectl describe pvc` 에서 `FailedBinding` 줄을 찾으세요. 만든 직후엔 이벤트가 늦을 수 있습니다.',
      PVC('pvc-static', sc='""') + "\nfor i in $(seq 1 20); do kubectl describe pvc pvc-static -n $NS | grep -q FailedBinding && break; sleep 1; done\nkubectl describe pvc pvc-static -n $NS | grep FailedBinding > /tmp/static.txt\ncat /tmp/static.txt\n\n# storageClassName 을 빈 문자열로 두면 동적 생성이 꺼진다. 조건에 맞는 PV 가 미리 있어야 Bound",
      CLEAN,
      [chk('storageClassName 이 빈 문자열이다', 'kubectl get pvc pvc-static -n $NS >/dev/null 2>&1 && [ -z "$(kubectl get pvc pvc-static -n $NS -o jsonpath=\'{.spec.storageClassName}\' 2>/dev/null)" ]'),
-      chk('Pending 이다', '[ "$(kubectl get pvc pvc-static -n $NS -o jsonpath=\'{.status.phase}\' 2>/dev/null)" = Pending ]'),
+      chk('상태가 맞다', '[ "$(kubectl get pvc pvc-static -n $NS -o jsonpath=\'{.status.phase}\' 2>/dev/null)" = Pending ]'),
       chk('이유가 파일에 있다', 'grep -q "no persistent volumes available" /tmp/static.txt')])
 # 8 -------------------------------------------------------------
 b.nt('쓰는 중에 용량을 늘려 보기', '`$NS` 의 PVC `pvc-a`(1Gi)는 Pod `app` 이 쓰는 중입니다. 용량을 **2Gi 로 늘려 보세요**. 이 클러스터의 StorageClass 는 확장을 허용하지 않아 거부됩니다. 거부 메시지(표준 에러)를 `/tmp/resize.txt` 에 저장하세요.\n\n(용량은 PVC 의 `spec.resources.requests.storage` 입니다. `kubectl patch pvc 이름 -p \'JSON\'` 으로 바꿀 수 있습니다.)',

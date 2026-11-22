@@ -28,7 +28,7 @@ b = SetBuilder(577, '디스크가 가득 찼을 때: 큰 디렉터리, inode 고
 b.nt('어디가 가장 큰가', '`/tmp/lab` 아래에 용량을 가장 많이 쓰는 **하위 디렉터리 이름**(경로 말고 이름만)을 찾아 `/tmp/biggest.txt` 에 저장하세요. 디렉터리별 사용량은 `du` 로 봅니다.',
      '`du` 로 하위 디렉터리별 합계를 구한 뒤 크기 순으로 정렬해 끝을 보세요. 단위를 통일하려면 KB 단위 옵션이 편합니다.',
      "du -sk /tmp/lab/* | sort -n\nbasename \"$(du -sk /tmp/lab/*/ | sort -n | tail -1 | awk '{print $2}')\" > /tmp/biggest.txt\ncat /tmp/biggest.txt\n\n# logs(약 26MB)가 가장 크다. df 로 가득 찬 파일시스템을 찾고, du 로 큰 디렉터리를 따라 내려가는 것이 첫 순서다",
-     S77, [chk('logs 다', '[ "$(cat /tmp/biggest.txt)" = logs ]')])
+     S77, [chk('저장한 값이 맞다', '[ "$(cat /tmp/biggest.txt)" = logs ]')])
 # 2
 b.nt('inode 가 얼마나 남았나', '`/tmp/small.img` 는 작은 ext4 파일시스템 이미지입니다. 파일마다 inode 가 하나씩 필요한데, 이 이미지는 inode 를 일부러 적게 만들었습니다. 파일시스템 정보에서 **남은 inode 수(`Free inodes`)** 를 읽어 숫자만 `/tmp/free_inodes.txt` 에 저장하세요.',
      'ext2/3/4 파일시스템 정보를 보여 주는 도구가 있습니다. 헤더만 보는 옵션을 쓰면 출력이 짧아집니다.',
@@ -38,7 +38,7 @@ b.nt('inode 가 얼마나 남았나', '`/tmp/small.img` 는 작은 ext4 파일�
 b.nt('inode 와 블록 중 무엇이 부족한가', '같은 `/tmp/small.img` 에 새 파일을 계속 만들면 곧 "No space left on device" 가 날 상황입니다. 이 파일시스템에서 **먼저 바닥난 것**이 `inode` 인지 `block`(데이터 공간)인지 **단어 하나**로 `/tmp/shortage.txt` 에 저장하세요.',
      '`Inode count`·`Free inodes` 와 `Block count`·`Free blocks` 를 각각 비교해 어느 쪽이 거의 소진됐는지 보세요.',
      "dumpe2fs -h /tmp/small.img 2>/dev/null | grep -E '^(Inode count|Free inodes|Block count|Free blocks)'\necho inode > /tmp/shortage.txt\ncat /tmp/shortage.txt\n\n# 남은 inode 가 3 개뿐인데 블록은 86% 가량 남아 있다. df 는 여유가 있는데 파일을 못 만들면 df -i 를 먼저 본다. 작은 파일이 수만 개 쌓이는 캐시·세션 디렉터리가 흔한 원인이다",
-     S77, [chk('inode 다', '[ "$(cat /tmp/shortage.txt)" = inode ]')])
+     S77, [chk('저장한 값이 맞다', '[ "$(cat /tmp/shortage.txt)" = inode ]')])
 # 4
 b.nt('지웠는데 공간이 안 돌아오는 파일', '`/tmp/lab/held.log`(12MB)는 어떤 프로세스가 열어 둔 채로 **삭제**되었습니다. 이런 파일은 이름이 사라졌어도 프로세스가 닫기 전까지 공간을 차지합니다. 이 파일을 **열고 있는 프로세스의 PID** 를 찾아 숫자만 `/tmp/holder_pid.txt` 에 저장하세요.',
      '프로세스가 열어 둔 파일은 `/proc/<PID>/fd/` 아래 링크로 보입니다. 링크 끝에 삭제 표시가 붙은 것을 찾아 보세요. (`lsof` 는 이 이미지에 없습니다)',

@@ -68,7 +68,7 @@ b.nt('설치 버전과 후보 버전: apt-cache policy',
      '`apt-cache policy hello-lab` 출력의 `Candidate:` 줄을 보세요. `grep` 과 `awk` 로 값만 뽑을 수 있습니다.',
      "apt-cache policy hello-lab\napt-cache policy hello-lab | awk '/Candidate:/ {print $2}' > /tmp/candidate.txt\n\n# Installed 와 Candidate 가 다르면 업그레이드할 수 있는 버전이 있다는 뜻이다. 이 명령은 목록만 읽고 아무것도 바꾸지 않는다",
      MK + "rm -f /tmp/candidate.txt; mkdeb hello-lab 1.0 /tmp/repo; /tmp/mkrepo.sh; echo 'deb [trusted=yes] file:/tmp/repo ./' > /etc/apt/sources.list.d/lab.list; apt-get update >/dev/null 2>&1; apt-get install -y hello-lab >/dev/null 2>&1; mkdeb hello-lab 2.0 /tmp/repo; /tmp/mkrepo.sh; apt-get update >/dev/null 2>&1",
-     [chk('candidate.txt 가 후보 버전(2.0)이다', f'[ {ONE("/tmp/candidate.txt")} = 2.0 ]'),
+     [chk('candidate.txt 가 후보 버전이다', f'[ {ONE("/tmp/candidate.txt")} = 2.0 ]'),
       chk('hello-lab 은 아직 1.0 이다 (조회만 했다)', '[ "$(dpkg-query -W -f=\'${Version}\' hello-lab)" = 1.0 ]')])
 
 # 7 순서: .deb 만들어 설치

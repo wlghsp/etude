@@ -20,7 +20,7 @@ b = SetBuilder(559, 'MariaDB 상태 지표 읽기: Threads·Aborted_connects·Co
 b.nt('연결 수와 실행 중 수는 다르다', '지금 서버에는 접속만 해 두고 아무 쿼리도 하지 않는 **유휴 세션 세 개**가 있습니다. 서버 전체(GLOBAL) 상태에서 아래 두 값을 읽어 저장하세요.\n- `/tmp/connected.txt` : 지금 **맺어져 있는 연결 수** (`Threads_connected`)\n- `/tmp/running.txt` : 지금 **쿼리를 실행 중인 스레드 수** (`Threads_running`)\n\n(값만. 지금 명령을 치는 내 접속도 둘 다에 1 씩 포함됩니다.)',
      '`SHOW GLOBAL STATUS LIKE \'Threads%\';` 로 이름을 확인하고, `-N` 과 `cut -f2` 로 값 열만 뽑아 저장하세요.',
      "mariadb -e \"SHOW GLOBAL STATUS LIKE 'Threads%'\"\nmariadb -N -e \"SHOW GLOBAL STATUS LIKE 'Threads_connected'\" | cut -f2 > /tmp/connected.txt\nmariadb -N -e \"SHOW GLOBAL STATUS LIKE 'Threads_running'\" | cut -f2 > /tmp/running.txt\ncat /tmp/connected.txt /tmp/running.txt\n\n# Threads_connected 는 연결 총수(유휴 포함), Threads_running 은 그 순간 실제로 일하는 수. 연결이 많아도 running 이 작으면 한가한 것이다",
-     IDLE3, [chk('두 파일에 숫자가 있다', '[ -n "$(cat /tmp/connected.txt)" ] && [ -n "$(cat /tmp/running.txt)" ]'), chk('연결 수가 실행 수보다 유휴 세션 3개만큼 많다', '[ $(( $(cat /tmp/connected.txt) - $(cat /tmp/running.txt) )) -eq 3 ]')])
+     IDLE3, [chk('두 파일에 숫자가 있다', '[ -n "$(cat /tmp/connected.txt)" ] && [ -n "$(cat /tmp/running.txt)" ]'), chk('연결 수와 실행 수의 차이가 맞다', '[ $(( $(cat /tmp/connected.txt) - $(cat /tmp/running.txt) )) -eq 3 ]')])
 # 2
 b.nt('연결 한도에 얼마나 가까운가', '`max_connections` 는 동시에 맺을 수 있는 연결의 **한도(설정값)** 이고, `Max_used_connections` 는 서버가 켜진 뒤 **실제로 가장 많이 맺었던 연결 수(상태값)** 입니다. 둘을 비교하면 한도에 얼마나 가까워졌는지 알 수 있습니다.\n\n`/tmp/max.txt` 에 **한도 `max_connections`**, `/tmp/used.txt` 에 **역대 최대 연결 수 `Max_used_connections`** 를 저장하세요. (값만)',
      '하나는 `SELECT @@변수` 또는 `SHOW VARIABLES` 로, 다른 하나는 `SHOW GLOBAL STATUS` 로 읽습니다. 설정값과 상태값이 어디서 나오는지 구분하세요.',
@@ -30,17 +30,17 @@ b.nt('연결 한도에 얼마나 가까운가', '`max_connections` 는 동시에
 b.nt('접속 실패 횟수 읽기', '누군가 틀린 비밀번호로 접속을 시도하고 있다는 제보가 있습니다. 서버는 **맺지 못한 접속 시도**의 횟수를 `Aborted_connects` 로 세어 둡니다. 그 값을 `/tmp/ab.txt` 에 저장하세요. (값만, 전역 상태)',
      '`SHOW GLOBAL STATUS LIKE \'Aborted%\';` 에는 비슷한 이름이 두 개 있습니다. 접속 **자체를 못 맺은** 쪽을 고르세요.',
      "mariadb -e \"SHOW GLOBAL STATUS LIKE 'Aborted%'\"\nmariadb -N -e \"SHOW GLOBAL STATUS LIKE 'Aborted_connects'\" | cut -f2 > /tmp/ab.txt\ncat /tmp/ab.txt\n\n# Aborted_connects = 접속 실패(인증 실패 등). Aborted_clients = 맺은 뒤 비정상으로 끊김. 갑자기 늘면 무차별 대입이나 앱 설정 오류를 의심한다",
-     FAIL3, [chk('값이 3 이상이다', '[ "$(cat /tmp/ab.txt)" -ge 3 ]'), chk('실제 상태값과 같다', f'[ "$(cat /tmp/ab.txt)" = "$({GS("Aborted_connects")})" ]')])
+     FAIL3, [chk('값이 맞다', '[ "$(cat /tmp/ab.txt)" -ge 3 ]'), chk('실제 상태값과 같다', f'[ "$(cat /tmp/ab.txt)" = "$({GS("Aborted_connects")})" ]')])
 # 4
 b.nt('누적 카운터는 차이로 읽는다', '`Com_select` 는 서버가 켜진 뒤 실행한 `SELECT` 의 **누적 개수**입니다. 누적값 자체보다 **일정 시간 동안 얼마나 늘었는지**(차이)가 의미 있습니다. 직접 재 봅니다.\n\n1. 지금의 `Com_select` 를 읽어 둔다\n2. `SELECT 1` 을 **정확히 10번** 실행한다 (`mariadb -e` 로 10번)\n3. 다시 `Com_select` 를 읽는다\n\n두 값의 **차이(나중 값 − 처음 값)** 를 `/tmp/delta.txt` 에 저장하세요. (숫자만. `SHOW STATUS` 자체는 `Com_select` 에 포함되지 않습니다.)',
      '값을 변수에 담으면 편합니다. `a=$(...)`, 반복은 `for i in $(seq 10); do ...; done`, 계산은 `$((b-a))` 입니다.',
      "a=$(mariadb -N -e \"SHOW GLOBAL STATUS LIKE 'Com_select'\" | cut -f2)\nfor i in $(seq 10); do mariadb -e 'SELECT 1' >/dev/null; done\nb=$(mariadb -N -e \"SHOW GLOBAL STATUS LIKE 'Com_select'\" | cut -f2)\necho $((b-a)) > /tmp/delta.txt\ncat /tmp/delta.txt\n\n# 모니터링 도구도 이렇게 '지금 값 − 이전 값' 을 시간으로 나눠 초당 쿼리 수 같은 그래프를 만든다",
-     SHOP59, [chk('차이가 10 이다', '[ "$(cat /tmp/delta.txt)" = 10 ]')])
+     SHOP59, [chk('차이가 맞다', '[ "$(cat /tmp/delta.txt)" = 10 ]')])
 # 5
 b.nt('느린 쿼리 개수 재기', '`Slow_queries` 는 `long_query_time` 을 넘긴 쿼리의 누적 개수입니다(느린 쿼리 로그 파일을 켜 두지 않아도 셉니다). 기준을 **0.5초**로 바꾼 뒤 아래를 하세요.\n\n1. `SET GLOBAL long_query_time=0.5;` 로 기준을 맞춘다\n2. 지금의 `Slow_queries` 를 읽어 둔다\n3. `SELECT SLEEP(1)` 을 **2번** 실행한다 (각각 1초가 걸리니 기준을 넘습니다)\n4. 다시 읽어 **증가량**을 `/tmp/slow.txt` 에 저장',
      '`SET GLOBAL` 은 **새로 맺는 접속**부터 적용됩니다. 앞 문제처럼 값을 변수에 담아 차이를 계산하세요.',
      "mariadb -e 'SET GLOBAL long_query_time=0.5'\na=$(mariadb -N -e \"SHOW GLOBAL STATUS LIKE 'Slow_queries'\" | cut -f2)\nmariadb -e 'SELECT SLEEP(1)' >/dev/null\nmariadb -e 'SELECT SLEEP(1)' >/dev/null\nb=$(mariadb -N -e \"SHOW GLOBAL STATUS LIKE 'Slow_queries'\" | cut -f2)\necho $((b-a)) > /tmp/slow.txt\ncat /tmp/slow.txt\n\n# 증가량이 2. 하루 중 이 값이 갑자기 늘면 느린 쿼리 로그를 켜고 원인을 찾는다(513 참고)",
-     SHOP59, [chk('증가량이 2 다', '[ "$(cat /tmp/slow.txt)" = 2 ]'), chk('기준이 0.5초 이하다', '[ "$(mariadb -N -e \'SELECT @@global.long_query_time <= 0.5\')" = 1 ]')])
+     SHOP59, [chk('증가량이 맞다', '[ "$(cat /tmp/slow.txt)" = 2 ]'), chk('기준이 0.5초 이하다', '[ "$(mariadb -N -e \'SELECT @@global.long_query_time <= 0.5\')" = 1 ]')])
 # 6
 b.nt('버퍼 풀 적중률 재료 모으기', 'InnoDB 는 자주 쓰는 데이터를 메모리(**버퍼 풀**)에 올려 두고 읽습니다. 읽기 요청 중 **디스크까지 가야 했던 비율**이 낮을수록 좋습니다. 재료가 되는 두 상태값을 저장하세요.\n- `/tmp/requests.txt` : 버퍼 풀에 **논리적으로 읽기를 요청한 횟수** (`Innodb_buffer_pool_read_requests`)\n- `/tmp/reads.txt` : 그중 **메모리에 없어서 디스크에서 읽은 횟수** (`Innodb_buffer_pool_reads`)',
      '요청 수는 `read_requests`, 디스크에서 읽은 수는 `reads` 입니다. 이름이 비슷하니 헷갈리지 마세요.',
@@ -55,7 +55,7 @@ b.nt('Handler 로 전체 훑기와 인덱스 사용 구분', '`Handler_read_rnd_
 b.nt('가장 큰 테이블 찾기', '`shop` 데이터베이스에 테이블이 셋(`orders`, `logs`, `tags`) 있습니다. `information_schema.tables` 의 `data_length`(데이터)와 `index_length`(인덱스) 를 더한 크기가 **가장 큰 테이블의 이름**을 `/tmp/biggest.txt` 에 저장하세요. (이름만)',
      '`SELECT table_name, data_length + index_length FROM information_schema.tables WHERE table_schema=\'shop\'` 에 `ORDER BY ... DESC LIMIT 1` 을 붙입니다.',
      "mariadb -N -e \"SELECT table_name FROM information_schema.tables WHERE table_schema='shop' ORDER BY data_length + index_length DESC LIMIT 1\" > /tmp/biggest.txt\ncat /tmp/biggest.txt\n\n# 파일 시스템(du)을 뒤지지 않아도 SQL 로 테이블별 용량을 볼 수 있다. 용량 관리의 첫 단계",
-     SHOP59, [chk('가장 큰 테이블이 logs 다', '[ "$(cat /tmp/biggest.txt)" = logs ]')])
+     SHOP59, [chk('가장 큰 테이블이 맞다', '[ "$(cat /tmp/biggest.txt)" = logs ]')])
 # 9
 b.choice('performance_schema 는 어떻게 켜나', 'MariaDB 의 `performance_schema` 는 쿼리·락 대기 등을 자세히 모으는 진단 기능입니다. MariaDB 에서 이 기능의 기본 상태와 켜는 방법으로 맞는 것은?', 'MariaDB 와 MySQL 의 기본값이 다릅니다.',
          ['기본은 꺼져 있고, 설정 파일에 performance_schema=ON 을 적고 서버를 재시작해야 켜진다', '기본은 켜져 있고, SET GLOBAL performance_schema=OFF 로 끌 수 있다', '기본은 꺼져 있고, SET GLOBAL performance_schema=ON 으로 바로 켠다', '별도 기능이라 MariaDB 에는 존재하지 않는다'], 0,

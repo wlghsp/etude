@@ -26,7 +26,7 @@ b = SetBuilder(619, 'Swift 접근 제어와 임시 URL: 컨테이너 ACL, 공개
 b.nt('읽기 ACL 읽기', '`/tmp/stat.log` 는 `swift stat photos` 의 출력입니다. `Read ACL` 은 누가 이 컨테이너를 읽을 수 있는지 정합니다. **Read ACL 의 값**을 `/tmp/read_acl.txt` 에 저장하세요. (콜론 뒤 값만, 앞뒤 공백 제외)',
      '`Read ACL:` 줄에서 첫 콜론 뒤의 내용입니다. 값 자체에도 콜론이 들어 있습니다.',
      "grep 'Read ACL' /tmp/stat.log | sed 's/^[^:]*: *//' > /tmp/read_acl.txt\ncat /tmp/read_acl.txt\n\n# .r:* 는 모든 Referer(익명 포함)의 읽기 허용, .rlistings 는 목록 조회 허용이다. 즉 인증 없이 누구나 오브젝트를 읽고 목록도 볼 수 있다",
-     S119, [chk('.r:*,.rlistings 이다', '[ "$(cat /tmp/read_acl.txt)" = ".r:*,.rlistings" ]')])
+     S119, [chk('저장한 값이 맞다', '[ "$(cat /tmp/read_acl.txt)" = ".r:*,.rlistings" ]')])
 b.nt('공개 읽기 켜기', '컨테이너 `docs` 를 **로그인 없이 누구나 오브젝트를 읽을 수 있게(목록 조회는 제외)** 하는 `swift post` 명령 한 줄을 `/tmp/public.txt` 에 적으세요. (실행하지 않습니다)',
      '`swift post` 에는 읽기 ACL 을 지정하는 옵션이 있고, 익명 읽기를 뜻하는 ACL 값이 있습니다.',
      "echo \"swift post -r '.r:*' docs\" > /tmp/public.txt\ncat /tmp/public.txt\n\n# 목록까지 열려면 .rlistings 를 덧붙인다. 개인정보나 내부 파일이 있는 컨테이너에는 절대 쓰지 않는다. 되돌리려면 -r '' 로 비운다",

@@ -39,19 +39,19 @@ b = SetBuilder(612, '가상 NIC 성능: virtio, vhost-net, 멀티큐, 패킷이 
 b.nt('virtio 가 아닌 NIC', '`/tmp/domiflist.log` 는 `virsh domiflist` 의 출력입니다. 에뮬레이션 NIC(`e1000`, `rtl8139` 등)는 virtio 보다 느립니다. **모델이 `virtio` 가 아닌 인터페이스의 이름**을 이름순으로 한 줄에 하나씩 `/tmp/slow_nics.txt` 에 저장하세요. (이름만)',
      '표의 앞 두 줄은 제목입니다. 모델 칸을 조건으로 쓰세요.',
      "cat /tmp/domiflist.log\nawk 'NR>2 && $4!=\"virtio\" {print $1}' /tmp/domiflist.log | sort > /tmp/slow_nics.txt\ncat /tmp/slow_nics.txt\n\n# e1000 같은 에뮬레이션 모델은 실제 하드웨어를 흉내 내느라 호스트 CPU 를 더 쓴다. 게스트에 virtio 드라이버가 있으면 virtio 로 바꾼다(재부팅 필요)",
-     S112, [chk('vnet1, vnet2 이다', '[ "$(tr "\\n" " " < /tmp/slow_nics.txt | xargs)" = "vnet1 vnet2" ]')])
+     S112, [chk('목록이 맞다', '[ "$(tr "\\n" " " < /tmp/slow_nics.txt | xargs)" = "vnet1 vnet2" ]')])
 b.nt('현재 큐 개수 읽기', '`/tmp/ethtool_l.log` 는 게스트에서 본 `ethtool -l eth0` 의 출력입니다. "Pre-set maximums" 는 NIC 가 지원하는 최대 큐 수이고 "Current hardware settings" 는 지금 쓰는 수입니다. **현재 쓰는 Combined 큐 수**를 숫자만 `/tmp/queues.txt` 에 저장하세요.',
      '`Combined` 줄이 두 번 나옵니다. 어느 쪽이 현재 값인지 구분하세요.',
      "cat /tmp/ethtool_l.log\nawk '/Combined/ {v=$2} END {print v}' /tmp/ethtool_l.log > /tmp/queues.txt\ncat /tmp/queues.txt\n\n# 최대 4 인데 1 만 쓰고 있다. vCPU 가 여러 개여도 큐가 1개면 수신 처리가 한 CPU 에 몰린다",
-     S112, [chk('1 이다', '[ "$(tr -d " \\n" < /tmp/queues.txt)" = 1 ]')])
+     S112, [chk('저장한 값이 맞다', '[ "$(tr -d " \\n" < /tmp/queues.txt)" = 1 ]')])
 b.nt('게스트의 큐를 늘리는 명령', '게스트 안에서 `eth0` 의 Combined 큐 수를 **4 로 바꾸는** `ethtool` 명령 한 줄을 `/tmp/set_queues.txt` 에 적으세요. (실행하지 않습니다)',
      '큐(채널) 설정은 ethtool 매뉴얼의 Channel 항목에서 찾아 보세요.',
      "echo 'ethtool -L eth0 combined 4' > /tmp/set_queues.txt\ncat /tmp/set_queues.txt\n\n# 호스트에서 VM 의 NIC 에 queues 를 지정해 둬야 4 까지 올릴 수 있다. 재부팅하면 풀리므로 영구 설정은 네트워크 설정 파일에 넣는다",
-     S112, [chk('ethtool -L 로 eth0 combined 4', 'grep -Eq "^[[:space:]]*(sudo )?ethtool( --set-channels| -L) eth0 combined 4[[:space:]]*$" /tmp/set_queues.txt')])
+     S112, [chk('eth0 의 큐를 4 로 바꾼다', 'grep -Eq "^[[:space:]]*(sudo )?ethtool( --set-channels| -L) eth0 combined 4[[:space:]]*$" /tmp/set_queues.txt')])
 b.nt('NIC XML 을 virtio·멀티큐로', '`/tmp/vm_net.xml` 의 NIC 는 지금 에뮬레이션 모델입니다. **모델을 `virtio` 로 바꾸고**, `<model>` 줄 바로 아래에 **호스트 커널에서 패킷을 처리(vhost)하며 큐를 4개 쓰는** `<driver>` 요소를 추가하세요.',
      '`driver` 요소에는 이름과 큐 수 속성이 있습니다. 이름은 호스트 커널에서 패킷을 처리하는 모듈과 관련됩니다.',
      "sed -i \"s:<model type='e1000'/>:<model type='virtio'/>:\" /tmp/vm_net.xml\nsed -i \"/<model type='virtio'\\/>/a\\\\      <driver name='vhost' queues='4'/>\" /tmp/vm_net.xml\ncat /tmp/vm_net.xml\n\n# queues 를 쓰려면 모델이 virtio 여야 한다. 게스트는 ethtool -L 로 큐를 늘려야 실제로 쓴다",
-     S112, [chk('모델이 virtio 다', 'grep -Eq "<model type=.virtio.\\s*/>" /tmp/vm_net.xml'), chk('e1000 이 남지 않았다', '! grep -q e1000 /tmp/vm_net.xml'), chk('driver 가 vhost, 큐 4 다', r'''grep -v '<!--' /tmp/vm_net.xml | grep -E '<driver' | grep -E "name=['\"]vhost['\"]" | grep -Eq "queues=['\"]4['\"]"'''), chk('driver 가 model 뒤에 있다', '[ "$(grep -n "<driver" /tmp/vm_net.xml | head -1 | cut -d: -f1)" -gt "$(grep -n "<model" /tmp/vm_net.xml | head -1 | cut -d: -f1)" ]')])
+     S112, [chk('모델이 virtio 다', 'grep -Eq "<model type=.virtio.\\s*/>" /tmp/vm_net.xml'), chk('에뮬레이션 모델이 남지 않았다', '! grep -q e1000 /tmp/vm_net.xml'), chk('driver 가 vhost, 큐 4 다', r'''grep -v '<!--' /tmp/vm_net.xml | grep -E '<driver' | grep -E "name=['\"]vhost['\"]" | grep -Eq "queues=['\"]4['\"]"'''), chk('driver 가 model 뒤에 있다', '[ "$(grep -n "<driver" /tmp/vm_net.xml | head -1 | cut -d: -f1)" -gt "$(grep -n "<model" /tmp/vm_net.xml | head -1 | cut -d: -f1)" ]')])
 b.nt('vhost-net 확인', '호스트에서 커널 모듈 `vhost_net` 이 **올라와 있는지** 확인하는 명령 한 줄을 `/tmp/vhost_check.txt` 에 적으세요. (모듈 목록을 보는 명령과 이름 검색)',
      '모듈 목록을 보는 명령의 출력을 걸러 이름을 찾으세요.',
      "echo 'lsmod | grep vhost_net' > /tmp/vhost_check.txt\ncat /tmp/vhost_check.txt\n\n# 출력이 없으면 modprobe vhost_net 으로 올린다. /dev/vhost-net 장치가 있어야 libvirt 가 vhost 를 쓴다",

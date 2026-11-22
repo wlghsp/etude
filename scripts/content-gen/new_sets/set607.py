@@ -54,11 +54,11 @@ b.nt('서버 목록 curl 명령', '앞에서 찾은 nova 엔드포인트의 **`/
 b.nt('Keystone 인증 요청', 'Keystone 에서 토큰을 받는 REST 요청은 `POST` 로 보냅니다. 아래 두 값을 저장하세요.\n- `/tmp/auth_path.txt` : 요청 **URL 경로**(Keystone v3 의 토큰 발급 경로, `/` 로 시작)\n- `/tmp/hdr.txt` : 응답에서 **토큰 값이 실려 오는 헤더 이름**',
      'Keystone v3 API 문서에서 토큰을 발급하는 POST 요청의 경로를 찾아보세요. 토큰은 응답 본문이 아니라 헤더에 들어 있습니다.',
      "echo /v3/auth/tokens > /tmp/auth_path.txt\necho X-Subject-Token > /tmp/hdr.txt\ncat /tmp/auth_path.txt /tmp/hdr.txt\n\n# 요청 본문에 사용자·비밀번호·프로젝트를 JSON 으로 보내면 응답 헤더 X-Subject-Token 에 토큰이 오고 본문에는 카탈로그와 만료 시각이 온다",
-     S107, [chk('경로가 /v3/auth/tokens 다', '[ "$(cat /tmp/auth_path.txt)" = /v3/auth/tokens ]'), chk('헤더가 X-Subject-Token 이다', '[ "$(tr "[:upper:]" "[:lower:]" < /tmp/hdr.txt)" = x-subject-token ]')])
+     S107, [chk('요청 경로가 맞다', '[ "$(cat /tmp/auth_path.txt)" = /v3/auth/tokens ]'), chk('헤더 이름이 맞다', '[ "$(tr "[:upper:]" "[:lower:]" < /tmp/hdr.txt)" = x-subject-token ]')])
 b.nt('JSON 응답에서 서버 세기', '`/tmp/servers.json` 은 서버 목록 API 의 JSON 응답입니다. **서버의 개수**를 숫자만 `/tmp/count.txt` 에, **이름들을 이름순으로 한 줄에 하나씩** `/tmp/names.txt` 에 저장하세요.',
      '`"name"` 키가 서버마다 하나씩 있습니다. `grep -o` 로 값만 뽑고 따옴표를 정리하세요.',
      "cat /tmp/servers.json\ngrep -o '\"name\": \"[^\"]*\"' /tmp/servers.json | cut -d'\"' -f4 | sort > /tmp/names.txt\nwc -l < /tmp/names.txt | tr -d ' ' > /tmp/count.txt\ncat /tmp/count.txt /tmp/names.txt\n\n# 실제로는 jq '.servers[].name' 같은 도구를 쓴다. 응답은 사용자가 속한 프로젝트의 서버만 보여 준다. 관리자는 all_tenants 옵션으로 전체를 본다",
-     S107, [chk('3 개다', '[ "$(cat /tmp/count.txt)" = 3 ]'), chk('이름이 맞다', '[ "$(tr "\\n" " " < /tmp/names.txt | xargs)" = "batch01 db01 web01" ]')])
+     S107, [chk('개수가 맞다', '[ "$(cat /tmp/count.txt)" = 3 ]'), chk('이름이 맞다', '[ "$(tr "\\n" " " < /tmp/names.txt | xargs)" = "batch01 db01 web01" ]')])
 b.choice('CLI 와 API 의 관계', 'openstack 명령(CLI)과 REST API 의 관계로 가장 알맞은 것은?', 'CLI 는 사람이 쓰기 편한 껍데기입니다.',
          ['CLI 는 내부적으로 REST API 를 호출하는 클라이언트이다', 'CLI 와 API 는 서로 다른 데이터베이스를 쓴다', 'API 는 CLI 가 설치된 서버에서만 호출할 수 있다', 'CLI 는 API 와 달리 인증이 필요 없다'], 0,
          'openstack CLI 는 Keystone 에서 토큰을 받아 각 서비스의 REST API 를 호출하는 클라이언트입니다. 같은 일을 curl 로도 할 수 있어 CLI 가 안 될 때 API 로 원인을 좁히기도 합니다.')

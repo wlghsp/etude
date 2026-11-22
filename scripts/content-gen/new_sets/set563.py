@@ -38,12 +38,12 @@ b.nt('키 범위와 위험 명령을 제한한 앱 사용자', '캐시를 쓰는
 b.nt('bind 와 protected-mode 읽기', '서버가 **어느 주소에서 접속을 받는지**는 `bind`, 비밀번호도 없고 bind 도 안 정했는데 외부에서 오는 접속을 **거절하는 안전장치**는 `protected-mode` 입니다. 지금 서버의 두 설정값을 저장하세요. (값만)\n- `/tmp/bind.txt` : `bind` 값\n- `/tmp/pm.txt` : `protected-mode` 값',
      '`redis-cli config get 항목` 은 항목 이름과 값이 두 줄로 나옵니다. `tail -1` 로 값 줄만 고르세요.',
      "redis-cli config get bind | tail -1 > /tmp/bind.txt\nredis-cli config get protected-mode | tail -1 > /tmp/pm.txt\ncat /tmp/bind.txt /tmp/pm.txt\n\n# bind 127.0.0.1 은 같은 서버 안에서만 접속된다. 외부에서 쓰려면 bind 를 바꾸되 반드시 비밀번호·ACL·방화벽과 함께 한다",
-     RBASE, [chk('bind 가 127.0.0.1 이다', '[ "$(cat /tmp/bind.txt)" = 127.0.0.1 ]'), chk('protected-mode 가 yes 다', '[ "$(cat /tmp/pm.txt)" = yes ]')])
+     RBASE, [chk('bind 값이 맞다', '[ "$(cat /tmp/bind.txt)" = 127.0.0.1 ]'), chk('protected-mode 값이 맞다', '[ "$(cat /tmp/pm.txt)" = yes ]')])
 # 6
 b.nt('설정 파일로 영구 적용하기', '`CONFIG SET` 은 재시작하면 사라집니다. **설정 파일** `/tmp/redis.conf` 를 만들어 아래 설정으로 **새 Redis 를 띄우세요.**\n- 포트 `6380`\n- `127.0.0.1` 에서만 접속 받기\n- 비밀번호 `FilePw1`\n- 백그라운드로 실행 (`daemonize yes`)\n\n(기존 서버와 포트가 달라 함께 떠 있어도 됩니다. 서버는 `redis-server 설정파일경로` 로 띄웁니다.)',
      '설정 파일은 한 줄에 `항목 값` 형식입니다. 항목 이름은 `CONFIG GET` 에서 쓰던 것과 같습니다. 접속 확인은 `redis-cli -p 6380 ...` 입니다.',
      "printf 'port 6380\\nbind 127.0.0.1\\nrequirepass FilePw1\\ndaemonize yes\\n' > /tmp/redis.conf\nredis-server /tmp/redis.conf\nsleep 1\nredis-cli -p 6380 ping                    # NOAUTH\nredis-cli -p 6380 -a FilePw1 ping 2>/dev/null   # PONG\n\n# 설정 파일은 재시작 후에도 유지된다. 운영에서는 이 파일의 권한(600)도 제한한다. 비밀번호가 평문으로 들어 있기 때문",
-     RBASE, [chk('설정 파일에 requirepass 가 있다', 'grep -q "^requirepass" /tmp/redis.conf'), chk('6380 서버가 비밀번호 없이는 거절한다', 'redis-cli -p 6380 ping | grep -q NOAUTH'), chk('비밀번호로 PONG 이다', '[ "$(redis-cli -p 6380 -a FilePw1 ping 2>/dev/null)" = PONG ]'), chk('bind 가 127.0.0.1 이다', '[ "$(redis-cli -p 6380 -a FilePw1 config get bind 2>/dev/null | tail -1)" = 127.0.0.1 ]')])
+     RBASE, [chk('설정 파일에 비밀번호 설정이 있다', 'grep -q "^requirepass" /tmp/redis.conf'), chk('6380 서버가 비밀번호 없이는 거절한다', 'redis-cli -p 6380 ping | grep -q NOAUTH'), chk('비밀번호로 PONG 이다', '[ "$(redis-cli -p 6380 -a FilePw1 ping 2>/dev/null)" = PONG ]'), chk('bind 가 127.0.0.1 이다', '[ "$(redis-cli -p 6380 -a FilePw1 config get bind 2>/dev/null | tail -1)" = 127.0.0.1 ]')])
 # 7
 b.nt('안 쓰는 ACL 사용자 정리하기', '`alice`, `bob`, `tmpuser` 세 사용자가 만들어져 있습니다. 임시로 만든 **`tmpuser` 를 삭제**하고, 삭제한 뒤 남아 있는 **사용자 이름 목록**을 `/tmp/users.txt` 에 한 줄에 하나씩 저장하세요. (관리자 비밀번호 `S3cretPw` 로 접속)',
      '`ACL USERS` 는 사용자 이름만 한 줄씩, `ACL LIST` 는 규칙까지 보여 줍니다. 삭제 명령은 `ACL DEL...` 로 시작합니다.',

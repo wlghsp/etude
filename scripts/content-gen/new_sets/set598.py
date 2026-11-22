@@ -45,23 +45,23 @@ b.nt('누락된 PV 의 UUID', '`/tmp/vgs_warn.log` 는 `vgs` 실행 때 나온 �
 b.nt('VG 속성 읽기', '같은 출력의 `Attr` 열 `wz-pn-` 은 VG 의 상태를 글자별로 나타냅니다. **네 번째 글자 `p`** 는 **partial**(일부 PV 누락)을 뜻합니다. `VG` 의 **PV 개수(`#PV`)와 LV 개수(`#LV`)** 를 각각 `/tmp/pv.txt`, `/tmp/lv.txt` 에 숫자만 저장하세요.',
      '`vg0` 로 시작하는 줄에서 두 번째, 세 번째 칸입니다.',
      "grep '^  vg0' /tmp/vgs_warn.log\ngrep '^  vg0' /tmp/vgs_warn.log | awk '{print $2}' > /tmp/pv.txt\ngrep '^  vg0' /tmp/vgs_warn.log | awk '{print $3}' > /tmp/lv.txt\ncat /tmp/pv.txt /tmp/lv.txt\n\n# 3 개의 PV 중 하나가 없다. VG 가 partial 이면 LV 활성화가 거부되거나 데이터 일부를 읽지 못할 수 있다. 쓰기 전에 원인부터 파악한다",
-     S98, [chk('PV 가 3 이다', '[ "$(cat /tmp/pv.txt)" = 3 ]'), chk('LV 가 2 이다', '[ "$(cat /tmp/lv.txt)" = 2 ]')])
+     S98, [chk('PV 수가 맞다', '[ "$(cat /tmp/pv.txt)" = 3 ]'), chk('LV 수가 맞다', '[ "$(cat /tmp/lv.txt)" = 2 ]')])
 b.nt('활성화되지 않은 LV', '`/tmp/lvs_state.log` 는 `lvs` 출력입니다. `Attr` 의 **다섯 번째 글자가 `a`** 이면 활성(active)이고 `-` 이면 비활성입니다. **비활성인 LV 의 이름**을 `/tmp/inactive.txt` 에 저장하세요.',
      '다섯 번째 글자가 `a` 가 아닌 LV 를 찾으세요. 헤더 줄은 제외합니다.',
      "cat /tmp/lvs_state.log\nawk 'NR>1 && substr($3,5,1) != \"a\" {print $1}' /tmp/lvs_state.log > /tmp/inactive.txt\ncat /tmp/inactive.txt\n\n# data LV 는 활성화되지 않아 마운트할 수 없다. 원인(PV 누락 등)을 해결한 뒤 활성화한다",
-     S98, [chk('data 다', '[ "$(cat /tmp/inactive.txt)" = data ]')])
+     S98, [chk('저장한 값이 맞다', '[ "$(cat /tmp/inactive.txt)" = data ]')])
 b.nt('LV 활성화 명령 적기', '`vg0` 의 비활성 LV `data` 를 활성화하는 `lvchange` 명령 한 줄을 `/tmp/activate.txt` 에 적으세요. (샌드박스에는 LVM 이 없어 실행하지 않습니다)',
      '대상은 `VG명/LV명` 으로 적고, 상태를 바꾸는 옵션은 activate 의 약자입니다.',
      "echo 'lvchange -ay vg0/data' > /tmp/activate.txt\ncat /tmp/activate.txt\n\n# VG 가 partial 이면 거부될 수 있다. 데이터 보호가 우선이고 누락 PV 를 먼저 복구한다. 급하면 --activationmode partial 이 있으나 일부 데이터를 읽지 못할 수 있다",
-     S98, [chk('lvchange 명령이고 대상이 vg0/data 다', 'grep -Eq "^[[:space:]]*(sudo )?lvchange( .*)?[ /]vg0/data( .*)?$" /tmp/activate.txt'), chk('활성화(y) 옵션이 있다', 'grep -Eq -- "(-a[ ]?y|--activate[= ]y)( |$)" /tmp/activate.txt')])
+     S98, [chk('명령과 대상이 맞다', 'grep -Eq "^[[:space:]]*(sudo )?lvchange( .*)?[ /]vg0/data( .*)?$" /tmp/activate.txt'), chk('활성화(y) 옵션이 있다', 'grep -Eq -- "(-a[ ]?y|--activate[= ]y)( |$)" /tmp/activate.txt')])
 b.nt('성능 저하 RAID', '`/tmp/boot_md.log` 는 서버를 재부팅한 뒤의 `/proc/mdstat` 입니다. 상태 표기 `[2/1] [U_]` 는 디스크 2 개 중 1 개만 동작합니다. **남아 있는 디스크의 이름**(`sdX1` 형태의 이름, 대괄호 번호 제외)을 `/tmp/alive.txt` 에 저장하세요.',
      '`md0` 줄에서 `raid1` 뒤에 나오는 장치 이름입니다.',
      "cat /tmp/boot_md.log\ngrep '^md0' /tmp/boot_md.log | grep -o 'sd[a-z0-9]*\\[[0-9]*\\]' | cut -d'[' -f1 > /tmp/alive.txt\ncat /tmp/alive.txt\n\n# 미러 한쪽이 빠져 중복이 없다. 나머지 한 디스크가 고장나면 데이터를 잃으니 먼저 백업을 확인하고 새 디스크를 --add 해 재구축한다. auto-read-only 는 처음 쓰기 전까지 읽기 전용이라는 뜻이다",
-     S98, [chk('sdb1 이다', '[ "$(cat /tmp/alive.txt)" = sdb1 ]')])
+     S98, [chk('저장한 값이 맞다', '[ "$(cat /tmp/alive.txt)" = sdb1 ]')])
 b.nt('NFS 서버가 응답하지 않는 증상', '`/tmp/nfs_hang.log` 는 `df -h` 가 멈추는 서버의 점검 기록입니다. 마운트 옵션 중 **응답이 없을 때 계속 기다리게 하는 옵션**과, 커널이 남긴 **응답 없음 메시지가 몇 줄**인지를 저장하세요.\n- `/tmp/opt.txt` : 해당 옵션 (`hard` 또는 `soft` 한 단어)\n- `/tmp/msgs.txt` : `not responding` 메시지 줄 수',
      '마운트 옵션 줄에서 계속 기다리는 쪽을 고르고, `not responding` 이 들어간 줄을 세세요.',
      "cat /tmp/nfs_hang.log\ngrep -o 'hard\\|soft' /tmp/nfs_hang.log | head -1 > /tmp/opt.txt\ngrep -c 'not responding' /tmp/nfs_hang.log > /tmp/msgs.txt\ncat /tmp/opt.txt /tmp/msgs.txt\n\n# hard 마운트는 서버가 돌아올 때까지 무한히 재시도해 df·ls 같은 명령까지 멈춘다. 서버·네트워크를 복구하거나 필요하면 lazy 언마운트(umount -l)로 프로세스를 풀어 준다",
-     S98, [chk('hard 다', '[ "$(cat /tmp/opt.txt)" = hard ]'), chk('2 줄이다', '[ "$(cat /tmp/msgs.txt)" = 2 ]')])
+     S98, [chk('저장한 값이 맞다', '[ "$(cat /tmp/opt.txt)" = hard ]'), chk('줄 수가 맞다', '[ "$(cat /tmp/msgs.txt)" = 2 ]')])
 b.choice('partial VG 에서 하지 말아야 할 일', 'VG 에서 PV 하나가 사라져 `partial` 입니다. 데이터를 지키는 관점에서 하지 말아야 할 일은?', '원인을 모르는 채로 구조를 바꾸면 되돌릴 수 없을 수 있습니다.',
          ['원인을 확인하지 않고 누락 PV 를 VG 에서 강제로 제거한다', '케이블과 컨트롤러 연결 상태를 먼저 확인한다', '가능하면 남은 LV 의 데이터를 먼저 백업한다', '누락 PV 가 돌아왔는지 `pvs` 로 확인한다'], 0,
          '누락 PV 를 강제로 제거(vgreduce --removemissing)하면 그 PV 에 있던 데이터가 영구히 사라질 수 있습니다. 먼저 연결·장치 인식을 확인하고, 백업을 확보한 뒤 단계적으로 복구합니다.')

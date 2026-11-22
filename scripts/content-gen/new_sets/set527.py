@@ -54,7 +54,7 @@ b.nt('가장 메모리를 많이 쓰는 키 찾기', '캐시 메모리가 빠르
      '`redis-cli --scan` 은 모든 키 이름을 한 줄씩 보여 줍니다. 키 이름을 하나씩 순회해 `MEMORY USAGE` 값과 이름을 짝지어 가장 큰 것을 고릅니다. (`redis-cli --bigkeys` 도 참고용으로 쓸 수 있습니다.)',
      "for k in $(redis-cli --scan); do echo \"$(redis-cli memory usage $k) $k\"; done | sort -rn | head -1 | awk '{print $2}' > /tmp/big.txt\ncat /tmp/big.txt\nredis-cli unlink $(cat /tmp/big.txt)\n\n# --bigkeys 는 자료형별로 가장 큰 키를 보여 주고, MEMORY USAGE 는 키 하나의 실제 바이트 수를 잰다",
      R + " && redis-cli eval \"for i=1,50 do redis.call('set','u:'..i,'v') end; redis.call('hset','sess:x','a',1,'b',2,'c',3); for i=1,5000 do redis.call('rpush','cart:7','item'..i) end\" 0 >/dev/null",
-     [chk('가장 큰 키 이름이 저장되었다', '[ "$(cat /tmp/big.txt)" = cart:7 ]'), chk('큰 키가 삭제되었다', '[ "$(redis-cli exists cart:7)" = 0 ]'), chk('나머지 51개 키가 남아 있다', '[ "$(redis-cli dbsize)" = 51 ]')])
+     [chk('가장 큰 키 이름이 저장되었다', '[ "$(cat /tmp/big.txt)" = cart:7 ]'), chk('큰 키가 삭제되었다', '[ "$(redis-cli exists cart:7)" = 0 ]'), chk('나머지 키는 남아 있다', '[ "$(redis-cli dbsize)" = 51 ]')])
 b.choice('--hotkeys 가 에러를 낼 때', '특정 키에 요청이 몰리는 hot key 를 찾으려고 `redis-cli --hotkeys` 를 실행했더니 "An LFU maxmemory policy is not selected" 라는 에러가 났습니다. 어떻게 해석할까요?',
          '메시지에 나온 LFU 가 무엇의 약자인지, 어느 설정과 관련 있는지 읽어 보세요.',
          ['접근 빈도를 기록하는 LFU 계열 `maxmemory-policy`(예: `allkeys-lfu`)일 때만 `--hotkeys` 를 쓸 수 있다', 'Redis 서버가 꺼져 있다', '`--hotkeys` 는 읽기 전용 계정에서만 동작한다', '키가 하나도 없어서 나는 에러다'], 0,

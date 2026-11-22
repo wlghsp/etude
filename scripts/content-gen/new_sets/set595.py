@@ -50,15 +50,15 @@ b.nt('접속 포털의 주소', '같은 `/tmp/iscsi_session.log` 에서 타깃�
 b.nt('multipath 에서 장애 경로', '`/tmp/multipath.log` 는 `multipath -ll` 의 출력입니다. 장치로 가는 경로 하나가 `failed faulty` 입니다. **장애인 경로의 장치 이름**(`sdc` 처럼)을 `/tmp/failed_path.txt` 에 저장하세요.',
      '`failed` 가 들어간 줄에서 장치 이름 칸을 찾으세요.',
      "cat /tmp/multipath.log\ngrep 'failed' /tmp/multipath.log | awk '{print $3}' > /tmp/failed_path.txt\ncat /tmp/failed_path.txt\n\n# 경로 하나가 끊겨도 다른 경로(sdb, active ready)로 I/O 가 계속된다. 하지만 이제 중복이 없으니 끊긴 경로를 빨리 복구해야 한다",
-     S95, [chk('sdc 다', '[ "$(cat /tmp/failed_path.txt)" = sdc ]')])
+     S95, [chk('저장한 값이 맞다', '[ "$(cat /tmp/failed_path.txt)" = sdc ]')])
 b.nt('NFS export 의 허용 대상', '`/tmp/showmount.log` 는 NFS 서버의 `showmount -e` 출력입니다. **`/backup` 을 마운트할 수 있도록 허용된 대상**(두 번째 칸)을 `/tmp/allowed.txt` 에 저장하세요. (값만)',
      '경로로 시작하는 줄에서 두 번째 칸입니다.',
      "cat /tmp/showmount.log\ngrep '^/backup' /tmp/showmount.log | awk '{print $2}' > /tmp/allowed.txt\ncat /tmp/allowed.txt\n\n# 192.0.2.0/24 는 이 대역 전체, 호스트 하나만 허용(198.51.100.10), * 는 모두 허용이다. access denied 는 접속하는 클라이언트 주소가 이 목록에 없을 때 난다",
-     S95, [chk('198.51.100.10 이다', '[ "$(cat /tmp/allowed.txt)" = 198.51.100.10 ]')])
+     S95, [chk('저장한 값이 맞다', '[ "$(cat /tmp/allowed.txt)" = 198.51.100.10 ]')])
 b.nt('Stale file handle 줄 찾기', '`/tmp/nfs_errors.log` 에는 NFS 마운트 관련 오류 세 가지가 있습니다. **`Stale file handle` 이 나온 줄이 어떤 명령 다음에 나왔는지**, 그 **명령의 대상 파일 경로**를 `/tmp/stale_path.txt` 에 저장하세요. (경로 전체, 값만)',
      '오류 줄 바로 위의 명령 줄(`$` 로 시작)을 보세요.',
      "cat /tmp/nfs_errors.log\ngrep -B1 'Stale file handle' /tmp/nfs_errors.log | head -1 | awk '{print $3}' > /tmp/stale_path.txt\ncat /tmp/stale_path.txt\n\n# Stale 은 서버에서 파일이나 디렉터리가 지워지거나 export 가 바뀌어 클라이언트가 가진 핸들이 무효가 된 것이다. 보통 언마운트 후 다시 마운트하면 해결된다",
-     S95, [chk('/mnt/data/report.txt 다', '[ "$(cat /tmp/stale_path.txt)" = /mnt/data/report.txt ]')])
+     S95, [chk('저장한 값이 맞다', '[ "$(cat /tmp/stale_path.txt)" = /mnt/data/report.txt ]')])
 b.nt('iSCSI 로그인 명령 적기', '`discovery` 로 찾은 타깃에 **로그인**(접속)하는 `iscsiadm` 명령 한 줄을 `/tmp/login.txt` 에 적으세요. 타깃은 `iqn.2026-11.com.example:storage.disk1`, 포털은 `192.0.2.50` 입니다. (샌드박스에는 iSCSI 가 없어 실행하지 않습니다)',
      'iscsiadm 의 모드·타깃·포털·동작 옵션을 `man iscsiadm` 의 node 모드 예시에서 찾아보세요.',
      "echo 'iscsiadm -m node -T iqn.2026-11.com.example:storage.disk1 -p 192.0.2.50 --login' > /tmp/login.txt\ncat /tmp/login.txt\n\n# 로그인하면 서버의 LUN 이 새 블록 장치(sdX)로 보인다. 그 뒤 파티션·파일시스템은 클라이언트가 직접 만든다. 같은 LUN 을 여러 서버가 동시에 마운트하면 안 된다",

@@ -33,7 +33,7 @@ b = SetBuilder(609, '스토리지 풀에서 볼륨까지 한 번에: 풀 만들�
 b.nt('자동 시작이 꺼진 활성 풀', '`/tmp/pool_list.log` 는 `virsh pool-list --all` 의 출력입니다. 지금은 시작돼 있지만 **서버를 재부팅하면 시작되지 않을 풀**(상태 active, 자동 시작 no)의 이름을 `/tmp/pool_noauto.txt` 에 저장하세요. (이름만)',
      '상태 칸과 자동 시작 칸을 함께 보세요. 두 조건을 모두 만족하는 줄은 하나입니다.',
      "cat /tmp/pool_list.log\nawk '$2==\"active\" && $3==\"no\" {print $1}' /tmp/pool_list.log > /tmp/pool_noauto.txt\ncat /tmp/pool_noauto.txt\n\n# images 는 이미 꺼져 있고(inactive) default 는 자동 시작이 켜져 있다. backup 은 재부팅 뒤 꺼진 채로 남아, 그 풀의 볼륨을 쓰는 VM 이 시작에 실패한다",
-     S109, [chk('backup 이다', '[ "$(cat /tmp/pool_noauto.txt)" = backup ]')])
+     S109, [chk('저장한 값이 맞다', '[ "$(cat /tmp/pool_noauto.txt)" = backup ]')])
 b.nt('디렉터리 풀 정의와 시작', '`/data/images` 디렉터리를 쓰는 디렉터리형 풀 `images` 를 **정의하고, 시작하고, 서버 부팅 때 자동 시작되게** 하는 `virsh` 명령을 `/tmp/pool_cmds.txt` 에 한 줄에 하나씩 적으세요. (샌드박스에는 libvirt 가 없어 실행하지 않습니다. 줄 순서는 정의가 먼저여야 합니다)',
      '인자 순서는 `virsh help` 로 확인하세요. 시작과 자동 시작은 각각 별도의 하위 명령입니다.',
      "printf '%s\\n' 'virsh pool-define-as images dir --target /data/images' 'virsh pool-start images' 'virsh pool-autostart images' > /tmp/pool_cmds.txt\ncat /tmp/pool_cmds.txt\n\n# 정의만 하면 풀은 inactive 다. 시작(pool-start)과 자동 시작(pool-autostart)은 별개의 설정이다. 디렉터리가 없으면 pool-build 가 먼저 필요하다",
@@ -44,15 +44,15 @@ b.nt('디렉터리 풀 정의와 시작', '`/data/images` 디렉터리를 쓰는
 b.nt('볼륨 만들기', '풀 `images` 안에 크기 20GiB 의 qcow2 형식 볼륨 `web01.qcow2` 를 만드는 `virsh` 명령 한 줄을 `/tmp/vol_create.txt` 에 적으세요.',
      '볼륨 하위 명령은 `vol-` 로 시작합니다. 인자 순서는 `virsh help` 로 확인하세요.',
      "echo 'virsh vol-create-as images web01.qcow2 20G --format qcow2' > /tmp/vol_create.txt\ncat /tmp/vol_create.txt\n\n# 용량만 주면 기본 형식은 raw 다. qcow2 로 쓰려면 --format 을 명시한다. 만든 볼륨은 vol-list images 로 확인한다",
-     S109, [chk('vol-create-as 로 만든다', 'grep -Eq "virsh( (-c|--connect)[ =]?[^ ]+)? vol-create-as( |$)" /tmp/vol_create.txt'), chk('풀과 볼륨 이름이다', 'grep -Eq "(^|[[:space:]=])images([[:space:]]|$)" /tmp/vol_create.txt && grep -Eq "(^|[[:space:]=])web01\\.qcow2([[:space:]]|$)" /tmp/vol_create.txt'), chk('용량이 20GiB 다', 'grep -Eq "(^|[[:space:]=])(20G|20GiB|21474836480)([[:space:]]|$)" /tmp/vol_create.txt'), chk('qcow2 형식이다', 'grep -Eq -- "--format[ =]qcow2" /tmp/vol_create.txt')])
+     S109, [chk('볼륨 생성 명령이다', 'grep -Eq "virsh( (-c|--connect)[ =]?[^ ]+)? vol-create-as( |$)" /tmp/vol_create.txt'), chk('풀과 볼륨 이름이다', 'grep -Eq "(^|[[:space:]=])images([[:space:]]|$)" /tmp/vol_create.txt && grep -Eq "(^|[[:space:]=])web01\\.qcow2([[:space:]]|$)" /tmp/vol_create.txt'), chk('용량이 20GiB 다', 'grep -Eq "(^|[[:space:]=])(20G|20GiB|21474836480)([[:space:]]|$)" /tmp/vol_create.txt'), chk('qcow2 형식이다', 'grep -Eq -- "--format[ =]qcow2" /tmp/vol_create.txt')])
 b.nt('VM 에 볼륨을 영구로 붙이기', '만든 볼륨 `/data/images/web01.qcow2` 를 실행 중인 VM `db01` 에 디스크 `vdb` 로 붙이되, **VM 을 껐다 켜도 유지되고 형식이 qcow2 로 인식되게** 하는 `virsh` 명령 한 줄을 `/tmp/attach.txt` 에 적으세요.',
      '인자 순서는 `virsh help` 로 확인하세요. 영구 반영과 이미지 형식을 지정하는 옵션이 필요합니다.',
      "echo 'virsh attach-disk db01 /data/images/web01.qcow2 vdb --persistent --subdriver qcow2' > /tmp/attach.txt\ncat /tmp/attach.txt\n\n# --subdriver qcow2 를 빼면 qcow2 파일이 raw 로 붙어 게스트가 읽지 못한다. --persistent 가 없으면 실행 중인 VM 에만 붙고 재부팅하면 사라진다. 여러 VM 이 한 이미지를 동시에 쓰면 데이터가 깨지므로 붙이기 전에 다른 VM 이 쓰는지 확인한다",
-     S109, [chk('attach-disk 로 붙인다', 'grep -Eq "virsh( (-c|--connect)[ =]?[^ ]+)? attach-disk db01 /data/images/web01\\.qcow2 vdb( |$)" /tmp/attach.txt'), chk('영구 옵션이 있다', 'grep -Eq -- "--(persistent|config)" /tmp/attach.txt')])
+     S109, [chk('디스크 연결 명령이다', 'grep -Eq "virsh( (-c|--connect)[ =]?[^ ]+)? attach-disk db01 /data/images/web01\\.qcow2 vdb( |$)" /tmp/attach.txt'), chk('영구 옵션이 있다', 'grep -Eq -- "--(persistent|config)" /tmp/attach.txt')])
 b.nt('쓰이지 않는 볼륨 찾기', '`/tmp/vol_list.log` 는 풀의 `vol-list`, `/tmp/blk.log` 는 모든 VM 의 `domblklist` 를 이어 붙인 출력입니다. **어느 VM 에도 붙어 있지 않은 볼륨의 이름**을 `/tmp/unused.txt` 에 저장하세요. (이름만)',
      '볼륨 목록의 경로가 디스크 목록에 있는지 하나씩 대조하세요.',
      "for p in $(awk 'NR>2 {print $2}' /tmp/vol_list.log); do grep -q \"$p\" /tmp/blk.log || basename \"$p\"; done > /tmp/unused.txt\ncat /tmp/unused.txt\n\n# 실제 정리 전에는 VM 정의 XML 과 스냅샷 백킹 체인도 확인한다. 목록에 없어도 다른 호스트의 VM 이 쓸 수 있다",
-     S109, [chk('old.qcow2 다', '[ "$(cat /tmp/unused.txt)" = old.qcow2 ]')])
+     S109, [chk('저장한 값이 맞다', '[ "$(cat /tmp/unused.txt)" = old.qcow2 ]')])
 b.choice('풀을 멈추면', '`virsh pool-destroy images` 를 실행했습니다. 결과로 알맞은 것은?', '이름은 파괴처럼 보이지만 풀의 상태를 바꾸는 명령입니다.',
          ['풀이 inactive 가 되고 풀 안의 파일은 디스크에 그대로 남는다', '풀과 풀 안의 모든 볼륨 파일이 디스크에서 삭제된다', '풀 정의가 사라져 다시 시작할 수 없게 된다', '풀 안의 볼륨을 쓰는 VM 이 자동으로 다른 풀로 옮겨진다'], 0,
          'pool-destroy 는 풀을 중지(inactive)할 뿐 파일을 지우지 않습니다. 정의까지 없애려면 pool-undefine 이 필요하고, 파일 삭제는 vol-delete 가 하고 pool-delete 는 대상 디렉터리 자체를 지웁니다. 중지된 풀의 볼륨을 쓰는 VM 은 시작하지 못합니다.')

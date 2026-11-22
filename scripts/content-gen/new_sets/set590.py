@@ -25,32 +25,32 @@ b = SetBuilder(590, 'IPv6 기초: 주소 표기·축소, link-local 과 전역 �
 b.nt('루프백의 IPv6 주소', '`ip -6 addr show lo` 는 `lo` 의 IPv6 주소를 보여 줍니다. IPv6 의 루프백 주소(자기 자신)를 **접두어 길이 포함**해서(`주소/길이`) `/tmp/lo6.txt` 에 저장하세요.',
      '`inet6` 으로 시작하는 줄의 둘째 칸입니다.',
      "ip -6 addr show lo\nip -6 addr show lo | grep inet6 | awk '{print $2}' | head -1 > /tmp/lo6.txt\ncat /tmp/lo6.txt\n\n# IPv6 루프백은 ::1 이고 접두어는 /128(주소 하나)이다. IPv4 의 127.0.0.1 에 해당한다",
-     S90, [chk('::1/128 이다', '[ "$(cat /tmp/lo6.txt)" = "::1/128" ]')])
+     S90, [chk('저장한 값이 맞다', '[ "$(cat /tmp/lo6.txt)" = "::1/128" ]')])
 # 2
 b.nt('ping -6 으로 확인', '자기 자신의 IPv6 주소로 응답이 오는지 **3번** 보내 보고, **받은 응답 수**를 숫자만 `/tmp/recv.txt` 에 저장하세요. (IPv4 가 아니라 IPv6 로 보내야 합니다)',
      '`ping` 에 주소 체계를 고르는 옵션과 횟수를 정하는 옵션이 있습니다. 요약 줄의 `received` 앞 숫자를 뽑으세요.',
      "ping -6 -c 3 ::1\nping -6 -c 3 ::1 | grep -o '[0-9]* received' | cut -d' ' -f1 > /tmp/recv.txt\ncat /tmp/recv.txt\n\n# ping6 도 같은 동작이다. IPv6 에서는 ICMPv6 가 이웃 탐색(NDP) 등에 필수라 무조건 차단하면 통신이 깨진다",
-     S90, [chk('3 이다', '[ "$(cat /tmp/recv.txt)" = 3 ]')])
+     S90, [chk('저장한 값이 맞다', '[ "$(cat /tmp/recv.txt)" = 3 ]')])
 # 3
 b.nt('주소를 가장 짧게 쓰기', 'IPv6 주소는 앞자리 0 을 생략하고, 연속된 0 묶음을 `::` 로 **한 번만** 줄여 쓸 수 있습니다. `2001:0db8:0000:0000:0000:0000:0000:0001` 을 **가장 짧은 표기**로 `/tmp/short.txt` 에 저장하세요. (소문자)',
      '각 묶음 앞의 0 은 지우고, 모두 0 인 묶음이 이어진 가장 긴 구간을 `::` 하나로 바꾸세요.',
      "echo '2001:db8::1' > /tmp/short.txt\ncat /tmp/short.txt\n\n# 0 묶음이 두 군데 이상 있으면 가장 긴 쪽을 ::로 줄이고 :: 는 주소 안에 한 번만 쓸 수 있다. 2001:db8::/32 는 문서용 대역이다",
-     S90, [chk('2001:db8::1 이다', '[ "$(cat /tmp/short.txt)" = "2001:db8::1" ]')])
+     S90, [chk('저장한 값이 맞다', '[ "$(cat /tmp/short.txt)" = "2001:db8::1" ]')])
 # 4
 b.nt('link-local 주소 찾기', '`/tmp/ip6.log` 는 서버의 `ip -6 addr` 출력 일부입니다. `fe80::/10` 으로 시작하는 **link-local 주소**는 같은 링크 안에서만 쓰이고 라우터를 넘지 못합니다. 이 서버의 link-local 주소를 **접두어 길이 없이** `/tmp/ll.txt` 에 저장하세요.',
      '`scope link` 가 붙은 줄을 찾고, 주소에서 `/` 뒤를 떼세요.',
      "cat /tmp/ip6.log\ngrep 'scope link' /tmp/ip6.log | awk '{print $2}' | cut -d/ -f1 > /tmp/ll.txt\ncat /tmp/ll.txt\n\n# link-local 은 인터페이스를 켜면 자동으로 생긴다. 이웃 탐색과 라우터 광고, 기본 게이트웨이 지정에 쓰인다. 다른 대역으로는 전달되지 않는다",
-     S90, [chk('fe80::5054:ff:fe12:3456 이다', '[ "$(cat /tmp/ll.txt)" = "fe80::5054:ff:fe12:3456" ]')])
+     S90, [chk('저장한 값이 맞다', '[ "$(cat /tmp/ll.txt)" = "fe80::5054:ff:fe12:3456" ]')])
 # 5
 b.nt('전역 주소 개수', '같은 `/tmp/ip6.log` 에서 인터넷·사내망에서 통하는 **전역(global) 주소**가 **몇 개**인지 숫자만 `/tmp/global.txt` 에 저장하세요. 이 서버의 `eth0` 에는 고정 주소와 자동 설정된 주소가 함께 있습니다.',
      '`scope global` 이 붙은 줄을 세세요. `scope link` 는 제외합니다.',
      "grep -c 'scope global' /tmp/ip6.log > /tmp/global.txt\ncat /tmp/global.txt\n\n# 한 인터페이스에 IPv6 주소가 여러 개인 것은 정상이다. dynamic 은 라우터 광고(SLAAC)로 자동 생성된 주소다",
-     S90, [chk('2 이다', '[ "$(cat /tmp/global.txt)" = 2 ]')])
+     S90, [chk('저장한 값이 맞다', '[ "$(cat /tmp/global.txt)" = 2 ]')])
 # 6
 b.nt('기본 게이트웨이는 link-local', '`/tmp/route6.log` 는 `ip -6 route` 의 출력입니다. IPv6 의 기본 경로는 라우터의 **link-local 주소**를 게이트웨이로 가리키는 경우가 많습니다. 기본 경로(`default`)의 **게이트웨이 주소**를 `/tmp/gw6.txt` 에 저장하세요. (주소만)',
      '`default` 줄에서 `via` 바로 다음 칸입니다.',
      "cat /tmp/route6.log\ngrep '^default' /tmp/route6.log | awk '{print $3}' > /tmp/gw6.txt\ncat /tmp/gw6.txt\n\n# fe80::1 은 같은 링크의 라우터다. link-local 주소는 인터페이스마다 겹칠 수 있어 dev eth0 와 함께 읽어야 의미가 정해진다",
-     S90, [chk('fe80::1 이다', '[ "$(cat /tmp/gw6.txt)" = "fe80::1" ]')])
+     S90, [chk('저장한 값이 맞다', '[ "$(cat /tmp/gw6.txt)" = "fe80::1" ]')])
 # 7
 b.choice('NDP 와 ARP', 'IPv4 에서 같은 링크의 상대 MAC 주소를 알아내는 데 ARP 를 씁니다. IPv6 에서 이 역할을 하는 것은?', '이름에 이웃(neighbor)이 들어가는 프로토콜입니다.',
          ['ICMPv6 기반의 이웃 탐색(NDP)', 'DHCPv6 서버가 MAC 주소를 알려 준다', '브로드캐스트로 보내는 ARP 요청 그대로 사용', 'DNS 서버가 MAC 주소를 알려 준다'], 0,

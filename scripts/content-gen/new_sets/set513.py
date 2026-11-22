@@ -55,14 +55,14 @@ b.nt('EXPLAIN: 전체를 훑고 있다', '폭주한 원인은 `shop` 의 `orders
      '`mariadb -N shop -e "EXPLAIN SELECT ..."` 의 출력은 탭으로 구분된 열입니다. `cut -f 번호` 로 필요한 열만 뽑으세요. 열 순서는 `\\G` 로 보면 알 수 있습니다.',
      "mariadb -N shop -e 'EXPLAIN SELECT * FROM orders WHERE customer_id = 77' | cut -f4 > /tmp/type.txt\nmariadb -N shop -e 'EXPLAIN SELECT * FROM orders WHERE customer_id = 77' | cut -f9 > /tmp/rows.txt\ncat /tmp/type.txt /tmp/rows.txt\n\n# type=ALL 이고 rows 가 테이블 전체 행 수와 비슷하면 인덱스를 못 타고 다 읽는 중이다",
      SHOP13,
-     [chk('type 이 ALL 이다', '[ "$(cat /tmp/type.txt)" = ALL ]'),
-      chk('rows 가 20만 이상이다', '[ "$(cat /tmp/rows.txt)" -ge 200000 ]')])
+     [chk('type 값이 맞다', '[ "$(cat /tmp/type.txt)" = ALL ]'),
+      chk('rows 값이 맞다', '[ "$(cat /tmp/rows.txt)" -ge 200000 ]')])
 # 4 -------------------------------------------------------------
 b.nt('인덱스로 고치고 EXPLAIN 으로 확인', '`shop.orders` 에는 `customer_id` 인덱스가 없어 고객 한 명의 주문을 찾을 때마다 30만 건을 모두 읽습니다. 인덱스를 만들어 `SELECT * FROM orders WHERE customer_id = 77` 이 **인덱스를 타게** 고치세요. 데이터(30만 건)는 그대로 둡니다.\n\n(큰 운영 테이블에서 인덱스를 만들면 시간이 걸리고 디스크도 씁니다. 사용이 적은 시간에 합니다.)',
      '`CREATE INDEX 이름 ON 테이블 (컬럼)` 입니다. 만든 뒤 `EXPLAIN` 의 `type` 과 `key` 열이 어떻게 바뀌는지 직접 확인하세요.',
      "mariadb shop -e 'CREATE INDEX idx_orders_customer ON orders (customer_id)'\nmariadb shop -e 'EXPLAIN SELECT * FROM orders WHERE customer_id = 77'\n\n# 이제 type=ref, rows 는 수백 건으로 줄어든다. 인덱스는 조회를 빠르게 하는 대신 쓰기와 용량 비용이 든다",
      SHOP13,
-     [chk('EXPLAIN type 이 ref 다', '[ "$(mariadb -N shop -e \'EXPLAIN SELECT * FROM orders WHERE customer_id = 77\' | cut -f4)" = ref ]'),
+     [chk('EXPLAIN type 이 인덱스를 쓴다', '[ "$(mariadb -N shop -e \'EXPLAIN SELECT * FROM orders WHERE customer_id = 77\' | cut -f4)" = ref ]'),
       chk('읽는 행이 5000 이하다', '[ "$(mariadb -N shop -e \'EXPLAIN SELECT * FROM orders WHERE customer_id = 77\' | cut -f9)" -le 5000 ]'),
       chk('주문 30만 건이 그대로다', '[ "$(mariadb -N shop -e \'SELECT COUNT(*) FROM orders\')" = 300000 ]')])
 # 5 -------------------------------------------------------------
@@ -87,8 +87,8 @@ b.nt('디스크가 찬다: 용량 먹는 곳 찾기', '서버의 데이터 디�
      '`du -sk 경로/*/` 는 디렉터리별 합계를 킬로바이트로 보여 줍니다. `sort -n` 으로 정렬하고, 파일은 `ls -S`(큰 순서 정렬)가 편합니다.',
      "du -sk /var/lib/mysql/*/ | sort -n\ndu -sk /var/lib/mysql/*/ | sort -n | tail -1 | awk '{print $2}' | xargs basename > /tmp/big_db.txt\nls -S /var/lib/mysql/$(cat /tmp/big_db.txt) | head -1 > /tmp/big_file.txt\ncat /tmp/big_db.txt /tmp/big_file.txt\n\n# 어디가 큰지 모르면 du 로 위에서부터 좁혀 간다. InnoDB 는 테이블마다 .ibd 파일이 하나다",
      BIG13,
-     [chk('가장 큰 DB 가 archive 다', '[ "$(cat /tmp/big_db.txt)" = archive ]'),
-      chk('가장 큰 파일이 events_log.ibd 다', '[ "$(cat /tmp/big_file.txt)" = events_log.ibd ]')])
+     [chk('가장 큰 DB 가 맞다', '[ "$(cat /tmp/big_db.txt)" = archive ]'),
+      chk('가장 큰 파일이 맞다', '[ "$(cat /tmp/big_file.txt)" = events_log.ibd ]')])
 # 8 -------------------------------------------------------------
 b.nt('binlog 가 쌓였다: PURGE 로 정리', '연습용 서버(소켓 `/tmp/lab/mysql.sock`, 파일 `/tmp/lab/binlog.*`)의 이진 로그(binlog)가 다섯 개 쌓였습니다. 보관 기간 설정이 없어 계속 쌓여 디스크를 채우는 중입니다. 다음 두 가지를 하세요.\n1. **가장 최근 binlog 두 개만 남기고** 나머지를 삭제 (서버가 알고 있는 방식으로)\n2. 재발 방지로 보관 기간을 **3일(259200초)** 로 설정 (서버 실행 중에 적용)\n\n(binlog 파일을 `rm` 으로 직접 지우면 서버의 목록(index)과 어긋나므로 쓰지 않습니다.)',
      '`SHOW BINARY LOGS;` 로 파일 목록을 먼저 보세요. 정리 명령은 `PURGE BINARY LOGS` 이고, 보관 기간 변수 이름은 `SHOW VARIABLES LIKE \'%expire%\';` 로 찾습니다. 접속은 `mariadb -S /tmp/lab/mysql.sock` 입니다.',
@@ -104,7 +104,7 @@ b.nt('오래된 행을 지웠는데 디스크가 안 줄어든다', '`archive` �
      "mariadb -e 'DELETE FROM archive.events_log WHERE id <= 180000'\nls -l /var/lib/mysql/archive/events_log.ibd\nmariadb -e 'OPTIMIZE TABLE archive.events_log'\nls -l /var/lib/mysql/archive/events_log.ibd\n\n# DELETE 후에는 파일 크기가 그대로. OPTIMIZE TABLE(테이블 재구성)로 빈 공간을 돌려받는다. 재구성 중에는 임시로 디스크를 더 쓰니 여유 공간이 있을 때 한다",
      BIG13,
      [chk('남은 행이 20000건이다', '[ "$(mariadb -N -e \'SELECT COUNT(*) FROM archive.events_log\')" = 20000 ]'),
-      chk('가장 오래된 행이 180001 이다', '[ "$(mariadb -N -e \'SELECT MIN(id) FROM archive.events_log\')" = 180001 ]'),
+      chk('가장 오래된 행이 맞다', '[ "$(mariadb -N -e \'SELECT MIN(id) FROM archive.events_log\')" = 180001 ]'),
       chk('파일이 20MB 미만이다', '[ "$(stat -c %s /var/lib/mysql/archive/events_log.ibd)" -lt 20000000 ]')])
 # 10 객관식 ------------------------------------------------------
 b.choice('Errcode: 28 은 무슨 뜻일까', '큰 `GROUP BY` 쿼리를 돌리다가 아래 오류가 났습니다.\n\n`ERROR 3 (HY000): Error writing file \'/tmp/MYabc123\' (Errcode: 28 "No space left on device")`\n\n가장 알맞은 해석은 무엇인가요?', '오류 번호가 아니라 메시지 속 파일 경로와 `No space left` 에 주목하세요.',

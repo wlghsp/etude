@@ -31,11 +31,11 @@ b = SetBuilder(605, '브리지 네트워크로 VM 연결하기: 포트 읽기, �
 b.nt('브리지에 연결된 포트', '`/tmp/bridge_link.log` 는 `bridge link` 의 출력입니다. `master br0` 가 붙은 장치가 브리지 `br0` 의 포트입니다. **포트 장치 이름을 이름순으로 한 줄에 하나씩** `/tmp/ports.txt` 에 저장하세요. (이름만)',
      '각 줄의 둘째 칸에서 콜론을 떼세요.',
      "cat /tmp/bridge_link.log\nawk '{print $2}' /tmp/bridge_link.log | tr -d ':' | sort > /tmp/ports.txt\ncat /tmp/ports.txt\n\n# eth0 은 물리 NIC, vnet0·vnet1 은 VM 의 가상 NIC(tap)다. 브리지는 이 포트들을 하나의 L2 네트워크로 묶는 가상 스위치다",
-     S105, [chk('eth0 vnet0 vnet1 이다', '[ "$(tr "\\n" " " < /tmp/ports.txt | xargs)" = "eth0 vnet0 vnet1" ]')])
+     S105, [chk('포트 목록이 맞다', '[ "$(tr "\\n" " " < /tmp/ports.txt | xargs)" = "eth0 vnet0 vnet1" ]')])
 b.nt('IP 가 붙은 인터페이스', '`/tmp/ip_addr.log` 는 `ip -br addr` 의 출력입니다. 물리 NIC 를 브리지에 넣으면 **서버의 IP 주소는 브리지로 옮겨 가야** 합니다. 이 서버에서 **IPv4 주소(예: `192.0.2.50/24`)가 붙어 있는 인터페이스 이름**을 `/tmp/ip_if.txt` 에 저장하세요. (이름만)',
      '`UP` 이후 칸에 주소가 있는 줄을 찾으세요. 루프백 `lo` 는 제외합니다.',
      "cat /tmp/ip_addr.log\ngrep -E '[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+/' /tmp/ip_addr.log | grep -v '^lo' | awk '{print $1}' > /tmp/ip_if.txt\ncat /tmp/ip_if.txt\n\n# eth0 은 포트가 되어 주소를 잃고 br0 가 주소를 가진다. 이 이동을 하지 않으면 서버가 네트워크에서 사라져 원격 접속이 끊긴다",
-     S105, [chk('br0 다', '[ "$(cat /tmp/ip_if.txt)" = br0 ]')])
+     S105, [chk('저장한 값이 맞다', '[ "$(cat /tmp/ip_if.txt)" = br0 ]')])
 b.nt('브리지 만들기 명령', '`ip` 명령으로 브리지 `br0` 를 **만들고 올리는(up)** 명령 두 줄을 `/tmp/br_create.txt` 에 한 줄에 하나씩 적으세요. (샌드박스에는 네트워크 설정 권한이 없어 실행하지 않습니다)',
      '링크를 추가할 때 종류(`type`)를 지정합니다. 올리는 것은 별도의 명령입니다.',
      "printf '%s\\n' 'ip link add br0 type bridge' 'ip link set br0 up' > /tmp/br_create.txt\ncat /tmp/br_create.txt\n\n# 이렇게 만든 브리지는 재부팅하면 사라진다. 영구 설정은 netplan·NetworkManager 에 적는다",
@@ -51,7 +51,7 @@ b.nt('VM 의 NIC 를 브리지로', '`/tmp/vm_net.xml` 은 VM 의 `<interface>` 
 b.nt('안전하게 NIC 를 브리지에 편입', '원격(SSH)으로 접속한 서버의 `eth0` 를 브리지 `br0` 에 편입하려 합니다. libvirt 는 변경을 시험하고 **문제가 생기면 되돌릴 수 있게** 하는 기능이 있습니다. 순서대로 **변경 시작 → `eth0` 를 `br0` 에 브리지로 구성 → 변경 확정** 하는 `virsh` 명령 세 줄을 `/tmp/iface.txt` 에 한 줄에 하나씩 적으세요.',
      '`virsh` 의 인터페이스 관련 하위 명령은 `iface-` 로 시작합니다. 시작, 브리지 구성, 확정에 각각 해당하는 이름이 있습니다.',
      "printf '%s\\n' 'virsh iface-begin' 'virsh iface-bridge eth0 br0' 'virsh iface-commit' > /tmp/iface.txt\ncat /tmp/iface.txt\n\n# iface-begin 은 현재 설정의 복구점을 만든다. 확정(commit) 전에는 iface-rollback 으로 이전 설정으로 돌릴 수 있다. 단 netcf 기반 인터페이스 드라이버가 있는 환경에서만 동작하며 최신 배포판에서는 netplan·NetworkManager 로 같은 구성을 한다",
-     S105, [chk('세 명령이 모두 있다', r'''grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? iface-begin[[:space:]]*$" /tmp/iface.txt && grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? iface-bridge( --[a-z-]+)* eth0 br0( --[a-z-]+)*[[:space:]]*$" /tmp/iface.txt && grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? iface-commit[[:space:]]*$" /tmp/iface.txt'''), chk('begin → bridge → commit 순서다', 'B=$(grep -n "iface-begin" /tmp/iface.txt | head -1 | cut -d: -f1); G=$(grep -n "iface-bridge" /tmp/iface.txt | head -1 | cut -d: -f1); C=$(grep -n "iface-commit" /tmp/iface.txt | head -1 | cut -d: -f1); [ -n "$B" ] && [ -n "$G" ] && [ -n "$C" ] && [ "$B" -lt "$G" ] && [ "$G" -lt "$C" ]')])
+     S105, [chk('세 명령이 모두 있다', r'''grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? iface-begin[[:space:]]*$" /tmp/iface.txt && grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? iface-bridge( --[a-z-]+)* eth0 br0( --[a-z-]+)*[[:space:]]*$" /tmp/iface.txt && grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? iface-commit[[:space:]]*$" /tmp/iface.txt'''), chk('명령 순서가 맞다', 'B=$(grep -n "iface-begin" /tmp/iface.txt | head -1 | cut -d: -f1); G=$(grep -n "iface-bridge" /tmp/iface.txt | head -1 | cut -d: -f1); C=$(grep -n "iface-commit" /tmp/iface.txt | head -1 | cut -d: -f1); [ -n "$B" ] && [ -n "$G" ] && [ -n "$C" ] && [ "$B" -lt "$G" ] && [ "$G" -lt "$C" ]')])
 b.choice('NAT 와 브리지', 'libvirt 의 `default` 네트워크(NAT)에 붙은 VM 과 브리지에 붙은 VM 의 차이로 알맞은 것은?', 'VM 이 어느 대역의 주소를 받는지와 외부에서 보이는지 생각해 보세요.',
          ['NAT 는 가상 대역, 브리지는 서버와 같은 대역에 직접 붙는다', 'NAT 는 서버와 같은 대역에 붙고 브리지는 가상 대역을 쓴다', '두 방식 모두 VM 의 IP 가 서버와 항상 같다', '브리지에 붙은 VM 은 외부와 통신할 수 없다'], 0,
          'NAT(default, virbr0)는 VM 이 가상 사설 대역에서 호스트를 거쳐 나가므로 외부에서 접속하기 어렵습니다. 브리지는 VM 이 호스트와 같은 L2 에 붙어 외부 DHCP 에서 같은 대역 IP 를 받고 직접 접속됩니다.')

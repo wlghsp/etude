@@ -53,17 +53,17 @@ b = SetBuilder(576, '연결 장애 상황집(3): 이름·TLS·HTTP — 오류 �
 b.nt('curl 오류 번호로 층 나누기', '`/tmp/curl_errs.log` 는 같은 서비스에 접속하며 서로 다른 시점에 본 curl 오류들입니다. 오류 번호(괄호 안 숫자)마다 원인이 있는 층이 다릅니다. 아래 두 오류의 **번호만** 저장하세요.\n- `/tmp/dns_code.txt` : 이름을 해석하지 못한 오류\n- `/tmp/tls_code.txt` : 인증서 문제로 실패한 오류',
      '오류 문구에서 이름 해석이나 인증서를 말하는 줄을 찾고, 그 줄의 괄호 안 번호를 뽑으세요.',
      "cat /tmp/curl_errs.log\ngrep 'resolve host' /tmp/curl_errs.log | grep -o '([0-9]*)' | tr -d '()' > /tmp/dns_code.txt\ngrep 'certificate' /tmp/curl_errs.log | grep -o '([0-9]*)' | tr -d '()' > /tmp/tls_code.txt\ncat /tmp/dns_code.txt /tmp/tls_code.txt\n\n# 6 은 이름 해석 실패, 60 은 인증서 검증 실패, 7 은 연결 거부, 28 은 시간 초과, 35 는 핸드셰이크 중 끊김이다. 번호만 봐도 어느 층을 볼지 정해진다",
-     S76, [chk('이름 해석 오류가 6 이다', '[ "$(cat /tmp/dns_code.txt)" = 6 ]'), chk('인증서 오류가 60 이다', '[ "$(cat /tmp/tls_code.txt)" = 60 ]')])
+     S76, [chk('이름 해석 오류 수가 맞다', '[ "$(cat /tmp/dns_code.txt)" = 6 ]'), chk('인증서 오류 수가 맞다', '[ "$(cat /tmp/tls_code.txt)" = 60 ]')])
 # 2
 b.nt('리다이렉트가 도는 횟수', '`/tmp/loop.log` 는 `curl -sSIL --max-redirs 3 http://shop.example.com/` 의 응답 헤더 모음입니다. 요청이 `http` 와 `https` 사이를 계속 오가다 curl 이 중단했습니다. **`301` 응답이 몇 번** 나왔는지 숫자만 `/tmp/redirects.txt` 에 저장하세요.',
      '상태 줄에 특정 숫자가 들어간 줄의 수를 세면 됩니다.',
      "cat /tmp/loop.log\ngrep -c '^HTTP/1.1 301' /tmp/loop.log > /tmp/redirects.txt\ncat /tmp/redirects.txt\n\n# 4 번. 앞단(로드밸런서)이 http 를 https 로 보내는데 뒤 서버가 https 요청을 다시 http 로 돌려보내는 식의 설정 충돌이 흔한 원인이다. 어느 쪽이 스킴을 바꾸는지 각각 curl -I 로 확인한다",
-     S76, [chk('4 이다', '[ "$(cat /tmp/redirects.txt)" = 4 ]')])
+     S76, [chk('저장한 값이 맞다', '[ "$(cat /tmp/redirects.txt)" = 4 ]')])
 # 3
 b.nt('502 와 504 세어 보기', '`/tmp/proxy_access.log` 는 리버스 프록시의 접근 로그(요청, 상태 코드, 처리 시간)입니다. 아래 두 값을 저장하세요. (숫자만)\n- `/tmp/c502.txt` : 상태 코드 **502** 의 개수\n- `/tmp/c504.txt` : 상태 코드 **504** 의 개수',
      '상태 코드와 처리 시간이 섞이지 않게 칸 단위로 비교해 보세요.',
      "cat /tmp/proxy_access.log\nawk '$NF != \"\" {print $(NF-1)}' /tmp/proxy_access.log | grep -c '^502$' > /tmp/c502.txt\nawk '{print $(NF-1)}' /tmp/proxy_access.log | grep -c '^504$' > /tmp/c504.txt\ncat /tmp/c502.txt /tmp/c504.txt\n\n# 502 는 처리 시간이 1~2ms 로 매우 짧다(업스트림이 즉시 거부·연결 실패). 504 는 60 초 근처다(업스트림이 응답하지 않아 프록시가 제한 시간까지 기다림)",
-     S76, [chk('502 가 2개다', '[ "$(cat /tmp/c502.txt)" = 2 ]'), chk('504 가 3개다', '[ "$(cat /tmp/c504.txt)" = 3 ]')])
+     S76, [chk('502 개수가 맞다', '[ "$(cat /tmp/c502.txt)" = 2 ]'), chk('504 개수가 맞다', '[ "$(cat /tmp/c504.txt)" = 3 ]')])
 # 4
 b.nt('낡은 hosts 항목 지우기', '이 서버의 `/etc/hosts` 에 옛 주소를 가리키는 낡은 항목 `old-api.example.com` 이 남아 있어, DNS 가 바뀌어도 이 서버에서만 옛 주소로 접속됩니다. **그 항목만 지우세요.** 같은 파일의 `keep.example.com` 항목은 **그대로 남아야** 합니다.',
      '`/etc/hosts` 는 컨테이너가 관리하는 파일이라 `sed -i` 가 실패할 수 있습니다.',
@@ -73,12 +73,12 @@ b.nt('낡은 hosts 항목 지우기', '이 서버의 `/etc/hosts` 에 옛 주소
 b.nt('search 도메인 때문에 느린 해석', '`/tmp/dns_try.log` 는 `ndots:5` 로 설정된 컨테이너(쿠버네티스 파드 등)에서 `www.example.com` 을 찾을 때 리졸버가 실제로 시도한 질의 순서입니다. 이름의 점이 `ndots` 보다 적으면 검색 도메인을 먼저 붙여 시도하기 때문에 **실패하는 질의가 먼저** 나갑니다. 성공하기 전에 **실패한 질의가 몇 번**이었는지 숫자만 `/tmp/failed.txt` 에 저장하세요.',
      '각 줄 끝의 결과를 보세요. 성공 줄은 제외하고 이름이 없다는 결과의 줄을 세면 됩니다.',
      "cat /tmp/dns_try.log\ngrep -c NXDOMAIN /tmp/dns_try.log > /tmp/failed.txt\ncat /tmp/failed.txt\n\n# 2 번. 이름이 끝에 점이 있는 완전한 이름(www.example.com.)이면 검색 도메인을 붙이지 않는다. 질의가 느리면 /etc/resolv.conf 의 options 줄(ndots)과 search 를 확인한다",
-     S76, [chk('2 이다', '[ "$(cat /tmp/failed.txt)" = 2 ]')])
+     S76, [chk('저장한 값이 맞다', '[ "$(cat /tmp/failed.txt)" = 2 ]')])
 # 6
 b.nt('인증서가 만료된 지 며칠', '`/tmp/cert.log` 는 접속이 안 되는 서비스의 인증서 정보입니다. 오늘 0시(UTC)가 **2026-11-20** 이라고 할 때, 인증서의 `notAfter`(만료일)로부터 **며칠이 지났는지** 숫자만 `/tmp/expired_days.txt` 에 저장하세요.',
      '`date -d` 로 날짜를 초 단위 시각으로 바꿀 수 있습니다. 초 단위 시각의 차이를 일 단위로 바꿔 보세요.',
      "cat /tmp/cert.log\nEND=$(grep notAfter /tmp/cert.log | cut -d= -f2)\nA=$(date -u -d \"$END\" +%s)\nB=$(date -u -d '2026-11-20 00:00:00' +%s)\necho $(( (B - A) / 86400 )) > /tmp/expired_days.txt\ncat /tmp/expired_days.txt\n\n# 319 일. 인증서 만료는 갑자기 오는 흔한 장애다. 만료일은 openssl x509 -noout -enddate 로 확인하고 미리 알림을 걸어 둔다",
-     S76, [chk('319 일이다', '[ "$(cat /tmp/expired_days.txt)" = 319 ]')])
+     S76, [chk('저장한 값이 맞다', '[ "$(cat /tmp/expired_days.txt)" = 319 ]')])
 # 7
 b.choice('502 와 504 의 차이', '리버스 프록시에서 `502 Bad Gateway` 는 처리 시간이 1~2ms 로 아주 짧고, `504 Gateway Timeout` 은 항상 60초 가까이 걸립니다. 이 차이에서 알 수 있는 것으로 가장 알맞은 것은?', '프록시가 업스트림에서 무엇을 받았는지(또는 받지 못했는지) 생각해 보세요.',
          ['502 는 업스트림 응답을 못 받아 바로 실패한 것이고, 504 는 기다리다 시간이 초과된 것이다', '502 는 클라이언트 요청 형식이 잘못되어서이고, 504 는 프록시 설정의 문법 오류 때문이다', '둘 다 업스트림이 아니라 클라이언트의 네트워크 문제여서 업스트림은 볼 필요가 없다', '502 는 인증서 검증 실패이고, 504 는 DNS 이름 해석 실패이다'], 0,

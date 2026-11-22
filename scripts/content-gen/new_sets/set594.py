@@ -52,27 +52,27 @@ b = SetBuilder(594, 'Ceph 상태 읽기: ceph -s 의 health·OSD·PG, ceph df, n
 b.nt('클러스터 health 읽기', '`/tmp/ceph_s.log` 는 `ceph -s` 의 출력입니다. `health:` 줄은 클러스터의 전체 상태(HEALTH_OK, HEALTH_WARN, HEALTH_ERR)를 한 단어로 보여 줍니다. 이 클러스터의 **health 값**을 `/tmp/health.txt` 에 저장하세요. (값만)',
      '`health:` 로 시작하는 줄의 마지막 칸입니다.',
      "cat /tmp/ceph_s.log\ngrep 'health:' /tmp/ceph_s.log | awk '{print $2}' > /tmp/health.txt\ncat /tmp/health.txt\n\n# HEALTH_WARN 은 서비스는 되지만 주의가 필요한 상태다. 원인은 그 아래 줄(osds down, degraded)과 ceph health detail 에 나온다",
-     S94, [chk('HEALTH_WARN 이다', '[ "$(cat /tmp/health.txt)" = HEALTH_WARN ]')])
+     S94, [chk('저장한 값이 맞다', '[ "$(cat /tmp/health.txt)" = HEALTH_WARN ]')])
 b.nt('OSD 의 up 과 in', '`osd:` 줄은 OSD 개수와 상태를 보여 줍니다. **up** 은 OSD 데몬이 실행 중이라는 뜻이고 **in** 은 데이터 배치에 참여하고 있다는 뜻입니다. **up 인 OSD 수**와 **in 인 OSD 수**를 `/tmp/up.txt`, `/tmp/in.txt` 에 각각 숫자만 저장하세요.',
      '`osd:` 줄에 `N up`, `N in` 이 있습니다. 앞의 숫자를 뽑으세요.',
      "grep 'osd:' /tmp/ceph_s.log\ngrep 'osd:' /tmp/ceph_s.log | grep -o '[0-9]* up' | cut -d' ' -f1 > /tmp/up.txt\ngrep 'osd:' /tmp/ceph_s.log | grep -o '[0-9]* in' | cut -d' ' -f1 > /tmp/in.txt\ncat /tmp/up.txt /tmp/in.txt\n\n# 9 개 중 8 개만 up 이고 9 개는 in 이다. 한 OSD 가 내려갔지만 아직 in 이라 데이터를 다른 곳에 옮기지 않은 상태다. 일정 시간 뒤에는 out 으로 바뀌어 재분배(backfill)가 시작된다",
-     S94, [chk('up 이 8 이다', '[ "$(cat /tmp/up.txt)" = 8 ]'), chk('in 이 9 이다', '[ "$(cat /tmp/in.txt)" = 9 ]')])
+     S94, [chk('up 수가 맞다', '[ "$(cat /tmp/up.txt)" = 8 ]'), chk('in 수가 맞다', '[ "$(cat /tmp/in.txt)" = 9 ]')])
 b.nt('성능 저하 비율', '`/tmp/ceph_s.log` 의 `ceph -s` 출력에는 복제본이 모자란 객체의 비율이 있습니다. **degraded 객체 비율**(`%` 포함, 예: `1.500%` 모양)을 `/tmp/degraded.txt` 에 저장하세요.',
      '괄호 안의 퍼센트 값입니다. 같은 문장이 여러 번 나오니 첫 번째만 쓰세요.',
      "grep -o '([0-9.]*%)' /tmp/ceph_s.log | head -1 | tr -d '()' > /tmp/degraded.txt\ncat /tmp/degraded.txt\n\n# 복제본(3개)이 일부 없어진 객체의 비율이다. 내려간 OSD 가 돌아오거나 재분배가 끝나면 줄어든다. 이 상태에서 추가 장애가 나면 데이터 손실 위험이 커진다",
-     S94, [chk('8.000% 다', '[ "$(cat /tmp/degraded.txt)" = "8.000%" ]')])
+     S94, [chk('저장한 값이 맞다', '[ "$(cat /tmp/degraded.txt)" = "8.000%" ]')])
 b.nt('정상인 PG 수', '`pgs:` 구역은 PG(배치 그룹)의 상태별 개수를 보여 줍니다. **`active+clean`**(정상) 상태인 PG 의 개수를 숫자만 `/tmp/clean.txt` 에 저장하세요.',
      '`active+clean` 앞의 숫자입니다. `active+undersized+degraded` 와 헷갈리지 마세요.',
      "grep -E '[0-9]+ active\\+clean$' /tmp/ceph_s.log | awk '{print $1}' > /tmp/clean.txt\ncat /tmp/clean.txt\n\n# 전체 64 개 중 52 개가 정상이고 12 개는 복제본이 모자란(undersized+degraded) 상태다. 모든 PG 가 active+clean 이 되어야 완전히 정상이다",
-     S94, [chk('52 다', '[ "$(cat /tmp/clean.txt)" = 52 ]')])
+     S94, [chk('저장한 값이 맞다', '[ "$(cat /tmp/clean.txt)" = 52 ]')])
 b.nt('가장 많이 쓴 풀', '`/tmp/ceph_df.log` 는 `ceph df` 의 출력입니다. 풀(POOL)별 `%USED` 는 그 풀이 차지한 비율입니다. **`%USED` 가 가장 높은 풀의 이름**을 `/tmp/top_pool.txt` 에 저장하세요.',
      '`POOLS` 구역의 표에서 `%USED` 열의 숫자를 비교하세요.',
      "cat /tmp/ceph_df.log\nawk '/^--- POOLS/{f=1; next} f && /^(rbd|meta)/ {print $1, $(NF-2)}' /tmp/ceph_df.log | sort -k2 -n -r | head -1 | awk '{print $1}' > /tmp/top_pool.txt\ncat /tmp/top_pool.txt\n\n# rbd 풀이 1.84% 로 가장 많이 쓴다(%USED 는 끝에서 셋째 칸, MAX AVAIL 값과 단위 앞). 풀의 USED 는 복제본까지 포함한 값(STORED 의 약 3 배)이고 MAX AVAIL 은 복제를 고려한 사용 가능 용량이다",
-     S94, [chk('rbd 다', '[ "$(cat /tmp/top_pool.txt)" = rbd ]')])
+     S94, [chk('저장한 값이 맞다', '[ "$(cat /tmp/top_pool.txt)" = rbd ]')])
 b.nt('nearfull 기준 비율', '`/tmp/osd_dump.log` 는 `ceph osd dump` 의 일부입니다. OSD 하나의 사용률이 **nearfull 비율**을 넘으면 경고가 나옵니다. 이 클러스터의 `nearfull_ratio` 값을 `/tmp/nearfull.txt` 에 저장하세요. (값만)',
      '`ratio` 로 끝나는 설정이 세 가지입니다. 이름에 nearfull 이 들어간 것을 고르세요.',
      "cat /tmp/osd_dump.log\ngrep '^nearfull_ratio' /tmp/osd_dump.log | awk '{print $2}' > /tmp/nearfull.txt\ncat /tmp/nearfull.txt\n\n# 기본은 nearfull 0.85 → backfillfull 0.90 → full 0.95 순이다. full 에 도달하면 쓰기가 막히므로 nearfull 경고 때 바로 용량을 늘리거나 정리한다",
-     S94, [chk('0.85 다', '[ "$(cat /tmp/nearfull.txt)" = 0.85 ]')])
+     S94, [chk('저장한 값이 맞다', '[ "$(cat /tmp/nearfull.txt)" = 0.85 ]')])
 b.choice('OSD 가 up 이 아니고 in 인 상태', 'OSD 하나가 `down` 이 되었지만 아직 `in` 상태입니다. 이 상태의 의미로 가장 알맞은 것은?', '장애가 난 직후에는 바로 데이터를 옮기지 않고 잠시 기다립니다.',
          ['데몬은 멈췄지만 구성원으로 남아 재분배가 아직 시작되지 않았다', '디스크가 완전히 제거되어 데이터가 모두 삭제되었다', '새 OSD 가 클러스터에 추가되는 중인 상태이다', 'OSD 가 정상이며 점검 모드로 잠시 멈춘 것이다'], 0,
          'down 은 데몬이 응답하지 않는다는 뜻이고 in 은 데이터 배치에 포함되어 있다는 뜻입니다. 일정 시간(기본 10분) 뒤에도 돌아오지 않으면 out 으로 바뀌어 다른 OSD 로 복제본을 다시 만듭니다.')

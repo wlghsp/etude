@@ -41,22 +41,22 @@ b = SetBuilder(588, 'nftables·firewalld·conntrack 읽기: 규칙 목록, zone 
 b.nt('nftables 입력 체인의 기본 정책', '`/tmp/nft.log` 는 `nft list ruleset` 의 출력입니다. `chain input` 선언의 `policy` 는 어느 규칙에도 걸리지 않은 패킷의 기본 처리입니다. **input 체인의 기본 정책**(accept 나 drop)을 `/tmp/policy.txt` 에 저장하세요. (값만)',
      '체인 선언 줄에서 `policy` 다음 단어입니다. 체인이 둘이니 input 쪽을 고르세요.',
      "cat /tmp/nft.log\nawk '/chain input/{f=1} f && /policy/{print; exit}' /tmp/nft.log | grep -o 'policy [a-z]*' | cut -d' ' -f2 > /tmp/policy.txt\ncat /tmp/policy.txt\n\n# nftables 는 iptables 의 후속이며 테이블·체인·규칙 구조는 비슷하다. 기본 정책이 drop 이면 허용 규칙에 걸린 것만 들어온다",
-     S88, [chk('drop 이다', '[ "$(cat /tmp/policy.txt)" = drop ]')])
+     S88, [chk('저장한 값이 맞다', '[ "$(cat /tmp/policy.txt)" = drop ]')])
 # 2
 b.nt('허용된 포트 모으기', '`/tmp/nft.log` 의 input 체인에서 **`accept` 로 허용하는 TCP 목적지 포트**를 모두 모아 **숫자 오름차순으로 한 줄에 하나씩** `/tmp/ports.txt` 에 저장하세요. (`{ 80, 443 }` 처럼 묶인 것도 풀어서)',
      '`tcp dport` 가 들어간 줄에서 포트 부분만 뽑고, 중괄호와 쉼표를 정리한 뒤 숫자 정렬하세요.',
      "grep 'tcp dport' /tmp/nft.log | grep accept | sed 's/.*dport//; s/accept//' | tr -d '{},' | tr -s ' ' '\\n' | grep -E '^[0-9]+$' | sort -n > /tmp/ports.txt\ncat /tmp/ports.txt\n\n# 22 80 443. 집합 표기 { 80, 443 } 가 한 규칙에 여러 포트를 묶는 nftables 의 장점이다",
-     S88, [chk('22 80 443 이다', '[ "$(tr "\\n" " " < /tmp/ports.txt | xargs)" = "22 80 443" ]')])
+     S88, [chk('포트 목록이 맞다', '[ "$(tr "\\n" " " < /tmp/ports.txt | xargs)" = "22 80 443" ]')])
 # 3
 b.nt('firewalld zone 읽기', '`/tmp/firewalld.log` 는 `firewall-cmd --list-all` 의 출력입니다. 현재 활성 zone `public` 에서 **열려 있는 포트**(`ports:` 줄, `번호/프로토콜` 형태)를 **한 줄에 하나씩** `/tmp/open_ports.txt` 에 저장하세요.',
      '`ports:` 줄에서 값만 남기고 공백을 줄바꿈으로 바꾸세요. `services:` 줄과 헷갈리지 마세요.',
      "cat /tmp/firewalld.log\ngrep '^  ports:' /tmp/firewalld.log | cut -d: -f2 | tr -s ' ' '\\n' | grep -v '^$' > /tmp/open_ports.txt\ncat /tmp/open_ports.txt\n\n# services 는 이름(ssh·http)으로 열고 ports 는 번호로 연다. 서비스 이름이 가리키는 포트는 /usr/lib/firewalld/services/ 에 정의돼 있다",
-     S88, [chk('5432/tcp 와 8080/tcp 다', '[ "$(sort /tmp/open_ports.txt | tr "\\n" " " | xargs)" = "5432/tcp 8080/tcp" ]')])
+     S88, [chk('포트 목록이 맞다', '[ "$(sort /tmp/open_ports.txt | tr "\\n" " " | xargs)" = "5432/tcp 8080/tcp" ]')])
 # 4
 b.nt('연결 추적 테이블 사용률', '`/tmp/ct.log` 는 연결 추적 테이블의 현재 항목 수(`nf_conntrack_count`)와 최대 항목 수(`nf_conntrack_max`)입니다. 테이블이 가득 차면 새 연결이 버려집니다. **사용률(%)** 을 **소수점 이하를 버린 정수**로 `/tmp/ct_pct.txt` 에 저장하세요.',
      '두 값을 뽑아 쉘 정수 산술로 계산하세요. 정수 나눗셈은 소수점을 버리니 나누기 전에 단위를 맞추세요.',
      "cat /tmp/ct.log\nC=$(grep count /tmp/ct.log | awk '{print $3}')\nM=$(grep max /tmp/ct.log | awk '{print $3}')\necho $((C * 100 / M)) > /tmp/ct_pct.txt\ncat /tmp/ct_pct.txt\n\n# 99%. 한계에 가까우면 nf_conntrack: table full, dropping packet 로그가 나오고 새 연결이 실패한다. 한도를 늘리거나 타임아웃을 줄인다",
-     S88, [chk('99 다', '[ "$(cat /tmp/ct_pct.txt)" = 99 ]')])
+     S88, [chk('저장한 값이 맞다', '[ "$(cat /tmp/ct_pct.txt)" = 99 ]')])
 # 5
 b.nt('영구 설정으로 포트 열기', 'firewalld 에서 **8443/tcp** 를 **재부팅 후에도 유지되도록** 열려 합니다. 영구 설정은 바로 적용되지 않아 설정을 다시 읽어야 합니다. 샌드박스에는 firewalld 가 없으니 실행할 `firewall-cmd` 명령 **두 줄**(영구 설정, 다시 읽기)을 `/tmp/fw_fix.txt` 에 한 줄에 하나씩 적으세요.',
      '영구 설정을 붙이는 옵션이 있고, 설정을 디스크에서 다시 읽는 옵션이 따로 있습니다.',

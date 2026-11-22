@@ -26,17 +26,17 @@ b.nt('replica 를 띄워 primary 를 따라가게 하기', '포트 `6379` 의 Re
 b.nt('INFO replication 으로 역할과 연결 읽기', '복제가 연결된 상태입니다. **primary(6379)** 의 `INFO replication` 에서 아래 두 값을 저장하세요. (값만)\n- `/tmp/role.txt` : `role` (서버의 역할)\n- `/tmp/slaves.txt` : `connected_slaves` (연결된 replica 수)',
      '`redis-cli -p 6379 info replication` 은 `항목:값` 줄들을 돌려줍니다. `grep ^항목:` 과 `cut -d: -f2` 로 값을 뽑고, 줄 끝의 캐리지 리턴은 `tr -d \'\\r\'` 로 지웁니다.',
      INFO(6379, 'role') + " > /tmp/role.txt\n" + INFO(6379, 'connected_slaves') + " > /tmp/slaves.txt\ncat /tmp/role.txt /tmp/slaves.txt\n\n# role:master, connected_slaves:1. replica 쪽에서 보면 role:slave, master_link_status:up. 복제 점검의 첫 명령이다",
-     LINKED, [chk('role 이 master 다', '[ "$(tr -d \'\\r\\n\' < /tmp/role.txt)" = master ]'), chk('연결된 replica 가 1 이다', '[ "$(tr -d \'\\r\\n\' < /tmp/slaves.txt)" = 1 ]')])
+     LINKED, [chk('role 이 맞다', '[ "$(tr -d \'\\r\\n\' < /tmp/role.txt)" = master ]'), chk('연결된 replica 수가 맞다', '[ "$(tr -d \'\\r\\n\' < /tmp/slaves.txt)" = 1 ]')])
 # 3
 b.nt('replica 에는 쓸 수 없다', '복제 중인 **replica(6380)** 에 `SET mykey 1` 을 시도해 보세요. 나오는 **오류 메시지를 `/tmp/ro.txt`** 에 저장하세요. (`redis-cli -p 6380 ...`) replica 에 쓰면 안 되는 이유를 직접 확인합니다.',
      '출력 전체를 `>` 로 저장하면 됩니다. replica 는 primary 의 복사본이라 따로 쓰면 둘이 달라집니다. 서버가 어떻게 막는지 메시지를 읽어 보세요.',
      "redis-cli -p 6380 set mykey 1 > /tmp/ro.txt\ncat /tmp/ro.txt\n\n# READONLY You can't write against a read only replica. 쓰기는 항상 primary 로 보내야 한다(replica-read-only yes 가 기본값)",
-     LINKED, [chk('READONLY 오류가 기록됐다', 'grep -q READONLY /tmp/ro.txt'), chk('키가 만들어지지 않았다', '[ "$(redis-cli -p 6380 exists mykey)" = 0 ]')])
+     LINKED, [chk('쓰기 거부 오류가 기록됐다', 'grep -q READONLY /tmp/ro.txt'), chk('키가 만들어지지 않았다', '[ "$(redis-cli -p 6380 exists mykey)" = 0 ]')])
 # 4
 b.nt('primary 가 죽었다: replica 의 연결 상태 읽기', 'primary(6379)가 갑자기 죽었습니다. 살아 있는 **replica(6380)** 의 `INFO replication` 에서 아래 두 값을 저장하세요. (값만)\n- `/tmp/link.txt` : `master_link_status` (primary 와의 연결 상태)\n- `/tmp/mport.txt` : `master_port` (따라가던 primary 의 포트)',
      '`redis-cli -p 6380 info replication` 의 `master_link_status` 와 `master_port` 줄입니다. 앞 문제처럼 `grep`·`cut`·`tr` 로 값만 뽑으세요.',
      INFO(6380, 'master_link_status') + " > /tmp/link.txt\n" + INFO(6380, 'master_port') + " > /tmp/mport.txt\ncat /tmp/link.txt /tmp/mport.txt\n\n# master_link_status:down. replica 는 primary 가 돌아오기를 기다리며 읽기는 계속 응답한다(데이터는 마지막 동기화 시점까지)",
-     DOWN, [chk('연결이 down 이다', '[ "$(tr -d \'\\r\\n\' < /tmp/link.txt)" = down ]'), chk('master_port 가 6379 다', '[ "$(tr -d \'\\r\\n\' < /tmp/mport.txt)" = 6379 ]')])
+     DOWN, [chk('연결 상태가 맞다', '[ "$(tr -d \'\\r\\n\' < /tmp/link.txt)" = down ]'), chk('master_port 가 6379 다', '[ "$(tr -d \'\\r\\n\' < /tmp/mport.txt)" = 6379 ]')])
 # 5
 b.nt('replica 를 새 primary 로 승격하기', 'primary 는 한동안 돌아오지 못합니다. **replica(6380)를 새 primary 로 승격**해서 서비스가 쓰기를 계속하게 하세요. 승격한 뒤에는 6380 의 역할이 `master` 이고, **쓰기가 가능**하며, 기존 데이터(`greeting`)가 그대로 있어야 합니다. 승격한 뒤 6380 에 `SET promoted yes` 를 실행해 두세요.',
      '복제 관계를 끊는 명령은 `REPLICAOF` 에 "아무도 따르지 않음"을 뜻하는 인자를 줍니다. 확인은 `redis-cli -p 6380 role`.',
@@ -46,7 +46,7 @@ b.nt('replica 를 새 primary 로 승격하기', 'primary 는 한동안 돌아�
 b.nt('돌아온 옛 primary 를 새 primary 의 replica 로', '승격이 끝나 **6380 이 새 primary** 가 되었고 `new=2` 키를 가졌습니다. 그 사이 옛 primary(**6379**)가 다시 떠서 혼자(독립) 동작 중이며 `old=1` 키를 가지고 있습니다. 이대로 두면 두 서버가 각자 primary 라 데이터가 갈라집니다(split brain).\n\n**6379 가 6380 을 따라가는 replica** 가 되게 하세요. 완료 후 6379 에서 `new` 가 `2` 로 읽히고 `old` 는 사라져 있어야 합니다. (옛 primary 에만 있던 쓰기는 버려집니다.)',
      '이미 떠 있는 서버에서 `REPLICAOF 호스트 포트` 명령을 쓰면 됩니다. 연결 직후 전체 동기화를 하니 몇 초 기다렸다가 확인하세요.',
      "redis-cli -p 6379 replicaof 127.0.0.1 6380\nsleep 2\nredis-cli -p 6379 get new\nredis-cli -p 6379 get old\nredis-cli -p 6379 role | head -1\n\n# replica 가 되는 순간 새 primary 의 데이터로 통째로 덮어쓴다. 옛 primary 에만 있던 쓰기(old)는 유실되니, failover 전에 복제가 따라잡았는지가 중요하다",
-     FAILOVER, [chk('6379 가 replica 다', WAITG(6379, 'new', '2') + '; [ "$(redis-cli -p 6379 role | head -1)" = slave ]'), chk('new 가 2 다', '[ "$(redis-cli -p 6379 get new)" = 2 ]'), chk('old 는 없다', '[ "$(redis-cli -p 6379 exists old)" = 0 ]'), chk('연결이 up 이다', '[ "$(' + INFO(6379, 'master_link_status') + ')" = up ]')])
+     FAILOVER, [chk('6379 가 replica 다', WAITG(6379, 'new', '2') + '; [ "$(redis-cli -p 6379 role | head -1)" = slave ]'), chk('new 가 2 다', '[ "$(redis-cli -p 6379 get new)" = 2 ]'), chk('old 는 없다', '[ "$(redis-cli -p 6379 exists old)" = 0 ]'), chk('연결 상태가 맞다', '[ "$(' + INFO(6379, 'master_link_status') + ')" = up ]')])
 # 7
 b.choice('복제를 믿고 failover 할 때의 주의', 'Redis 복제는 기본적으로 **비동기**입니다. primary 가 갑자기 죽어 replica 를 승격하면 어떤 일이 생길 수 있나요?', '응답과 전달이 같은 시점인지 생각해 보세요.',
          ['최근에 응답한 쓰기가 replica 에 없어서 유실될 수 있다', '복제가 동기라서 유실은 전혀 없다', '승격하면 모든 키가 삭제된다', '승격이 replica 의 데이터 파일을 primary 와 교환한다'], 0,

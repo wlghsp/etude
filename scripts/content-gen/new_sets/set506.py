@@ -40,7 +40,7 @@ b.nt('로그를 요약해 가장 오래 걸리는 후보 찾기',
      '슬로우 로그 `/tmp/slow.log` 에 쿼리 기록이 수십 건 쌓여 있습니다. 한 줄씩 읽을 수 없으니 **`mariadb-dumpslow`** 로 같은 모양의 쿼리끼리 묶어 요약하세요. **총 걸린 시간이 가장 큰 쿼리 하나**만 `/tmp/top.txt` 에 저장하면 됩니다.\n\n- `-s 정렬기준` : `t` 는 총 시간, `c` 는 실행 횟수, `at` 은 평균 시간(기본값)\n- `-t 개수` : 위에서 몇 개만 보여 줄지',
      '`mariadb-dumpslow -s 기준 -t 개수 로그파일` 형태입니다. 총 시간 기준 상위 1개를 뽑아 `>` 로 저장하세요. 출력에서 `N` 은 숫자, `S` 는 문자열 값을 가린 표시입니다.',
      "mariadb-dumpslow -s t -t 1 /tmp/slow.log > /tmp/top.txt\ncat /tmp/top.txt\n\n# 숫자·문자열 값은 N·S 로 가려 같은 모양끼리 묶는다. 총 시간이 큰 것이 서버를 가장 오래 붙잡은 후보다",
-     SHOP() + SLOWLOG, [chk('파일이 있다', '[ -s /tmp/top.txt ]'), chk('후보가 amount 조건 쿼리다', 'grep -q "amount" /tmp/top.txt'), chk('기본키 조회 쿼리가 아니다', '! grep -q "WHERE id" /tmp/top.txt')])
+     SHOP() + SLOWLOG, [chk('파일이 있다', '[ -s /tmp/top.txt ]'), chk('후보 쿼리를 맞게 골랐다', 'grep -q "amount" /tmp/top.txt'), chk('기본키 조회 쿼리가 아니다', '! grep -q "WHERE id" /tmp/top.txt')])
 
 b.nt('ANALYZE 로 고치기 전 실제 값 재기',
      '후보 쿼리 `SELECT * FROM orders WHERE customer_id = 777` 이 느립니다. 고치기 전에 **지금 상태를 숫자로 남겨** 두어야 나중에 좋아졌는지 비교할 수 있습니다.\n\n`EXPLAIN` 은 실행하지 않고 **예상** 값을 보여 주지만, **`ANALYZE`** 는 쿼리를 **실제로 실행하고** 실제로 읽은 행 수(`r_rows`)와 걸린 시간(`r_total_time_ms`)을 알려 줍니다. `ANALYZE FORMAT=JSON SELECT ...` 의 결과를 `/tmp/before.txt` 에 저장하세요.',
@@ -83,7 +83,7 @@ b.nt('OFFSET 페이징을 키셋 페이징으로',
      '`WHERE id > 마지막id ORDER BY id LIMIT 20` 형태입니다. `OFFSET` 은 쓰지 않습니다. `mariadb -N shop < /tmp/next.sql > /tmp/page.txt` 로 실행합니다.',
      "cat > /tmp/next.sql <<'SQL'\nSELECT id FROM orders WHERE id > 150020 ORDER BY id LIMIT 20;\nSQL\nmariadb -N shop < /tmp/next.sql > /tmp/page.txt\nhead -2 /tmp/page.txt; wc -l < /tmp/page.txt\n\n# 기본키 인덱스에서 150020 바로 뒤부터 20행만 읽는다. 건너뛸 행을 읽지 않으니 몇 번째 페이지든 일정하게 빠르다",
      SHOP(), [chk('OFFSET 을 쓰지 않았다', '[ -s /tmp/next.sql ] && ! grep -qi offset /tmp/next.sql'), chk('20건이다', '[ "$(wc -l < /tmp/page.txt)" = 20 ]'),
-              chk('150021 부터 150040 까지다', '[ "$(head -1 /tmp/page.txt)" = 150021 ] && [ "$(tail -1 /tmp/page.txt)" = 150040 ]')])
+              chk('가져온 범위가 맞다', '[ "$(head -1 /tmp/page.txt)" = 150021 ] && [ "$(tail -1 /tmp/page.txt)" = 150040 ]')])
 
 b.nt('통계가 낡았을 때 ANALYZE TABLE',
      '`st.big` 테이블은 처음 100행일 때 통계를 만들어 두고 **자동 갱신이 꺼진 채** 10만 행을 더 넣은 상태입니다. 옵티마이저는 이 **통계**를 보고 실행 계획을 세우는데, 통계가 실제와 크게 다르면 엉뚱한 계획을 고를 수 있습니다. 저장된 통계의 행 수는 `mysql.innodb_table_stats` 의 `n_rows` 에서 볼 수 있습니다.\n\n통계를 **갱신**하고, 갱신된 `n_rows` 값만 `/tmp/nrows.txt` 에 저장하세요.',

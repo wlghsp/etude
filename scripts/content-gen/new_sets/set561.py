@@ -21,7 +21,7 @@ b.nt('컬럼 추가는 즉시 끝나게', '`shop.orders`(12만 건)에 `memo VAR
 b.nt('지원하지 않는 방식을 지정하면 오류로 멈춘다', '`amount` 컬럼의 타입을 `INT` 에서 `BIGINT` 로 바꾸려 합니다. 서비스 중이니 **표를 읽고 쓰는 것을 막지 않는 방식**(`ALGORITHM=INPLACE, LOCK=NONE`)을 요구해서 실행해 보세요. 이 방식으로 타입 변경이 되는지 **오류 메시지를 `/tmp/err.txt`** 에 저장하세요. (테이블은 바뀌지 않아야 합니다.)',
      '`ALTER TABLE orders MODIFY amount BIGINT NOT NULL, ALGORITHM=..., LOCK=...` 입니다. 오류는 표준 에러(`2>`)로 저장합니다.',
      "mariadb shop -e 'ALTER TABLE orders MODIFY amount BIGINT NOT NULL, ALGORITHM=INPLACE, LOCK=NONE' 2> /tmp/err.txt\ncat /tmp/err.txt\n\n# ERROR 1846 ... Cannot change column type. 방식을 지정하면 서버가 몰래 느린(표를 잠그는) 방식으로 바꾸지 않고 거절한다. 서비스를 지키는 안전장치",
-     BIG61, [chk('오류 1846 이 기록됐다', 'grep -q 1846 /tmp/err.txt'), chk('amount 는 아직 int 다', f'[ "$({COLTYPE})" = int ]')])
+     BIG61, [chk('거부 오류가 기록됐다', 'grep -q 1846 /tmp/err.txt'), chk('amount 형식이 아직 그대로다', f'[ "$({COLTYPE})" = int ]')])
 # 3
 b.nt('안 되는 변경은 COPY 로, 시간을 골라서', '앞 문제에서 보듯 타입 변경은 표를 복사해서 새로 만드는 `ALGORITHM=COPY` 만 가능합니다. 복사하는 동안 쓰기가 막힐 수 있으니 서비스가 한가한 시간에 합니다. `amount` 를 `BIGINT NOT NULL` 로 **COPY 방식으로 바꾸세요.** 12만 건은 그대로 있어야 합니다.',
      '`MODIFY` 뒤에 `ALGORITHM=COPY` 를 붙입니다. 끝나면 `information_schema.columns` 의 `data_type` 으로 확인할 수 있습니다.',
@@ -36,12 +36,12 @@ b.nt('인덱스는 읽기·쓰기를 막지 않고 추가', '`customer_id` 인�
 b.nt('오래된 행은 나눠서 지운다', '`orders` 에는 `created_at` 이 **2025-01-01 이전**인 오래된 주문 10만 건과 최근 주문 2만 건이 있습니다. 한 번의 `DELETE` 로 10만 건을 지우면 긴 트랜잭션이 되어 락·복제 지연 문제가 생깁니다. **한 번에 10000건씩** 오래된 행만 지우는 `DELETE` 를 **더 지울 행이 없을 때까지 반복**하세요.\n\n지우는 데 성공한 `DELETE` 의 횟수(지운 행이 1건 이상인 횟수)를 `/tmp/batches.txt` 에 저장하세요. (숫자만. 최근 2만 건은 남아야 합니다.)',
      '`DELETE` 가 끝난 뒤 방금 지운 행 수를 알려 주는 함수가 있습니다(같은 접속에서). 그 값이 0 이 될 때까지 같은 문장을 반복하세요.',
      "n=0\nwhile :; do r=$(mariadb -N shop -e \"DELETE FROM orders WHERE created_at < '2025-01-01' LIMIT 10000; SELECT ROW_COUNT()\" | tail -1); [ \"$r\" = 0 ] && break; n=$((n+1)); done\necho $n > /tmp/batches.txt\ncat /tmp/batches.txt\n\n# 10 번 지운다. 작은 단위로 나누면 락과 undo 가 짧게 유지되고, 사이에 복제 지연을 살피거나 잠깐 쉴 수 있다",
-     BIG61, [chk('오래된 행이 모두 지워졌다', CNT("created_at < '2025-01-01'") + ' | grep -qx 0'), chk('최근 2만 건은 남았다', CNT("created_at >= '2025-01-01'") + ' | grep -qx 20000'), chk('10번에 나눠 지웠다', '[ "$(cat /tmp/batches.txt)" = 10 ]')])
+     BIG61, [chk('오래된 행이 모두 지워졌다', CNT("created_at < '2025-01-01'") + ' | grep -qx 0'), chk('최근 2만 건은 남았다', CNT("created_at >= '2025-01-01'") + ' | grep -qx 20000'), chk('지운 횟수가 맞다', '[ "$(cat /tmp/batches.txt)" = 10 ]')])
 # 6
 b.nt('조회 결과를 CSV 파일로 내보내기', '`orders` 의 **`id` 가 가장 작은 5건**의 `id`, `customer_id`, `amount` 세 열을 쉼표(`,`)로 구분해 **`/tmp/export.csv`** 파일로 서버에서 바로 내보내세요. (`SELECT ... INTO OUTFILE` 을 씁니다. 같은 이름의 파일이 이미 있으면 거절됩니다.)',
      '`SELECT 열들 FROM 테이블 ORDER BY id LIMIT 5 INTO OUTFILE \'경로\' FIELDS TERMINATED BY \',\'` 형식입니다. 파일은 서버가 만들어 줍니다.',
      "mariadb shop -e \"SELECT id, customer_id, amount FROM orders ORDER BY id LIMIT 5 INTO OUTFILE '/tmp/export.csv' FIELDS TERMINATED BY ','\"\ncat /tmp/export.csv\n\n# 서버(mysql 사용자)가 직접 파일을 쓰므로 FILE 권한과 쓰기 가능한 경로가 필요하다. 운영 서버는 secure_file_priv 가 경로를 제한하는 경우가 많다",
-     BIG61, [chk('파일이 5줄이다', '[ "$(wc -l < /tmp/export.csv)" -eq 5 ]'), chk('첫 줄이 1,1,1 이다', '[ "$(head -1 /tmp/export.csv)" = "1,1,1" ]')])
+     BIG61, [chk('파일이 5줄이다', '[ "$(wc -l < /tmp/export.csv)" -eq 5 ]'), chk('첫 줄이 맞다', '[ "$(head -1 /tmp/export.csv)" = "1,1,1" ]')])
 # 7
 b.nt('CSV 파일을 테이블로 가져오기', '`/tmp/in.csv` 에 헤더 없이 쉼표로 구분된 데이터 세 줄(열 순서는 id, name, qty)이 있습니다. 이 파일을 **`LOAD DATA INFILE`** 로 `shop.imp` 테이블(`id`, `name`, `qty`)에 가져오세요. 한 건씩 `INSERT` 하는 것보다 훨씬 빠른 대량 입력 방법입니다.',
      '`LOAD DATA INFILE \'경로\' INTO TABLE 테이블 FIELDS TERMINATED BY \',\'` 입니다. 파일의 구분자가 쉼표임을 알려 줘야 합니다.',

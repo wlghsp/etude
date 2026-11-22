@@ -67,7 +67,7 @@ b.nt('직접 만든 네트워크의 호스트 쪽 인터페이스 (br-...)',
      "ID=$(docker network inspect -f '{{.Id}}' labnet | cut -c1-12)\nip addr show br-$ID > /tmp/br.txt\ncat /tmp/br.txt\n\n# 사용자 정의 bridge 마다 호스트에 br-<네트워크ID 앞 12자> 인터페이스가 생기고, 그 주소가 게이트웨이다",
      CLEAN + LAB + ALP('zed', 'labnet'),
      [chk('labnet 의 br- 인터페이스 정보가 저장되어 있다', 'grep -q "br-$(docker network inspect -f "{{.Id}}" labnet | cut -c1-12)" /tmp/br.txt'),
-      chk('게이트웨이 주소(198.51.100.1)가 보인다', 'grep -q "inet 198.51.100.1/24" /tmp/br.txt')])
+      chk('게이트웨이 주소가 보인다', 'grep -q "inet 198.51.100.1/24" /tmp/br.txt')])
 
 b.nt('밖으로 나갈 때의 주소 변환 (MASQUERADE) 규칙',
      '컨테이너의 IP(`198.51.100.x`)는 이 호스트 안에서만 쓰는 사설 주소라, 밖으로 나갈 때는 호스트의 주소로 **바꿔서(NAT)** 나갑니다. 도커는 네트워크를 만들 때 이 규칙을 방화벽에 자동으로 넣습니다. `iptables -t nat -S POSTROUTING` 의 규칙 중 `labnet` 의 서브넷(`198.51.100.0/24`)에 해당하는 줄만 골라 `/tmp/nat.txt` 에 저장하세요.',

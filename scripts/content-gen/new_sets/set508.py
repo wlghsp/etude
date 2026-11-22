@@ -56,7 +56,7 @@ b.nt('binlog 를 사람이 읽을 수 있게 열기', '지금 서버에는 백�
      '`mariadb-binlog 파일 > /tmp/binlog.sql` 로 저장한 뒤 `grep \'^DELETE\' /tmp/binlog.sql` 로 줄을 찾습니다. `^` 는 줄의 맨 앞을 뜻합니다.',
      "mariadb-binlog " + BL + " > /tmp/binlog.sql\ngrep '^DELETE' /tmp/binlog.sql > /tmp/bad_sql.txt\ncat /tmp/bad_sql.txt\n\n# mariadb-binlog 는 binlog 이벤트를 SQL 문장과 '# at 위치' 주석으로 풀어 보여 준다",
      scenario(),
-     [chk('binlog.sql 에 이벤트가 풀려 있다', 'grep -q "INSERT INTO items" /tmp/binlog.sql'), chk('bad_sql.txt 가 DELETE 문장이다', '[ "$(cat /tmp/bad_sql.txt)" = "DELETE FROM items" ]')])
+     [chk('binlog.sql 에 이벤트가 풀려 있다', 'grep -q "INSERT INTO items" /tmp/binlog.sql'), chk('bad_sql.txt 가 문제의 문장이다', '[ "$(cat /tmp/bad_sql.txt)" = "DELETE FROM items" ]')])
 
 b.nt('실수 직전 위치 찾기', '`mariadb-binlog` 출력에는 각 이벤트 앞에 `# at 숫자` 줄이 붙어 있고, 이 숫자가 **그 이벤트가 시작하는 위치**입니다. 한 문장(트랜잭션)은 `GTID` 이벤트로 시작하므로, 실수 DELETE 의 **GTID 이벤트가 시작하는 위치**가 곧 **"실수 직전"** 입니다.\n\n실수로 실행된 `DELETE FROM items` 트랜잭션이 **시작하는 위치**를 `/tmp/bad_pos.txt` 에 숫자만 저장하세요. (파일은 `/var/lib/mysql/mysql-bin.000001`)',
      '출력에서 `DELETE FROM items` 가 있는 줄을 찾고, 거기서 위로 올라가며 `GTID` 가 적힌 이벤트 위의 `# at` 숫자를 보세요. `mariadb-binlog 파일 | grep -n -B8 DELETE` 처럼 앞쪽 줄도 같이 보면 편합니다.',
@@ -94,7 +94,7 @@ b.nt('binlog 파일이 둘로 나뉜 경우의 복구', '`FLUSH LOGS` 를 하거
      '끝 위치는 `mariadb-binlog /var/lib/mysql/mysql-bin.000002` 출력에서 찾으세요. 첫 파일만 재생하면 kiwi 가 빠집니다.',
      "S=$(" + STARTPOS + ")\nB=$(" + badpos(BL2) + ")\nmariadb shop < /root/backup/full.sql\nmariadb-binlog --start-position=$S --stop-position=$B " + BL + " " + BL2 + " | mariadb shop\nmariadb shop -e 'SELECT * FROM items'\n\n# 복구 구간이 여러 파일에 걸치면 파일을 순서대로 모두 나열한다. 하나라도 빠지면 그 구간의 변경이 사라진다",
      scenario(flush=True),
-     [chk('7행으로 돌아왔다', '[ "$(' + CNT + ')" = 7 ]'), chk('두 번째 파일의 kiwi 가 있다', ITEMS("name FROM items WHERE id=7") + '= kiwi ]'), chk('첫 파일의 melon 이 있다', ITEMS("name FROM items WHERE id=6") + '= melon ]')])
+     [chk('7행으로 돌아왔다', '[ "$(' + CNT + ')" = 7 ]'), chk('두 번째 파일의 내용이 있다', ITEMS("name FROM items WHERE id=7") + '= kiwi ]'), chk('첫 파일의 내용이 있다', ITEMS("name FROM items WHERE id=6") + '= melon ]')])
 
 b.choice('--stop-position 에 어떤 위치를 써야 할까', 'DELETE 의 GTID 이벤트는 위치 1599 에서 **시작**하고, 이 이벤트의 `end_log_pos` 는 1725 입니다. 풀 백업 복원 후 binlog 를 재생해 **DELETE 가 반영되지 않게** 하려면 `--stop-position` 에 무엇을 쓰나요?', '`--stop-position` 은 "이 위치에 도달하면 멈춘다"입니다. 멈추기 전에 DELETE 가 이미 읽혔는지 생각해 보세요.',
          ['1599 (DELETE 이벤트가 시작하는 위치)', '1725 (DELETE 이벤트가 끝나는 위치)', '0 (아무 값이나 넣어도 같다)', '어느 값을 써도 다시 지워진다'], 0,

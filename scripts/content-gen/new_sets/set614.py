@@ -19,7 +19,7 @@ b = SetBuilder(614, 'libvirt 보안: sVirt·SELinux·AppArmor 가 VM 을 막을 
 b.nt('거부된 파일의 라벨', '`/tmp/audit.log` 는 SELinux 의 AVC 거부 로그입니다. `tcontext=` 는 **대상 파일의 보안 컨텍스트**이고 `사용자:역할:타입:레벨` 로 이뤄집니다. 대상 파일의 **타입**(셋째 칸)을 `/tmp/tcontext.txt` 에 저장하세요. (타입 이름만)',
      '`tcontext=` 뒤의 값을 콜론으로 쪼개 셋째 칸을 보세요.',
      "cat /tmp/audit.log\ngrep -o 'tcontext=[^ ]*' /tmp/audit.log | cut -d= -f2 | cut -d: -f3 > /tmp/tcontext.txt\ncat /tmp/tcontext.txt\n\n# default_t 는 라벨 규칙이 없는 곳에 새로 만든 파일에 붙는 기본 타입이다. VM 이미지가 virt_image_t 로 라벨돼 있어야 정책이 VM 의 접근을 허용한다(libvirt 는 시작할 때 VM 별 svirt_image_t 로 바꿨다가 끝나면 되돌린다)",
-     S114, [chk('default_t 이다', '[ "$(cat /tmp/tcontext.txt)" = default_t ]')])
+     S114, [chk('저장한 값이 맞다', '[ "$(cat /tmp/tcontext.txt)" = default_t ]')])
 b.nt('AppArmor 거부 경로', '`/tmp/syslog.log` 는 AppArmor 의 거부 로그입니다. `name="..."` 에 접근이 막힌 **파일 경로**가 있습니다. 따옴표를 뺀 경로만 `/tmp/denied_path.txt` 에 저장하세요.',
      '`name=` 뒤 따옴표 안의 값을 뽑으세요. `profile=` 의 값과 헷갈리지 마세요.',
      "grep -o 'name=\"[^\"]*\"' /tmp/syslog.log | cut -d'\"' -f2 > /tmp/denied_path.txt\ncat /tmp/denied_path.txt\n\n# Ubuntu 계열은 SELinux 대신 AppArmor 를 쓴다. libvirt 가 VM 마다 profile=libvirt-UUID 프로파일을 만들고 허용 경로는 디스크 목록에서 자동으로 넣는다",

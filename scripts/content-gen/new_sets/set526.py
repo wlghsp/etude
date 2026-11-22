@@ -18,7 +18,7 @@ b.choice('이상 현상: 삭제하다가 정보가 사라진다', '모든 정보
 b.nt('갱신 이상 찾아내기', '`shop` 데이터베이스의 `sales_dirty` 는 주문마다 고객 이름과 도시를 **그대로 반복해서** 적어 둔 표입니다. 누군가 고객 도시가 바뀌어 일부 행만 고친 모양입니다. `customer_id` 별로 묶어서 **도시가 둘 이상으로 다르게 적힌 고객의 이름**을 `/tmp/conflict.txt` 에 저장하세요. (제목 줄 없이 이름만)',
      '`customer_id` 별로 묶어 도시가 몇 종류 적혀 있는지 세고, 둘 이상인 묶음만 남깁니다. 이름은 `MIN(customer_name)` 처럼 묶음 함수로 뽑을 수 있습니다.',
      "mariadb -N shop -e 'SELECT MIN(customer_name) FROM sales_dirty GROUP BY customer_id HAVING COUNT(DISTINCT customer_city) > 1' > /tmp/conflict.txt\ncat /tmp/conflict.txt\n\n# 같은 고객 정보가 여러 행에 반복되면 일부만 고쳤을 때 값이 어긋난다 (갱신 이상). 고객 정보를 한 곳에만 두면 이 문제가 없다",
-     BASE_C, [chk('파일이 있다', '[ -s /tmp/conflict.txt ]'), chk('도시가 어긋난 고객 kim 하나만 있다', '[ "$(cat /tmp/conflict.txt)" = kim ]')])
+     BASE_C, [chk('파일이 있다', '[ -s /tmp/conflict.txt ]'), chk('도시가 어긋난 고객만 있다', '[ "$(cat /tmp/conflict.txt)" = kim ]')])
 b.nt('1NF: 한 칸에 값 하나만', '1NF(제1정규형)는 **모든 칸이 더 이상 쪼갤 수 없는 값 하나만** 갖는 것입니다. `shop` 의 `contacts_raw` 는 `phones` 한 칸에 번호를 쉼표로 여러 개 적어 이 조건을 어깁니다(kim 은 번호 2개, lee 는 1개). 한 칸에 값 하나씩이 되도록 `contact_phone` 표(열: `name`, `phone`)를 **새로 만들고** 번호 3개를 한 줄씩 넣으세요.',
      '`CREATE TABLE contact_phone (name ..., phone ...)` 으로 만든 뒤 `INSERT ... VALUES` 에 `contacts_raw` 에서 본 번호를 한 행에 하나씩 적습니다. 먼저 `SELECT * FROM contacts_raw` 로 내용을 확인하세요.',
      "mariadb shop -e 'CREATE TABLE contact_phone (name VARCHAR(20), phone VARCHAR(20)); INSERT INTO contact_phone VALUES (\"kim\",\"010-1111-0001\"),(\"kim\",\"010-1111-0002\"),(\"lee\",\"010-2222-0003\");'\nmariadb shop -e 'SELECT * FROM contact_phone'\n\n# 번호 하나가 한 행이 되어 칸마다 값이 하나다 (1NF). 번호가 늘어도 열을 바꾸지 않고 행만 추가하면 된다",
@@ -45,7 +45,7 @@ b.nt('실제로 쪼개기 (2): 주문 표 만들기', '이제 주문 쪽입니�
 b.nt('쪼갠 표를 JOIN 으로 다시 합치기', '표를 나눠도 정보는 사라지지 않았을까요? 이번 환경은 `sales` 가 이미 `customers`(고객)와 `orders`(주문) 두 표로 나뉘어 있고 **원래 표는 지워진 상태**입니다. `orders` 와 `customers` 를 `customer_id` 로 `JOIN` 해서 **주문번호, 고객 이름, 도시, 상품, 가격** 순서의 열을 **주문번호 순**으로 `/tmp/joined.txt` 에 저장하세요. (제목 줄 없이, 6줄)',
      '`FROM orders o JOIN customers c ON o.customer_id = c.customer_id` 로 잇고, 열은 설명에 나온 순서대로 고릅니다. 정렬은 맨 끝의 `ORDER BY` 입니다.',
      "mariadb -N shop -e 'SELECT o.order_id, c.customer_name, c.customer_city, o.product, o.price FROM orders o JOIN customers c ON o.customer_id = c.customer_id ORDER BY o.order_id' > /tmp/joined.txt\ncat /tmp/joined.txt\n\n# JOIN 으로 원래의 큰 표와 같은 결과가 복원된다. 정규화는 정보를 버리는 것이 아니라 나눠 저장하는 것이다",
-     BASE_S, [chk('6줄이다', '[ "$(grep -c . /tmp/joined.txt)" = 6 ]'), chk('주문 6번은 kim·Seoul·monitor 다', 'awk -F"\\t" \'$1==6 && $2=="kim" && $3=="Seoul" && $4=="monitor" && $5==200000\' /tmp/joined.txt | grep -q .'), chk('주문번호 순이다', 'LC_ALL=C sort -n -c /tmp/joined.txt')])
+     BASE_S, [chk('6줄이다', '[ "$(grep -c . /tmp/joined.txt)" = 6 ]'), chk('주문 6번의 내용이 맞다', 'awk -F"\\t" \'$1==6 && $2=="kim" && $3=="Seoul" && $4=="monitor" && $5==200000\' /tmp/joined.txt | grep -q .'), chk('주문번호 순이다', 'LC_ALL=C sort -n -c /tmp/joined.txt')])
 b.order('정규화 단계 순서', '표를 정규화할 때 거치는 세 단계를 **정규형 번호가 낮은 것부터** 순서대로 놓으세요.', '각 정규형은 "앞 단계를 만족한 상태에서"라는 조건 위에 정의됩니다.',
         ['3NF: 기본키가 아닌 열 사이의 이행 종속을 분리한다', '1NF: 한 칸에 값 하나만 남긴다', '2NF: 기본키 일부에만 종속된 열을 분리한다'], [1, 2, 0],
         '1NF(한 칸에 값 하나) → 2NF(부분 종속 제거) → 3NF(이행 종속 제거) 순서입니다. 2NF 는 1NF 를, 3NF 는 2NF 를 만족한다는 전제 위에서 정의됩니다.')

@@ -26,7 +26,7 @@ b.nt('EXPLAIN 표에서 key 와 rows 읽기',
      '`mariadb shop -e "EXPLAIN ..."` 를 먼저 눈으로 확인하세요. 값만 뽑으려면 `-N` 으로 제목 줄을 없앤 뒤 `cut -f 열번호` 를 쓰거나, 표를 보고 직접 적어도 됩니다.',
      "mariadb shop -e 'EXPLAIN SELECT * FROM orders WHERE customer_id = 77'\nmariadb -N shop -e 'EXPLAIN SELECT * FROM orders WHERE customer_id = 77' | cut -f6 > /tmp/key.txt\nmariadb -N shop -e 'EXPLAIN SELECT * FROM orders WHERE customer_id = 77' | cut -f9 > /tmp/rows.txt\ncat /tmp/key.txt /tmp/rows.txt\n\n# key 는 실제로 쓴 인덱스(idx_cust), rows 는 읽을 예상 행 수. 전체 20,000행 중 40행만 읽으면 된다",
      SETUP('CREATE INDEX idx_cust ON orders (customer_id);'),
-     [chk('key 값이 idx_cust 이다', '[ "$(cat /tmp/key.txt)" = idx_cust ]'),
+     [chk('key 값이 맞다', '[ "$(cat /tmp/key.txt)" = idx_cust ]'),
       chk('rows 값이 EXPLAIN 의 rows 와 같다', '[ "$(cat /tmp/rows.txt)" = "$(' + EX('SELECT * FROM orders WHERE customer_id = 77') + ' | cut -f9)" ]')])
 
 # 2 컬럼에 함수
@@ -58,7 +58,7 @@ b.nt('컬럼에 계산을 하면 인덱스를 못 탄다',
      SETUP('CREATE INDEX idx_cust ON orders (customer_id);',
            "printf 'SELECT * FROM orders WHERE customer_id + 1 = 78;\\n' > /tmp/q4.sql"),
      [chk('idx_cust 를 탄다', SQLFILE('/tmp/q4.sql') + ' | cut -f4,6 | grep -qx "ref	idx_cust"'),
-      chk('고객 77 의 주문 40건을 그대로 찾는다', '[ "$(mariadb -N shop < /tmp/q4.sql | wc -l)" = 40 ]')])
+      chk('고객 77 의 주문을 빠짐없이 찾는다', '[ "$(mariadb -N shop < /tmp/q4.sql | wc -l)" = 40 ]')])
 
 # 5 객관식
 b.choice('인덱스를 못 타는 조건 고르기',

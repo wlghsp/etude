@@ -34,17 +34,17 @@ b = SetBuilder(572, 'NAT와 포트포워딩 읽기: MASQUERADE·DNAT·ip_forward
 b.nt('MASQUERADE 대상 대역', '`/tmp/nat.log` 는 NAT 장비에서 `iptables -t nat -S` 로 뽑은 규칙입니다. 내부 서버가 외부로 나갈 때 출발지 주소를 장비의 바깥 주소로 바꾸는 규칙이 `POSTROUTING` 체인의 `MASQUERADE` 입니다. **이 규칙이 적용되는 출발지 대역**(`-s` 값)을 `/tmp/inside.txt` 에 저장하세요. (값만)',
      '`MASQUERADE` 로 끝나는 줄에서 `-s` 다음 값입니다.',
      "cat /tmp/nat.log\ngrep -- '-j MASQUERADE' /tmp/nat.log | grep -o -- '-s [0-9./]*' | awk '{print $2}' > /tmp/inside.txt\ncat /tmp/inside.txt\n\n# 내부 대역의 사설 주소는 외부에서 되돌아올 수 없어 장비의 바깥 주소로 바꿔 나간다. 응답이 오면 conntrack 이 기억해 둔 원래 주소로 되돌린다",
-     S72, [chk('192.0.2.0/24 다', '[ "$(cat /tmp/inside.txt)" = 192.0.2.0/24 ]')])
+     S72, [chk('저장한 값이 맞다', '[ "$(cat /tmp/inside.txt)" = 192.0.2.0/24 ]')])
 # 2
 b.nt('포트포워딩 목적지', '외부에서 장비의 바깥 주소 `203.0.113.10` 의 **8443** 포트로 들어온 접속은 내부의 어떤 서버·포트로 전달될까요? `/tmp/nat.log` 에서 해당 `DNAT` 규칙의 **`--to-destination` 값**(`주소:포트`)을 `/tmp/fwd.txt` 에 저장하세요. (값만)',
      '`--dport 8443` 이 들어 있는 줄을 먼저 고르세요.',
      "grep 'dport 8443' /tmp/nat.log | grep -o 'to-destination [0-9.:]*' | awk '{print $2}' > /tmp/fwd.txt\ncat /tmp/fwd.txt\n\n# DNAT 는 PREROUTING 에서 목적지를 바꾼다. 바깥 8443 이 내부 서버의 443 으로 가므로 바깥 포트와 내부 포트가 달라도 된다",
-     S72, [chk('192.0.2.20:443 이다', '[ "$(cat /tmp/fwd.txt)" = 192.0.2.20:443 ]')])
+     S72, [chk('저장한 값이 맞다', '[ "$(cat /tmp/fwd.txt)" = 192.0.2.20:443 ]')])
 # 3
 b.nt('패킷 전달(ip_forward) 값', '`/tmp/sysctl.log` 는 NAT 장비 후보 서버의 `sysctl net.ipv4` 일부입니다. 리눅스는 기본적으로 **자기 앞으로 온 패킷만** 처리하고, 다른 곳으로 전달하려면 `net.ipv4.ip_forward` 가 1 이어야 합니다. 이 서버의 `ip_forward` 값을 `/tmp/fwd_val.txt` 에 저장하세요. (숫자만)',
      '`=` 뒤의 값입니다. 공백이 섞여 있으니 잘라 낼 때 주의하세요.',
      "grep '^net.ipv4.ip_forward' /tmp/sysctl.log | awk '{print $3}' > /tmp/fwd_val.txt\ncat /tmp/fwd_val.txt\n\n# 0 이면 이 서버는 라우터·NAT 장비로 동작하지 못한다. 포트포워딩 규칙이 있어도 패킷이 전달되지 않아 접속이 안 된다",
-     S72, [chk('0 이다', '[ "$(cat /tmp/fwd_val.txt)" = 0 ]')])
+     S72, [chk('저장한 값이 맞다', '[ "$(cat /tmp/fwd_val.txt)" = 0 ]')])
 # 4
 b.nt('재부팅 후에도 유지되게 설정 적기', '`ip_forward` 를 지금 켜는 것은 `sysctl -w` 로 되지만 재부팅하면 사라집니다. 영구 설정은 `/etc/sysctl.d/` 아래 `.conf` 파일에 `키 = 값` 한 줄로 적습니다. 샌드박스에서는 시스템 설정을 바꿀 수 없으니 **그 파일에 들어갈 한 줄**을 `/tmp/99-forward.conf` 에 적으세요. (`ip_forward` 를 켜는 설정)',
      '`키 = 값` 한 줄입니다. 켜는 값이 무엇인지는 앞 문제의 `ip_forward` 설명을 떠올려 보세요.',
@@ -54,12 +54,12 @@ b.nt('재부팅 후에도 유지되게 설정 적기', '`ip_forward` 를 지금 
 b.nt('연결 추적 줄 읽기', '`/tmp/conn.log` 는 `conntrack -L` 로 본 연결 추적 테이블입니다. 한 줄은 **원래 방향**(`src dst sport dport`)과 **응답 방향**(두 번째 `src dst ...`)을 함께 보여 줍니다. 첫 줄은 외부 클라이언트가 포트포워딩된 접속을 한 연결입니다. 이 연결을 **시작한 클라이언트의 주소**(첫 `src=` 값)를 `/tmp/client.txt` 에 저장하세요. (주소만)',
      '한 줄에 `src=` 가 두 번 나옵니다. 앞의 것이 원래 방향입니다. `grep -o` 로 첫 번째만 뽑으세요.',
      "head -1 /tmp/conn.log | grep -o 'src=[0-9.]*' | head -1 | cut -d= -f2 > /tmp/client.txt\ncat /tmp/client.txt\n\n# 응답 방향의 dst 도 같은 클라이언트다. 응답 방향의 src(192.0.2.20)가 실제 내부 서버이고, 원래 방향의 dst(203.0.113.10)는 클라이언트가 접속한 NAT 장비의 바깥 주소다",
-     S72, [chk('203.0.113.77 이다', '[ "$(cat /tmp/client.txt)" = 203.0.113.77 ]')])
+     S72, [chk('저장한 값이 맞다', '[ "$(cat /tmp/client.txt)" = 203.0.113.77 ]')])
 # 6
 b.nt('연결 상태 집계', '`/tmp/conn.log` 에서 **상태가 `ESTABLISHED` 인 연결이 몇 개**인지 세어 숫자만 `/tmp/est.txt` 에 저장하세요. 연결 추적 테이블이 가득 차는 장애에서는 상태별 개수가 첫 단서가 됩니다.',
      '특정 단어가 포함된 줄의 개수를 세는 옵션을 찾아 보세요.',
      "grep -c ESTABLISHED /tmp/conn.log > /tmp/est.txt\ncat /tmp/est.txt\n\n# 3 개. 테이블이 가득 차면 새 연결이 버려진다(nf_conntrack: table full, dropping packet). 개수는 conntrack -C 로 센다",
-     S72, [chk('3 이다', '[ "$(cat /tmp/est.txt)" = 3 ]')])
+     S72, [chk('저장한 값이 맞다', '[ "$(cat /tmp/est.txt)" = 3 ]')])
 # 7
 b.choice('포트포워딩이 안 되는 원인', '외부에서 8443 으로 접속하면 내부 서버(192.0.2.20)의 로그에는 접속이 찍히는데 클라이언트는 응답을 받지 못합니다. 내부 서버의 기본 게이트웨이는 NAT 장비가 아닌 다른 라우터입니다. 가장 알맞은 원인은?', '응답 패킷이 어느 길로 돌아가는지 따라가 보세요.',
          ['응답이 NAT 장비를 거치지 않아 주소가 원래대로 되돌려지지 않는다', 'NAT 장비가 요청 패킷의 DNAT 규칙을 처리하지 못했다', '내부 서버가 요청 패킷 자체를 받지 못하고 있다', '클라이언트가 포트 번호를 잘못 알고 있다'], 0,

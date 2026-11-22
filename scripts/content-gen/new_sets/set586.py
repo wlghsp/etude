@@ -60,12 +60,12 @@ b = SetBuilder(586, 'OpenStack 상황집(2): 볼륨 삭제 불가, 서비스 dow
 b.nt('이상 상태의 볼륨', '`/tmp/volumes.log` 는 `openstack volume list` 의 출력입니다. `Status` 가 정상(`available`, `in-use`)이 아닌 **오류 상태인 볼륨의 이름**을 `/tmp/bad_volume.txt` 에 저장하세요.',
      '상태 열에 `error` 가 들어간 줄을 찾고 이름 열을 뽑으세요. 표는 `|` 로 구분됩니다.',
      "cat /tmp/volumes.log\ngrep -i 'error' /tmp/volumes.log | awk -F'|' '{gsub(/ /,\"\",$3); print $3}' > /tmp/bad_volume.txt\ncat /tmp/bad_volume.txt\n\n# error 는 작업이 실패한 상태다. reset-state 는 관리자 도구라 상태만 바꿀 뿐 원인을 고치지 못한다",
-     S86, [chk('data-b 다', '[ "$(cat /tmp/bad_volume.txt)" = data-b ]')])
+     S86, [chk('저장한 값이 맞다', '[ "$(cat /tmp/bad_volume.txt)" = data-b ]')])
 # 2
 b.nt('볼륨이 삭제되지 않는 이유', '`/tmp/vol_del.log` 는 볼륨 삭제가 실패한 메시지입니다. 볼륨 상태는 `available` 인데도 지워지지 않습니다. 메시지 끝에서 **삭제를 막는 의존 대상의 개수**(`dependent snapshots` 앞 숫자)를 `/tmp/deps.txt` 에 저장하세요. (숫자만)',
      '메시지의 마지막 문장에서 `dependent` 앞 숫자를 뽑으세요.',
      "cat /tmp/vol_del.log\ngrep -o '[0-9]* dependent snapshots' /tmp/vol_del.log | cut -d' ' -f1 > /tmp/deps.txt\ncat /tmp/deps.txt\n\n# (volume delete --purge 는 스냅샷까지 함께 지운다.) 스냅샷이 있는 볼륨은 지울 수 없다. 스냅샷을 먼저 지운 뒤 볼륨을 지운다. 상태만 보고 force 로 지우려 하지 않는다",
-     S86, [chk('1 이다', '[ "$(cat /tmp/deps.txt)" = 1 ]')])
+     S86, [chk('저장한 값이 맞다', '[ "$(cat /tmp/deps.txt)" = 1 ]')])
 # 3
 b.nt('스냅샷 먼저 지우기', '`data-c` 볼륨에 딸린 스냅샷의 이름이 `snap-c1` 입니다. 볼륨을 지우기 전에 **이 스냅샷을 삭제**하는 `openstack` 명령 한 줄을 `/tmp/snap_del.txt` 에 적으세요. (샌드박스에는 OpenStack 이 없어 실행하지 않습니다)',
      '볼륨의 스냅샷을 다루는 하위 명령이 있습니다. 삭제 동사를 이어 붙이세요.',
@@ -75,22 +75,22 @@ b.nt('스냅샷 먼저 지우기', '`data-c` 볼륨에 딸린 스냅샷의 이�
 b.nt('내려간 컴퓨트 서비스', '`/tmp/services.log` 는 `openstack compute service list` 의 출력입니다. `State` 가 `down` 인 서비스의 **호스트 이름**을 `/tmp/down_host.txt` 에 저장하세요. (이름만)',
      '`State` 열 값이 down 인 줄에서 호스트 열을 뽑고 공백을 정리하세요.',
      "cat /tmp/services.log\ngrep ' down ' /tmp/services.log | awk -F'|' '{gsub(/ /,\"\",$4); print $4}' > /tmp/down_host.txt\ncat /tmp/down_host.txt\n\n# Updated At 이 약 두 시간 전이라 서비스가 응답을 멈췄다. 그 호스트의 서비스·로그(큐 연결)를 확인한다. 호스트가 죽었다면 위의 서버를 옮겨야(evacuate) 한다",
-     S86, [chk('comp-b.example 이다', '[ "$(cat /tmp/down_host.txt)" = comp-b.example ]')])
+     S86, [chk('저장한 값이 맞다', '[ "$(cat /tmp/down_host.txt)" = comp-b.example ]')])
 # 5
 b.nt('401 과 403 구분', '`/tmp/auth.log` 에 두 가지 오류가 있습니다. HTTP 401 은 **인증**(누구인지 확인) 실패, HTTP 403 은 **권한**(할 수 있는지) 부족입니다. **권한이 부족해서 거부된 쪽의 HTTP 코드**를 숫자만 `/tmp/code.txt` 에 저장하세요.',
      '오류 문구가 "인증이 필요하다"인지 "권한이 없다"인지 읽고 괄호의 코드를 뽑으세요.',
      "cat /tmp/auth.log\ngrep 'not authorized' /tmp/auth.log | grep -o 'HTTP [0-9]*' | cut -d' ' -f2 > /tmp/code.txt\ncat /tmp/code.txt\n\n# 401 은 토큰이 없거나 만료됐다는 뜻(다시 로그인), 403 은 인증은 됐지만 거부(역할 부족, 쿼터 초과 등)라는 뜻이라 메시지를 구분해 읽는다. identity:create_user 는 관리자 권한이 필요한 작업이다",
-     S86, [chk('403 이다', '[ "$(cat /tmp/code.txt)" = 403 ]')])
+     S86, [chk('저장한 값이 맞다', '[ "$(cat /tmp/code.txt)" = 403 ]')])
 # 6
 b.nt('Heat 스택 실패 원인', '`/tmp/events.log` 는 `openstack stack event list` 의 출력입니다. 스택 생성이 실패했습니다. **`CREATE_FAILED` 가 된 개별 리소스의 이름**(스택 자체인 `stack` 제외)을 `/tmp/failed_res.txt` 에 저장하세요.',
      '`CREATE_FAILED` 줄이 둘 있습니다. 그중 스택 전체가 아니라 안의 개별 리소스를 가리키는 줄을 고르세요.',
      "cat /tmp/events.log\ngrep CREATE_FAILED /tmp/events.log | grep -v '^| stack ' | awk -F'|' '{gsub(/ /,\"\",$2); print $2}' > /tmp/failed_res.txt\ncat /tmp/failed_res.txt\n\n# 스택의 실패는 결과이고 원인은 개별 리소스(server1)의 reason(플레이버 없음)에 있다. 템플릿의 플레이버 이름을 고치거나 플레이버를 만든다",
-     S86, [chk('server1 이다', '[ "$(cat /tmp/failed_res.txt)" = server1 ]')])
+     S86, [chk('저장한 값이 맞다', '[ "$(cat /tmp/failed_res.txt)" = server1 ]')])
 # 7
 b.nt('사용할 수 없는 이미지', '`/tmp/images.log` 는 `openstack image list` 의 출력입니다. `Status` 가 `active` 가 **아닌** 이미지는 서버 생성에 쓸 수 없습니다. 그런 이미지가 **몇 개**인지 숫자만 `/tmp/unusable.txt` 에 저장하세요.',
      '이미지 줄에서 상태가 active 가 아닌 줄만 세세요. 헤더 줄과 구분선은 제외합니다.',
      "cat /tmp/images.log\ngrep -E '^\\| i[0-9]' /tmp/images.log | grep -vc ' active '> /tmp/unusable.txt\ncat /tmp/unusable.txt\n\n# queued 는 업로드가 끝나지 않았고, killed 는 업로드가 실패했고, deactivated 는 관리자가 비활성화했다. 각각 원인이 다르므로 이미지를 다시 올리거나 활성화한다",
-     S86, [chk('3 이다', '[ "$(cat /tmp/unusable.txt)" = 3 ]')])
+     S86, [chk('저장한 값이 맞다', '[ "$(cat /tmp/unusable.txt)" = 3 ]')])
 # 8
 b.choice('호스트 장애 뒤 서버 복구', '컴퓨트 호스트 하나가 하드웨어 장애로 꺼졌는데 그 위 서버들은 `ACTIVE` 로 남아 있습니다. 다른 호스트로 서버를 복구(evacuate)하기 전에 **반드시 먼저 확인할 것**은?', '두 호스트가 같은 디스크를 동시에 쓰게 되는 상황을 피해야 합니다.',
          ['원래 호스트가 꺼졌는지 확인한다', '서버를 다시 만들 수 있는지 이름을 정한다', '남은 호스트의 이미지를 모두 삭제한다', '프로젝트 쿼터를 늘려 둔다'], 0,

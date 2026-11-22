@@ -57,32 +57,32 @@ b = SetBuilder(580, 'LVM·RAID 상태 읽기: pvs·vgs·lvs 와 /proc/mdstat 로
 b.nt('VG 에 남은 용량', '`/tmp/vgs.log` 는 `vgs` 의 출력입니다. 볼륨 그룹 `vg0` 에서 새 LV 를 만들거나 기존 LV 를 늘릴 때 쓸 수 있는 **남은 용량(`VFree`)** 을 단위까지 그대로 `/tmp/vfree.txt` 에 저장하세요.',
      '맨 윗줄의 열 이름으로 어느 칸이 남은 용량인지 확인하고, 데이터 줄에서 그 칸을 뽑으세요.',
      "cat /tmp/vgs.log\ntail -1 /tmp/vgs.log | awk '{print $NF}' > /tmp/vfree.txt\ncat /tmp/vfree.txt\n\n# VSize 는 전체, VFree 는 아직 어느 LV 에도 할당하지 않은 용량이다. LV 를 늘리려면 VFree 가 있어야 하고 없으면 PV(디스크)를 추가한다(vgextend)",
-     S80, [chk('120.00g 다', '[ "$(cat /tmp/vfree.txt)" = 120.00g ]')])
+     S80, [chk('저장한 값이 맞다', '[ "$(cat /tmp/vfree.txt)" = 120.00g ]')])
 # 2
 b.nt('여유가 없는 PV', '`/tmp/pvs.log` 는 `pvs` 의 출력입니다. 볼륨 그룹을 이루는 물리 볼륨(PV, 디스크) 중 **남은 용량(`PFree`)이 0 인 PV 의 장치 이름**을 `/tmp/full_pv.txt` 에 저장하세요.',
      '마지막 열이 PFree 입니다. 값이 0 인 줄을 찾으세요.',
      "cat /tmp/pvs.log\nawk '$NF == \"0\" {print $1}' /tmp/pvs.log > /tmp/full_pv.txt\ncat /tmp/full_pv.txt\n\n# 이 PV 는 전부 LV 에 할당됐다. pvmove 로 디스크를 비워 교체하려면 다른 PV 에 옮길 여유(여기서는 sdb 20g + sdc 100g)가 있어야 한다",
-     S80, [chk('/dev/sdd 다', '[ "$(cat /tmp/full_pv.txt)" = /dev/sdd ]')])
+     S80, [chk('저장한 값이 맞다', '[ "$(cat /tmp/full_pv.txt)" = /dev/sdd ]')])
 # 3
 b.nt('무효가 된 스냅샷', '`/tmp/lvs.log` 는 `lvs` 의 출력입니다. `Attr` 열은 LV 의 상태를 문자 하나씩으로 나타내며 **다섯 번째 글자가 대문자 `I`** 이면 스냅샷이 가득 차 **무효(Invalid)** 가 되었다는 뜻입니다. 무효가 된 LV 의 **이름**을 `/tmp/invalid_lv.txt` 에 저장하세요.',
      'Attr 의 몇 번째 글자인지 세어 보세요.',
      "cat /tmp/lvs.log\nawk 'NR>1 && substr($3,5,1) == \"I\" {print $1}' /tmp/lvs.log > /tmp/invalid_lv.txt\ncat /tmp/invalid_lv.txt\n\n# 스냅샷이 변경분을 담는 공간(5g)을 다 쓰면(Data% 100) 무효가 되어 복구할 수 없다. 스냅샷은 오래 두지 말고 사용률을 감시한다",
-     S80, [chk('snap 이다', '[ "$(cat /tmp/invalid_lv.txt)" = snap ]')])
+     S80, [chk('저장한 값이 맞다', '[ "$(cat /tmp/invalid_lv.txt)" = snap ]')])
 # 4
 b.nt('장애 난 어레이 찾기', '`/tmp/mdstat.log` 는 `/proc/mdstat` 의 내용입니다. 어레이 줄 끝의 `[UU]` 는 디스크가 모두 정상이라는 뜻이고 `_` 가 있으면 그 자리의 디스크가 빠진 **성능 저하(degraded)** 상태입니다. 이상이 있는 **어레이 이름**을 `/tmp/degraded_md.txt` 에 저장하세요.',
      '상태 표기에서 빠진 디스크를 뜻하는 표시를 찾고, 그것이 어느 어레이의 것인지 따라가 보세요.',
      "cat /tmp/mdstat.log\nawk '/^md/{name=$1} /\\[[U_]*_[U_]*\\]/{print name}' /tmp/mdstat.log > /tmp/degraded_md.txt\ncat /tmp/degraded_md.txt\n\n# [3/3] [UUU] 는 3 개 중 3 개 정상, [2/1] [U_] 는 2 개 중 1 개만 동작이라는 뜻이다. 이 상태에서는 남은 디스크 하나가 또 고장나면 데이터를 잃는다",
-     S80, [chk('md1 이다', '[ "$(cat /tmp/degraded_md.txt)" = md1 ]')])
+     S80, [chk('저장한 값이 맞다', '[ "$(cat /tmp/degraded_md.txt)" = md1 ]')])
 # 5
 b.nt('고장난 디스크', '같은 `/tmp/mdstat.log` 에서 디스크 이름 뒤에 `(F)` 가 붙은 것은 **고장(Failed)** 으로 표시된 디스크입니다. 고장난 디스크의 **이름**(`sdf1` 처럼, 대괄호 번호 제외)을 `/tmp/failed_disk.txt` 에 저장하세요.',
      '`(F)` 가 붙은 항목을 찾고 디스크 이름 부분만 남기세요.',
      "grep -o '[a-z0-9]*\\[[0-9]*\\](F)' /tmp/mdstat.log | cut -d'[' -f1 > /tmp/failed_disk.txt\ncat /tmp/failed_disk.txt\n\n# 교체 절차: 장애 확인 → --remove 로 제거 → 새 디스크 --add → 재구축(resync) 진행 확인. 재구축 동안 성능이 떨어지고 남은 디스크에 부하가 몰린다",
-     S80, [chk('sdf1 이다', '[ "$(cat /tmp/failed_disk.txt)" = sdf1 ]')])
+     S80, [chk('저장한 값이 맞다', '[ "$(cat /tmp/failed_disk.txt)" = sdf1 ]')])
 # 6
 b.nt('mdadm --detail 읽기', '`/tmp/mdadm_detail.log` 는 장애 난 어레이에 `mdadm --detail` 을 한 결과입니다. **`Failed Devices`(고장 난 디스크 수)** 값과 어레이의 **`State`** 전체 문자열을 저장하세요.\n- `/tmp/failed_count.txt` : Failed Devices 숫자\n- `/tmp/md_state.txt` : State 값 (쉼표로 이어진 둘 이상의 단어, 그대로)',
      '`:` 를 기준으로 값 쪽만 잘라 내고, 앞뒤 공백은 정리하세요. State 가 둘 이상의 단어로 이뤄져 있습니다.',
      "cat /tmp/mdadm_detail.log\ngrep 'Failed Devices' /tmp/mdadm_detail.log | cut -d: -f2 | tr -d ' ' > /tmp/failed_count.txt\ngrep '^ *State :' /tmp/mdadm_detail.log | cut -d: -f2 | sed 's/^ *//' > /tmp/md_state.txt\ncat /tmp/failed_count.txt /tmp/md_state.txt\n\n# clean, degraded 는 데이터는 온전하지만 중복이 줄어든 상태다. faulty 로 표시된 디스크는 제거(--remove)한 뒤 새 디스크를 추가한다",
-     S80, [chk('Failed Devices 가 1 이다', '[ "$(cat /tmp/failed_count.txt)" = 1 ]'), chk('State 가 clean, degraded 다', '[ "$(cat /tmp/md_state.txt)" = "clean, degraded" ]')])
+     S80, [chk('Failed Devices 값이 맞다', '[ "$(cat /tmp/failed_count.txt)" = 1 ]'), chk('State 값이 맞다', '[ "$(cat /tmp/md_state.txt)" = "clean, degraded" ]')])
 # 7
 b.choice('RAID5 에서 두 번째 디스크가 고장나면', '디스크 3 개로 만든 RAID5 어레이에서 디스크 하나가 고장난 상태(degraded)로 운영 중입니다. 재구축을 마치기 전에 **다른 디스크가 또 고장나면** 어떻게 될까요?', 'RAID5 가 몇 개의 디스크 장애까지 견디는지 생각해 보세요.',
          ['어레이가 데이터를 잃어 복구할 수 없는 상태가 된다', '남은 디스크 한 개로 정상 동작한다', '자동으로 복구되어 아무 문제가 없다', '읽기 전용으로 전환되지만 데이터는 모두 남는다'], 0,

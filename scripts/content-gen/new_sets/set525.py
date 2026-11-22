@@ -51,9 +51,9 @@ b.nt('주문 테이블 만들기 (1:N)', '`modeling` 데이터베이스(`mariadb
 b.nt('고객별 주문 건수 확인 (JOIN)', '`modeling` 데이터베이스(`mariadb modeling`)를 씁니다. `customers`(고객 3명)와 `orders`(주문)가 있습니다. **고객 이름과 그 고객의 주문 건수**를 `/tmp/count.txt` 에 저장하세요(제목 줄 없이). **주문이 한 건도 없는 고객도** 건수 0 으로 나와야 합니다.',
      '고객을 기준으로 `LEFT JOIN orders ON orders.customer_id = customers.id` 하고, 고객별로 `GROUP BY` 해 `orders` 쪽 열을 `COUNT` 합니다. `mariadb -N modeling -e "..."` 출력을 `>` 로 저장합니다.',
      "mariadb -N modeling -e 'SELECT c.name, COUNT(o.id) FROM customers c LEFT JOIN orders o ON o.customer_id = c.id GROUP BY c.id, c.name' > /tmp/count.txt\ncat /tmp/count.txt\n\n# 1:N 은 FK 로 JOIN 한다. 주문 없는 고객도 보려면 LEFT JOIN, COUNT 는 o.id 로 센다",
-     S_ORD, [chk('3줄이다', '[ "$(grep -c . /tmp/count.txt)" = 3 ]'),
-             chk('kim 은 2건이다', 'awk -F"\\t" \'$1=="kim" && $2==2\' /tmp/count.txt | grep -q .'),
-             chk('park 은 0건이다', 'awk -F"\\t" \'$1=="park" && $2==0\' /tmp/count.txt | grep -q .')])
+     S_ORD, [chk('줄 수가 맞다', '[ "$(grep -c . /tmp/count.txt)" = 3 ]'),
+             chk('건수가 맞다', 'awk -F"\\t" \'$1=="kim" && $2==2\' /tmp/count.txt | grep -q .'),
+             chk('주문 없는 사람도 0건으로 나온다', 'awk -F"\\t" \'$1=="park" && $2==0\' /tmp/count.txt | grep -q .')])
 b.choice('N:M 관계는 외래 키 하나로 안 된다', '한 학생은 여러 강의를 들을 수 있고, 한 강의에는 여러 학생이 있습니다. 이런 **N:M(다대다)** 관계를 DB 에 표현하는 올바른 방법은 무엇일까요?', '`students` 에 열 하나를 넣으면 한 학생이 강의 하나만 가리키게 됩니다.',
          ['두 테이블 사이에 학생번호와 강의번호를 짝지어 적는 별도 테이블을 둔다', '`students` 테이블에 `course_id` 열 하나를 둔다', '`courses` 테이블에 `student_id` 열 하나를 둔다', '`students` 의 한 칸에 강의 번호를 쉼표로 여러 개 적는다'], 0,
          'N:M 은 외래 키 열 하나로 나타낼 수 없어, 두 FK 를 가진 **연결 테이블**(예: `enrollments`)로 쪼갭니다. 쉼표로 여러 값을 한 칸에 넣으면 JOIN 도 외래 키도 쓸 수 없습니다.')
@@ -66,9 +66,9 @@ b.nt('연결 테이블 만들기 (N:M)', '`modeling` 데이터베이스(`mariadb
 b.nt('연결 테이블로 학생별 강의 보기', '`modeling` 데이터베이스(`mariadb modeling`)를 씁니다. `students`, `courses`, 연결 테이블 `enrollments` 가 있습니다. **학생 이름과 수강 중인 강의 이름**을 한 줄에 하나씩 `/tmp/enroll.txt` 에 저장하세요(제목 줄 없이). 연결 테이블을 가운데 두고 **JOIN 두 번**으로 잇습니다.',
      '`FROM enrollments e JOIN students s ON ... JOIN courses c ON ...` 처럼 연결 테이블에서 양쪽으로 뻗어 갑니다. 열은 `s.name, c.title` 입니다.',
      "mariadb -N modeling -e 'SELECT s.name, c.title FROM enrollments e JOIN students s ON e.student_id = s.id JOIN courses c ON e.course_id = c.id' > /tmp/enroll.txt\ncat /tmp/enroll.txt\n\n# N:M 조회 = 연결 테이블에서 양쪽 테이블로 JOIN 두 번",
-     S_ENR, [chk('3줄이다', '[ "$(grep -c . /tmp/enroll.txt)" = 3 ]'),
-             chk('kim 은 linux 를 듣는다', 'awk -F"\\t" \'$1=="kim" && $2=="linux"\' /tmp/enroll.txt | grep -q .'),
-             chk('lee 는 sql 만 듣는다', '[ "$(awk -F"\\t" \'$1=="lee"\' /tmp/enroll.txt)" = "$(printf "lee\\tsql")" ]')])
+     S_ENR, [chk('줄 수가 맞다', '[ "$(grep -c . /tmp/enroll.txt)" = 3 ]'),
+             chk('여러 과목 수강이 맞다', 'awk -F"\\t" \'$1=="kim" && $2=="linux"\' /tmp/enroll.txt | grep -q .'),
+             chk('한 과목 수강이 맞다', '[ "$(awk -F"\\t" \'$1=="lee"\' /tmp/enroll.txt)" = "$(printf "lee\\tsql")" ]')])
 b.choice('텍스트 ERD 읽기', 'ERD 는 테이블 사이의 관계를 그린 그림이고, 텍스트로는 아래처럼 적기도 합니다. `||` 는 "정확히 하나", `o{` 는 "0개 이상 여러 개" 를 뜻합니다. 양쪽이 모두 `{` 로 끝나면 양쪽이 여러 개입니다.\n\n```\ncustomers ||--o{ orders   : places\nstudents  }o--o{ courses  : enrolls\n```\n\n이 ERD 에 대한 설명으로 맞는 것은 무엇일까요?', '`||` 쪽은 하나, `{` 쪽은 여러 개입니다.',
          ['고객과 주문은 1:N 이라 `orders` 에 FK 를 두고, 학생과 강의는 N:M 이라 연결 테이블이 필요하다', '고객과 주문은 N:M 이라 연결 테이블이 필요하다', '학생과 강의는 1:N 이라 `courses` 에 FK 를 두면 된다', '두 관계 모두 1:1 이라 한 테이블로 합쳐야 한다'], 0,
          '`customers ||--o{ orders` 는 고객 하나에 주문 여러 건(1:N)이고, `students }o--o{ courses` 는 양쪽 모두 여러 개(N:M)입니다. 1:N 은 N 쪽에 FK, N:M 은 연결 테이블로 풉니다.')

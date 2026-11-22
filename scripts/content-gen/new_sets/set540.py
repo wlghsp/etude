@@ -79,7 +79,7 @@ b.nt('reload 하면 사라질 포트 찾기', '운영 중인 서버에서 두 �
      '두 목록을 한 줄에 하나씩 풀어 놓고, 한쪽에만 있는 항목을 가려내세요. 예를 들어 `for p in $(cat 파일)`; `grep -qx` 로 한 줄씩 비교하는 방법도 됩니다.',
      "cat /srv/lab/fw/runtime-ports.txt /srv/lab/fw/permanent-ports.txt\ntr ' ' '\\n' < /srv/lab/fw/runtime-ports.txt > /tmp/r.txt\ntr ' ' '\\n' < /srv/lab/fw/permanent-ports.txt > /tmp/p.txt\ngrep -vxFf /tmp/p.txt /tmp/r.txt > /tmp/lost.txt   # 9090/tcp 만 남는다\ncat /tmp/lost.txt",
      CLEAN + "; " + PORTS,
-     [chk('reload 로 사라질 포트가 9090/tcp 하나다', '[ "$(' + SETLINES('/tmp/lost.txt') + ')" = "9090/tcp " ]')])
+     [chk('reload 로 사라질 포트가 맞다', '[ "$(' + SETLINES('/tmp/lost.txt') + ')" = "9090/tcp " ]')])
 # 4 -------------------------------------------------------------
 b.fill('저장한 설정을 지금 적용하기', '`firewall-cmd --permanent --add-port=8080/tcp` 로 포트를 **저장**했습니다. 아직 실행 중인 방화벽에는 반영되지 않았습니다. 저장된 설정을 읽어 지금 적용하는 명령의 빈칸을 채우세요.',
        '"다시 읽기"를 뜻하는 영어 단어입니다. 상태만 보여 주는 옵션은 적용하지 않습니다.',
@@ -100,8 +100,8 @@ b.nt('sestatus 읽기: 지금 모드와 설정 파일 모드', '`/srv/lab/se/ses
        '"Current mode:" 와 "Mode from config file:" 줄이 각각 있습니다. `awk` 로 마지막 칸(`$NF`)을 출력하면 값만 얻습니다.',
        "cat /srv/lab/se/sestatus.txt\nawk '/^Current mode/ {print $NF}' /srv/lab/se/sestatus.txt > /tmp/current.txt\nawk '/^Mode from config file/ {print $NF}' /srv/lab/se/sestatus.txt > /tmp/config.txt\n# 현재 permissive, 설정 enforcing: 누군가 setenforce 0 으로 임시 전환했다. 재부팅하면 enforcing 으로 돌아간다.",
        CLEAN + "; " + SESTATUS,
-       [chk('현재 모드가 permissive 다', '[ "$(tr -d " \\n" < /tmp/current.txt)" = permissive ]'),
-        chk('설정 파일 모드가 enforcing 이다', '[ "$(tr -d " \\n" < /tmp/config.txt)" = enforcing ]')])
+       [chk('현재 모드가 맞다', '[ "$(tr -d " \\n" < /tmp/current.txt)" = permissive ]'),
+        chk('설정 파일 모드가 맞다', '[ "$(tr -d " \\n" < /tmp/config.txt)" = enforcing ]')])
 # 8 -------------------------------------------------------------
 b.nt('ls -Z 컨텍스트 읽기: 라벨이 다른 파일', '웹 서버(httpd)가 서비스하는 디렉터리에서 `ls -lZ` 를 실행한 결과가 `/srv/lab/se/ls-lZ.txt` 에 있습니다. 파일마다 `사용자:역할:타입:레벨` 형태의 **SELinux 컨텍스트**가 붙고, 그중 세 번째 **타입**이 접근 허용 여부를 정합니다. 웹 서버가 읽도록 허용된 타입은 `httpd_sys_content_t` 입니다. (모드 문자열 끝의 `.` 은 SELinux 컨텍스트가 있다는 표시입니다.)\n\n타입이 `httpd_sys_content_t` 가 **아닌** 파일의 이름을 한 줄에 하나씩 `/tmp/wrong.txt` 에 저장하세요.',
        '컨텍스트가 적힌 칸과 파일 이름이 적힌 칸을 찾아, 타입 부분이 기준과 다른 줄만 고르세요. 첫 줄 `total` 은 대상이 아닙니다.',
@@ -113,7 +113,7 @@ b.nt('감사 로그에서 거부된 프로세스 찾기', 'SELinux 거부는 `/v
        '먼저 거부(denied)된 줄만 고른 뒤, 그 줄에서 프로세스 이름이 적힌 부분만 뽑으세요. 같은 이름이 여러 번 나오면 한 번만 남깁니다.',
        "grep denied /srv/lab/se/audit.log\ngrep denied /srv/lab/se/audit.log | grep -o 'comm=\"[^\"]*\"' | cut -d'\"' -f2 | sort -u > /tmp/denied.txt\ncat /tmp/denied.txt   # httpd, nginx\n# SYSCALL 줄의 comm 은 denied 줄이 아니므로 제외된다",
        CLEAN + "; " + AUDIT,
-       [chk('거부된 프로세스가 httpd, nginx 두 개다', '[ "$(' + SETLINES('/tmp/denied.txt') + ')" = "httpd nginx " ]')])
+       [chk('거부된 프로세스 목록이 맞다', '[ "$(' + SETLINES('/tmp/denied.txt') + ')" = "httpd nginx " ]')])
 # 10 ------------------------------------------------------------
 b.choice('AVC 한 줄 해석하고 고치는 방향 정하기', '감사 로그에 다음 줄이 찍혔습니다.\n\n`avc:  denied  { read } for  pid=2210 comm="httpd" name="report.html" scontext=system_u:system_r:httpd_t:s0 tcontext=unconfined_u:object_r:user_home_t:s0 tclass=file permissive=0`\n\n`scontext` 는 **행동하는 쪽(프로세스)**, `tcontext` 는 **당하는 쪽(파일)** 의 컨텍스트입니다. 가장 알맞은 해석과 조치는 무엇일까요?',
          '`{ read }` 가 거부된 동작, `tclass=file` 이 대상 종류입니다. 두 컨텍스트의 타입 부분(세 번째 칸)을 비교해 보세요.',

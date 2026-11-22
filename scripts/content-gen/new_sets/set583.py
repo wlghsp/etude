@@ -51,32 +51,32 @@ b = SetBuilder(583, '가상화 상황집(1): VM 시작 실패 — 파일 권한,
 b.nt('접근 거부된 이미지의 소유자', '`/tmp/start_err.log` 는 VM 시작 실패 메시지이고, `/tmp/ls_l.log` 는 이미지 디렉터리의 `ls -l` 입니다. 오류는 VM 프로세스(uid 107)가 디스크 이미지에 접근하지 못했다는 내용입니다. 아래 두 값을 저장하세요. (값만)\n- `/tmp/vm_uid.txt` : 오류 메시지에 나온 **VM 프로세스의 uid 번호**\n- `/tmp/owner.txt` : 문제가 된 `web01.qcow2` 파일의 **현재 소유자 이름**',
      '오류 문구의 괄호 안에서 uid 를, `ls -l` 의 셋째 칸에서 소유자를 찾으세요. 문제가 된 파일이 어느 줄인지 먼저 확인하세요.',
      "cat /tmp/start_err.log /tmp/ls_l.log\ngrep -o 'uid:[0-9]*' /tmp/start_err.log | cut -d: -f2 > /tmp/vm_uid.txt\ngrep 'web01.qcow2' /tmp/ls_l.log | awk '{print $3}' > /tmp/owner.txt\ncat /tmp/vm_uid.txt /tmp/owner.txt\n\n# 보통은 libvirt 가 시작할 때 이미지 소유자를 맞춰 주지만(NFS root squash, dynamic_ownership=0, SELinux·AppArmor 같은 경우에는 직접 맞춰야 한다). VM 은 root 가 아니라 qemu 같은 전용 사용자로 실행된다. 이미지가 root 소유 0600 이면 접근할 수 없다. 소유자를 VM 사용자로 맞춘다(chown). SELinux·AppArmor 컨텍스트도 함께 확인한다",
-     S83, [chk('uid 가 107 이다', '[ "$(cat /tmp/vm_uid.txt)" = 107 ]'), chk('소유자가 root 다', '[ "$(cat /tmp/owner.txt)" = root ]')])
+     S83, [chk('uid 가 맞다', '[ "$(cat /tmp/vm_uid.txt)" = 107 ]'), chk('소유자가 맞다', '[ "$(cat /tmp/owner.txt)" = root ]')])
 # 2
 b.nt('같은 이미지를 쓰는 VM', '`/tmp/lock_err.log` 는 VM 시작 시 `Failed to get "write" lock` 오류가 난 기록이고, `/tmp/ps.log` 는 호스트의 qemu 프로세스 목록입니다. `data.qcow2` 이미지의 **쓰기 잠금을 쥐고 있는 VM 의 이름**(`guest=` 값)을 `/tmp/holders.txt` 에 저장하세요. (이름만, 실패한 `vm-b` 는 목록에 없습니다. 비슷한 이름의 다른 이미지에 속지 마세요)',
      '프로세스 줄 중 해당 이미지 파일을 지정한 줄만 고르고, 거기서 VM 이름 부분만 남기세요.',
      "cat /tmp/ps.log\ngrep 'data.qcow2' /tmp/ps.log | grep -o 'guest=[a-z0-9-]*' | cut -d= -f2 | sort > /tmp/holders.txt\ncat /tmp/holders.txt\n\n# 같은 디스크 이미지를 두 VM 이 동시에 쓰기로 열면 파일시스템이 깨진다. qemu 가 이를 막으려고 쓰기 잠금을 건다. 이미지를 분리하거나 한쪽을 끈 뒤 시작한다",
-     S83, [chk('vm-a 다', '[ "$(xargs < /tmp/holders.txt)" = "vm-a" ]')])
+     S83, [chk('저장한 값이 맞다', '[ "$(xargs < /tmp/holders.txt)" = "vm-a" ]')])
 # 3
 b.nt('KVM 이 꺼진 이유', '`/tmp/dmesg.log` 는 호스트 부팅 로그 일부입니다. VM 시작 시 "Domain requires KVM, but it is not available" 오류가 났습니다. 로그에서 **KVM 이 비활성인 이유를 말해 주는 줄**을 `/tmp/why.txt` 에 저장하세요.',
      '부팅 로그에서 하드웨어 가상화와 관련된 메시지를 찾으세요.',
      "cat /tmp/dmesg.log\ngrep -i 'kvm' /tmp/dmesg.log > /tmp/why.txt\ncat /tmp/why.txt\n\n# 하드웨어 가상화(VT-x/AMD-V)가 BIOS/UEFI 에서 꺼져 있다. 서버 설정에서 켠 뒤 재부팅한다. 켜졌는지는 lsmod | grep kvm 과 /dev/kvm 존재로 확인한다",
-     S83, [chk('BIOS 때문이라는 줄이다', 'grep -qi "disabled by bios" /tmp/why.txt && ! grep -q "Journal" /tmp/why.txt && [ "$(wc -l < /tmp/why.txt)" -le 2 ]')])
+     S83, [chk('이유를 말하는 줄이다', 'grep -qi "disabled by bios" /tmp/why.txt && ! grep -q "Journal" /tmp/why.txt && [ "$(wc -l < /tmp/why.txt)" -le 2 ]')])
 # 4
 b.nt('가상 네트워크 상태', '`/tmp/net_list.log` 는 `virsh net-list --all` 의 출력입니다. VM 이 `default` 네트워크를 쓰도록 되어 있는데 시작이 실패합니다. 아래 두 값을 저장하세요. (값만)\n- `/tmp/net_state.txt` : `default` 의 **State**\n- `/tmp/net_auto.txt` : `default` 의 **Autostart**',
      '`default` 로 시작하는 줄에서 두 번째·세 번째 칸입니다.',
      "cat /tmp/net_list.log\nawk '$1==\"default\" {print $2}' /tmp/net_list.log > /tmp/net_state.txt\nawk '$1==\"default\" {print $3}' /tmp/net_list.log > /tmp/net_auto.txt\ncat /tmp/net_state.txt /tmp/net_auto.txt\n\n# 네트워크가 정의만 되어 있고 시작되지 않았다(inactive). Autostart 가 no 라 호스트를 재부팅할 때마다 다시 시작해야 한다",
-     S83, [chk('inactive 다', '[ "$(cat /tmp/net_state.txt)" = inactive ]'), chk('no 다', '[ "$(cat /tmp/net_auto.txt)" = no ]')])
+     S83, [chk('활성 상태가 맞다', '[ "$(cat /tmp/net_state.txt)" = inactive ]'), chk('자동 시작 여부가 맞다', '[ "$(cat /tmp/net_auto.txt)" = no ]')])
 # 5
 b.nt('멈춘 VM 의 이유와 디스크', '`/tmp/domstate.log` 는 갑자기 멈춘 VM `db01` 의 상태와 이미지 디렉터리의 `df` 출력입니다. 아래 두 값을 저장하세요. (값만)\n- `/tmp/reason.txt` : 일시 정지 **이유**(`paused (...)` 괄호 안의 단어)\n- `/tmp/use.txt` : 이미지 디렉터리의 **사용률**(`%` 포함)',
      '이유는 괄호 안, 사용률은 `Use%` 열입니다.',
      "cat /tmp/domstate.log\ngrep -o 'paused ([a-z]*)' /tmp/domstate.log | tr -d '()' | cut -d' ' -f2 > /tmp/reason.txt\ngrep '^/dev/' /tmp/domstate.log | awk '{print $5}' > /tmp/use.txt\ncat /tmp/reason.txt /tmp/use.txt\n\n# 호스트 디스크가 가득 차 VM 이 쓰기에 실패하면(ioerror) 게스트 손상을 막으려고 VM 이 일시 정지된다. 공간을 확보한 뒤 virsh resume 한다",
-     S83, [chk('이유가 ioerror 다', '[ "$(cat /tmp/reason.txt)" = ioerror ]'), chk('사용률이 100% 다', '[ "$(cat /tmp/use.txt)" = "100%" ]')])
+     S83, [chk('이유가 맞다', '[ "$(cat /tmp/reason.txt)" = ioerror ]'), chk('사용률이 맞다', '[ "$(cat /tmp/use.txt)" = "100%" ]')])
 # 6
 b.nt('네트워크 시작 명령 적기', '`default` 가상 네트워크를 **지금 시작**하고 **호스트가 재부팅해도 자동으로 시작**되게 하려 합니다. 샌드박스에는 libvirt 가 없으니 실행할 `virsh` 명령 두 줄(시작, 자동 시작 설정)을 `/tmp/net_fix.txt` 에 한 줄에 하나씩 적으세요.',
      '네트워크를 다루는 virsh 하위 명령은 `net-` 으로 시작합니다. 시작과 자동 시작 설정은 서로 다른 명령입니다.',
      "printf '%s\\n' 'virsh net-start default' 'virsh net-autostart default' > /tmp/net_fix.txt\ncat /tmp/net_fix.txt\n\n# net-start 는 지금만 시작하고, net-autostart 는 부팅 시 시작을 설정한다. 둘 다 해야 재부팅 후에도 유지된다",
-     S83, [chk('net-start default 가 있다', 'grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? net-start( --network)? default[[:space:]]*$" /tmp/net_fix.txt'), chk('net-autostart default 가 있다', 'grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? net-autostart( --network)? default[[:space:]]*$" /tmp/net_fix.txt')])
+     S83, [chk('네트워크 시작 명령이 있다', 'grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? net-start( --network)? default[[:space:]]*$" /tmp/net_fix.txt'), chk('자동 시작 명령이 있다', 'grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? net-autostart( --network)? default[[:space:]]*$" /tmp/net_fix.txt')])
 # 7
 b.choice('디스크 잠금 오류의 올바른 대응', '두 VM 이 같은 데이터 디스크 이미지(`data.qcow2`)를 쓰도록 설정되어 있고, 두 번째 VM 시작 때 쓰기 잠금 오류가 납니다. 올바른 대응은?', '같은 이미지에 동시에 쓰기를 허용하면 어떤 일이 생길지 생각해 보세요.',
          ['한쪽을 종료하거나 이미지를 분리해 한 VM 만 쓰게 한다', '잠금 파일을 지우거나 잠금을 무시하는 옵션으로 두 VM 을 모두 켠다', '이미지 파일 권한을 777 로 바꾼다', '호스트의 qemu 를 재설치한다'], 0,

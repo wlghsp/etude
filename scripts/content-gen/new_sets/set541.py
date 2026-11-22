@@ -35,13 +35,13 @@ b.nt('지금 도달한 target 목록 보기', 'target 도 유닛의 한 종류�
      '`systemctl list-units` 에 종류를 거르는 옵션을 붙입니다. 옵션 이름은 위 설명에 있습니다.',
      "systemctl list-units --type=target --no-pager > /tmp/q5.txt\ncat /tmp/q5.txt\n\n# sysinit.target → basic.target → multi-user.target 처럼 단계별 목표가 쌓여 있다",
      CLEAN + "\n" + RESET,
-     [chk('파일이 있다', '[ -s /tmp/q5.txt ]'), chk('multi-user.target 이 있다', 'grep -q multi-user.target /tmp/q5.txt'), chk('basic.target 이 있다', 'grep -q basic.target /tmp/q5.txt'), chk('service 유닛은 섞이지 않았다', '! grep -q "\\.service" /tmp/q5.txt')])
+     [chk('파일이 있다', '[ -s /tmp/q5.txt ]'), chk('multi-user.target 이 있다', 'grep -q multi-user.target /tmp/q5.txt'), chk('의존 타깃이 들어 있다', 'grep -q basic.target /tmp/q5.txt'), chk('service 유닛은 섞이지 않았다', '! grep -q "\\.service" /tmp/q5.txt')])
 # 6 ---------------------------------------------------------------
 b.nt('target 이 무엇에 묶여 있는지 보기', 'target 은 "이 서비스들이 모여야 도달"이라는 묶음이라서 **의존 관계의 나무**로 볼 수 있습니다. `graphical.target` 이 도달하려면 어떤 것들이 필요한지 나무를 **`/tmp/q6.txt`** 에 저장하세요. 안에 `multi-user.target` 이 한 단계 아래에 보이면 맞습니다.',
      '`systemctl` 에 \'무엇에 의존하는지 나무로 보여 주는\' 하위 명령이 있습니다. `systemctl --help` 에서 \'dependencies\' 를 찾아 보세요. 대상은 `graphical.target` 이고 페이저는 `--no-pager` 로 끕니다.',
      "systemctl list-dependencies graphical.target --no-pager > /tmp/q6.txt\nhead -8 /tmp/q6.txt\n\n# graphical.target 아래에 multi-user.target 이 있고, 그 아래에 basic.target 등이 더 있다",
      CLEAN + "\n" + RESET,
-     [chk('파일이 있다', '[ -s /tmp/q6.txt ]'), chk('첫 줄이 graphical.target 이다', 'head -1 /tmp/q6.txt | grep -q graphical.target'), chk('multi-user.target 이 의존 목록에 있다', 'grep -q multi-user.target /tmp/q6.txt'), chk('basic.target 이 있다', 'grep -q basic.target /tmp/q6.txt')])
+     [chk('파일이 있다', '[ -s /tmp/q6.txt ]'), chk('첫 줄이 graphical.target 이다', 'head -1 /tmp/q6.txt | grep -q graphical.target'), chk('multi-user.target 이 의존 목록에 있다', 'grep -q multi-user.target /tmp/q6.txt'), chk('의존 타깃이 들어 있다', 'grep -q basic.target /tmp/q6.txt')])
 # 7 ---------------------------------------------------------------
 b.choice('rescue 와 emergency 는 무엇이 다를까', '부팅 장애 때 쓰는 특별한 target 이 둘 있습니다. `rescue.target` 과 `emergency.target` 입니다. 설명으로 가장 알맞은 것은 무엇일까요?',
          '둘 다 root 비밀번호를 묻는 최소한의 상태이지만, 파일시스템을 얼마나 연결해 주는지가 다릅니다.',

@@ -16,7 +16,7 @@ b.nt('로그 드라이버가 무엇인지 확인하기',
      "docker info -f '{{.LoggingDriver}}'\ndocker inspect -f '{{.HostConfig.LogConfig.Type}}' logd\necho \"$(docker info -f '{{.LoggingDriver}}') $(docker inspect -f '{{.HostConfig.LogConfig.Type}}' logd)\" > /tmp/q1.txt\ncat /tmp/q1.txt\n\n# 엔진 기본값은 docker info, 컨테이너별 값은 inspect 의 HostConfig.LogConfig.Type 에 있다",
      CLEAN + "docker run -d --name logd --log-driver local alpine sleep 3600 >/dev/null; ",
      [chk('엔진 기본 드라이버와 logd 의 드라이버를 순서대로 저장했다', '[ "$(cat /tmp/q1.txt)" = "$(docker info -f \'{{.LoggingDriver}}\') $(docker inspect -f \'{{.HostConfig.LogConfig.Type}}\' logd)" ]'),
-      chk('logd 의 드라이버가 local 이다', '[ "$(docker inspect -f \'{{.HostConfig.LogConfig.Type}}\' logd)" = local ]')])
+      chk('logd 의 드라이버가 맞다', '[ "$(docker inspect -f \'{{.HostConfig.LogConfig.Type}}\' logd)" = local ]')])
 
 # 2. --log-opt 적용
 b.nt('컨테이너 단위로 로그 크기 제한 걸기',
@@ -35,7 +35,7 @@ b.nt('로그 제한의 효과: 오래된 줄이 사라졌다',
      "docker logs spam | wc -l\ndocker logs spam | head -1 | tee /tmp/q3.txt\n\n# 로테이션이 오래된 파일을 지워서 line-0 이 아니라 뒤쪽 번호부터 남는다",
      CLEAN + "docker run -d --name spam --log-opt max-size=1k --log-opt max-file=3 alpine sh -c 'i=0; while [ $i -lt 300 ]; do echo line-$i xxxxxxxxxxxxxxxx; i=$((i+1)); done; sleep 3600' >/dev/null; sleep 3; ",
      [chk('저장한 줄이 지금 logs 의 첫 줄과 같다', '[ -s /tmp/q3.txt ] && [ "$(cat /tmp/q3.txt)" = "$(docker logs spam 2>&1 | head -1)" ]'),
-      chk('첫 줄이 line-0 이 아니다 (오래된 로그가 사라졌다)', '! grep -q "^line-0 " /tmp/q3.txt'),
+      chk('오래된 로그가 사라진 상태를 반영했다', '! grep -q "^line-0 " /tmp/q3.txt'),
       chk('spam 은 그대로 실행 중이다', '[ "$(docker inspect -f {{.State.Running}} spam 2>/dev/null)" = true ]')])
 
 # 4. events 로 재시작 추적

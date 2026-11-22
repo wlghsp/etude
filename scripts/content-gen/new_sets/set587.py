@@ -18,7 +18,7 @@ b = SetBuilder(587, 'ip·ss 실전 점검: 주소·MTU 읽기, LISTEN·ESTAB 소
 b.nt('ip -br 로 주소 읽기', '`ip -br addr` 은 인터페이스별 상태와 주소를 한 줄씩 보여 줍니다. **루프백(`lo`) 인터페이스의 IPv4 주소**(접두어 길이 포함, 예: `10.0.0.1/24` 모양)를 `/tmp/lo_ip.txt` 에 저장하세요. (IPv4 한 개만)',
      '`lo` 줄에는 IPv4 와 IPv6 주소가 함께 나옵니다. IPv4 쪽만 고르세요.',
      "ip -br addr\nip -br addr show lo | tr ' ' '\\n' | grep -E '^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+/' | head -1 > /tmp/lo_ip.txt\ncat /tmp/lo_ip.txt\n\n# 127.0.0.1/8 은 자기 자신용 주소다. -br 은 한 줄 요약, -c 는 색, -s 는 카운터를 붙인다",
-     S87, [chk('127.0.0.1/8 이다', '[ "$(cat /tmp/lo_ip.txt)" = 127.0.0.1/8 ]')])
+     S87, [chk('저장한 값이 맞다', '[ "$(cat /tmp/lo_ip.txt)" = 127.0.0.1/8 ]')])
 # 2
 b.nt('링크의 MTU 읽기', '`ip link show lo` 의 첫 줄에는 인터페이스 상태와 `mtu 숫자` 가 있습니다. MTU 는 한 번에 보낼 수 있는 가장 큰 패킷 크기입니다. **`lo` 의 MTU 값**을 숫자만 `/tmp/mtu.txt` 에 저장하세요.',
      '첫 줄에서 `mtu` 바로 다음 칸입니다.',
@@ -28,7 +28,7 @@ b.nt('링크의 MTU 읽기', '`ip link show lo` 의 첫 줄에는 인터페이�
 b.nt('LISTEN 중인 포트 찾기', '이 서버에는 연습용 서버 두 개가 TCP 포트에서 연결을 기다리고(LISTEN) 있습니다. `ss` 로 **LISTEN 중인 TCP 포트 번호를 오름차순으로 한 줄에 하나씩** `/tmp/ports.txt` 에 저장하세요. (숫자만)',
      '`ss` 에는 LISTEN 소켓만(`-l`), TCP 만(`-t`), 숫자로(`-n`) 보는 옵션이 있습니다. 주소 칸에서 마지막 `:` 뒤가 포트입니다.',
      "ss -ltn\nss -ltnH | awk '{print $4}' | awk -F: '{print $NF}' | sort -n > /tmp/ports.txt\ncat /tmp/ports.txt\n\n# 127.0.0.1:9101 처럼 주소와 포트가 함께 나온다. 0.0.0.0 이나 [::] 는 모든 주소에서 받는다는 뜻이다",
-     S87, [chk('9101 과 9102 가 있다', 'grep -qx 9101 /tmp/ports.txt && grep -qx 9102 /tmp/ports.txt'), chk('실제 LISTEN 포트와 같다', '[ "$(cat /tmp/ports.txt)" = "$(ss -ltnH | awk \'{print $4}\' | awk -F: \'{print $NF}\' | sort -n)" ]')])
+     S87, [chk('포트가 모두 있다', 'grep -qx 9101 /tmp/ports.txt && grep -qx 9102 /tmp/ports.txt'), chk('실제 LISTEN 포트와 같다', '[ "$(cat /tmp/ports.txt)" = "$(ss -ltnH | awk \'{print $4}\' | awk -F: \'{print $NF}\' | sort -n)" ]')])
 # 4
 b.nt('연결 맺어 두기(ESTAB)', '9101 포트의 서버에 **연결을 맺은 채로 유지**하는 클라이언트를 백그라운드로 실행해 두세요. `ss` 에서 그 연결이 `ESTAB`(연결 수립) 상태로 보여야 합니다. (연결이 바로 끊기지 않도록 입력을 기다리게 둡니다)',
      '`nc` 는 표준 입력이 끝나면 연결을 닫습니다. 입력이 끝나지 않게 이어 주는 방법을 생각하고, 쉘에서 뒤로 보내는 `&` 를 쓰세요.',
@@ -38,7 +38,7 @@ b.nt('연결 맺어 두기(ESTAB)', '9101 포트의 서버에 **연결을 맺은
 b.nt('포트를 쥔 프로세스', '9102 포트를 **LISTEN 하는 프로세스의 이름**을 `ss` 로 찾아 이름만 `/tmp/proc.txt` 에 저장하세요. (예: 출력의 `users:(("이름",pid=...,fd=..))` 에서 이름)',
      '`ss` 에 프로세스 정보를 붙이는 옵션이 있습니다. 출력의 `users:` 부분에서 따옴표 안이 이름입니다.',
      "ss -ltnp | grep ':9102'\nss -ltnp | grep ':9102' | grep -o 'users:((\"[^\"]*\"' | cut -d'\"' -f2 > /tmp/proc.txt\ncat /tmp/proc.txt\n\n# 포트 충돌(Address already in use)이 날 때 누가 그 포트를 쥐고 있는지 찾는 기본 방법이다. 다른 사용자의 프로세스는 root 권한이 있어야 보인다",
-     S87, [chk('nc 다', '[ "$(cat /tmp/proc.txt)" = nc ]')])
+     S87, [chk('저장한 값이 맞다', '[ "$(cat /tmp/proc.txt)" = nc ]')])
 # 6
 b.nt('주소 추가 명령 적기', '`lo` 인터페이스에 보조 주소 **`192.0.2.77/32`** 를 추가하려 합니다. 샌드박스에서는 주소를 바꿀 권한이 없으니 실행할 **`ip` 명령 한 줄**을 `/tmp/add_ip.txt` 에 적으세요.',
      '`ip addr` 의 하위 동작 중 추가하는 것을 고르고, 주소와 어느 인터페이스에 붙일지를 함께 적습니다.',

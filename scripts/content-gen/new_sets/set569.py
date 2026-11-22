@@ -38,17 +38,17 @@ b = SetBuilder(569, 'HTTP 한 줄씩: curl 로 상태 코드·헤더·리다이�
 b.nt('상태 코드만 뽑기', '`http://127.0.0.1:8081` 에 연습용 웹 서버가 떠 있습니다. 요청이 어떻게 처리됐는지는 **상태 코드**(200 성공, 404 없음, 503 서버 불가 등)가 알려 줍니다. 본문은 버리고 상태 코드만 출력하게 하여 아래를 저장하세요. (숫자만)\n- `/tmp/code_a.txt` : 없는 주소 `/missing` 의 상태 코드\n- `/tmp/code_b.txt` : 상태 확인 주소 `/health` 의 상태 코드',
      '`curl` 의 출력 서식 옵션(`-w`)에 상태 코드 변수가 있습니다. `man curl` 의 write-out 변수 목록에서 찾고, 본문은 버리세요.',
      "curl -s -o /dev/null -w '%{http_code}' " + U + "/missing > /tmp/code_a.txt\ncurl -s -o /dev/null -w '%{http_code}' " + U + "/health > /tmp/code_b.txt\ncat /tmp/code_a.txt; echo; cat /tmp/code_b.txt; echo\n\n# 404 는 클라이언트가 요청한 대상이 없음(4xx), 503 은 서버가 지금 처리할 수 없음(5xx). 모니터링은 이 숫자로 정상 여부를 판단한다",
-     S69, [chk('404 가 저장됐다', '[ "$(cat /tmp/code_a.txt)" = 404 ]'), chk('503 이 저장됐다', '[ "$(cat /tmp/code_b.txt)" = 503 ]')])
+     S69, [chk('첫 상태 코드가 맞다', '[ "$(cat /tmp/code_a.txt)" = 404 ]'), chk('둘째 상태 코드가 맞다', '[ "$(cat /tmp/code_b.txt)" = 503 ]')])
 # 2
 b.nt('응답 헤더만 보기', '응답에는 본문 앞에 **헤더**(부가 정보)가 붙습니다. 서버 `/` 주소의 응답 헤더 중 **`X-Env`** 의 **값**을 `/tmp/xenv.txt` 에 저장하세요. (값만, 줄 끝의 공백·개행 문자 제외)',
      '`curl -I` 는 본문 없이 헤더만 가져옵니다(HEAD 요청). 출력에서 해당 헤더 줄의 값만 뽑되, 줄 끝에 캐리지 리턴이 붙어 있다는 점을 기억하세요.',
      "curl -sI " + U + "/\ncurl -sI " + U + "/ | grep -i '^x-env:' | cut -d' ' -f2 | tr -d '\\r' > /tmp/xenv.txt\ncat /tmp/xenv.txt\n\n# 헤더 이름은 대소문자를 구분하지 않는다. X-Env 처럼 서버가 붙인 사용자 정의 헤더로 어느 환경·서버가 답했는지 확인하는 일이 많다",
-     S69, [chk('값이 prod 다', '[ "$(cat /tmp/xenv.txt)" = prod ]')])
+     S69, [chk('값이 맞다', '[ "$(cat /tmp/xenv.txt)" = prod ]')])
 # 3
 b.nt('리다이렉트: Location 과 -L', '`/old` 주소는 **301(영구 이동)** 으로 새 주소를 알려 줍니다. 응답의 `Location` 헤더에 새 위치가 있습니다.\n1. 리다이렉트를 따라가지 않고 응답 헤더의 **`Location` 값**을 `/tmp/loc.txt` 에 저장\n2. 리다이렉트를 **따라가서 최종 본문**을 `/tmp/final.txt` 에 저장\n\n(값만, 줄 끝 문자 제외)',
      '앞쪽은 `curl -I` 로 헤더를 보고 `Location:` 줄을 뽑습니다. 뒤쪽은 curl 의 "따라가기" 옵션(`-L`)을 쓰면 됩니다. 옵션 설명은 `curl --help all | grep -i location` 으로 찾아 보세요.',
      "curl -sI " + U + "/old | grep -i '^location:' | cut -d' ' -f2 | tr -d '\\r' > /tmp/loc.txt\ncurl -sL " + U + "/old > /tmp/final.txt\ncat /tmp/loc.txt; echo; cat /tmp/final.txt; echo\n\n# 301/302 는 Location 을 따라가야 최종 내용을 얻는다. 무한 리다이렉트는 -L 이 기본 50번까지만 따라가다 멈춘다(--max-redirs)",
-     S69, [chk('Location 이 /new 다', '[ "$(cat /tmp/loc.txt)" = /new ]'), chk('최종 본문이 맞다', '[ "$(cat /tmp/final.txt)" = "new page" ]')])
+     S69, [chk('Location 이 맞다', '[ "$(cat /tmp/loc.txt)" = /new ]'), chk('최종 본문이 맞다', '[ "$(cat /tmp/final.txt)" = "new page" ]')])
 # 4
 b.nt('Host 헤더 바꾸기와 --resolve', '웹 서버 한 대가 `Host` 헤더의 이름을 보고 여러 사이트를 구분하는 경우가 많습니다. `/echo` 주소는 **서버가 받은 Host 헤더**를 `host=...` 로 돌려줍니다.\n1. 같은 주소(`127.0.0.1:8081`)로 접속하되 **Host 헤더를 `api.example.com`** 으로 바꿔 요청한 본문을 `/tmp/vhost.txt` 에 저장\n2. DNS 에 없는 이름 `api.example.com` 을 **`127.0.0.1` 로 해석하도록 지정**(`--resolve`)해 `http://api.example.com:8081/echo` 에 요청한 본문을 `/tmp/resolved.txt` 에 저장',
      '앞쪽은 `-H \'Host: 이름\'`. 뒤쪽은 `--resolve 호스트:포트:주소` 형식으로 이름을 임시로 연결합니다. 두 방식은 서버가 받는 Host 값이 포트까지 같은지 결과를 비교해 보세요.',
@@ -58,12 +58,12 @@ b.nt('Host 헤더 바꾸기와 --resolve', '웹 서버 한 대가 `Host` 헤더�
 b.nt('POST 로 데이터 보내기', '`/submit` 주소는 POST 로 받은 본문을 `got:본문` 으로 돌려주고, 성공하면 **201(생성됨)** 을 응답합니다. `name=etude` 를 POST 로 보내 아래를 저장하세요.\n- `/tmp/post_body.txt` : 응답 본문\n- `/tmp/post_code.txt` : 응답 **상태 코드**(숫자만)',
      '`curl -d \'데이터\' 주소` 는 POST 로 보냅니다(자동으로 POST). 본문과 상태 코드는 한 번에 `-w` 로 함께 얻거나 두 번 요청해도 됩니다.',
      "curl -s -d 'name=etude' " + U + "/submit > /tmp/post_body.txt\ncurl -s -o /dev/null -w '%{http_code}' -d 'name=etude' " + U + "/submit > /tmp/post_code.txt\ncat /tmp/post_body.txt; echo; cat /tmp/post_code.txt; echo\n\n# -d 를 쓰면 메서드가 POST 로 바뀌고 Content-Type 은 form 형식이다. JSON 은 -H 'Content-Type: application/json' 을 함께 준다",
-     S69, [chk('본문이 맞다', '[ "$(cat /tmp/post_body.txt)" = "got:name=etude" ]'), chk('상태 코드가 201 이다', '[ "$(cat /tmp/post_code.txt)" = 201 ]')])
+     S69, [chk('본문이 맞다', '[ "$(cat /tmp/post_body.txt)" = "got:name=etude" ]'), chk('상태 코드가 맞다', '[ "$(cat /tmp/post_code.txt)" = 201 ]')])
 # 6
 b.nt('느린 응답은 -m 으로 끊고 종료 코드 보기', '`/slow` 주소는 응답에 **3초**가 걸립니다. 운영 스크립트가 무한정 기다리지 않도록 **최대 시간(`-m` 초)** 을 줍니다.\n1. 제한 시간을 **1초**로 주고 `/slow` 를 요청한 뒤, curl 의 **종료 코드**를 `/tmp/rc_slow.txt` 에 저장\n2. 제한 시간을 **5초**로 주고 요청해 나온 **본문**을 `/tmp/slow_ok.txt` 에 저장',
      '종료 코드는 직전 명령 뒤에 `echo $?` 로 읽습니다(출력은 `/dev/null` 로 버려도 됩니다). 시간 초과의 종료 코드가 몇인지는 `man curl` 의 EXIT CODES 에서 찾아 보세요.',
      "curl -s -m 1 " + U + "/slow > /dev/null; echo $? > /tmp/rc_slow.txt\ncurl -s -m 5 " + U + "/slow > /tmp/slow_ok.txt\ncat /tmp/rc_slow.txt /tmp/slow_ok.txt; echo\n\n# 28 = Operation timed out. 스크립트·모니터링에서 -m(전체 시간)과 --connect-timeout(연결만)을 꼭 지정해 멈춰 있는 서버에 매달리지 않게 한다",
-     S69, [chk('종료 코드가 28 이다', '[ "$(cat /tmp/rc_slow.txt)" = 28 ]'), chk('5초 제한에서는 본문을 받았다', '[ "$(cat /tmp/slow_ok.txt)" = "slow done" ]')])
+     S69, [chk('종료 코드가 맞다', '[ "$(cat /tmp/rc_slow.txt)" = 28 ]'), chk('5초 제한에서는 본문을 받았다', '[ "$(cat /tmp/slow_ok.txt)" = "slow done" ]')])
 # 7
 b.nt('-v 출력에서 요청 줄과 응답 줄 읽기', '`curl -v` 는 오가는 내용을 모두 보여 줍니다. 줄 맨 앞의 `>` 는 **보낸 것**, `<` 는 **받은 것**, `*` 는 curl 의 진행 메시지입니다. `/` 주소를 요청하며 아래 두 줄을 저장하세요.\n- `/tmp/reqline.txt` : 보낸 **요청 줄** (`> GET / HTTP/1.1` 형태 그대로)\n- `/tmp/respline.txt` : 받은 **응답 줄** (`< HTTP/1.1 200 OK` 형태 그대로, 줄 끝 문자 제외)',
      '`-v` 출력은 표준 에러로 나옵니다. 어느 쪽이 보낸 줄이고 받은 줄인지 접두 기호로 구분해 해당 줄만 고르세요. 응답 줄 끝의 캐리지 리턴에 주의합니다.',

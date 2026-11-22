@@ -25,17 +25,17 @@ b.nt('공유 락: 읽기는 같이 해도 된다', '`shop.slots` 테이블에 �
 b.nt('공유 락: 쓰기는 기다린다', '앞 문제와 같은 상황입니다. 첫 세션이 `id=10` 행에 공유 락을 걸고 쉽니다.\n\n`mariadb shop -e "START TRANSACTION; SELECT * FROM slots WHERE id=10 LOCK IN SHARE MODE; SELECT SLEEP(8); ROLLBACK" >/dev/null &`\n\n두 번째 세션에서 대기 시간을 2초로 줄이고(`SET SESSION innodb_lock_wait_timeout=2;`) 그 행의 `label` 을 `x` 로 **UPDATE** 해 보세요. 나오는 **오류 메시지를 `/tmp/upd.txt`** 에 저장합니다. (끝나기를 기다리려면 `wait`)',
      '오류는 표준 에러로 나옵니다. `2> /tmp/upd.txt`. 같은 행에 걸린 공유 락과 UPDATE 가 필요로 하는 락의 관계를 생각해 보세요.',
      "mariadb shop -e 'START TRANSACTION; SELECT * FROM slots WHERE id=10 LOCK IN SHARE MODE; SELECT SLEEP(8); ROLLBACK' >/dev/null &\nsleep 1\nmariadb shop -e \"SET SESSION innodb_lock_wait_timeout=2; UPDATE slots SET label='x' WHERE id=10\" 2> /tmp/upd.txt\nwait\ncat /tmp/upd.txt\n\n# 공유 락이 걸린 행은 읽기만 허용하고 쓰기(배타 락 필요)는 기다리다 1205 가 난다",
-     SLOTS, [chk('오류 1205 가 기록됐다', 'grep -q 1205 /tmp/upd.txt'), chk('값이 바뀌지 않았다', f'[ "$({LABEL})" = a ]')])
+     SLOTS, [chk('잠금 대기 오류가 기록됐다', 'grep -q 1205 /tmp/upd.txt'), chk('값이 바뀌지 않았다', f'[ "$({LABEL})" = a ]')])
 # 3
 b.nt('갭 락: 비어 있는 범위에도 락이 걸린다', '`REPEATABLE READ` 에서 `id` 가 11~19 인 행을 `FOR UPDATE` 로 읽으면, **행이 하나도 없어도** InnoDB 는 그 사이(10 과 20 사이의 빈 구간)에 **갭 락(gap lock)** 을 겁니다. 다른 세션이 그 구간에 끼어드는 INSERT 를 막기 위해서입니다.\n\n`mariadb shop -e "START TRANSACTION; SELECT * FROM slots WHERE id BETWEEN 11 AND 19 FOR UPDATE; SELECT SLEEP(25); ROLLBACK" >/dev/null &`\n\n첫 세션이 쉬는 동안 두 번째 세션에서 대기 시간을 2초로 줄이고 아래 두 INSERT 를 **각각** 실행하세요.\n1. `(15, \'n\')` — 오류 메시지를 `/tmp/gap.txt` 에 저장\n2. `(25, \'n\')` — 20 과 30 사이의 다른 빈 구간\n\n(끝나기를 기다리려면 `wait`)',
      '각 INSERT 는 `SET SESSION innodb_lock_wait_timeout=2; INSERT ...` 를 한 번의 `mariadb -e` 로 실행합니다. 첫째는 `2> /tmp/gap.txt`. 어느 쪽이 막히고 어느 쪽이 통과하는지 직접 보세요.',
      "mariadb shop -e 'START TRANSACTION; SELECT * FROM slots WHERE id BETWEEN 11 AND 19 FOR UPDATE; SELECT SLEEP(25); ROLLBACK' >/dev/null &\nsleep 1\nmariadb shop -e \"SET SESSION innodb_lock_wait_timeout=2; INSERT INTO slots VALUES (15,'n')\" 2> /tmp/gap.txt\nmariadb shop -e \"SET SESSION innodb_lock_wait_timeout=2; INSERT INTO slots VALUES (25,'n')\"\nwait\ncat /tmp/gap.txt\n\n# 15 는 잠긴 구간(10~20)이라 1205, 25 는 잠기지 않은 구간(20~30)이라 통과한다",
-     SLOTS, [chk('15 삽입이 1205 로 막혔다', 'grep -q 1205 /tmp/gap.txt'), chk('15 행이 없다', '! ' + HAS(15)), chk('25 행은 들어갔다', HAS(25))])
+     SLOTS, [chk('15 삽입이 잠금 대기로 막혔다', 'grep -q 1205 /tmp/gap.txt'), chk('15 행이 없다', '! ' + HAS(15)), chk('25 행은 들어갔다', HAS(25))])
 # 4
 b.nt('READ COMMITTED 에서는 갭 락이 없다', '앞 문제의 실험을 **READ COMMITTED** 로 바꿔 봅니다. 이 수준에서는 InnoDB 가 갭 락을 거의 걸지 않습니다. 첫 세션은 아래와 같습니다.\n\n`mariadb shop -e "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED; START TRANSACTION; SELECT * FROM slots WHERE id BETWEEN 11 AND 19 FOR UPDATE; SELECT SLEEP(8); ROLLBACK" >/dev/null &`\n\n두 번째 세션에서 같은 `(15, \'n\')` 를 INSERT 해서 **막히지 않고 들어가게** 하세요. (대기 시간은 2초로 줄여 두세요. 기다리려면 `wait`)',
      '앞 문제와 같은 INSERT 입니다. 이번에는 오류 없이 끝나야 합니다. 첫 세션 명령에 격리 수준 설정이 들어 있는 것이 차이입니다.',
      "mariadb shop -e 'SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED; START TRANSACTION; SELECT * FROM slots WHERE id BETWEEN 11 AND 19 FOR UPDATE; SELECT SLEEP(8); ROLLBACK' >/dev/null &\nsleep 1\nmariadb shop -e \"SET SESSION innodb_lock_wait_timeout=2; INSERT INTO slots VALUES (15,'n')\"\nwait\n\n# READ COMMITTED 는 갭 락이 없어 INSERT 가 막히지 않는다. 대신 팬텀(범위 안 새 행)이 보일 수 있다. 락을 줄이려고 이 수준을 쓰는 서비스가 많다",
-     SLOTS, [chk('15 행이 들어갔다', HAS(15))])
+     SLOTS, [chk('15 삽입 결과가 맞다', HAS(15))])
 # 5
 b.nt('ALTER 가 멈췄다: 기다리는 이유 읽기', '서비스 테이블 `shop.slots` 에 컬럼을 추가하는 `ALTER TABLE` 이 끝나지 않고 멈춰 있습니다. 어느 세션이 `ALTER` 인지, 무엇을 기다리는지 `PROCESSLIST` 로 확인하세요. 아래 두 가지를 저장합니다.\n- `/tmp/alter_id.txt` : `ALTER TABLE` 을 실행 중인 **세션 Id** (숫자만)\n- `/tmp/state.txt` : 그 세션의 **State** 열 값 (글자 그대로)',
      '`information_schema.processlist` 를 `info LIKE \'ALTER%\'` 로 걸러 `id` 와 `state` 를 각각 조회합니다. `-N` 은 제목 줄을 빼 줍니다.',
@@ -50,7 +50,7 @@ b.nt('범인 트랜잭션 찾아 KILL', '앞 문제와 같은 상황입니다. `
 b.nt('ALTER 뒤에 줄 선 SELECT 도 막힌다', '`ALTER TABLE` 이 MDL 을 기다리는 동안, **그 뒤에 오는 평범한 `SELECT`** 는 어떻게 될까요? 직접 확인합니다. 지금 `slots` 에는 열린 트랜잭션 하나와 대기 중인 `ALTER` 가 있습니다.\n\n새 세션에서 메타데이터 락 대기 시간을 2초로 줄이고(`SET SESSION lock_wait_timeout=2;`) `SELECT * FROM slots` 를 실행해, 나오는 **오류 메시지를 `/tmp/queue.txt`** 에 저장하세요.',
      '`SET` 과 `SELECT` 를 한 번의 `mariadb shop -e` 에 적고 `2> /tmp/queue.txt`. 평소에는 바로 끝나는 쿼리가 왜 기다리는지가 이 문제의 핵심입니다.',
      "mariadb shop -e 'SET SESSION lock_wait_timeout=2; SELECT * FROM slots' 2> /tmp/queue.txt\ncat /tmp/queue.txt\n\n# 대기 중인 ALTER 가 MDL 대기열 앞에 있어서, 뒤의 SELECT 도 줄을 서다 1205 가 난다. ALTER 하나가 서비스 전체를 멈추게 하는 이유",
-     MDLWAIT, [chk('1205 오류가 기록됐다', 'grep -q 1205 /tmp/queue.txt')])
+     MDLWAIT, [chk('잠금 대기 오류가 기록됐다', 'grep -q 1205 /tmp/queue.txt')])
 # 8
 b.choice('갭 락은 왜 있을까', 'REPEATABLE READ 에서 `SELECT ... WHERE id BETWEEN 11 AND 19 FOR UPDATE` 는 행이 없어도 그 범위에 갭 락을 겁니다. 이 락의 목적은 무엇인가요?', '락이 막는 것은 "있는 행"이 아니라 "새로 생길 행"입니다.',
          ['빈 구간에 새 행이 끼어들지 못하게 한다', '범위 안의 기존 행을 읽지 못하게 한다', '테이블 구조(컬럼)가 바뀌지 않게 한다', '인덱스가 없을 때 쿼리를 거부하게 한다'], 0,

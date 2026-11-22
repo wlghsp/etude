@@ -28,15 +28,15 @@ b = SetBuilder(610, 'VM 이 느릴 때 보는 순서: CPU 대기(steal), 디스�
 b.nt('steal 값 읽기', '`/tmp/top_one.log` 는 게스트 안에서 본 `top` 의 CPU 줄입니다. 맨 뒤의 `st`(steal)는 게스트가 CPU 를 쓰려 했지만 호스트가 다른 VM 에 주느라 기다린 시간의 비율입니다. **steal 값만** 숫자로 `/tmp/steal.txt` 에 저장하세요. (예: `1.5`)',
      '`st` 바로 앞의 숫자입니다. 줄을 쉼표로 쪼개 마지막 칸을 보세요.',
      "cat /tmp/top_one.log\nawk -F, '{print $NF}' /tmp/top_one.log | awk '{print $1}' > /tmp/steal.txt\ncat /tmp/steal.txt\n\n# steal 이 높으면 게스트 안의 프로세스 문제가 아니라 호스트가 CPU 를 모자라게 준 것이다(오버커밋)",
-     S110, [chk('38 이다', 'awk "NR==1{v=\\$1+0} END{exit !(NR==1 && v==38)}" /tmp/steal.txt')])
+     S110, [chk('저장한 값이 맞다', 'awk "NR==1{v=\\$1+0} END{exit !(NR==1 && v==38)}" /tmp/steal.txt')])
 b.nt('호스트 CPU 가 모자란 VM', '`/tmp/top_vms.log` 는 VM 이름과 각 게스트의 `top` CPU 줄입니다. **steal 이 10 이상인 VM 의 이름**을 한 줄에 하나씩 `/tmp/steal_vms.txt` 에 저장하세요. (이름만)',
      '줄의 맨 앞은 이름이고 마지막에서 둘째 칸이 steal 값입니다. 숫자 비교가 필요합니다.',
      "cat /tmp/top_vms.log\nawk '{ if ($(NF-1) >= 10) print $1 }' /tmp/top_vms.log > /tmp/steal_vms.txt\ncat /tmp/steal_vms.txt\n\n# 이런 VM 은 게스트를 손봐도 소용이 없다. 호스트의 vCPU 오버커밋을 줄이거나 VM 을 다른 호스트로 옮긴다",
-     S110, [chk('web02 뿐이다', '[ "$(cat /tmp/steal_vms.txt)" = web02 ]')])
+     S110, [chk('목록이 맞다', '[ "$(cat /tmp/steal_vms.txt)" = web02 ]')])
 b.nt('디스크를 기다리는 VM', '같은 `/tmp/top_vms.log` 에서 **iowait(`wa`)가 20 이상인 VM 의 이름**을 한 줄에 하나씩 `/tmp/wa_vms.txt` 에 저장하세요. (이름만)',
      '`wa` 는 `us`·`sy` 와 같은 줄에 있습니다. 해당 칸의 위치를 세어 보세요.',
      "awk '{ if ($11 >= 20) print $1 }' /tmp/top_vms.log > /tmp/wa_vms.txt\ncat /tmp/wa_vms.txt\n\n# wa 가 높으면 CPU 가 일하지 않고 디스크 응답을 기다리는 것이다. 게스트 안의 디스크 사용량과 호스트 스토리지 지연을 함께 본다",
-     S110, [chk('db01 뿐이다', '[ "$(cat /tmp/wa_vms.txt)" = db01 ]')])
+     S110, [chk('목록이 맞다', '[ "$(cat /tmp/wa_vms.txt)" = db01 ]')])
 b.nt('호스트에서 VM 의 디스크 통계', '호스트에서 VM `db01` 의 **블록 장치 통계**만 보는 `virsh domstats` 명령 한 줄을 `/tmp/domstats_block.txt` 에 적으세요. (실행하지 않습니다)',
      '통계 하위 명령에 보고 싶은 그룹을 옵션으로 줍니다. 그룹 이름은 장치 종류와 같습니다.',
      "echo 'virsh domstats db01 --block' > /tmp/domstats_block.txt\ncat /tmp/domstats_block.txt\n\n# CPU 는 --cpu-total, 메모리는 --balloon, 네트워크는 --interface 로 그룹을 바꿔 본다. 옵션 없이 쓰면 모든 그룹이 나온다",
@@ -44,11 +44,11 @@ b.nt('호스트에서 VM 의 디스크 통계', '호스트에서 VM `db01` 의 *
 b.nt('디스크 입출력 제한', '`db01` 의 디스크 `vda` 가 호스트 스토리지를 독점하지 않도록 **초당 총 입출력 수를 500 으로 제한**하는 `virsh` 명령 한 줄을 `/tmp/iotune.txt` 에 적으세요.',
      '장치 입출력 튜닝 하위 명령이 있습니다. VM, 장치 이름 다음에 제한 종류와 값을 줍니다.',
      "echo 'virsh blkdeviotune db01 vda --total-iops-sec 500' > /tmp/iotune.txt\ncat /tmp/iotune.txt\n\n# 옵션 없이 쓰면 현재 제한을 보여 준다. 제한은 다른 VM 을 보호하는 장치지만 너무 낮으면 그 VM 이 느려진다. --live 와 --config 로 반영 범위를 정한다",
-     S110, [chk('blkdeviotune 로 db01 에 건다', 'grep -Eq "virsh( (-c|--connect)[ =]?[^ ]+)? blkdeviotune db01( |$)" /tmp/iotune.txt'), chk('vda 장치다', 'grep -Eq "blkdeviotune db01( .*)? vda( |$)" /tmp/iotune.txt'), chk('총 IOPS 를 500 으로', 'grep -Eq -- "--total-iops-sec[ =]500( |$)" /tmp/iotune.txt')])
+     S110, [chk('입출력 제한 명령을 db01 에 건다', 'grep -Eq "virsh( (-c|--connect)[ =]?[^ ]+)? blkdeviotune db01( |$)" /tmp/iotune.txt'), chk('vda 장치다', 'grep -Eq "blkdeviotune db01( .*)? vda( |$)" /tmp/iotune.txt'), chk('총 IOPS 를 500 으로', 'grep -Eq -- "--total-iops-sec[ =]500( |$)" /tmp/iotune.txt')])
 b.nt('balloon 현재 메모리', '`/tmp/balloon.log` 는 `virsh domstats --balloon` 의 출력입니다. 값의 단위는 KiB 입니다. **현재 VM 에 주어진 메모리(`balloon.current`)를 MiB 로** 환산해 숫자만 `/tmp/mem_mib.txt` 에 저장하세요.',
      '`=` 뒤의 숫자를 1024 로 나눕니다.',
      "grep 'balloon.current' /tmp/balloon.log | awk -F= '{print $2/1024}' > /tmp/mem_mib.txt\ncat /tmp/mem_mib.txt\n\n# maximum(4096 MiB)보다 current 가 작은 것은 balloon 이 호스트로 메모리를 돌려받은 상태다. 게스트 안에서 메모리가 빠듯해져 스왑이 늘면 느려진다",
-     S110, [chk('2048 이다', '[ "$(awk "{print \\$1+0}" /tmp/mem_mib.txt)" = 2048 ]')])
+     S110, [chk('저장한 값이 맞다', '[ "$(awk "{print \\$1+0}" /tmp/mem_mib.txt)" = 2048 ]')])
 b.choice('steal 이 높을 때', '게스트에서 `top` 을 보니 steal(`st`)이 40% 이고 게스트의 프로세스는 거의 아무것도 하지 않습니다. 가장 알맞은 조치는?', 'steal 은 게스트가 CPU 를 쓰고 싶어도 받지 못한 시간입니다.',
          ['호스트의 오버커밋을 줄이거나 VM 을 다른 호스트로 옮긴다', '게스트 안의 프로세스를 모두 종료하고 서비스를 다시 시작한다', '게스트 디스크를 더 큰 용량으로 확장한다', '게스트의 스왑 파일 크기를 두 배로 늘린다'], 0,
          'steal 은 호스트가 물리 CPU 를 다른 VM 에 주느라 이 VM 이 기다린 시간입니다. 게스트 안을 고쳐도 소용없고, 호스트에서 오버커밋을 줄이거나 VM 을 옮겨야 합니다.')

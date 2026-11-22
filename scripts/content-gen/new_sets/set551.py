@@ -30,8 +30,8 @@ b.nt('헬퍼 컨테이너로 볼륨 안 들여다보기',
      '`docker run --rm -v 볼륨:경로 이미지 명령` 형태입니다. 하위 폴더 안까지 보려면 `ls` 의 재귀 옵션이 필요합니다. 결과는 `>` 로 파일에 저장합니다.',
      "docker run --rm -v appdata:/data:ro alpine ls -lR /data > /tmp/q2.txt\ncat /tmp/q2.txt\n\n# 볼륨을 붙인 일회용 컨테이너 안에서 ls 를 실행하면 볼륨 내용이 보인다",
      PRE + APPDATA,
-     [chk('목록에 orders.txt 와 app.conf 가 있다', 'grep -q orders.txt /tmp/q2.txt && grep -q app.conf /tmp/q2.txt'),
-      chk('하위 폴더 안의 a.log 도 있다', 'grep -q a.log /tmp/q2.txt')])
+     [chk('목록에 최상위 파일이 있다', 'grep -q orders.txt /tmp/q2.txt && grep -q app.conf /tmp/q2.txt'),
+      chk('하위 폴더 안의 파일도 있다', 'grep -q a.log /tmp/q2.txt')])
 
 # 3 ------------------------------------------------------------
 b.nt('tar 로 볼륨 백업하기',
@@ -40,7 +40,7 @@ b.nt('tar 로 볼륨 백업하기',
      "docker run --rm -v appdata:/data:ro -v /tmp/backup:/backup alpine tar czf /backup/appdata.tgz -C /data .\nls -l /tmp/backup\n\n# 헬퍼 컨테이너가 볼륨을 읽어 tar 로 묶고, 결과는 호스트 폴더(/tmp/backup)에 남는다",
      PRE + APPDATA + "mkdir -p /tmp/backup\n",
      [chk('백업 파일이 있다', '[ -s /tmp/backup/appdata.tgz ]'),
-      chk('백업 안에 orders.txt 와 logs/a.log 가 있다', 'L=$(docker run --rm -v /tmp/backup:/b:ro alpine tar tzf /b/appdata.tgz); echo "$L" | grep -q orders.txt && echo "$L" | grep -q a.log')])
+      chk('백업 안에 파일이 모두 있다', 'L=$(docker run --rm -v /tmp/backup:/b:ro alpine tar tzf /b/appdata.tgz); echo "$L" | grep -q orders.txt && echo "$L" | grep -q a.log')])
 
 # 4 ------------------------------------------------------------
 b.nt('복원 전에 백업 파일 안 확인하기',
@@ -48,7 +48,7 @@ b.nt('복원 전에 백업 파일 안 확인하기',
      '`tar` 의 동작 글자는 c(만들기)·x(풀기) 말고 목록을 뜻하는 글자도 있습니다. `tar --help` 로 찾아 보세요. 압축 형식(z)과 파일 이름(f)은 백업할 때와 같습니다.',
      "docker run --rm -v /tmp/backup:/backup:ro alpine tar tzf /backup/appdata.tgz > /tmp/q4.txt\ncat /tmp/q4.txt\n\n# t 는 list. 풀지 않고 목록만 본다",
      PRE + APPDATA + MKBACK,
-     [chk('목록에 orders.txt·app.conf·a.log 가 있다', 'grep -q orders.txt /tmp/q4.txt && grep -q app.conf /tmp/q4.txt && grep -q a.log /tmp/q4.txt'),
+     [chk('목록에 모든 파일이 있다', 'grep -q orders.txt /tmp/q4.txt && grep -q app.conf /tmp/q4.txt && grep -q a.log /tmp/q4.txt'),
       chk('백업 파일이 그대로 있다', '[ -s /tmp/backup/appdata.tgz ]')])
 
 # 5 ------------------------------------------------------------
@@ -64,8 +64,8 @@ b.nt('새 볼륨에 복원하기',
      '앞 문제에서 본 푸는 동작을 쓰되, 이번에는 `-v` 로 붙이는 볼륨 이름이 새 볼륨입니다. 끝나면 헬퍼로 `ls -ln` 을 해서 확인하세요.',
      "docker run --rm -v restored:/data -v /tmp/backup:/backup:ro alpine tar xzf /backup/appdata.tgz -C /data\ndocker run --rm -v restored:/data:ro alpine ls -lnR /data\n\n# 새 볼륨은 처음 붙일 때 만들어진다. root 로 푸는 tar 는 파일 주인(uid)과 권한도 기록된 그대로 복원한다",
      PRE + APPDATA + MKBACK,
-     [chk('restored 볼륨에 orders.txt 내용이 같다', '[ "$(docker run --rm -v restored:/data:ro alpine cat /data/orders.txt 2>/dev/null)" = id=1001 ]'),
-      chk('하위 폴더 파일 logs/a.log 도 복원됐다', '[ "$(docker run --rm -v restored:/data:ro alpine cat /data/logs/a.log 2>/dev/null)" = started ]'),
+     [chk('restored 볼륨의 파일 내용이 같다', '[ "$(docker run --rm -v restored:/data:ro alpine cat /data/orders.txt 2>/dev/null)" = id=1001 ]'),
+      chk('하위 폴더 파일도 복원됐다', '[ "$(docker run --rm -v restored:/data:ro alpine cat /data/logs/a.log 2>/dev/null)" = started ]'),
       chk('파일 주인이 uid 1000 이다', '[ "$(docker run --rm -v restored:/data:ro alpine stat -c %u /data/orders.txt 2>/dev/null)" = 1000 ]')])
 
 # 7 ------------------------------------------------------------
@@ -76,7 +76,7 @@ b.nt('실행 중인 컨테이너의 볼륨 백업하기: --volumes-from',
      PRE + "mkdir -p /tmp/backup; docker volume create dbdata >/dev/null; docker run --rm -v dbdata:/var/lib/app alpine sh -c 'echo row1 > /var/lib/app/table.dat' >/dev/null; "
      "docker run -d --name db -v dbdata:/var/lib/app alpine sleep 3600 >/dev/null\n",
      [chk('db 가 계속 실행 중이다', '[ "$(docker inspect -f "{{.State.Running}}" db 2>/dev/null)" = true ]'),
-      chk('db.tgz 안에 table.dat 가 있다', 'docker run --rm -v /tmp/backup:/b:ro alpine tar tzf /b/db.tgz 2>/dev/null | grep -q table.dat')])
+      chk('db.tgz 안에 데이터 파일이 있다', 'docker run --rm -v /tmp/backup:/b:ro alpine tar tzf /b/db.tgz 2>/dev/null | grep -q table.dat')])
 
 # 8 ------------------------------------------------------------
 b.nt('백업 파일의 주인 정하기',

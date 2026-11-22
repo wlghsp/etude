@@ -54,7 +54,7 @@ b.nt('레지스트리 안의 저장소 목록 보기: _catalog',
      '주소는 `http://localhost:5000/v2/` 뒤에 `_catalog` 를 붙입니다. 출력은 `>` 로 파일에 저장합니다.',
      "wget -qO- http://localhost:5000/v2/_catalog > /tmp/q5.txt\ncat /tmp/q5.txt\n\n# {\"repositories\":[...]} 형태로 저장소 이름 목록이 나온다",
      PRE + REG + PUSH_APP,
-     [chk('저장 파일에 저장소 목록이 있다', 'grep -q repositories /tmp/q5.txt'), chk('app 과 tools 가 보인다', 'grep -q app /tmp/q5.txt && grep -q tools /tmp/q5.txt')])
+     [chk('저장 파일에 저장소 목록이 있다', 'grep -q repositories /tmp/q5.txt'), chk('저장소 목록이 맞다', 'grep -q app /tmp/q5.txt && grep -q tools /tmp/q5.txt')])
 
 # 6 ------------------------------------------------------------
 b.fill('카탈로그 주소',

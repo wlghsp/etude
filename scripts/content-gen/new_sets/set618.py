@@ -34,11 +34,11 @@ b.nt('볼륨의 부모 이미지', '`/tmp/rbd_info.log` 는 Cinder 볼륨의 `rb
 b.nt('가장 많이 쓰는 풀', '`/tmp/ceph_df.log` 는 `ceph df` 의 풀 목록입니다. **`USED`(복제본 포함 실제 사용량, GiB) 가 가장 큰 풀의 이름**을 `/tmp/big_pool.txt` 에 저장하세요.',
      'USED 칸은 모두 GiB 단위로 적혀 있습니다. 숫자 열을 기준으로 비교하세요.',
      "awk 'NR>2 {n=0; for(i=1;i<=NF;i++) if($i==\"GiB\" && ++n==2) print $1, $(i-1)}' /tmp/ceph_df.log | sort -k2 -n | tail -1 | awk '{print $1}' > /tmp/big_pool.txt\ncat /tmp/big_pool.txt\n\n# volumes 풀이 가장 크다. USED 는 STORED 의 복제 배수만큼 커진다(3복제면 3배)",
-     S118, [chk('volumes 다', '[ "$(cat /tmp/big_pool.txt)" = volumes ]')])
+     S118, [chk('저장한 값이 맞다', '[ "$(cat /tmp/big_pool.txt)" = volumes ]')])
 b.nt('복제 배수 구하기', '같은 출력에서 `images` 풀의 `STORED`(사용자 데이터 크기)는 200 GiB 이고 `USED` 는 600 GiB 입니다. **복제 배수**(USED ÷ STORED)를 정수로 `/tmp/replica.txt` 에 저장하세요.',
      'USED 를 STORED 로 나눕니다.',
      "echo $(( 600 / 200 )) > /tmp/replica.txt\ncat /tmp/replica.txt\n\n# 3복제 풀이다. 원본 200 GiB 를 담는 데 실제 디스크는 600 GiB 가 든다. 용량 계획은 USED 와 MAX AVAIL 로 한다",
-     S118, [chk('3 이다', '[ "$(tr -d " \\n" < /tmp/replica.txt)" = 3 ]')])
+     S118, [chk('저장한 값이 맞다', '[ "$(tr -d " \\n" < /tmp/replica.txt)" = 3 ]')])
 b.nt('Glance 를 RBD 로', '`/tmp/glance-api.conf` 는 지금 이미지를 로컬 디렉터리에 저장합니다. Ceph 를 쓰도록 **`stores` 에 `rbd` 를 넣고, `default_store` 를 `rbd` 로 바꾸고, `[glance_store]` 구역에 `rbd_store_pool = images` 줄을 추가**하세요. 클라이언트가 이미지 위치를 알아야 복제할 수 있으므로 `[DEFAULT]` 의 `show_image_direct_url` 도 `True` 로 바꾸세요. (기존의 다른 줄은 그대로)',
      '값을 바꾸는 줄은 이미 있고, 풀 이름 줄은 구역 끝에 덧붙이면 됩니다.',
      "sed -i 's/^stores = .*/stores = rbd,file,http/; s/^default_store = .*/default_store = rbd/; s/^show_image_direct_url = .*/show_image_direct_url = True/' /tmp/glance-api.conf\necho 'rbd_store_pool = images' >> /tmp/glance-api.conf\ncat /tmp/glance-api.conf\n\n# 실제로는 rbd_store_user(예: glance)와 rbd_store_ceph_conf 도 지정하고 서비스를 재시작한다",

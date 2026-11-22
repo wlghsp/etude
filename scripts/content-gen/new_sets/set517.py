@@ -82,8 +82,8 @@ echo 'curl: (28) Connection timed out after 5001 milliseconds' > b.log
 echo 'ssh: connect to host 192.0.2.20 port 22: Connection refused' > c.log
 echo 'ssh: connect to host 192.0.2.21 port 22: Connection timed out' > d.log
 echo 'curl: (6) Could not resolve host: api.example.com' > e.log""",
-     [chk('refused 목록이 a.log, c.log 다', '[ "$(sed "s#.*/##" /tmp/refused.txt | sort | tr "\\n" " ")" = "a.log c.log " ]'),
-      chk('timed out 목록이 b.log, d.log 다', '[ "$(sed "s#.*/##" /tmp/timeout.txt | sort | tr "\\n" " ")" = "b.log d.log " ]')])
+     [chk('refused 목록이 맞다', '[ "$(sed "s#.*/##" /tmp/refused.txt | sort | tr "\\n" " ")" = "a.log c.log " ]'),
+      chk('timed out 목록이 맞다', '[ "$(sed "s#.*/##" /tmp/timeout.txt | sort | tr "\\n" " ")" = "b.log d.log " ]')])
 # 9 -------------------------------------------------------------
 b.choice('모드는 맞는데 거부될 때: ls -l 끝의 +', '`nobody` 가 읽을 수 있어야 하는 파일의 `ls -l` 결과가 `-rw-r-----+ 1 root dev 20 Nov 19 10:00 team.txt` 입니다. 모드 문자열 맨 끝의 `+` 는 무엇을 뜻할까요? (이 샌드박스에는 `getfacl`·`setfacl` 이 없어서 개념으로 풉니다.)',
          '`ls -l` 은 소유자·그룹·그 외 세 묶음만 보여 줍니다. 그 묶음만으로 설명되지 않는 추가 규칙이 있다는 표시입니다.',

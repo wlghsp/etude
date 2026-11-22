@@ -17,7 +17,7 @@ b.nt('실패한 서비스의 상태와 종료 코드 읽기', '`crashy1` 서비�
      '서비스 하나의 현재 상태·종료 코드·최근 로그 몇 줄을 한 번에 보여 주는 `systemctl` 하위 명령이 있습니다. 실패 상태이면 종료 코드가 0 이 아니어도 `>` 로 저장할 수 있고, 페이저는 `--no-pager` 로 끕니다.',
      "systemctl status crashy1 --no-pager > /tmp/q1.txt\ncat /tmp/q1.txt\n\n# Active: failed 와 (code=exited, status=203/EXEC) 가 보인다. 203/EXEC 는 실행 파일을 실행하지 못했다는 뜻",
      CLEAN + "\n" + UNIT('crashy1', 'ExecStart=/usr/bin/slepp 3600') + RELOAD + "systemctl start crashy1 2>/dev/null; true",
-     [chk('파일이 있다', '[ -s /tmp/q1.txt ]'), chk('failed 상태가 적혀 있다', 'grep -q "Active: failed" /tmp/q1.txt'), chk('종료 코드 203/EXEC 가 적혀 있다', 'grep -q "203/EXEC" /tmp/q1.txt')])
+     [chk('파일이 있다', '[ -s /tmp/q1.txt ]'), chk('상태가 적혀 있다', 'grep -q "Active: failed" /tmp/q1.txt'), chk('종료 코드가 적혀 있다', 'grep -q "203/EXEC" /tmp/q1.txt')])
 # 2 ---------------------------------------------------------------
 b.choice('status=203/EXEC 는 무슨 뜻일까', '서비스가 `(code=exited, status=203/EXEC)` 로 실패했습니다. 이 종료 상태가 가리키는 문제로 가장 알맞은 것은 무엇일까요?',
          '`EXEC` 는 systemd 가 `ExecStart=` 의 프로그램을 실행하려는 단계를 말합니다.',

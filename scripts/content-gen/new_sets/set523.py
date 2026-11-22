@@ -17,22 +17,22 @@ b.choice('WITH 는 무엇을 하나', '긴 쿼리의 중간 결과에 **이름�
 b.nt('WITH 로 이름 붙여 쓰기', INTRO + '\n\n`scores` 는 반별(`class`) 시험 점수 8건(`student`, `score`)입니다. **85점 이상** 만 뽑은 결과에 `WITH` 로 `passed` 라는 이름을 붙이고, 그 `passed` 에서 **반별 인원 수**(별칭 `cnt`)를 구해 `class`, `cnt` 를 `class` 순서로 **`/tmp/q2.txt`** 에 저장하세요.',
      '`WITH passed AS (SELECT ... WHERE ...) SELECT class, COUNT(*) AS cnt FROM passed GROUP BY class ORDER BY class` 모양입니다. 괄호 안에는 조건 거르기만 둡니다.',
      "mariadb -N school -e 'WITH passed AS (SELECT * FROM scores WHERE score >= 85) SELECT class, COUNT(*) AS cnt FROM passed GROUP BY class ORDER BY class' > /tmp/q2.txt\ncat /tmp/q2.txt\n\n# 괄호 안 결과에 passed 라는 이름을 붙이고, 바깥 SELECT 에서 테이블처럼 쓴다",
-     SCH, [chk('결과 파일이 있다', '[ -s /tmp/q2.txt ]'), chk('반별 85점 이상 인원이 맞다 (A 3명, B 1명)', EXP('/tmp/q2.txt', [['A', '3'], ['B', '1']]))])
+     SCH, [chk('결과 파일이 있다', '[ -s /tmp/q2.txt ]'), chk('반별 85점 이상 인원이 맞다', EXP('/tmp/q2.txt', [['A', '3'], ['B', '1']]))])
 b.nt('줄 번호 매기기 (ROW_NUMBER)', INTRO + '\n\n**윈도 함수** 는 행을 하나로 합치지 않고 **각 행 옆에** 순위·번호 같은 값을 붙여 줍니다. `함수() OVER (ORDER BY 정렬)` 모양이고, `ROW_NUMBER()` 는 정렬 순서대로 1, 2, 3, ... 번호를 매깁니다.\n\n모든 시험 기록을 **점수가 높은 순서대로**(점수가 같으면 `id` 순) 번호(별칭 `rn`)를 매겨 `id`, `score`, `rn` 을 `rn` 순서로 **`/tmp/q3.txt`** 에 저장하세요.',
      '`ROW_NUMBER() OVER (ORDER BY score DESC, id) AS rn` 처럼 `OVER` 안에 정렬 기준을 둡니다. 바깥 정렬(`ORDER BY rn`)도 잊지 마세요.',
      "mariadb -N school -e 'SELECT id, score, ROW_NUMBER() OVER (ORDER BY score DESC, id) AS rn FROM scores ORDER BY rn' > /tmp/q3.txt\ncat /tmp/q3.txt\n\n# 8행이 그대로 남고, 각 행 옆에 번호 열이 하나 붙는다 (GROUP BY 와 다른 점). 동점이어도 번호는 겹치지 않는다",
-     SCH, [chk('결과 파일이 있다', '[ -s /tmp/q3.txt ]'), chk('8행에 1~8 번호가 순서대로 붙었다', EXP('/tmp/q3.txt', [['5', '95', '1'], ['1', '90', '2'], ['3', '90', '3'], ['2', '85', '4'], ['6', '80', '5'], ['7', '80', '6'], ['4', '70', '7'], ['8', '60', '8']]))])
+     SCH, [chk('결과 파일이 있다', '[ -s /tmp/q3.txt ]'), chk('모든 행에 번호가 순서대로 붙었다', EXP('/tmp/q3.txt', [['5', '95', '1'], ['1', '90', '2'], ['3', '90', '3'], ['2', '85', '4'], ['6', '80', '5'], ['7', '80', '6'], ['4', '70', '7'], ['8', '60', '8']]))])
 b.choice('동점이 있을 때 순위는', '점수가 95, 90, 90, 80 인 네 명이 있습니다. 점수가 높은 순으로 `RANK()` 를 매기면 **80점의 순위** 는 몇 위일까요? (`RANK()` 는 같은 값에 같은 순위를 주고, 공동 순위 수만큼 다음 순위를 건너뜁니다.)', '95점 1위, 90점 둘은 공동 2위입니다. 그다음 순위가 몇 번인지 세어 보세요.',
          ['4위', '3위', '2위', '5위'], 0,
          '`RANK()` 는 공동 2위가 둘이면 3위를 건너뛰고 다음을 4위로 매깁니다(1, 2, 2, 4). 건너뛰지 않고 이어서 3위로 매기는 것은 `DENSE_RANK()`(1, 2, 2, 3)입니다. 다음 실습에서 직접 비교합니다.')
 b.nt('같은 점수는 같은 순위 (RANK)', INTRO + '\n\n`RANK()` 는 값이 같으면 같은 순위를 주고, 그다음 순위는 건너뜁니다. 모든 시험 기록을 점수가 높은 순으로 순위(별칭 `rk`)를 매겨 `id`, `score`, `rk` 를 `rk`, `id` 순서로 **`/tmp/q5.txt`** 에 저장하세요.',
      '`RANK() OVER (ORDER BY score DESC) AS rk` 입니다. 바깥에서 `ORDER BY rk, id` 로 정렬합니다.',
      "mariadb -N school -e 'SELECT id, score, RANK() OVER (ORDER BY score DESC) AS rk FROM scores ORDER BY rk, id' > /tmp/q5.txt\ncat /tmp/q5.txt\n\n# 90점 둘은 공동 2위, 다음 85점은 3위가 아니라 4위. ROW_NUMBER 와 달리 동점은 같은 번호",
-     SCH, [chk('결과 파일이 있다', '[ -s /tmp/q5.txt ]'), chk('공동 순위 뒤 번호를 건너뛴다 (1,2,2,4,5,5,7,8)', EXP('/tmp/q5.txt', [['5', '95', '1'], ['1', '90', '2'], ['3', '90', '2'], ['2', '85', '4'], ['6', '80', '5'], ['7', '80', '5'], ['4', '70', '7'], ['8', '60', '8']]))])
+     SCH, [chk('결과 파일이 있다', '[ -s /tmp/q5.txt ]'), chk('공동 순위 뒤 번호를 건너뛴다', EXP('/tmp/q5.txt', [['5', '95', '1'], ['1', '90', '2'], ['3', '90', '2'], ['2', '85', '4'], ['6', '80', '5'], ['7', '80', '5'], ['4', '70', '7'], ['8', '60', '8']]))])
 b.nt('점수 2등(공동 포함) 학생 찾기 (DENSE_RANK + WITH)', INTRO + '\n\n`DENSE_RANK()` 는 같은 값에 같은 순위를 주되 다음 순위를 **건너뛰지 않습니다**(1, 2, 2, 3, ...). 그런데 윈도 함수의 결과는 같은 쿼리의 `WHERE` 에 바로 쓸 수 없어서, **먼저 순위를 매긴 쿼리에 `WITH` 로 이름을 붙이고** 바깥 `SELECT` 에서 거릅니다.\n\n전체 시험 기록에서 점수가 높은 순으로 `DENSE_RANK()`(별칭 `dr`)를 매기고, **`dr` 이 2 인 학생의 이름**(`student`)을 `id` 순서로 **`/tmp/q6.txt`** 에 저장하세요.',
      '`WITH ranked AS (SELECT student, id, DENSE_RANK() OVER (ORDER BY score DESC) AS dr FROM scores) SELECT ... FROM ranked WHERE ...` 모양입니다. 이름만 한 줄에 하나씩 저장됩니다.',
      "mariadb -N school -e 'WITH ranked AS (SELECT id, student, DENSE_RANK() OVER (ORDER BY score DESC) AS dr FROM scores) SELECT student FROM ranked WHERE dr = 2 ORDER BY id' > /tmp/q6.txt\ncat /tmp/q6.txt\n\n# 점수가 90점인 kim·park 이 2등. RANK 였다면 다음이 4등이라 \"3등\" 을 찾을 수 없지만 DENSE_RANK 는 빠짐없이 이어진다",
-     SCH, [chk('결과 파일이 있다', '[ -s /tmp/q6.txt ]'), chk('2등은 kim 과 park 이다', EXP('/tmp/q6.txt', [['kim'], ['park']]))])
+     SCH, [chk('결과 파일이 있다', '[ -s /tmp/q6.txt ]'), chk('2등이 맞다', EXP('/tmp/q6.txt', [['kim'], ['park']]))])
 b.fill('반별로 따로 순위 매기기', '반마다 **따로** 순위를 매기는 윈도 함수입니다. `OVER (...)` 안에서 묶음 기준을 정하는 키워드를 채우세요.', '`OVER` 안에서 "이 컬럼 값이 같은 행끼리 한 묶음" 이라고 정하는 말입니다. `GROUP BY` 와 이름이 비슷하지만 행을 합치지는 않습니다.',
        'SELECT class, student, RANK() OVER ({0} class ORDER BY score DESC) FROM scores;', ['PARTITION BY', 'GROUP BY', 'ORDER BY', 'DISTINCT'], [0],
        '`PARTITION BY 컬럼` 은 그 값이 같은 행끼리 묶고 묶음마다 따로 계산하게 합니다. 행을 합치지 않아서 모든 행이 그대로 남습니다. `OVER` 안에는 `GROUP BY` 를 쓸 수 없고, `ORDER BY` 는 묶음 안의 정렬 기준입니다.')

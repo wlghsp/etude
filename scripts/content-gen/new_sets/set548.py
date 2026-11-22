@@ -74,7 +74,7 @@ b.nt('iostat 샘플에서 느린 디스크 찾기', '`iostat -x`(sysstat 12.x) �
      '`Device` 표 헤더를 세어 `r_await`·`w_await` 가 각각 몇 번째 칸인지 찾고, 둘 중 하나가 기준 이상인 줄의 첫 칸(장치 이름)만 출력하세요. CPU 블록의 숫자 줄이 섞이지 않게 주의하세요.',
      "cat /srv/lab/iostat.txt\nawk '/^Device/ {t=1; next} t && ($6+0 >= 20 || $12+0 >= 20) {print $1}' /srv/lab/iostat.txt > /tmp/slow.txt\ncat /tmp/slow.txt   # sda",
      CLEAN + "; " + IOSTAT,
-     [chk('await 가 20ms 이상인 디스크는 sda 하나다', '[ "$(' + SETLINES('/tmp/slow.txt') + ')" = "sda " ]')])
+     [chk('await 가 20ms 이상인 디스크가 맞다', '[ "$(' + SETLINES('/tmp/slow.txt') + ')" = "sda " ]')])
 # 3 -------------------------------------------------------------
 b.choice('%util 85% 인데 괜찮은 디스크', '앞 문제의 샘플에서 두 디스크는 이렇습니다.\n- `nvme0n1` : r/s 900, w/s 700, r_await 0.30ms, w_await 0.42ms, aqu-sz 0.56, %util 85\n- `sda` : r/s 5, w/s 210, r_await 8.0ms, w_await 48.0ms, aqu-sz 10.12, %util 97.8\n\n그리고 CPU 의 `%iowait` 는 30% 입니다. 가장 알맞은 해석은 무엇일까요?',
          '%util 숫자만 보지 말고 요청이 얼마나 오래 걸리는지(r_await·w_await)와 줄이 얼마나 긴지(aqu-sz)를 함께 보세요. NVMe 는 여러 요청을 동시에 처리합니다.',
@@ -85,7 +85,7 @@ b.nt('sar 샘플에서 가장 바빴던 시각 찾기', '`top`·`vmstat` 은 지
      '`%idle` 이 가장 낮은 줄이 찾는 줄입니다. 헤더와 `Average:` 줄이 섞이지 않게 걸러야 합니다.',
      "cat /srv/lab/sar-u.txt\ngrep -E '^[0-9]{2}:' /srv/lab/sar-u.txt | grep -v CPU | sort -k8 -n | head -1 | awk '{print $1}' > /tmp/peak.txt\ncat /tmp/peak.txt   # 10:30:01 (idle 6.4, iowait 38.5)\n# iowait 도 같이 높다: 이 시각의 병목은 CPU 가 아니라 디스크일 가능성이 크다",
      CLEAN + "; " + SAR,
-     [chk('가장 바빴던 시각이 10:30:01 이다', '[ "$(tr -d " \\n" < /tmp/peak.txt)" = "10:30:01" ]')])
+     [chk('가장 바빴던 시각이 맞다', '[ "$(tr -d " \\n" < /tmp/peak.txt)" = "10:30:01" ]')])
 # 5 -------------------------------------------------------------
 b.fill('sar 로 메모리 과거 값 보기', '`sar` 는 옵션 한 글자로 지표 종류를 고릅니다. `-u` 는 CPU, `-d` 는 디스크 장치별 I/O, `-q` 는 load average(실행 대기 큐) 입니다. 같은 방식으로 **메모리 사용률**을 어제 기록 파일에서 읽으려 합니다. 빈칸에 알맞은 옵션을 채우세요.',
        '메모리는 영어로 RAM 입니다. 보기 중 CPU·디스크·네트워크가 아닌 것을 고르세요.',
@@ -96,8 +96,8 @@ b.nt('dmesg 의 OOM 로그에서 죽은 프로세스 찾기', '서버 메모리�
      '죽었다는 결과를 직접 알려 주는 줄은 "Out of memory" 로 시작하는 한 줄입니다. 그 줄에서 PID 와 괄호 속 이름을 뽑으세요.',
      "cat /srv/lab/dmesg-oom.txt\ngrep 'Out of memory: Killed process' /srv/lab/dmesg-oom.txt | awk '{print $12}' | tr -d '()' > /tmp/victim.txt\ngrep 'Out of memory: Killed process' /srv/lab/dmesg-oom.txt | awk '{print $11}' > /tmp/victim_pid.txt\ncat /tmp/victim.txt /tmp/victim_pid.txt   # mysqld, 2210",
      CLEAN + "; " + OOM,
-     [chk('죽은 프로세스 이름이 mysqld 다', '[ "$(tr -d " \\n" < /tmp/victim.txt)" = mysqld ]'),
-      chk('죽은 프로세스 PID 가 2210 이다', '[ "$(tr -d " \\n" < /tmp/victim_pid.txt)" = 2210 ]')])
+     [chk('죽은 프로세스 이름이 맞다', '[ "$(tr -d " \\n" < /tmp/victim.txt)" = mysqld ]'),
+      chk('죽은 프로세스 PID 가 맞다', '[ "$(tr -d " \\n" < /tmp/victim_pid.txt)" = 2210 ]')])
 # 7 -------------------------------------------------------------
 b.choice('아무 에러 없이 Killed 로 끝난 프로세스', '배치 작업이 앱 로그에 에러 한 줄 없이 갑자기 사라졌고, 셸에는 `Killed` 라고만 찍혔습니다. 메모리를 많이 쓰는 작업이었습니다. 원인을 확인하는 가장 알맞은 첫 조치는 무엇일까요?',
          '앱이 스스로 죽은 게 아니라 **밖에서 신호로 죽인** 경우라 앱 로그에는 남지 않습니다. 밖에서 죽이는 주체가 기록을 남기는 곳을 보세요.',
@@ -110,14 +110,14 @@ b.nt('/proc/PID/fd 로 프로세스가 연 파일 보기', '`lsof` 는 "열린 �
      CLEAN + "; echo a > /srv/lab/data.csv; : > /srv/lab/other.log; "
      "nohup bash -c 'exec 7</srv/lab/data.csv 8>>/srv/lab/app.log; exec sleep 3000' >/dev/null 2>&1 & "
      "nohup bash -c 'exec 9>>/srv/lab/other.log; exec sleep 3001' >/dev/null 2>&1 & sleep 1",
-     [chk('sleep 3000 이 연 파일 두 개(data.csv, app.log)가 들어 있다', 'grep -q -- "-> /srv/lab/data.csv" /tmp/openfiles.txt && grep -q -- "-> /srv/lab/app.log" /tmp/openfiles.txt'),
-      chk('다른 프로세스의 파일(other.log)은 없다', '! grep -q other.log /tmp/openfiles.txt')])
+     [chk('sleep 3000 이 연 파일이 모두 들어 있다', 'grep -q -- "-> /srv/lab/data.csv" /tmp/openfiles.txt && grep -q -- "-> /srv/lab/app.log" /tmp/openfiles.txt'),
+      chk('다른 프로세스의 파일은 없다', '! grep -q other.log /tmp/openfiles.txt')])
 # 9 -------------------------------------------------------------
 b.nt('lsof 출력에서 8080 포트를 쓰는 프로세스 찾기', '"포트가 이미 사용 중" 오류가 나면 누가 그 포트를 쥐고 있는지 `lsof -i :8080` 으로 찾습니다. (`-i` 는 네트워크 연결 필터, `-nP` 를 더하면 이름 변환을 생략해 빠릅니다.) 샌드박스에는 `lsof` 가 없어 같은 형식의 출력이 `/srv/lab/lsof.txt` 에 있습니다. 칸은 `COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME` 순이고, 마지막 괄호는 연결 상태입니다.\n\n8080 포트에서 **연결을 기다리는(LISTEN) 프로세스의 PID** 를 `/tmp/pid8080.txt` 에 저장하세요. 8080 에 접속한 클라이언트 쪽 줄(`ESTABLISHED`)은 대상이 아닙니다.',
      '`8080` 이 들어간 줄 중에서 상태가 LISTEN 인 줄만 고르고, 두 번째 칸(PID)을 출력하세요. 포트 번호 앞에 `:` 가 붙는 모양을 이용하세요.',
      "cat /srv/lab/lsof.txt\ngrep ':8080 (LISTEN)' /srv/lab/lsof.txt | awk '{print $2}' > /tmp/pid8080.txt\ncat /tmp/pid8080.txt   # 4321 (java)\n# 실제 서버에서는: lsof -nP -iTCP:8080 -sTCP:LISTEN",
      CLEAN + "; " + LSOF,
-     [chk('LISTEN 중인 PID 가 4321 이다', '[ "$(tr -d " \\n" < /tmp/pid8080.txt)" = 4321 ]')])
+     [chk('LISTEN 중인 PID 가 맞다', '[ "$(tr -d " \\n" < /tmp/pid8080.txt)" = 4321 ]')])
 # 10 ------------------------------------------------------------
 b.nt('ulimit -n 으로 Too many open files 재현', '프로세스 하나가 열 수 있는 파일 수에는 한도가 있고, 넘으면 `Too many open files` 오류가 납니다. `ulimit -n` 은 현재 셸(과 그 자식 프로세스)의 한도를 보고 바꿉니다. 소켓·파이프도 파일 하나로 세기 때문에 접속이 많은 서버에서 자주 만납니다.\n\n괄호 `( ... )` 로 만든 **서브셸 안에서만** 한도를 12 로 낮추고, 반복문으로 `/etc/hostname` 을 계속 열어(`exec {fd}</etc/hostname`) 오류를 일부러 일으켜 보세요. 발생한 오류 메시지(표준 에러)를 `/tmp/err.txt` 에 저장하면 됩니다. 서브셸이라 지금 셸의 한도는 그대로입니다.',
      '`( ulimit -n 숫자; for ...; do exec {fd}<파일; done ) 2> 파일` 모양입니다. 반복 횟수를 한도(12)보다 충분히 크게 잡고, 에러는 `2>` 로 파일에 보내세요.',

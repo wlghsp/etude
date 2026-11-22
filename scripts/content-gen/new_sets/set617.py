@@ -54,19 +54,19 @@ b.nt('같은 IP 에 응답한 장비', '`/tmp/arping.log` 는 `192.0.2.10` 을 �
 b.nt('수신 오류 개수', '`/tmp/ip_s.log` 는 `ip -s link` 의 출력입니다. `RX:` 줄 다음 줄에 수신 바이트, 패킷, **errors**, dropped… 순으로 값이 있습니다. **수신(RX) 오류 수**를 숫자만 `/tmp/rx_err.txt` 에 저장하세요.',
      '`RX:` 제목 줄의 다음 줄에서 `errors` 칸을 찾으세요.',
      "awk '/RX:/ {getline; print $3}' /tmp/ip_s.log > /tmp/rx_err.txt\ncat /tmp/rx_err.txt\n\n# 오류가 쌓이면 케이블·SFP·duplex 불일치를 의심한다. 오류율은 errors ÷ packets 로 본다(여기서는 2.5%로 매우 높다)",
-     S117, [chk('2500 이다', '[ "$(tr -d " \\n" < /tmp/rx_err.txt)" = 2500 ]')])
+     S117, [chk('저장한 값이 맞다', '[ "$(tr -d " \\n" < /tmp/rx_err.txt)" = 2500 ]')])
 b.nt('경로 MTU 구하기', '`/tmp/mtu_probe.log` 는 `ping -M do -s 크기` 로 단편화를 금지하고 보낸 결과입니다. 형식은 `페이로드크기 ok|fail` 입니다. **성공한 가장 큰 페이로드에 28(IP 20 + ICMP 8)을 더해** 경로 MTU 를 구하고 숫자만 `/tmp/path_mtu.txt` 에 저장하세요.',
      'ok 인 줄 가운데 가장 큰 크기를 찾아 헤더 크기를 더합니다.',
      "grep ' ok' /tmp/mtu_probe.log | awk '{print $1}' | sort -n | tail -1 | awk '{print $1+28}' > /tmp/path_mtu.txt\ncat /tmp/path_mtu.txt\n\n# 1422 + 28 = 1450. 경로 어딘가의 MTU 가 1450 이라는 뜻이다(예: VXLAN 오버레이). 양쪽 MTU 를 이 값에 맞춘다",
-     S117, [chk('1450 이다', '[ "$(tr -d " \\n" < /tmp/path_mtu.txt)" = 1450 ]')])
+     S117, [chk('저장한 값이 맞다', '[ "$(tr -d " \\n" < /tmp/path_mtu.txt)" = 1450 ]')])
 b.nt('TIME_WAIT 개수', '`/tmp/ss_s.log` 는 `ss -s` 의 출력입니다. 짧은 연결을 초당 수천 번 맺는 클라이언트에서 접속 실패가 납니다. **`timewait` 연결 수**를 숫자만 `/tmp/tw.txt` 에 저장하세요.',
      '`TCP:` 줄의 괄호 안에서 `timewait` 항목을 찾으세요.',
      "grep -o 'timewait [0-9]*' /tmp/ss_s.log | awk '{print $2}' > /tmp/tw.txt\ncat /tmp/tw.txt\n\n# TIME_WAIT 가 2만 8천 가까이면 한 목적지로 쓸 수 있는 임시 포트(기본 약 28000개)가 거의 소진된 상태다. 연결 재사용(keep-alive, 풀)이 우선 해결책이다",
-     S117, [chk('27940 이다', '[ "$(tr -d " \\n" < /tmp/tw.txt)" = 27940 ]')])
+     S117, [chk('저장한 값이 맞다', '[ "$(tr -d " \\n" < /tmp/tw.txt)" = 27940 ]')])
 b.nt('손실률 읽기', '`/tmp/ping.log` 는 `ping` 의 요약입니다. **패킷 손실률**(퍼센트 기호 없이 숫자만)을 `/tmp/ploss.txt` 에 저장하세요.',
      '`packet loss` 가 적힌 부분에서 손실률을 찾으세요.',
      "grep -o '[0-9.]*% packet loss' /tmp/ping.log | grep -o '^[0-9.]*' > /tmp/ploss.txt\ncat /tmp/ploss.txt\n\n# 지연(rtt avg 0.6ms)은 정상인데 손실이 8%다. 느린 것이 아니라 일부가 사라지는 문제라서 링크 오류, 혼잡, 중간 장비 큐 같은 쪽을 본다",
-     S117, [chk('8 이다', 'awk "NR==1{v=\\$1+0} END{exit !(NR==1 && v==8)}" /tmp/ploss.txt')])
+     S117, [chk('저장한 값이 맞다', 'awk "NR==1{v=\\$1+0} END{exit !(NR==1 && v==8)}" /tmp/ploss.txt')])
 b.choice('같은 IP 에 MAC 이 둘', '`arping` 에 한 IP 의 응답 MAC 이 둘입니다. 증상으로 가장 알맞은 것은?', '두 장비가 같은 주소를 주장하면 ARP 캐시가 바뀝니다.',
          ['접속이 됐다 안 됐다 하고 다른 장비가 응답하기도 한다', '항상 정상 접속되지만 속도만 반으로 줄어든다', '모든 패킷이 두 번씩 전달되어 중복 처리된다', '해당 IP 의 열린 포트가 모두 자동으로 닫힌다'], 0,
          'IP 가 중복되면 요청마다 응답하는 장비와 ARP 캐시 항목이 바뀌어 접속이 불안정해지고 엉뚱한 장비에 닿기도 합니다. DHCP 범위와 고정 IP 할당이 겹치지 않는지 확인합니다.')

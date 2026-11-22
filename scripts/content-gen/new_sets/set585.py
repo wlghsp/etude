@@ -62,32 +62,32 @@ b = SetBuilder(585, 'OpenStack 상황집(1): 서버 ERROR, 쿼터 초과, SSH �
 b.nt('No valid host 읽기', '`/tmp/server_show.log` 는 ERROR 상태 서버의 `openstack server show` 이고, `/tmp/hypervisors.log` 는 호스트별 `hypervisor show` 결과를 한 표로 모은 샘플로, 컴퓨트 호스트의 남은 자원입니다. 서버가 요구하는 RAM 과 가장 여유 있는 호스트의 RAM 을 비교하려 합니다. 아래 두 값을 숫자만 저장하세요.\n- `/tmp/need_ram.txt` : 서버 플레이버가 요구하는 **RAM(MB)**\n- `/tmp/max_free.txt` : 호스트들 중 **`free_ram_mb` 의 최댓값**',
      '요구 RAM 은 `flavor` 줄의 괄호 안, 남은 RAM 은 하이퍼바이저 표의 한 열입니다.',
      "cat /tmp/server_show.log /tmp/hypervisors.log\ngrep 'flavor' /tmp/server_show.log | grep -o 'ram=[0-9]*' | cut -d= -f2 > /tmp/need_ram.txt\ngrep 'compute' /tmp/hypervisors.log | awk -F'|' '{gsub(/ /,\"\",$4); print $4}' | sort -n | tail -1 > /tmp/max_free.txt\ncat /tmp/need_ram.txt /tmp/max_free.txt\n\n# 실제 스케줄링은 Placement 와 오버커밋 비율(ram_allocation_ratio)까지 본다. 16384 > 8192 라서 어떤 호스트에도 들어가지 못한다. 스케줄러가 조건에 맞는 호스트를 못 찾으면 No valid host 가 난다. 더 작은 플레이버를 쓰거나 호스트를 늘린다",
-     S85, [chk('요구 RAM 이 16384 다', '[ "$(cat /tmp/need_ram.txt)" = 16384 ]'), chk('최대 여유가 8192 다', '[ "$(cat /tmp/max_free.txt)" = 8192 ]')])
+     S85, [chk('요구 RAM 이 맞다', '[ "$(cat /tmp/need_ram.txt)" = 16384 ]'), chk('최대 여유가 맞다', '[ "$(cat /tmp/max_free.txt)" = 8192 ]')])
 # 2
 b.nt('쿼터 초과 메시지 읽기', '`/tmp/quota_err.log` 는 서버 생성이 거부된 메시지입니다. 아래 두 값을 저장하세요.\n- `/tmp/quota_res.txt` : 한도를 넘은 **자원 이름**\n- `/tmp/quota_used.txt` : **이미 사용 중인 수량**(`used` 다음 숫자)',
      '메시지에서 `for` 다음 단어가 자원, `used` 다음 숫자가 사용량입니다.',
      "cat /tmp/quota_err.log\ngrep -o 'for [a-z_]*' /tmp/quota_err.log | cut -d' ' -f2 > /tmp/quota_res.txt\ngrep -o 'used [0-9]*' /tmp/quota_err.log | cut -d' ' -f2 > /tmp/quota_used.txt\ncat /tmp/quota_res.txt /tmp/quota_used.txt\n\n# 쿼터 초과도 HTTP 403 으로 오지만 메시지가 권한 오류와 다르다. 프로젝트의 vCPU(cores) 한도 20 을 이미 다 썼다. 불필요한 인스턴스를 정리하거나 관리자가 한도를 늘린다(quota set). 현재 값은 quota show 로 확인한다",
-     S85, [chk('자원이 cores 다', '[ "$(cat /tmp/quota_res.txt)" = cores ]'), chk('사용량이 20 이다', '[ "$(cat /tmp/quota_used.txt)" = 20 ]')])
+     S85, [chk('자원이 맞다', '[ "$(cat /tmp/quota_res.txt)" = cores ]'), chk('사용량이 맞다', '[ "$(cat /tmp/quota_used.txt)" = 20 ]')])
 # 3
 b.nt('SSH 규칙이 있는가', '`/tmp/sg.log` 는 인스턴스에 적용된 보안 그룹의 규칙 목록입니다. 플로팅 IP 로 SSH 가 되지 않습니다. **들어오는(ingress) 규칙 중 SSH(TCP 22) 를 허용하는 규칙이 몇 개**인지 숫자만 `/tmp/ssh_rules.txt` 에 저장하세요.',
      '규칙 표에서 방향이 ingress 이고 포트 범위가 22 인 줄을 세면 됩니다.',
      "cat /tmp/sg.log\ngrep ingress /tmp/sg.log | grep -c '22:22' > /tmp/ssh_rules.txt\ncat /tmp/ssh_rules.txt\n\n# 0 개. 보안 그룹은 기본적으로 들어오는 트래픽을 모두 막고 허용 규칙만 열어 준다. SSH 규칙이 없으면 접속이 안 된다",
-     S85, [chk('0 이다', '[ "$(cat /tmp/ssh_rules.txt)" = 0 ]')])
+     S85, [chk('저장한 값이 맞다', '[ "$(cat /tmp/ssh_rules.txt)" = 0 ]')])
 # 4
 b.nt('SSH 허용 규칙 명령 적기', '`default` 보안 그룹에 **TCP 22 번 포트**로 들어오는 접속을 허용하는 `openstack` 명령 한 줄을 `/tmp/sg_fix.txt` 에 적으세요. (샌드박스에는 OpenStack 이 없어 실행하지 않습니다)',
      '보안 그룹 규칙을 만드는 하위 명령이 있습니다. 프로토콜과 목적지 포트를 옵션으로 줍니다.',
      "echo 'openstack security group rule create --proto tcp --dst-port 22 default' > /tmp/sg_fix.txt\ncat /tmp/sg_fix.txt\n\n# 출발지를 모든 곳(0.0.0.0/0)이 아니라 관리망 대역으로 제한하는 것이 안전하다(--remote-ip)",
-     S85, [chk('보안 그룹 규칙 생성 명령이다', 'grep -Eq "^[[:space:]]*openstack( --[a-z-]+[= ][^ ]+)* security group rule create " /tmp/sg_fix.txt'), chk('tcp 22 이다', 'grep -Eq -- "--(proto|protocol)[= ]tcp" /tmp/sg_fix.txt && grep -Eq -- "--dst-port[= ]22(:22)?( |$)" /tmp/sg_fix.txt'), chk('default 그룹이다', 'grep -q "default" /tmp/sg_fix.txt')])
+     S85, [chk('보안 그룹 규칙 생성 명령이다', 'grep -Eq "^[[:space:]]*openstack( --[a-z-]+[= ][^ ]+)* security group rule create " /tmp/sg_fix.txt'), chk('프로토콜과 포트가 맞다', 'grep -Eq -- "--(proto|protocol)[= ]tcp" /tmp/sg_fix.txt && grep -Eq -- "--dst-port[= ]22(:22)?( |$)" /tmp/sg_fix.txt'), chk('default 그룹이다', 'grep -q "default" /tmp/sg_fix.txt')])
 # 5
 b.nt('콘솔 로그에서 DHCP 실패', '`/tmp/console.log` 는 부팅한 인스턴스의 콘솔 로그입니다. 인스턴스가 IP 를 받지 못했습니다. 아래 두 값을 저장하세요.\n- `/tmp/discover_cnt.txt` : DHCP 주소 요청(`sending discover`)을 **보낸 횟수**\n- `/tmp/meta_ip.txt` : 메타데이터를 가져오려던 **주소**(IP 만)',
      '`discover` 가 들어간 줄 수를 세고, `http://` 뒤 주소를 뽑으세요.',
      "cat /tmp/console.log\ngrep -c 'sending discover' /tmp/console.log > /tmp/discover_cnt.txt\ngrep -o 'http://[0-9.]*' /tmp/console.log | cut -d/ -f3 > /tmp/meta_ip.txt\ncat /tmp/discover_cnt.txt /tmp/meta_ip.txt\n\n# 응답이 없어 포기했다(no lease). 인스턴스가 네트워크를 못 받으니 메타데이터(키 주입 등)도 실패한다. DHCP 에이전트 상태를 확인한다. 169.254.169.254 는 메타데이터 서비스의 고정 주소다",
-     S85, [chk('요청이 3번이다', '[ "$(cat /tmp/discover_cnt.txt)" = 3 ]'), chk('메타데이터 주소다', '[ "$(cat /tmp/meta_ip.txt)" = 169.254.169.254 ]')])
+     S85, [chk('요청 수가 맞다', '[ "$(cat /tmp/discover_cnt.txt)" = 3 ]'), chk('메타데이터 주소다', '[ "$(cat /tmp/meta_ip.txt)" = 169.254.169.254 ]')])
 # 6
 b.nt('죽은 DHCP 에이전트', '`/tmp/agents.log` 는 `openstack network agent list` 의 출력입니다. `Alive` 열이 `:-)` 이면 살아 있고 `XXX` 이면 응답이 끊긴 에이전트입니다. **`Alive` 가 `XXX` 인 에이전트가 있는 호스트 이름**을 `/tmp/dead_host.txt` 에 저장하세요.',
      '표는 `|` 로 구분됩니다. `XXX` 가 있는 줄에서 호스트 열을 뽑고 공백을 정리하세요.',
      "cat /tmp/agents.log\ngrep 'XXX' /tmp/agents.log | awk -F'|' '{gsub(/ /,\"\",$4); print $4}' > /tmp/dead_host.txt\ncat /tmp/dead_host.txt\n\n# 그 호스트의 DHCP 에이전트가 죽어 이 호스트를 쓰는 네트워크의 인스턴스가 주소를 못 받는다. 서비스 재시작과 로그를 확인한다. 다른 호스트의 DHCP 에이전트가 살아 있어도 해당 네트워크 담당이 아닐 수 있다",
-     S85, [chk('network-b.example 이다', '[ "$(cat /tmp/dead_host.txt)" = network-b.example ]')])
+     S85, [chk('저장한 값이 맞다', '[ "$(cat /tmp/dead_host.txt)" = network-b.example ]')])
 # 7
 b.choice('No valid host 의 의미', '서버 상태가 ERROR 이고 fault 에 `No valid host was found` 가 있습니다. 이 메시지의 의미로 가장 알맞은 것은?', '이 오류는 누가 호스트를 고르다 실패했을 때 나옵니다.',
          ['조건에 맞는 컴퓨트 호스트를 스케줄러가 못 찾았다', '컴퓨트 호스트의 서비스 계정이 만료되어 실패했다', '서버의 이미지 파일이 손상되어 부팅하지 못했다', '사용자 비밀번호가 틀려 인증에 실패했다'], 0,

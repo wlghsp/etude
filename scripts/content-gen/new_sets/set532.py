@@ -29,7 +29,7 @@ b.nt('컨테이너로 호스트 폴더에 root 소유 파일 만들기',
      "docker run --rm -v /tmp/work/hostdir:/host alpine sh -c 'echo hello > /host/by-container.txt'\nstat -c %u /tmp/work/hostdir/by-container.txt > /tmp/q2.txt\ncat /tmp/q2.txt\n\n# 컨테이너 안 root 가 호스트 폴더에 쓴 파일은 호스트에서도 root 소유다",
      PRE + "mkdir -p /tmp/work/hostdir\n",
      [chk('호스트 폴더에 파일이 만들어졌다', '[ "$(cat /tmp/work/hostdir/by-container.txt)" = hello ]'),
-      chk('소유자 UID 0(root) 이 저장되어 있다', '[ "$(cat /tmp/q2.txt)" = 0 ]')])
+      chk('소유자 UID 가 저장되어 있다', '[ "$(cat /tmp/q2.txt)" = 0 ]')])
 
 # 3 ------------------------------------------------------------
 b.choice('docker.sock 을 컨테이너에 마운트하면',
@@ -59,8 +59,8 @@ b.nt('컨테이너 안 사용자 확인하고 비루트로 바꾸기',
      '실행 사용자는 `docker run` 의 `--user 사용자번호:그룹번호` 로 정합니다. `id` 는 컨테이너 이미지 안에서 실행할 명령 자리에 씁니다.',
      "docker run --rm alpine id > /tmp/q6-root.txt\ndocker run --rm --user 1000:1000 alpine id > /tmp/q6-user.txt\ncat /tmp/q6-root.txt /tmp/q6-user.txt\n\n# 옵션이 없으면 uid=0(root). --user 로 비루트로 낮춘다",
      PRE,
-     [chk('첫 결과는 root(uid=0) 다', 'grep -q "^uid=0(root)" /tmp/q6-root.txt'),
-      chk('둘째 결과는 uid=1000 gid=1000 이다', 'grep -q "^uid=1000 gid=1000" /tmp/q6-user.txt')])
+     [chk('첫 결과가 맞다', 'grep -q "^uid=0(root)" /tmp/q6-root.txt'),
+      chk('둘째 결과가 맞다', 'grep -q "^uid=1000 gid=1000" /tmp/q6-user.txt')])
 
 # 7 ------------------------------------------------------------
 b.nt('읽기 전용 + 권한 최소화로 한 번에 실행하기',
@@ -88,7 +88,7 @@ b.nt('docker inspect 로 환경변수 읽기',
      '`docker inspect -f` 뒤에 `{{.Config.Env}}` 를 쓰고 컨테이너 이름을 마지막에 적습니다.',
      "docker inspect -f '{{.Config.Env}}' app > /tmp/q9.txt\ncat /tmp/q9.txt\n\n# 환경변수는 컨테이너 설정에 평문으로 저장된다. docker 권한이 있으면 누구나 읽는다",
      PRE + "docker run -d --name app -e API_TOKEN=tok-demo-12345 alpine sleep 600 >/dev/null\n",
-     [chk('저장된 출력에 API_TOKEN 값이 보인다', 'grep -q "API_TOKEN=tok-demo-12345" /tmp/q9.txt')])
+     [chk('저장된 출력에 비밀 값이 보인다', 'grep -q "API_TOKEN=tok-demo-12345" /tmp/q9.txt')])
 
 # 10 -----------------------------------------------------------
 b.nt('시크릿은 실행할 때 파일로 넣기',

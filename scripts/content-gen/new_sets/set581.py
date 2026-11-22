@@ -68,7 +68,7 @@ b.nt('파일 하나만 복원', '`/tmp/backup_full.tar.gz` 는 `/tmp/src` 의 �
 b.nt('변조된 파일 찾기', '`/tmp/data.sha256` 은 `/tmp/data` 의 파일들을 백업하던 때 만든 체크섬 목록입니다. 그 뒤 파일 하나의 내용이 바뀌었습니다. 체크섬 검증으로 **내용이 달라진 파일의 이름**을 찾아 `/tmp/corrupt.txt` 에 저장하세요. (이름만)',
      '체크섬 도구에는 목록을 읽어 파일마다 맞는지 검사하는 모드가 있습니다. 실패한 줄만 골라내세요. 검사는 `/tmp/data` 안에서 해야 경로가 맞습니다.',
      "cd /tmp/data && sha256sum -c /tmp/data.sha256 2>&1 | grep -v ': OK$'\ncd /tmp/data && sha256sum -c /tmp/data.sha256 2>/dev/null | grep FAILED | cut -d: -f1 > /tmp/corrupt.txt\ncat /tmp/corrupt.txt\n\n# 디스크 오류나 의도치 않은 변경으로 데이터가 조용히 바뀌는 것을 발견하는 방법이다. 체크섬 목록은 원본과 다른 곳에 보관해야 믿을 수 있다",
-     S81_SUM, [chk('c.txt 다', '[ "$(cat /tmp/corrupt.txt)" = c.txt ]')])
+     S81_SUM, [chk('저장한 값이 맞다', '[ "$(cat /tmp/corrupt.txt)" = c.txt ]')])
 # 7
 b.choice('RAID 는 백업이 아니다', 'RAID1 로 디스크를 미러링하고 있으니 백업은 필요 없다고 합니다. 한 사용자가 실수로 중요한 디렉터리를 `rm -rf` 로 지웠습니다. 이 상황에서 RAID1 은 어떻게 동작할까요?', '미러링이 복제하는 것이 무엇인지 생각해 보세요.',
          ['삭제도 양쪽에 즉시 반영되어 복구에 도움이 안 된다', '삭제를 감지해 한쪽 디스크에서 자동으로 복구해 준다', '삭제된 파일은 일주일간 휴지통에 보관된다', '두 번째 디스크는 삭제를 반영하지 않는다'], 0,

@@ -64,7 +64,7 @@ b.nt('강제로 한 번 회전시키고 결과 보기', '`/var/log/myapp/app.log
      '앞 문제에서 구분한 옵션 중 "주기가 안 됐어도 실제로 회전"하는 쪽입니다. 설정 파일 경로를 뒤에 적습니다.',
      "logrotate -f /etc/logrotate.d/myapp\nls -l /var/log/myapp   # app.log(빈 새 파일), app.log.1.gz(압축된 옛 로그)\nzcat /var/log/myapp/app.log.1.gz | head -3",
      CLEAN + CFG(3) + APPLOG,
-     [chk('옛 로그가 app.log.1.gz 로 압축돼 있다', '[ "$(zcat /var/log/myapp/app.log.1.gz | grep -c MARK-line)" = 50 ]'),
+     [chk('옛 로그가 압축돼 있다', '[ "$(zcat /var/log/myapp/app.log.1.gz | grep -c MARK-line)" = 50 ]'),
       chk('새 빈 app.log 가 만들어져 있다', '[ -f /var/log/myapp/app.log ] && [ ! -s /var/log/myapp/app.log ]')])
 # 9 -------------------------------------------------------------
 b.nt('보존 개수를 줄이면 오래된 것이 사라진다', '`/var/log/myapp/` 에는 지금 `app.log.1.gz`, `app.log.2.gz`, `app.log.3.gz` 세 개의 옛 로그가 있고 `app.log` 에는 최신 로그가 쌓여 있습니다. 설정(`/etc/logrotate.d/myapp`)은 `rotate 3` 입니다. 디스크가 부족해 **2개만 보관**하기로 했습니다.\n\n설정의 보존 개수를 **2** 로 바꾸고 **강제 회전**을 실행해, 가장 오래된 `app.log.3.gz` 가 사라지고 `app.log.1.gz`·`app.log.2.gz` 만 남게 하세요. (최신 로그는 `app.log.1.gz` 로 압축돼 이어져야 합니다. 파일을 `rm` 으로 직접 지우지 마세요.)',

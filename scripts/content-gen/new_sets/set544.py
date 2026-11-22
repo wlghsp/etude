@@ -21,7 +21,7 @@ b.nt('shadow 에서 비밀번호 최대 사용일 뽑기', '계정 `alice` 의 �
      '`grep` 으로 alice 줄만 고른 뒤, `cut` 이나 `awk` 에 구분자를 `:` 로 알려 주고 다섯 번째 칸을 꺼냅니다. `getent shadow 계정명` 도 같은 줄을 보여 줍니다.',
      "grep '^alice:' /etc/shadow | cut -d: -f5 > /tmp/q2.txt\ncat /tmp/q2.txt\n\n# 같은 방법: getent shadow alice | awk -F: '{print $5}'. 값은 60",
      CLEAN + mk('alice', 'chage -M 60 -W 10 alice\n'),
-     [chk('파일이 있다', '[ -s /tmp/q2.txt ]'), chk('값이 60 한 줄이다', '[ "$(cat /tmp/q2.txt)" = 60 ]')])
+     [chk('파일이 있다', '[ -s /tmp/q2.txt ]'), chk('값이 맞다', '[ "$(cat /tmp/q2.txt)" = 60 ]')])
 # 3 ---------------------------------------------------------------
 b.nt('퇴사자 계정의 비밀번호 로그인 잠그기', '퇴사한 팀원의 계정 `bob` 이 아직 살아 있습니다. 계정을 지우기 전에, 일단 **비밀번호로는 로그인할 수 없게 잠그세요.** 계정과 홈 디렉터리, 비밀번호 해시는 그대로 두어야 합니다. (잠그면 shadow 의 해시 앞에 `!` 가 붙습니다.)\n\n`passwd` 명령으로 하는 방법과 `usermod` 로 하는 방법이 모두 있습니다. 어느 쪽이든 괜찮습니다.',
      '`passwd --help` 의 옵션 설명에서 잠그기(lock)를 찾아 보세요. 잠근 뒤 `passwd -S bob` 으로 상태를 확인하세요.',
@@ -49,7 +49,7 @@ b.nt('chage -l 로 비밀번호 정책 읽기', '`erin` 계정에 비밀번호 �
      '`chage` 에 "목록으로 보여 주기"를 뜻하는 옵션이 있습니다. `chage --help` 에서 확인하세요.',
      "chage -l erin > /tmp/q7.txt\ncat /tmp/q7.txt\n\n# 마지막 변경일, 만료일, 최소/최대 일수, 경고일이 보인다. 최대 일수는 30",
      CLEAN + mk('erin', 'chage -M 30 -m 3 erin\n'),
-     [chk('파일이 있다', '[ -s /tmp/q7.txt ]'), chk('최대 사용일 줄(30)이 있다', 'grep -E "^Maximum number of days between password change[[:space:]]*:[[:space:]]*30$" /tmp/q7.txt'), chk('최소 사용일 줄(3)이 있다', 'grep -E "^Minimum number of days between password change[[:space:]]*:[[:space:]]*3$" /tmp/q7.txt')])
+     [chk('파일이 있다', '[ -s /tmp/q7.txt ]'), chk('최대 사용일 줄이 있다', 'grep -E "^Maximum number of days between password change[[:space:]]*:[[:space:]]*30$" /tmp/q7.txt'), chk('최소 사용일 줄이 있다', 'grep -E "^Minimum number of days between password change[[:space:]]*:[[:space:]]*3$" /tmp/q7.txt')])
 # 8 ---------------------------------------------------------------
 b.nt('비밀번호 최대 사용일과 경고일 바꾸기', '`frank` 계정의 비밀번호 정책은 아직 기본값(사실상 무기한)입니다. 보안 정책에 따라 다음과 같이 바꾸세요.\n- **최대 사용일을 90일로** (`chage -M 일수`). 90일이 지나면 비밀번호를 바꿔야 합니다.\n- 만료 **14일 전부터 경고**를 보여 줍니다.\n\n경고 일수를 정하는 옵션은 `man chage` 에서 찾아 보세요. 다른 값(최소 사용일 등)은 건드리지 않습니다.',
      '`chage --help` 의 옵션 목록에서 설명에 `warn` 이 들어간 줄을 찾으세요. 바꾼 뒤 `chage -l frank` 로 결과를 확인합니다.',

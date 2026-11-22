@@ -24,11 +24,11 @@ b = SetBuilder(615, 'iperf3 로 성능 재기: 서버·클라이언트, 병렬 �
 b.nt('수신 측 속도 읽기', '`/tmp/tcp.log` 는 `iperf3 -c` 의 TCP 결과입니다. `sender` 줄은 보낸 쪽, `receiver` 줄은 받은 쪽이 잰 값입니다. 실제로 상대에게 도달한 속도인 **receiver 의 Mbits/sec 숫자**만 `/tmp/rx.txt` 에 저장하세요.',
      '`receiver` 라는 단어가 들어 있는 줄을 고르고, 속도 칸을 찾으세요.',
      "cat /tmp/tcp.log\ngrep receiver /tmp/tcp.log | grep -o '[0-9.]* Mbits/sec' | awk '{print $1}' > /tmp/rx.txt\ncat /tmp/rx.txt\n\n# sender 945 와 receiver 941 의 차이는 재전송(Retr 12)과 버퍼링 때문이다. 판단 기준은 받은 쪽 값이다",
-     S115, [chk('941 이다', 'awk "NR==1{v=\\$1+0} END{exit !(NR==1 && v==941)}" /tmp/rx.txt')])
+     S115, [chk('저장한 값이 맞다', 'awk "NR==1{v=\\$1+0} END{exit !(NR==1 && v==941)}" /tmp/rx.txt')])
 b.nt('UDP 손실률 읽기', '`/tmp/udp.log` 는 UDP 시험 결과입니다. `Lost/Total Datagrams` 칸 끝의 괄호에 손실률이 있습니다. **receiver 줄의 손실률 숫자**(퍼센트 기호 없이)를 `/tmp/loss.txt` 에 저장하세요.',
      '`receiver` 줄에서 손실률이 적힌 칸을 찾으세요.',
      "grep receiver /tmp/udp.log | grep -o '([0-9.]*%)' | tr -d '()%' > /tmp/loss.txt\ncat /tmp/loss.txt\n\n# TCP 는 손실을 재전송으로 감추지만 UDP 는 그대로 보여 준다. 손실률과 jitter 가 같이 높으면 경로의 혼잡이나 버퍼 부족을 의심한다",
-     S115, [chk('0.45 이다', 'awk "NR==1{v=\\$1+0} END{exit !(NR==1 && v==0.45)}" /tmp/loss.txt')])
+     S115, [chk('저장한 값이 맞다', 'awk "NR==1{v=\\$1+0} END{exit !(NR==1 && v==0.45)}" /tmp/loss.txt')])
 b.nt('클라이언트 명령 적기', '서버 `192.0.2.10`(기본 포트)을 **20초 동안, 4개의 병렬 연결로** 재는 `iperf3` 클라이언트 명령 한 줄을 `/tmp/client.txt` 에 적으세요. (실행하지 않습니다)',
      '접속할 서버 지정, 시간, 병렬 연결 수는 각각 다른 옵션입니다. 매뉴얼의 옵션 표를 보세요.',
      "echo 'iperf3 -c 192.0.2.10 -t 20 -P 4' > /tmp/client.txt\ncat /tmp/client.txt\n\n# 상대 서버에서는 iperf3 -s 로 먼저 서버를 띄워 둔다. -P 로 여러 연결을 쓰면 연결 하나의 한계(창 크기, 지연)를 넘어 회선 전체 처리량에 가깝게 잴 수 있다",

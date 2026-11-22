@@ -39,22 +39,22 @@ b.nt('SAN: 이 인증서는 어느 이름에 유효한가', '브라우저는 접
 b.nt('만료된 인증서 찾기', '`/tmp/pki/certs/` 에 인증서 세 개(`a.pem`, `b.pem`, `c.pem`)가 있습니다. 그중 **이미 만료된 인증서의 파일 이름**을 `/tmp/expired.txt` 에 저장하세요. (파일 이름만, 예: `x.pem`)\n\n(`openssl x509 -checkend 초` 는 "지금부터 그 초 안에 만료되면" 종료 코드 1 을 돌려줍니다. `0` 을 주면 지금 만료됐는지 확인합니다.)',
      '세 파일에 같은 명령을 반복하면 됩니다. `for f in ...; do ...; done` 과 종료 코드를 `if` 로 검사하거나, 하나씩 직접 확인해도 됩니다. `-noout` 과 `-checkend 0` 을 함께 쓰세요.',
      "for f in a b c; do if ! openssl x509 -in /tmp/pki/certs/$f.pem -noout -checkend 0 >/dev/null; then echo $f.pem; fi; done > /tmp/expired.txt\ncat /tmp/expired.txt\n\n# 모니터링은 보통 -checkend 604800(7일)처럼 만료 임박을 미리 알린다",
-     PKI66, [chk('만료된 파일이 b.pem 이다', '[ "$(cat /tmp/expired.txt)" = b.pem ]')])
+     PKI66, [chk('만료된 파일이 맞다', '[ "$(cat /tmp/expired.txt)" = b.pem ]')])
 # 4
 b.nt('체인 검증: 믿는 CA 가 맞는가', '서버 인증서는 **CA(인증기관)** 가 서명해 줍니다. 클라이언트는 자신이 믿는 CA 목록으로 서명을 확인합니다. `openssl verify -CAfile CA파일 인증서` 로 확인하세요.\n\n1. 올바른 CA(`/tmp/pki/ca.pem`)로 `/tmp/pki/server.pem` 을 검증한 출력을 `/tmp/ok.txt` 에 저장\n2. **다른 CA**(`/tmp/pki/other-ca.pem`)로 같은 인증서를 검증한 출력을 `/tmp/bad.txt` 에 저장\n\n(오류 메시지까지 저장하려면 표준 에러도 함께 `2>&1` 로 저장합니다.)',
      '`openssl verify -CAfile ... 인증서` 를 두 번 실행하되, 두 번째는 CA 파일만 바꿉니다. 결과 파일에서 성공은 `OK`, 실패는 `unable to ...` 메시지를 확인하세요.',
      "openssl verify -CAfile /tmp/pki/ca.pem /tmp/pki/server.pem > /tmp/ok.txt 2>&1\nopenssl verify -CAfile /tmp/pki/other-ca.pem /tmp/pki/server.pem > /tmp/bad.txt 2>&1\ncat /tmp/ok.txt /tmp/bad.txt\n\n# 'unable to get local issuer certificate' 는 이 인증서를 서명한 CA 를 내 신뢰 목록에서 못 찾았다는 뜻이다. 사설 CA 인증서를 신뢰 목록에 넣지 않았을 때 자주 본다",
-     PKI66, [chk('올바른 CA 로 OK 다', 'grep -q "server.pem: OK" /tmp/ok.txt'), chk('다른 CA 는 발급자를 못 찾는다', 'grep -q "unable to get local issuer certificate" /tmp/bad.txt')])
+     PKI66, [chk('올바른 CA 로 검증 결과가 맞다', 'grep -q "server.pem: OK" /tmp/ok.txt'), chk('다른 CA 는 발급자를 못 찾는다', 'grep -q "unable to get local issuer certificate" /tmp/bad.txt')])
 # 5
 b.nt('s_client 로 접속해 검증 결과 읽기', '`8443` 포트에 TLS 서버(`shop.example.com` 인증서)가 떠 있습니다. `openssl s_client` 는 TLS 로 접속해 인증서와 검증 결과를 보여 줍니다. 서버 이름은 `-servername shop.example.com` 으로 알려 줍니다. 아래 두 번 접속해 각각 **`Verify return code:` 로 시작하는 줄**만 저장하세요.\n- `/tmp/rc_ok.txt` : `-CAfile /tmp/pki/ca.pem` 을 줘서 믿을 CA 를 알려 준 접속\n- `/tmp/rc_bad.txt` : CA 를 주지 않은 접속\n\n(`s_client` 는 입력을 기다리므로 `</dev/null` 로 끝내고, 출력은 `2>&1` 로 합칩니다.)',
      '접속 결과 전체를 보고, 검증 결과를 알려 주는 줄만 고르세요. 두 결과의 숫자와 괄호 안 설명을 비교해 보세요.',
      SCL + " -CAfile /tmp/pki/ca.pem </dev/null 2>&1 | grep 'Verify return code' > /tmp/rc_ok.txt\n" + SCL + " </dev/null 2>&1 | grep 'Verify return code' > /tmp/rc_bad.txt\ncat /tmp/rc_ok.txt /tmp/rc_bad.txt\n\n# 0 (ok) 면 검증 성공. 0 이 아니면 괄호 안 설명(unable to verify the first certificate 등)이 원인의 단서다",
-     SRV66, [chk('CA 를 주면 0 (ok) 다', 'grep -q "Verify return code: 0 (ok)" /tmp/rc_ok.txt'), chk('CA 없이는 0 이 아니다', 'grep -q "Verify return code:" /tmp/rc_bad.txt && ! grep -q "0 (ok)" /tmp/rc_bad.txt')])
+     SRV66, [chk('CA 를 줄 때 결과가 맞다', 'grep -q "Verify return code: 0 (ok)" /tmp/rc_ok.txt'), chk('CA 없을 때 결과가 맞다', 'grep -q "Verify return code:" /tmp/rc_bad.txt && ! grep -q "0 (ok)" /tmp/rc_bad.txt')])
 # 6
 b.nt('접속 이름이 인증서와 다르면', '같은 서버에 **접속한 이름이 인증서의 SAN 에 있는지**까지 검증하게 할 수 있습니다. `s_client` 에 `-verify_hostname 이름` 을 주면 그 이름으로 검사합니다. CA 는 `-CAfile /tmp/pki/ca.pem` 으로 믿게 하고 두 번 접속해 `Verify return code:` 줄을 저장하세요.\n- `/tmp/host_bad.txt` : 이름을 **`api.example.com`** 으로 검사\n- `/tmp/host_ok.txt` : 이름을 **`www.shop.example.com`** 으로 검사',
      '앞 문제의 접속에 `-verify_hostname` 만 더합니다. 이름이 SAN 에 없으면 결과 코드의 설명에 hostname 이 들어갑니다.',
      SCL + " -CAfile /tmp/pki/ca.pem -verify_hostname api.example.com </dev/null 2>&1 | grep 'Verify return code' > /tmp/host_bad.txt\n" + SCL + " -CAfile /tmp/pki/ca.pem -verify_hostname www.shop.example.com </dev/null 2>&1 | grep 'Verify return code' > /tmp/host_ok.txt\ncat /tmp/host_bad.txt /tmp/host_ok.txt\n\n# 62 (hostname mismatch): 인증서는 믿을 수 있어도 접속한 이름이 SAN 에 없다. 해결은 접속 이름을 SAN 에 있는 것으로 바꾸거나 SAN 에 이름을 넣은 인증서로 교체",
-     SRV66, [chk('없는 이름은 hostname mismatch 다', 'grep -qi "hostname mismatch" /tmp/host_bad.txt'), chk('SAN 에 있는 이름은 0 (ok) 다', 'grep -q "0 (ok)" /tmp/host_ok.txt')])
+     SRV66, [chk('없는 이름의 결과가 맞다', 'grep -qi "hostname mismatch" /tmp/host_bad.txt'), chk('SAN 에 있는 이름의 결과가 맞다', 'grep -q "0 (ok)" /tmp/host_ok.txt')])
 # 7
 b.nt('시험용 자체 서명 인증서 만들기', '테스트 서버에 쓸 **자체 서명(self-signed) 인증서**를 만드세요. 조건은 다음과 같습니다.\n- 인증서 `/tmp/my.pem`, 개인 키 `/tmp/my.key`\n- 주체(CN) `test.example.com`, SAN 도 `test.example.com`\n- 유효 기간 **30일**\n- 키는 암호 없이(`-nodes`)\n\n(`openssl req -x509 ...` 한 줄로 만들 수 있습니다. SAN 은 `-addext` 로 추가합니다.)',
      '`openssl req -x509` 에 키 생성·암호 없음·출력 파일·기간·주체·추가 확장 옵션을 조합합니다. 옵션 이름은 `openssl req -help` 에서 확인하세요.',

@@ -47,23 +47,23 @@ b = SetBuilder(600, 'KVM 호스트 확인과 VM 상태 읽기: lscpu·virt-host-
 b.nt('CPU 의 가상화 방식', '`/tmp/lscpu.log` 는 호스트의 `lscpu` 출력입니다. `Virtualization:` 줄은 CPU 가 지원하는 하드웨어 가상화 방식(Intel 은 VT-x, AMD 는 AMD-V)을 보여 줍니다. 이 호스트의 **가상화 방식 값**을 `/tmp/virt.txt` 에 저장하세요. (값만)',
      '`Virtualization:` 로 시작하는 줄의 콜론 뒤입니다.',
      "cat /tmp/lscpu.log\ngrep '^Virtualization:' /tmp/lscpu.log | awk '{print $2}' > /tmp/virt.txt\ncat /tmp/virt.txt\n\n# 이 줄이 없으면 CPU 가 지원하지 않거나 BIOS 에서 꺼져 있다. VM 안(중첩 가상화)에서는 다른 값이 보이기도 한다",
-     S100, [chk('VT-x 다', '[ "$(cat /tmp/virt.txt)" = VT-x ]')])
+     S100, [chk('저장한 값이 맞다', '[ "$(cat /tmp/virt.txt)" = VT-x ]')])
 b.nt('논리 CPU 수 계산', '같은 `lscpu` 출력에서 **소켓 수 × 소켓당 코어 수 × 코어당 스레드 수** 로 계산한 **논리 CPU 수**를 `/tmp/logical.txt` 에 저장하세요. (숫자만, `CPU(s):` 줄과 같아야 합니다)',
      '세 값을 각각 뽑아 곱하세요. 쉘 산술을 쓸 수 있습니다.',
      "S=$(grep '^Socket' /tmp/lscpu.log | awk '{print $2}')\nC=$(grep '^Core' /tmp/lscpu.log | awk '{print $4}')\nT=$(grep '^Thread' /tmp/lscpu.log | awk '{print $4}')\necho $((S * C * T)) > /tmp/logical.txt\ncat /tmp/logical.txt\n\n# 2 × 8 × 2 = 32. vCPU 를 물리 몇 배까지 줄지(오버커밋) 계산할 때 이 값이 기준이 된다",
-     S100, [chk('32 다', '[ "$(cat /tmp/logical.txt)" = 32 ]')])
+     S100, [chk('저장한 값이 맞다', '[ "$(cat /tmp/logical.txt)" = 32 ]')])
 b.nt('호스트 점검의 실패 항목', '`/tmp/validate.log` 는 `virt-host-validate` 의 출력입니다. 각 줄 끝이 `PASS` 또는 `FAIL` 입니다. **실패(`FAIL`)한 항목의 개수**를 숫자만 `/tmp/fails.txt` 에 저장하세요.',
      '`FAIL` 이 들어간 줄의 수를 세세요.',
      "cat /tmp/validate.log\ngrep -c 'FAIL' /tmp/validate.log > /tmp/fails.txt\ncat /tmp/fails.txt\n\n# CPU 는 지원하는데 /dev/kvm 이 없다. 메시지처럼 kvm 모듈이 올라오지 않았거나 BIOS 에서 가상화가 꺼져 있는 경우가 많다. 모듈은 modprobe kvm_intel 로 올린다",
-     S100, [chk('2 다', '[ "$(cat /tmp/fails.txt)" = 2 ]')])
+     S100, [chk('저장한 값이 맞다', '[ "$(cat /tmp/fails.txt)" = 2 ]')])
 b.nt('최대 메모리를 MiB 로', '`/tmp/dominfo.log` 는 `virsh dominfo web01` 의 출력입니다. `Max memory` 는 KiB 단위입니다. 이 VM 의 **최대 메모리를 MiB 로 환산**한 값(정수)을 `/tmp/max_mib.txt` 에, **현재 상태(`State`)** 를 `/tmp/state.txt` 에 저장하세요.',
      'KiB 를 1024 로 나누면 MiB 입니다. `State:` 줄은 콜론 뒤 한 단어입니다.',
      "cat /tmp/dominfo.log\nK=$(grep 'Max memory' /tmp/dominfo.log | awk '{print $3}')\necho $((K / 1024)) > /tmp/max_mib.txt\ngrep '^State:' /tmp/dominfo.log | awk '{print $2}' > /tmp/state.txt\ncat /tmp/max_mib.txt /tmp/state.txt\n\n# 최대 2048MiB 인데 사용 중(Used memory)은 1024MiB 다. 풍선(balloon) 드라이버로 게스트에 실제 준 메모리를 줄여 둔 상태일 수 있다",
-     S100, [chk('2048 이다', '[ "$(cat /tmp/max_mib.txt)" = 2048 ]'), chk('running 이다', '[ "$(cat /tmp/state.txt)" = running ]')])
+     S100, [chk('저장한 값이 맞다', '[ "$(cat /tmp/max_mib.txt)" = 2048 ]'), chk('상태가 맞다', '[ "$(cat /tmp/state.txt)" = running ]')])
 b.nt('디스크 이미지 경로', '`/tmp/domblklist.log` 는 `virsh domblklist web01` 의 출력입니다. 이 VM 에 **실제 이미지 파일이 연결된 디스크의 경로**(`Source` 열, `-` 는 비어 있음)를 `/tmp/image.txt` 에 저장하세요. (경로만)',
      '`Source` 열이 `-` 가 아닌 줄의 마지막 칸입니다.',
      "cat /tmp/domblklist.log\nawk 'NR>2 && $2 != \"-\" {print $2}' /tmp/domblklist.log > /tmp/image.txt\ncat /tmp/image.txt\n\n# sda 는 비어 있는 장치(CD-ROM 등)다. 이 경로의 파일이 지워지거나 권한이 바뀌면 VM 시작이 실패한다",
-     S100, [chk('web01.qcow2 경로다', '[ "$(cat /tmp/image.txt)" = /var/lib/libvirt/images/web01.qcow2 ]')])
+     S100, [chk('디스크 경로가 맞다', '[ "$(cat /tmp/image.txt)" = /var/lib/libvirt/images/web01.qcow2 ]')])
 b.nt('IP 조회 비어 있음과 에이전트', '`/tmp/domifaddr.log` 는 VM 이 켜진 뒤 `virsh domifaddr web01` 의 출력으로 주소 항목이 **하나도 없습니다**. 게스트에 에이전트(qemu-guest-agent)가 있으면 **에이전트를 통해** 주소를 물어볼 수 있습니다. 그 `virsh` 명령 한 줄을 `/tmp/agent_cmd.txt` 에 적으세요. (샌드박스에는 libvirt 가 없어 실행하지 않습니다)',
      '`domifaddr` 에 주소를 얻는 출처를 정하는 옵션이 있습니다.',
      "cat /tmp/domifaddr.log\necho 'virsh domifaddr web01 --source agent' > /tmp/agent_cmd.txt\ncat /tmp/agent_cmd.txt\n\n# 기본은 DHCP 임대 목록(lease)에서 찾는다. 고정 IP 나 외부 브리지에 붙으면 목록에 없어 비어 보이므로 에이전트나 ARP 로 조회한다",

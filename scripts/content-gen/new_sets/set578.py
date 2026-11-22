@@ -35,7 +35,7 @@ b.nt('레이블 바꾸기', '`/tmp/old.img` 의 파일시스템 레이블이 `ol
 b.nt('블록 크기 읽기', '`/tmp/pre.img` 는 어떤 블록 크기로 만들어진 ext4 입니다. 파일시스템 정보에서 **블록 크기(`Block size`, 바이트)** 를 읽어 숫자만 `/tmp/bs.txt` 에 저장하세요.',
      '파일시스템의 슈퍼블록 정보를 보는 도구가 있습니다. 헤더만 보면 출력이 짧습니다.',
      "dumpe2fs -h /tmp/pre.img 2>/dev/null | grep -E 'Block size|Block count|Inode count'\ndumpe2fs -h /tmp/pre.img 2>/dev/null | awk '/^Block size/{print $3}' > /tmp/bs.txt\ncat /tmp/bs.txt\n\n# 파일시스템의 최소 할당 단위다. 1 바이트 파일도 블록 하나를 쓴다. 작은 파일이 많으면 낭비가 커서 블록 크기를 줄이기도 한다",
-     S78, [chk('2048 이다', '[ "$(cat /tmp/bs.txt)" = 2048 ]')])
+     S78, [chk('저장한 값이 맞다', '[ "$(cat /tmp/bs.txt)" = 2048 ]')])
 # 5
 b.nt('파일시스템 확장', '`/tmp/grow.img` 는 16MiB 이미지에 만든 ext4 입니다. 공간이 모자라 디스크를 **64MiB** 로 키웠다고 가정하고, 이미지 파일을 64MiB 로 늘린 뒤 **파일시스템도 그 크기까지 확장**하세요. 파일시스템 점검에서 오류가 없어야 합니다.',
      '장치(이미지)를 키워도 파일시스템 크기는 그대로입니다. 확장 도구를 쓰기 전에 파일시스템을 강제로 점검해 두는 것이 안전합니다.',

@@ -30,14 +30,14 @@ b.fill('SUBSTRING: 글자 일부만 꺼내기', '이름의 **첫 글자 하나**
 b.nt('REPLACE: 글자 바꾸기', '전화번호의 하이픈(`-`)을 **모두 없애** 숫자만 보이게 하려 합니다. 전화번호가 있는 사람만(`phone IS NOT NULL`) `name` 과 하이픈 없는 전화번호를 조회해 **`/tmp/q6.txt`** 에 저장하세요 (`-N` 사용). 예: `010-1111-2222` → `01011112222`\n\n`REPLACE(문자열, 찾을글자, 바꿀글자)` 에서 바꿀 글자를 빈 문자열 `\'\'` 로 하면 지워집니다.',
      '`REPLACE(phone, ...)` 의 두 번째 인자는 찾을 글자, 세 번째는 그 자리에 넣을 글자입니다. 빈 문자열은 따옴표 두 개를 붙여 씁니다.',
      "mariadb -N club -e \"SELECT name, REPLACE(phone,'-','') FROM members WHERE phone IS NOT NULL\" > /tmp/q6.txt\ncat /tmp/q6.txt\n\n# REPLACE(문자열, 찾을것, 바꿀것). 빈 문자열로 바꾸면 그 글자가 지워진다",
-     CLUB, [chk('결과 파일이 있다', '[ -s /tmp/q6.txt ]'), chk('하이픈이 모두 사라졌다', SAME('/tmp/q6.txt', "SELECT name, REPLACE(phone,'-','') FROM members WHERE phone IS NOT NULL")), chk('4명만 나온다', '[ "$(wc -l < /tmp/q6.txt)" = 4 ]')])
+     CLUB, [chk('결과 파일이 있다', '[ -s /tmp/q6.txt ]'), chk('하이픈이 모두 사라졌다', SAME('/tmp/q6.txt', "SELECT name, REPLACE(phone,'-','') FROM members WHERE phone IS NOT NULL")), chk('조건에 맞는 인원만 나온다', '[ "$(wc -l < /tmp/q6.txt)" = 4 ]')])
 b.choice('ROUND 로 자리수 맞추기', '숫자를 반올림하는 `ROUND(숫자, 자리수)` 가 있습니다. 자리수는 **소수점 아래 몇 자리까지 남길지**입니다. `SELECT ROUND(7.456, 1);` 의 결과는?', '소수점 아래 1자리까지 남기려면 둘째 자리(5)에서 반올림합니다.',
          ['7.5', '7.4', '7', '7.46'], 0,
          '`ROUND(7.456, 1)` 은 소수 첫째 자리까지 남기고 둘째 자리 5 에서 반올림해 7.5 가 됩니다. 소수 둘째 자리까지면 7.46, 자리수를 0 으로 하면 7 입니다.')
 b.nt('ROUND 와 AVG 함께 쓰기', '`members` 전원의 평균 점수(`score`)를 **소수점 아래 1자리까지 반올림**해서 **`/tmp/q8.txt`** 에 저장하세요 (값만, `-N`). 집계 함수 AVG 의 결과를 ROUND 로 한 번 더 감쌉니다.',
      '`SELECT ROUND(AVG(score), 1) FROM members` 처럼 함수 안에 함수를 넣을 수 있습니다.',
      "mariadb -N club -e 'SELECT ROUND(AVG(score), 1) FROM members' > /tmp/q8.txt\ncat /tmp/q8.txt\n\n# 함수는 겹쳐 쓸 수 있다. 안쪽(AVG)이 먼저 계산되고 그 결과를 바깥(ROUND)이 받는다",
-     CLUB, [chk('결과 파일이 있다', '[ -s /tmp/q8.txt ]'), chk('평균이 81.8 이다', '[ "$(cat /tmp/q8.txt)" = 81.8 ]')])
+     CLUB, [chk('결과 파일이 있다', '[ -s /tmp/q8.txt ]'), chk('평균이 맞다', '[ "$(cat /tmp/q8.txt)" = 81.8 ]')])
 b.nt('DATE_FORMAT: 날짜를 원하는 모양으로', '가입일(`joined`)은 `2026-01-15` 처럼 저장돼 있습니다. **연-월**(`2026-01`) 모양으로만 보고 싶습니다. `name` 과 가입 연-월을 조회해 **`/tmp/q9.txt`** 에 저장하세요 (`-N`).\n\n`DATE_FORMAT(날짜, \'형식\')` 에서 `%Y` 는 4자리 연도, `%m` 은 2자리 월, `%d` 는 2자리 일입니다.',
      '형식은 `\'%Y-%m\'` 처럼 따옴표로 감쌉니다. 사이의 `-` 는 그대로 출력되는 글자입니다.',
      "mariadb -N club -e \"SELECT name, DATE_FORMAT(joined,'%Y-%m') FROM members\" > /tmp/q9.txt\ncat /tmp/q9.txt\n\n# 월별로 묶어 세려면 이 값으로 GROUP BY 하면 된다 (월별 가입자 수 등)",
@@ -51,7 +51,7 @@ b.order('CASE 문 쓰는 순서', '점수에 따라 등급을 매기는 `CASE` �
 b.nt('CASE: 조건에 따라 값 바꿔 보여 주기', '`name` 과 점수 등급 `grade` 를 조회해 **`/tmp/q12.txt`** 에 저장하세요 (`-N`). 등급은 `score` 가 **90 이상 `A`**, **80 이상 `B`**, 나머지는 `C` 입니다.',
      '`CASE WHEN 조건 THEN 값 WHEN 조건 THEN 값 ELSE 값 END` 를 SELECT 목록에 열 하나처럼 넣습니다. 높은 기준부터 씁니다.',
      "mariadb -N club -e \"SELECT name, CASE WHEN score >= 90 THEN 'A' WHEN score >= 80 THEN 'B' ELSE 'C' END AS grade FROM members\" > /tmp/q12.txt\ncat /tmp/q12.txt\n\n# CASE 는 값을 바꿔 보여 줄 뿐 테이블 데이터를 고치지 않는다",
-     CLUB, [chk('결과 파일이 있다', '[ -s /tmp/q12.txt ]'), chk('등급이 맞다', SAME('/tmp/q12.txt', "SELECT name, CASE WHEN score >= 90 THEN 'A' WHEN score >= 80 THEN 'B' ELSE 'C' END FROM members")), chk('6명이 나온다', '[ "$(wc -l < /tmp/q12.txt)" = 6 ]')])
+     CLUB, [chk('결과 파일이 있다', '[ -s /tmp/q12.txt ]'), chk('등급이 맞다', SAME('/tmp/q12.txt', "SELECT name, CASE WHEN score >= 90 THEN 'A' WHEN score >= 80 THEN 'B' ELSE 'C' END FROM members")), chk('인원 수가 맞다', '[ "$(wc -l < /tmp/q12.txt)" = 6 ]')])
 
 if __name__ == '__main__':
     preview(b)

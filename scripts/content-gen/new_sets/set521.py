@@ -11,7 +11,7 @@ def F(path, body):
 
 
 def OUT(n, expect):
-    return chk(f'출력이 {expect} 다', f'[ "$(cat /tmp/q{n}.txt)" = "{expect}" ]')
+    return chk('출력이 맞다', f'[ "$(cat /tmp/q{n}.txt)" = "{expect}" ]')
 
 
 b = SetBuilder(521, '도커 문제 해결 상황집: 이미지 받기·빌드가 실패할 때',

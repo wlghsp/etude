@@ -38,32 +38,32 @@ b = SetBuilder(574, 'tcpdump 출력 읽기: 핸드셰이크·플래그·SYN 재�
 b.nt('접속을 시작한 쪽', '`/tmp/cap_http.log` 는 `tcpdump -nn` 으로 캡처한 한 번의 HTTP 접속입니다. 한 줄은 `시각 IP 출발지.포트 > 목적지.포트: Flags [...]` 모양입니다. 첫 패킷(`Flags [S]`, 연결 요청)을 보낸 **출발지 주소와 포트**(`주소.포트` 그대로)를 `/tmp/client.txt` 에 저장하세요. (값만)',
      '첫 줄의 `IP` 다음 칸입니다. 마지막 점 뒤가 포트입니다.',
      "cat /tmp/cap_http.log\nhead -1 /tmp/cap_http.log | awk '{print $3}' > /tmp/client.txt\ncat /tmp/client.txt\n\n# 요청을 처음 보낸 쪽이 클라이언트다. 클라이언트 포트(51000)는 임시 포트이고 서버 포트(80)는 서비스 포트다",
-     S74, [chk('192.0.2.50.51000 이다', '[ "$(cat /tmp/client.txt)" = 192.0.2.50.51000 ]')])
+     S74, [chk('저장한 값이 맞다', '[ "$(cat /tmp/client.txt)" = 192.0.2.50.51000 ]')])
 # 2
 b.nt('HTTP 응답의 크기', '`/tmp/cap_http.log` 에서 서버가 돌려준 HTTP 응답 패킷의 **페이로드 길이**(`length` 다음 숫자)를 `/tmp/resp_len.txt` 에 저장하세요. (숫자만) 응답 패킷은 서버(203.0.113.10)가 보낸 데이터 패킷(`P.`)입니다.',
      '서버에서 클라이언트로 가는 줄 중 길이가 0 이 아닌 줄을 찾으세요.',
      "grep '^[0-9:.]* IP 203.0.113.10.80 >' /tmp/cap_http.log | grep 'length [1-9]' | grep -o 'length [0-9]*' | awk '{print $2}' > /tmp/resp_len.txt\ncat /tmp/resp_len.txt\n\n# 길이 0 패킷은 ACK 같은 제어 패킷이다. 실제 데이터가 오가는 것은 P(push) 패킷이다",
-     S74, [chk('199 다', '[ "$(cat /tmp/resp_len.txt)" = 199 ]')])
+     S74, [chk('저장한 값이 맞다', '[ "$(cat /tmp/resp_len.txt)" = 199 ]')])
 # 3
 b.nt('SYN 재전송 횟수', '`/tmp/cap_syn.log` 는 8080 포트로 접속을 시도한 캡처입니다. 같은 연결 요청(`Flags [S]`)이 **처음 한 번 뒤에 몇 번 더 재전송**됐는지 세어 숫자만 `/tmp/retrans.txt` 에 저장하세요.',
      '같은 요청이 몇 번 나타나는지 센 뒤, 그중 재전송이 몇 개인지 따져 보세요.',
      "cat /tmp/cap_syn.log\nN=$(grep -c 'Flags \\[S\\]' /tmp/cap_syn.log)\necho $((N - 1)) > /tmp/retrans.txt\ncat /tmp/retrans.txt\n\n# 간격이 1, 2, 4 초로 두 배씩 늘어난다(지수 백오프). 응답(SYN-ACK 나 RST)이 전혀 없는 것이 특징이고 접속하는 쪽은 결국 시간 초과를 본다",
-     S74, [chk('3 이다', '[ "$(cat /tmp/retrans.txt)" = 3 ]')])
+     S74, [chk('저장한 값이 맞다', '[ "$(cat /tmp/retrans.txt)" = 3 ]')])
 # 4
 b.nt('RST 를 보낸 쪽', '`/tmp/cap_rst.log` 는 9090 포트로 접속을 시도한 캡처입니다. 연결을 **거부(`Flags [R.]`)한 쪽의 주소**(포트 제외)를 `/tmp/rst_from.txt` 에 저장하세요. (주소만)',
      '`R` 이 들어 있는 줄의 출발지입니다. 포트를 떼어 내려면 마지막 점을 기준으로 자르세요.',
      "cat /tmp/cap_rst.log\ngrep 'Flags \\[R' /tmp/cap_rst.log | awk '{print $3}' | sed 's/\\.[0-9]*$//' > /tmp/rst_from.txt\ncat /tmp/rst_from.txt\n\n# SYN 에 RST 가 즉시 돌아오면 그 서버는 살아 있지만 그 포트에 듣는 프로세스가 없거나 방화벽이 REJECT 한 것이다. 재전송만 반복되는 경우와 구별된다",
-     S74, [chk('203.0.113.30 이다', '[ "$(cat /tmp/rst_from.txt)" = 203.0.113.30 ]')])
+     S74, [chk('저장한 값이 맞다', '[ "$(cat /tmp/rst_from.txt)" = 203.0.113.30 ]')])
 # 5
 b.nt('DNS 질의와 응답의 짝', '`/tmp/cap_dns.log` 에는 DNS 질의 두 건이 있습니다. 질의(`12345+ A? 이름.`)와 응답(`12345 ...`)은 같은 **번호(ID)** 로 짝을 이룹니다. 응답이 `NXDomain`(이름 없음)으로 끝난 질의의 **이름**을 `/tmp/nx_name.txt` 에 저장하세요. (이름만, 끝의 점은 있어도 됩니다)',
      '응답이 `NXDomain` 인 줄의 번호를 찾고, 같은 번호로 보낸 질의에서 이름을 읽으세요.',
      "cat /tmp/cap_dns.log\nID=$(grep NXDomain /tmp/cap_dns.log | grep -o '> [0-9.]*: [0-9]*' | awk '{print $3}')\ngrep \"$ID+\" /tmp/cap_dns.log | grep -o 'A? [^ ]*' | awk '{print $2}' > /tmp/nx_name.txt\ncat /tmp/nx_name.txt\n\n# + 는 재귀 질의를 요청했다는 표시다. 응답의 숫자 2/0/0 은 답·권한·추가 레코드 수이고, NXDomain 응답의 0/1/0 은 답이 없고 권한(SOA) 레코드만 있다는 뜻이다",
-     S74, [chk('missing.example.com 이다', 'grep -q "^missing\\.example\\.com\\.\\?$" /tmp/nx_name.txt')])
+     S74, [chk('저장한 값이 맞다', 'grep -q "^missing\\.example\\.com\\.\\?$" /tmp/nx_name.txt')])
 # 6
 b.nt('캡처 명령 적기', '`192.0.2.50` 호스트와 주고받는 **TCP 8080 포트** 패킷만, 이름 해석 없이 숫자로, **10개만** 잡아 `/tmp/cap.pcap` 파일에 저장하려 합니다. 샌드박스에는 캡처 도구가 없으니 실행할 **`tcpdump` 명령 한 줄**을 `/tmp/cmd.txt` 에 적으세요.',
      '이름 해석 끄기, 개수 제한, 파일로 저장하는 옵션과 호스트·포트를 고르는 필터 표현식이 필요합니다. 필터 문법은 `man pcap-filter` 에 있습니다.',
      "echo 'tcpdump -nn -i any -c 10 -w /tmp/cap.pcap host 192.0.2.50 and tcp port 8080' > /tmp/cmd.txt\ncat /tmp/cmd.txt\n\n# 필터 없이 전체를 잡으면 양이 너무 많고 서버에 부담이 된다. 반드시 호스트·포트로 좁히고 -c 나 시간 제한을 둔다. 저장한 파일은 tcpdump -r 로 읽는다",
-     S74, [chk('tcpdump 명령이다', 'grep -q "^tcpdump " /tmp/cmd.txt'), chk('이름 해석을 끄는 -nn 이 있다', 'grep -Eq -- " -[a-zA-Z]*nn| -n -n" /tmp/cmd.txt'), chk('10개로 제한했다', 'grep -Eq -- "-c 10( |$)" /tmp/cmd.txt'), chk('/tmp/cap.pcap 에 저장한다', 'grep -Eq -- "-w /tmp/cap.pcap" /tmp/cmd.txt'), chk('호스트와 TCP 포트 필터가 있다', 'grep -q "192.0.2.50" /tmp/cmd.txt && grep -Eq "port 8080" /tmp/cmd.txt && grep -Eq "(^| )tcp( |$)" /tmp/cmd.txt')])
+     S74, [chk('캡처 명령이다', 'grep -q "^tcpdump " /tmp/cmd.txt'), chk('이름 해석을 껐다', 'grep -Eq -- " -[a-zA-Z]*nn| -n -n" /tmp/cmd.txt'), chk('10개로 제한했다', 'grep -Eq -- "-c 10( |$)" /tmp/cmd.txt'), chk('/tmp/cap.pcap 에 저장한다', 'grep -Eq -- "-w /tmp/cap.pcap" /tmp/cmd.txt'), chk('호스트와 TCP 포트 필터가 있다', 'grep -q "192.0.2.50" /tmp/cmd.txt && grep -Eq "port 8080" /tmp/cmd.txt && grep -Eq "(^| )tcp( |$)" /tmp/cmd.txt')])
 # 7
 b.choice('SYN 만 반복되는 캡처', 'tcpdump 에 클라이언트가 보낸 `Flags [S]` 패킷만 1초, 2초, 4초 간격으로 늘려 가며 반복해서 보이고 서버가 보낸 패킷은 하나도 없습니다. 가장 알맞은 해석은?', '응답이 아예 없다는 것과 거부 응답이 왔다는 것의 차이를 생각해 보세요.',
          ['패킷이 중간에서 버려지거나 응답이 돌아오지 못한다', '서버 포트가 닫혀 있어 즉시 거부당하고 있다', '연결은 성공했고 데이터를 기다리고 있다', '클라이언트가 접속을 취소하고 연결을 끊었다'], 0,

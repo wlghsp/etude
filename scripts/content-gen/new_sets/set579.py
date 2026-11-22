@@ -49,7 +49,7 @@ b.nt('오류 메시지 확인', '`/tmp/broken.img` 는 마운트하려고 하면
 b.nt('백업 슈퍼블록 위치 찾기', '슈퍼블록은 파일시스템의 여러 블록 그룹에 백업이 있습니다. 같은 크기·블록 크기(1024)로 파일시스템을 **새로 만든다면** 백업이 어디에 놓일지 알려 주는 **모의 실행** 옵션이 있습니다(실제로 쓰지 않습니다). 이 이미지의 **첫 번째 백업 슈퍼블록 블록 번호**를 `/tmp/backup_sb.txt` 에 저장하세요. (숫자만) 주의: 모의 실행 옵션 없이 파일시스템 생성 도구를 실행하면 내용이 지워집니다.',
      '파일시스템 생성 도구에는 "실제로 만들지 않고 결과만 보여 주는" 옵션이 있습니다. 블록 크기를 같게 줘야 위치가 같습니다.',
      "mke2fs -n -b 1024 /tmp/broken.img 2>&1 | tail -4\nmke2fs -n -b 1024 /tmp/broken.img 2>&1 | grep -A1 'Superblock backups' | tail -1 | awk '{print $1}' | tr -d ',' > /tmp/backup_sb.txt\ncat /tmp/backup_sb.txt\n\n# 주의: -n 없이 mke2fs 를 실행하면 파일시스템이 새로 만들어져 데이터가 사라진다. 반드시 -n 을 확인한다",
-     S79, [chk('8193 이다', '[ "$(cat /tmp/backup_sb.txt)" = 8193 ]')])
+     S79, [chk('저장한 값이 맞다', '[ "$(cat /tmp/backup_sb.txt)" = 8193 ]')])
 # 3
 b.nt('백업 슈퍼블록으로 복구', '앞에서 찾은 **백업 슈퍼블록**을 써서 `/tmp/broken.img` 를 복구하세요. 질문에는 모두 yes 로 답하고, 복구 뒤 **점검에서 오류가 없어야** 하며 안에 있던 `keep.dat` 도 살아 있어야 합니다.',
      '파일시스템 점검 도구에 대체 슈퍼블록을 지정하는 옵션이 있습니다. 질문에 자동으로 답하는 옵션도 함께 쓰세요.',
@@ -64,12 +64,12 @@ b.nt('복구한 데이터 꺼내 검증', '(앞 문제에서 복구를 마친 �
 b.nt('정체를 모르는 디스크 식별', '`/tmp/mystery.img` 를 `mount -t ext4` 로 마운트하려니 "wrong fs type" 오류가 났다고 합니다. 이 이미지의 **실제 파일시스템(또는 영역) 종류**를 식별해 종류 이름만 `/tmp/type.txt` 에 저장하세요.',
      '블록 장치(이미지)의 내용을 보고 종류를 알려 주는 도구가 있습니다. 필요한 속성만 출력하는 옵션이 있습니다.',
      "blkid /tmp/mystery.img\nblkid -s TYPE -o value /tmp/mystery.img > /tmp/type.txt\ncat /tmp/type.txt\n\n# swap 영역은 파일시스템이 아니라 마운트가 안 된다. 같은 증상이어도 종류를 먼저 확인한다. mkfs 를 다시 하기 전에 내용이 정말 필요 없는지부터 확인한다",
-     S79, [chk('swap 이다', '[ "$(cat /tmp/type.txt)" = swap ]')])
+     S79, [chk('저장한 값이 맞다', '[ "$(cat /tmp/type.txt)" = swap ]')])
 # 6
 b.nt('fsck 출력에서 손상된 inode', '`/tmp/fsck_sample.log` 는 어떤 서버에서 `e2fsck` 를 수정 모드로 실행한 출력입니다. `Pass 1` 에서 **"has illegal block(s)"** 로 보고된 inode 번호를 **작은 번호부터 한 줄에 하나씩** `/tmp/bad_inodes.txt` 에 저장하세요.',
      '손상 보고 문구가 들어간 줄에서 inode 번호가 몇 번째 칸인지 확인하세요.',
      "cat /tmp/fsck_sample.log\ngrep 'has illegal block' /tmp/fsck_sample.log | awk '{print $2}' | sort -n > /tmp/bad_inodes.txt\ncat /tmp/bad_inodes.txt\n\n# 12 와 15 번 inode 의 블록 정보가 잘못되어 지웠다. 해당 파일의 내용은 일부 잃었을 수 있어 fsck 후 lost+found 와 데이터를 확인한다",
-     S79, [chk('12, 15 이다', '[ "$(tr "\\n" " " < /tmp/bad_inodes.txt | xargs)" = "12 15" ]')])
+     S79, [chk('목록이 맞다', '[ "$(tr "\\n" " " < /tmp/bad_inodes.txt | xargs)" = "12 15" ]')])
 # 7
 b.choice('읽기 전용으로 바뀐 파일시스템', '운영 중이던 서버의 데이터 디스크가 갑자기 `Read-only file system` 오류를 냅니다. 마운트 옵션에 `errors=remount-ro` 가 있습니다. 이 상황으로 가장 알맞은 해석은?', '이 옵션이 오류를 만났을 때 하는 일을 생각해 보세요.',
          ['오류를 감지해 읽기 전용으로 전환됐다', '디스크가 가득 차서 쓰기가 막혔다', '파일 권한 설정이 읽기 전용으로 바뀌었다', '서버가 곧 재부팅되는 중이다'], 0,

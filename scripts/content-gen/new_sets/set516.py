@@ -166,7 +166,7 @@ b.nt('fstab 오기: wrong fs type 과 can\'t find UUID 고치기',
      '`/data` 줄은 파일시스템 형식 이름에 오타가 있고, `/backup` 줄은 UUID 가 한 곳 다릅니다. UUID 는 눈으로 대조하지 말고 `blkid.txt` 에서 복사해 와 바꾸는 편이 안전합니다.',
      "cat /tmp/report/blkid.txt\nsed -i 's/ ext44 / ext4 /' /tmp/lab/fstab\nsed -i \"s/^UUID=[^ ]* \\/backup/UUID=" + U_C + " \\/backup/\" /tmp/lab/fstab\ncat /tmp/lab/fstab\n\n# 형식 오타는 wrong fs type, 없는 UUID 는 can't find UUID 로 나타난다. blkid 와 한 줄씩 대조하고, 실제 마운트 전에 mount -a 로 검증하는 것이 좋다",
      FSTAB,
-     [chk('/data 줄의 형식이 ext4 다', '[ "$(awk \'$2=="/data" {print $3}\' /tmp/lab/fstab)" = ext4 ]'),
+     [chk('/data 줄의 형식이 맞다', '[ "$(awk \'$2=="/data" {print $3}\' /tmp/lab/fstab)" = ext4 ]'),
       chk('/backup 줄의 UUID 가 blkid 와 같다', f'[ "$(awk \'$2=="/backup" {{print $1}}\' /tmp/lab/fstab)" = "UUID={U_C}" ]'),
       chk('나머지 줄은 그대로다', f'grep -qx "UUID={U_A} / ext4 defaults 0 1" /tmp/lab/fstab && grep -qx "UUID={U_B} /data ext4 defaults 0 2" /tmp/lab/fstab && grep -qx "UUID={U_C} /backup xfs defaults,nofail 0 0" /tmp/lab/fstab')])
 

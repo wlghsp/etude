@@ -21,19 +21,19 @@ b = SetBuilder(623, '복제와 이레이저 코딩 비교: 사용 가능 용량 
 b.nt('3복제의 사용 가능 용량', '`/tmp/raw_tib.txt` 에는 Ceph 클러스터의 **원시 용량(TiB)** 이 있습니다. 풀을 **3복제**로 만들면 사용자 데이터 1 TiB 마다 3 TiB 를 씁니다. 사용할 수 있는 용량(TiB)을 **정수**로 계산해 `/tmp/usable_rep.txt` 에 저장하세요. (이론값, 여유 공간 제외)',
      '원시 용량을 복사본 수로 나눕니다.',
      "cat /tmp/raw_tib.txt\necho $(( $(cat /tmp/raw_tib.txt) / 3 )) > /tmp/usable_rep.txt\ncat /tmp/usable_rep.txt\n\n# 120 / 3 = 40 TiB. 실제로는 nearfull(85%) 이전에 정리해야 하므로 더 적게 잡는다",
-     S123, [chk('40 이다', '[ "$(tr -d " \\n" < /tmp/usable_rep.txt)" = 40 ]')])
+     S123, [chk('저장한 값이 맞다', '[ "$(tr -d " \\n" < /tmp/usable_rep.txt)" = 40 ]')])
 b.nt('이레이저 코딩의 사용 가능 용량', '같은 원시 용량(`/tmp/raw_tib.txt`)에서 **이레이저 코딩 k=4, m=2** 프로파일을 쓰면, 데이터 4조각에 패리티 2조각을 더해 총 6조각을 저장합니다. 사용할 수 있는 용량(TiB)은 원시 용량 × k ÷ (k+m) 입니다. **정수**로 계산해 `/tmp/usable_ec.txt` 에 저장하세요.',
      'k/(k+m) 비율을 원시 용량에 곱합니다.',
      "echo $(( $(cat /tmp/raw_tib.txt) * 4 / 6 )) > /tmp/usable_ec.txt\ncat /tmp/usable_ec.txt\n\n# 120 * 4 / 6 = 80 TiB 로 3복제(40 TiB)의 두 배다. 대신 장애·쓰기 성능과 복구 부하의 대가가 있다",
-     S123, [chk('80 이다', '[ "$(tr -d " \\n" < /tmp/usable_ec.txt)" = 80 ]')])
+     S123, [chk('저장한 값이 맞다', '[ "$(tr -d " \\n" < /tmp/usable_ec.txt)" = 80 ]')])
 b.nt('프로파일에서 m 읽기', '`/tmp/ec_profile.log` 는 `ceph osd erasure-code-profile get` 의 출력입니다. `k` 는 데이터 조각 수, `m` 은 패리티 조각 수이며 **m 개까지의 조각 손실을 견딥니다**. **m 값**을 숫자만 `/tmp/m.txt` 에 저장하세요.',
      '`m=` 로 시작하는 줄입니다. 이름이 `k` 와 `m` 인 줄을 혼동하지 마세요.',
      "cat /tmp/ec_profile.log\ngrep '^m=' /tmp/ec_profile.log | cut -d= -f2 > /tmp/m.txt\ncat /tmp/m.txt\n\n# 장애 도메인이 host 이므로 호스트 2대가 동시에 죽어도 데이터는 유지된다. 이 프로파일은 최소 6대의 호스트(k+m)가 필요하다. 다만 데이터가 유지된다는 것이지 I/O 가 계속된다는 뜻은 아니다(기본 min_size 는 k+1 이라 2대 장애 때 I/O 가 멈출 수 있다)",
-     S123, [chk('2 이다', '[ "$(tr -d " \\n" < /tmp/m.txt)" = 2 ]')])
+     S123, [chk('저장한 값이 맞다', '[ "$(tr -d " \\n" < /tmp/m.txt)" = 2 ]')])
 b.nt('필요한 최소 호스트 수', '같은 프로파일의 장애 도메인이 `host` 이므로 **k+m 개의 서로 다른 호스트**가 있어야 합니다. 프로파일 파일에서 `k` 와 `m` 을 읽어 **필요한 최소 호스트 수**를 `/tmp/min_hosts.txt` 에 저장하세요. (숫자만)',
      '두 값을 모두 읽어 더합니다. 쉘 산술을 쓸 수 있습니다.',
      "k=$(grep '^k=' /tmp/ec_profile.log | cut -d= -f2)\nm=$(grep '^m=' /tmp/ec_profile.log | cut -d= -f2)\necho $(( k + m )) > /tmp/min_hosts.txt\ncat /tmp/min_hosts.txt\n\n# 호스트가 5대뿐이면 이 풀에는 6조각을 서로 다른 호스트에 둘 수 없어 PG 가 만들어지지 않는다",
-     S123, [chk('6 이다', '[ "$(tr -d " \\n" < /tmp/min_hosts.txt)" = 6 ]')])
+     S123, [chk('저장한 값이 맞다', '[ "$(tr -d " \\n" < /tmp/min_hosts.txt)" = 6 ]')])
 b.nt('프로파일 만들기', '이름이 `ec42` 이고 **k=4, m=2** 인 이레이저 코드 프로파일을 만드는 `ceph` 명령 한 줄을 `/tmp/ec_cmd.txt` 에 적으세요. (실행하지 않습니다)',
      '`ceph osd erasure-code-profile` 의 하위 명령으로 이름과 `키=값` 들을 줍니다.',
      "echo 'ceph osd erasure-code-profile set ec42 k=4 m=2' > /tmp/ec_cmd.txt\ncat /tmp/ec_cmd.txt\n\n# 프로파일은 풀을 만들 때 고정되어 나중에 바꿀 수 없다. crush-failure-domain=host 는 기본값이다. 풀 생성: ceph osd pool create 풀이름 erasure ec42",

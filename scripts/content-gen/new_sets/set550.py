@@ -62,7 +62,7 @@ b.nt('sysctl 로 커널 값 하나 읽기', '`sysctl 변수이름` 은 커널의
      '`man sysctl` 이나 `sysctl --help` 에서 "이름을 출력하지 않는" 옵션을 찾아 보세요.',
      "sysctl kernel.ostype      # kernel.ostype = Linux\nsysctl -n kernel.ostype > /tmp/ostype.txt\ncat /tmp/ostype.txt     # Linux",
      CLEAN,
-     [chk('ostype.txt 에 값 Linux 만 들어 있다', '[ "$(tr -d " \\n" < /tmp/ostype.txt)" = Linux ]')])
+     [chk('ostype.txt 에 값만 들어 있다', '[ "$(tr -d " \\n" < /tmp/ostype.txt)" = Linux ]')])
 # 2 -------------------------------------------------------------
 b.nt('sysctl 키와 /proc/sys 파일의 대응', 'sysctl 변수는 실제로는 `/proc/sys/` 아래의 **파일**입니다. 변수 이름의 점(`.`)이 디렉터리 구분(`/`)에 해당합니다. 예를 들어 `kernel.hostname` 은 `/proc/sys/kernel/hostname` 파일입니다.\n\n변수 `net.ipv4.ip_forward`(패킷 전달 여부) 에 대응하는 **파일 경로**를 `/tmp/path.txt` 에 저장하고, 그 파일을 `cat` 으로 읽은 **값**을 `/tmp/value.txt` 에 저장하세요.',
      '변수 이름에서 어떤 글자를 바꾸면 경로가 되는지 위 예를 보고 규칙을 찾으세요. 만든 경로가 맞는지는 `ls` 나 `cat` 으로 확인할 수 있습니다.',

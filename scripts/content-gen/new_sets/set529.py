@@ -26,7 +26,7 @@ REG = ("docker run -d --name reg -p 5000:5000 registry:2 >/dev/null\n" + WAIT
 
 
 def OUT(n, expect):
-    return chk(f'/tmp/q{n}.txt 에 {expect} 가 있다', f'grep -qx "{expect}" /tmp/q{n}.txt')
+    return chk(f'/tmp/q{n}.txt 의 답이 맞다', f'grep -qx "{expect}" /tmp/q{n}.txt')
 
 
 b = SetBuilder(529, '도커 문제 해결 상황집: 레지스트리 오류 읽기',

@@ -62,7 +62,7 @@ b = SetBuilder(584, '가상화 상황집(2): IP 없는 VM, 마이그레이션 �
 b.nt('MAC 으로 IP 찾기', '`/tmp/domiflist.log` 는 VM `web01` 의 가상 NIC 목록(`virsh domiflist`)이고, `/tmp/leases.log` 는 가상 네트워크의 DHCP 임대 목록(`virsh net-dhcp-leases`)입니다. VM 의 MAC 주소로 임대 목록에서 **`web01` 이 받은 IP 주소**(서브넷 표기 `/24` 제외)를 찾아 `/tmp/web01_ip.txt` 에 저장하세요. (주소만)',
      '두 파일 모두 MAC 주소가 열쇠입니다. 호스트 이름 열은 비어 있을 수 있으니 MAC 으로 맞춰 보세요.',
      "cat /tmp/domiflist.log /tmp/leases.log\nMAC=$(grep vnet3 /tmp/domiflist.log | awk '{print $5}')\ngrep \"$MAC\" /tmp/leases.log | awk '{print $5}' | cut -d/ -f1 > /tmp/web01_ip.txt\ncat /tmp/web01_ip.txt\n\n# 게스트가 호스트 이름을 알리지 않는 경우가 많아 MAC 으로 찾는다. VM 에 IP 가 안 보일 때 임대 목록에 그 MAC 이 있는지 보면 DHCP 문제인지 게스트 내부 문제인지 가른다. 임대는 있는데 게스트가 못 받으면 게스트 NIC 설정을 본다",
-     S84, [chk('192.0.2.101 이다', '[ "$(cat /tmp/web01_ip.txt)" = 192.0.2.101 ]')])
+     S84, [chk('저장한 값이 맞다', '[ "$(cat /tmp/web01_ip.txt)" = 192.0.2.101 ]')])
 # 2
 b.nt('마이그레이션 명령 적기', '`/tmp/migrate_err.log` 와 같이 공유 스토리지가 없는 환경에서 **실행 중인 VM `web01` 을 다른 호스트 `dest.example.com` 으로 옮기려** 합니다. 디스크도 함께 복사해서 옮기는 `virsh migrate` 명령 한 줄을 `/tmp/migrate.txt` 에 적으세요. (실행 중 이동, 디스크 전체 복사, 대상 `qemu+ssh://dest.example.com/system`)',
      '`virsh migrate --help` 에서 실행 중에 옮기는 옵션과 스토리지를 함께 복사하는 옵션을 찾으세요. 대상은 연결 URI 로 지정합니다.',
@@ -72,17 +72,17 @@ b.nt('마이그레이션 명령 적기', '`/tmp/migrate_err.log` 와 같이 공�
 b.nt('CPU 를 빼앗긴 VM', '`/tmp/stats.log` 는 VM 별 사용률입니다. (VM 별로 정리한 샘플 표입니다. 실제로 steal 은 게스트 안의 `top`·`mpstat` 에서 보입니다.) `%ST` 는 VM 이 CPU 를 쓰고 싶었지만 호스트가 다른 VM 에 주느라 기다린 시간의 비율입니다. **`%ST` 가 가장 높은 VM 의 이름**을 `/tmp/steal.txt` 에 저장하세요.',
      '헤더 줄을 제외하고 `%ST` 열 값이 가장 큰 줄을 찾으세요. 숫자 정렬이 필요합니다.',
      "cat /tmp/stats.log\ntail -n +2 /tmp/stats.log | sort -k3 -n -r | head -1 | awk '{print $1}' > /tmp/steal.txt\ncat /tmp/steal.txt\n\n# db01 은 CPU 사용률은 낮은데 steal 이 높다. 호스트의 vCPU 총합이 물리 코어보다 많은 오버커밋이거나 다른 VM(batch)이 CPU 를 몰아 쓰는 상황이다",
-     S84, [chk('db01 이다', '[ "$(cat /tmp/steal.txt)" = db01 ]')])
+     S84, [chk('저장한 값이 맞다', '[ "$(cat /tmp/steal.txt)" = db01 ]')])
 # 4
 b.nt('스냅샷 체인 읽기', '`/tmp/chain.log` 는 `qemu-img info --backing-chain snap2.qcow2` 의 출력입니다. 각 이미지가 `backing file`(바탕 이미지)을 가리키며 체인을 이룹니다. 아래 두 값을 저장하세요.\n- `/tmp/chain_len.txt` : 체인에 있는 **이미지 파일 수**\n- `/tmp/base.txt` : 체인의 맨 아래 **기본 이미지 이름**(바탕 이미지가 없는 이미지)',
      '`image:` 줄이 이미지 하나입니다. 기본 이미지는 다른 이미지가 가리키기만 하고 자신은 바탕 이미지를 가지지 않는 쪽입니다.',
      "cat /tmp/chain.log\ngrep -c '^image:' /tmp/chain.log > /tmp/chain_len.txt\ngrep '^image:' /tmp/chain.log | tail -1 | awk '{print $2}' > /tmp/base.txt\ncat /tmp/chain_len.txt /tmp/base.txt\n\n# 체인이 길수록 읽기가 느려지고 중간 파일 하나가 사라지면 그 위가 모두 쓸모없어진다. 오래된 스냅샷은 commit 으로 합쳐 정리한다",
-     S84, [chk('체인이 3개다', '[ "$(cat /tmp/chain_len.txt)" = 3 ]'), chk('기본 이미지가 base.qcow2 다', '[ "$(cat /tmp/base.txt)" = base.qcow2 ]')])
+     S84, [chk('체인 길이가 맞다', '[ "$(cat /tmp/chain_len.txt)" = 3 ]'), chk('기본 이미지가 맞다', '[ "$(cat /tmp/base.txt)" = base.qcow2 ]')])
 # 5
 b.nt('이미지 점검 결과 읽기', '`/tmp/check.log` 는 `qemu-img check` 의 결과입니다. **오류(손상 가능)** 와 **누수(공간 낭비, 데이터 손상 아님)** 는 다르게 취급합니다. 아래 두 값을 숫자만 저장하세요.\n- `/tmp/errors.txt` : 발견된 **오류(errors) 개수**\n- `/tmp/leaks.txt` : 발견된 **누수 클러스터(leaked clusters) 개수**',
      '요약 문장 두 개(`... were found on the image.`)에서 맨 앞 숫자를 뽑으세요. 오류 줄과 누수 줄이 따로 있습니다.',
      "cat /tmp/check.log\ngrep 'errors were found' /tmp/check.log | awk '{print $1}' > /tmp/errors.txt\ngrep 'leaked clusters were found' /tmp/check.log | awk '{print $1}' > /tmp/leaks.txt\ncat /tmp/errors.txt /tmp/leaks.txt\n\n# 실행 중인 VM 의 이미지에는 check 를 하지 않는다(끄거나 읽기 전용으로). 오류(refcount 불일치)는 데이터 손상 가능성이 있어 이미지 백업 후 수리(-r)한다. 누수는 공간만 낭비하며 -r leaks 로 정리할 수 있다",
-     S84, [chk('오류가 2개다', '[ "$(cat /tmp/errors.txt)" = 2 ]'), chk('누수가 3개다', '[ "$(cat /tmp/leaks.txt)" = 3 ]')])
+     S84, [chk('오류 수가 맞다', '[ "$(cat /tmp/errors.txt)" = 2 ]'), chk('누수 수가 맞다', '[ "$(cat /tmp/leaks.txt)" = 3 ]')])
 # 6
 b.nt('에이전트로 정상 종료', 'VM `web01` 에 `shutdown` 을 보냈는데 게스트가 ACPI 신호를 처리하지 않아 계속 running 입니다. 게스트에 설치된 **에이전트를 통해 종료를 요청**하는 `virsh` 명령 한 줄을 `/tmp/stop.txt` 에 적으세요. (마지막 수단인 강제 종료 `destroy` 는 쓰지 않습니다)',
      '`virsh shutdown` 에는 종료 신호를 어떤 방식으로 보낼지 정하는 모드 옵션이 있습니다.',

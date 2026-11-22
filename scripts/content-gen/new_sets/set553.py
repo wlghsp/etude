@@ -48,7 +48,7 @@ b.nt('패키지 캐시는 설치와 같은 RUN 에서 지운다',
      '캐시를 만드는 RUN 과 지우는 RUN 이 따로 있습니다. 두 줄을 한 레이어로 묶는 방법(`&&`)을 떠올려 보세요. 고친 뒤 `docker history t4` 로 레이어 크기를 확인합니다.',
      "cd /tmp/work/q4\nsed -i -e '/^RUN dd/{N;s#\\nRUN # \\&\\& #}' Dockerfile\ncat Dockerfile\ndocker build -t t4 .\ndocker run --rm t4 > /tmp/q4.txt\ncat /tmp/q4.txt\n\n# 캐시를 만든 RUN 안에서 곧바로 지우면 레이어에 남지 않는다",
      PRE + F('/tmp/work/q4/Dockerfile', 'FROM alpine:3.19\nRUN dd if=/dev/zero of=/var/cache/pkg.tmp bs=1M count=30 2>/dev/null && echo ready > /opt.txt\nRUN rm -f /var/cache/pkg.tmp\nCMD ["cat", "/opt.txt"]'),
-     [SMALL('t4'), chk('실행 결과가 ready 다', '[ "$(cat /tmp/q4.txt 2>/dev/null)" = ready ]')])
+     [SMALL('t4'), chk('실행 결과가 맞다', '[ "$(cat /tmp/q4.txt 2>/dev/null)" = ready ]')])
 
 # 5 ------------------------------------------------------------
 b.choice('가장 작게 남는 Dockerfile 줄',
@@ -63,7 +63,7 @@ b.nt('멀티 스테이지로 빌드 도구 빼기',
      '`FROM` 을 두 번 쓰고, 첫 단계에 이름(`AS`)을 붙인 뒤 둘째 단계에서 `COPY --from=이름` 으로 결과물(`/app.sh`)만 가져옵니다. `CMD` 는 둘째 단계에 둡니다.',
      "cd /tmp/work/q6\ncat > Dockerfile <<'EOF'\nFROM alpine:3.19 AS build\nRUN dd if=/dev/zero of=/opt/toolchain.bin bs=1M count=40 2>/dev/null\nRUN echo '#!/bin/sh' > /app.sh && echo 'echo built-app' >> /app.sh && chmod +x /app.sh\n\nFROM alpine:3.19\nCOPY --from=build /app.sh /app.sh\nCMD [\"/app.sh\"]\nEOF\ndocker build -t t6 .\ndocker run --rm t6 > /tmp/q6.txt\ncat /tmp/q6.txt\n\n# 도구는 build 단계에만 있고, 최종 이미지에는 app.sh 만 복사된다",
      PRE + F('/tmp/work/q6/Dockerfile', 'FROM alpine:3.19\nRUN dd if=/dev/zero of=/opt/toolchain.bin bs=1M count=40 2>/dev/null\nRUN echo \'#!/bin/sh\' > /app.sh && echo \'echo built-app\' >> /app.sh && chmod +x /app.sh\nCMD ["/app.sh"]'),
-     [chk('실행 결과가 built-app 이다', '[ "$(cat /tmp/q6.txt 2>/dev/null)" = built-app ]'),
+     [chk('실행 결과가 맞다', '[ "$(cat /tmp/q6.txt 2>/dev/null)" = built-app ]'),
       chk('이미지에 빌드 도구가 없다', 'docker image inspect t6 >/dev/null 2>&1 && ! docker run --rm --entrypoint ls t6 /opt/toolchain.bin >/dev/null 2>&1'),
       SMALL('t6'),
       chk('Dockerfile 이 두 단계 이상(COPY --from)이다', '[ "$(grep -ci "^FROM" /tmp/work/q6/Dockerfile)" -ge 2 ] && grep -q "COPY --from" /tmp/work/q6/Dockerfile')])
@@ -83,7 +83,7 @@ b.nt('비루트로 바꿨더니 Permission denied',
      '`/data` 폴더를 `app` 이 쓸 수 있어야 합니다. `RUN` 으로 폴더를 만드는 줄을 보고, 그 폴더의 소유자를 `USER app` 보다 **앞에서** 바꿀 방법을 찾으세요.',
      "cd /tmp/work/q8\nsed -i 's#^RUN mkdir -p /data#RUN mkdir -p /data \\&\\& chown app /data#' Dockerfile\ncat Dockerfile\ndocker build -t t8 .\ndocker run --rm t8 > /tmp/q8.txt\ncat /tmp/q8.txt\n\n# 폴더 주인을 app 으로 바꾼 뒤 USER app 으로 전환한다 (chown 은 USER 앞에서 root 로)",
      PRE + F('/tmp/work/q8/Dockerfile', 'FROM alpine:3.19\nRUN adduser -D app\nRUN mkdir -p /data\nUSER app\nCMD ["sh", "-c", "echo saved > /data/out.txt && cat /data/out.txt"]'),
-     [chk('실행 결과가 saved 다', '[ "$(cat /tmp/q8.txt 2>/dev/null)" = saved ]'),
+     [chk('실행 결과가 맞다', '[ "$(cat /tmp/q8.txt 2>/dev/null)" = saved ]'),
       chk('app 사용자로 /data 에 쓸 수 있다', 'docker run --rm --entrypoint sh t8 -c "touch /data/x" >/dev/null 2>&1'),
       chk('이미지가 비루트(app)로 실행된다', '[ "$(docker image inspect -f \'{{.Config.User}}\' t8 2>/dev/null)" = app ]')])
 

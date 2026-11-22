@@ -83,7 +83,7 @@ b.nt('복제가 멈췄다: 상태 읽기', '원본(3306)과 복제본(3307)이 �
      '출력의 `Slave_IO_Running`, `Slave_SQL_Running` 이 둘 다 `Yes` 여야 정상입니다. `No` 인 쪽이 멈춘 스레드이고, 오류 번호는 같은 종류 이름(`Last_..._Errno`)의 필드에 있습니다. `\\G` 는 세로로 읽기 좋게 출력합니다. `grep` 이나 `awk` 로 필드만 뽑을 수 있습니다.',
      R + " -e 'SHOW SLAVE STATUS\\G' | grep -E 'Running|Errno|Error:'\n" + FIELD('Last_SQL_Errno') + " > /tmp/errno.txt\necho SQL > /tmp/thread.txt\ncat /tmp/errno.txt /tmp/thread.txt\n\n# Slave_SQL_Running: No + Last_SQL_Errno: 1062 → SQL 스레드가 중복 키(Duplicate entry)로 멈춤. IO 스레드는 Yes 라 binlog 는 계속 받아 오는 중",
      REPL_1062,
-     [chk('오류 번호가 맞다', '[ "$(cat /tmp/errno.txt)" = "$(' + FIELD('Last_SQL_Errno') + ')" ]'), chk('1062 이다', '[ "$(cat /tmp/errno.txt)" = 1062 ]'), chk('멈춘 스레드는 SQL 이다', '[ "$(cat /tmp/thread.txt)" = SQL ]')])
+     [chk('오류 번호가 맞다', '[ "$(cat /tmp/errno.txt)" = "$(' + FIELD('Last_SQL_Errno') + ')" ]'), chk('저장한 번호가 기대한 오류다', '[ "$(cat /tmp/errno.txt)" = 1062 ]'), chk('멈춘 스레드가 맞다', '[ "$(cat /tmp/thread.txt)" = SQL ]')])
 
 b.nt('복제 IO 오류: 원본 계정 비밀번호가 바뀌었다', '복제본의 IO 스레드가 원본에 붙지 못합니다. (복제본 접속: `mariadb -S /tmp/r.sock`) 복제본에서 `SHOW SLAVE STATUS\\G` 를 보면 `Last_IO_Errno: 1045` 와 `Access denied for user \'repl\'` 메시지가 있습니다. 원본 관리자가 복제용 계정 `repl` 의 비밀번호를 **`Repl2026pw`** 로 바꿨는데 복제본의 설정에는 옛 비밀번호가 남아 있습니다.\n\n복제본의 설정을 새 비밀번호로 고치고 복제를 다시 시작해, 복제본에도 원본의 `melon`(id 4)이 반영되게 하세요.',
      '복제를 멈추고, 원본 접속 정보만 새 비밀번호로 바꾸고(나머지 정보는 그대로 둡니다), 복제를 다시 시작하는 순서입니다. 접속 정보를 바꾸는 명령은 복제를 설정할 때 쓰는 그 명령입니다. 다시 시작한 뒤 상태 필드로 확인하세요.',

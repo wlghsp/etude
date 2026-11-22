@@ -15,7 +15,7 @@ b.nt('dnf 로 설치된 패키지의 정보 보기', 'Rocky Linux 에서는 패�
      '`dnf info 패키지이름` 은 저장소에서 찾습니다. 이미 설치된 것만 보라고 알려 주는 단어를 앞에 붙이는 방법을 `dnf info --help` 나 `man dnf` 에서 찾아 보세요.',
      "dnf info installed curl-minimal > /tmp/q1.txt\ncat /tmp/q1.txt\n\n# installed 를 붙이면 저장소가 아닌, 이 서버에 설치된 패키지만 조회한다 (Repository 가 @로 시작)",
      PRE + "true",
-     [chk('파일이 있다', '[ -s /tmp/q1.txt ]'), chk('curl-minimal 의 정보다', 'grep -Eq "^Name +: curl-minimal" /tmp/q1.txt'), chk('설치된 패키지 조회 결과다 (Repository @)', 'grep -Eq "^Repository +: @" /tmp/q1.txt')])
+     [chk('파일이 있다', '[ -s /tmp/q1.txt ]'), chk('curl-minimal 의 정보다', 'grep -Eq "^Name +: curl-minimal" /tmp/q1.txt'), chk('설치된 패키지 조회 결과다', 'grep -Eq "^Repository +: @" /tmp/q1.txt')])
 # 2 ---------------------------------------------------------------
 b.choice('rpm 과 dnf 는 무엇이 다를까', '패키지를 다루는 명령에는 `rpm` 과 `dnf` 가 있습니다. 두 도구의 관계를 가장 알맞게 설명한 것은 무엇일까요?',
          '`rpm` 은 패키지 파일 하나와 설치 기록을 직접 다루는 낮은 층, `dnf` 는 저장소와 의존성을 다루는 높은 층입니다.',
@@ -26,13 +26,13 @@ b.nt('이 파일은 어느 패키지가 줬을까', '서버에 있는 `/usr/bin/
      '`rpm -q` 에 "파일이 속한 패키지" 를 묻는 옵션(file 의 f)을 붙이고, 뒤에 파일의 전체 경로를 씁니다.',
      "rpm -qf /usr/bin/curl > /tmp/q3.txt\ncat /tmp/q3.txt\n\n# -q(질의) + f(file): 이 파일을 설치한 패키지. 결과는 curl 이 아니라 curl-minimal-버전...",
      PRE + "true",
-     [chk('파일이 있다', '[ -s /tmp/q3.txt ]'), chk('curl-minimal 패키지가 적혀 있다', 'grep -Eq "^curl-minimal-[0-9]" /tmp/q3.txt')])
+     [chk('파일이 있다', '[ -s /tmp/q3.txt ]'), chk('파일을 소유한 패키지가 적혀 있다', 'grep -Eq "^curl-minimal-[0-9]" /tmp/q3.txt')])
 # 4 ---------------------------------------------------------------
 b.nt('패키지가 둔 설정 파일 찾기', '서버 설정을 바꾸려면 어느 파일이 설정 파일인지 알아야 합니다. 패키지는 자신이 설치한 파일 중 **설정 파일(config)** 을 따로 표시해 둡니다.\n\n`openssl-libs` 패키지가 설치한 **설정 파일만** 보여 줘서 **`/tmp/q4.txt`** 에 저장하세요. (패키지의 모든 파일이 아니라 설정 파일만 나와야 합니다.)',
      '`rpm -q` 에 이 패키지의 파일을 나열하는 옵션이 여러 개 있습니다. 전체 파일(l)이 아니라 설정 파일(config)만 고르는 옵션이 따로 있습니다. `rpm --help | grep -i config` 로 찾을 수 있습니다.',
      "rpm -qc openssl-libs > /tmp/q4.txt\ncat /tmp/q4.txt\n\n# -qc: 설정 파일만(c = config), -ql: 모든 파일(l = list). /etc/pki/tls/openssl.cnf 같은 파일이 나온다",
      PRE + "true",
-     [chk('파일이 있다', '[ -s /tmp/q4.txt ]'), chk('openssl.cnf 가 있다', 'grep -qx /etc/pki/tls/openssl.cnf /tmp/q4.txt'), chk('설정 파일만 있다 (/usr 아래 파일 없음)', '! grep -q "^/usr" /tmp/q4.txt')])
+     [chk('파일이 있다', '[ -s /tmp/q4.txt ]'), chk('설정 파일이 있다', 'grep -qx /etc/pki/tls/openssl.cnf /tmp/q4.txt'), chk('설정 파일만 있다', '! grep -q "^/usr" /tmp/q4.txt')])
 # 5 ---------------------------------------------------------------
 b.choice('설치할 패키지 이름을 모를 때', '웹 서버를 설치해야 하는데, 패키지의 정확한 이름을 모릅니다. (저장소에 닿을 수 있는 서버라고 합시다. 이 실습 서버는 인터넷이 막혀 있을 수 있어 읽기 문제로 풉니다.)\n\n이름을 찾는 가장 알맞은 첫 단계는 무엇일까요?',
          '`dnf search` 는 이름과 요약 설명에서 키워드를 찾습니다. `info` 는 이름을 알 때 상세 정보를 봅니다.',
@@ -65,7 +65,7 @@ b.nt('누가 무엇을 지웠는지: dnf history', '동료가 서버에서 `vim-
      '`dnf history` (또는 `dnf history list`) 로 목록을 보면 Command line 과 Action(s) 열이 있습니다. 지운 작업의 ID 를 찾아 `dnf history info ID` 로 상세를 봅니다.',
      "dnf history list\nID=$(dnf history list | awk '/remove/{print $1; exit}')\ndnf history info $ID > /tmp/q10.txt\ncat /tmp/q10.txt\n\n# list 는 ID·명령·시각·작업을 요약, info ID 는 Packages Altered 에 Removed vim-minimal... 처럼 무엇이 바뀌었는지 보여 준다",
      PRE + "dnf remove -y vim-minimal >/dev/null 2>&1; true",
-     [chk('파일이 있다', '[ -s /tmp/q10.txt ]'), chk('트랜잭션 상세(Transaction ID)다', 'grep -q "^Transaction ID" /tmp/q10.txt'), chk('vim-minimal 제거가 적혀 있다', 'grep -Eq "Removed +vim-minimal" /tmp/q10.txt')])
+     [chk('파일이 있다', '[ -s /tmp/q10.txt ]'), chk('트랜잭션 상세 출력이다', 'grep -q "^Transaction ID" /tmp/q10.txt'), chk('vim-minimal 제거가 적혀 있다', 'grep -Eq "Removed +vim-minimal" /tmp/q10.txt')])
 # 11 --------------------------------------------------------------
 b.order('패키지를 안전하게 지우는 순서', '운영 서버에서 패키지 하나를 지우는 안전한 흐름입니다. 카드를 알맞은 순서로 놓으세요. (먼저 대상이 설치돼 있는지부터 확인합니다)',
         '\'조회만 하는 단계\'와 \'실제로 바꾸는 단계\'로 나눠 보세요. 바꾸기 전에 해야 할 것들이 앞에 옵니다.',

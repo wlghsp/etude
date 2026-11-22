@@ -41,12 +41,12 @@ b.nt('replica 를 primary 에 연결하기', 'replica(`/tmp/r2/mysql.sock`)가 p
 b.nt('primary 의 변경이 replica 로 따라온다', '복제가 연결된 상태입니다. **primary** 의 `shop.t` 에 `(2, \'b\')` 를 INSERT 하고, 잠시 뒤 **replica** 에서 `id=2` 행의 `v` 값을 읽어 `/tmp/rep.txt` 에 저장하세요. (값만)',
      '쓰기는 primary 소켓, 읽기는 replica 소켓입니다. 복제는 거의 즉시 따라오지만 읽기 전에 1~2초 기다려도 됩니다.',
      P + " -e \"INSERT INTO shop.t VALUES (2,'b')\"\nsleep 1\n" + R + " -N -e 'SELECT v FROM shop.t WHERE id=2' > /tmp/rep.txt\ncat /tmp/rep.txt\n\n# replica 에는 직접 쓰지 않고 primary 에만 쓴다. 읽기 분산용으로 replica 를 쓴다",
-     CONF62, [chk('replica 에서 b 를 읽었다', '[ "$(cat /tmp/rep.txt)" = b ]'), chk('primary 에도 행이 있다', '[ "$(' + P + " -N -e 'SELECT COUNT(*) FROM shop.t WHERE id=2')\" = 1 ]")])
+     CONF62, [chk('replica 에서 값을 읽었다', '[ "$(cat /tmp/rep.txt)" = b ]'), chk('primary 에도 행이 있다', '[ "$(' + P + " -N -e 'SELECT COUNT(*) FROM shop.t WHERE id=2')\" = 1 ]")])
 # 4
 b.nt('복제가 멈췄다: 오류 읽기', '복제 중이던 replica 의 SQL 스레드가 멈췄다는 알림이 왔습니다. replica(`/tmp/r2/mysql.sock`)의 `SHOW SLAVE STATUS\\G` 를 보고 아래를 저장하세요. (값만)\n- `/tmp/sql.txt` : `Slave_SQL_Running` 값\n- `/tmp/errno.txt` : `Last_SQL_Errno` (마지막 SQL 오류 번호)',
      '`SHOW SLAVE STATUS\\G` 출력에서 `grep` 으로 해당 줄만 고르고 `sed \'s/.*: //\'` 로 값만 남길 수 있습니다. 오류 번호가 무엇을 뜻하는지는 `Last_SQL_Error` 줄에 풀이가 있습니다.',
      R + " -e 'SHOW SLAVE STATUS\\G' | grep -E 'Last_SQL_Err|Slave_SQL_Running'\n" + SS('Slave_SQL_Running') + " > /tmp/sql.txt\n" + SS('Last_SQL_Errno') + " > /tmp/errno.txt\ncat /tmp/sql.txt /tmp/errno.txt\n\n# SQL_Running=No, 오류 1062(Duplicate entry): primary 의 INSERT 를 적용하려는데 replica 에 같은 키가 이미 있다",
-     FAIL62, [chk('SQL 스레드가 멈춰 있다', '[ "$(cat /tmp/sql.txt)" = No ]'), chk('오류 번호가 1062 다', '[ "$(cat /tmp/errno.txt)" = 1062 ]')])
+     FAIL62, [chk('SQL 스레드가 멈춰 있다', '[ "$(cat /tmp/sql.txt)" = No ]'), chk('오류 번호가 맞다', '[ "$(cat /tmp/errno.txt)" = 1062 ]')])
 # 5
 b.nt('skip 하지 않고 원인을 없애 복구하기', '앞 문제의 원인은 누군가 replica 에 `(3, \'r\')` 를 **직접 넣어** 두어서, primary 의 `(3, \'p\')` INSERT 가 중복으로 실패한 것입니다. 오류를 건너뛰는(skip) 방법도 있지만, 그러면 replica 의 `id=3` 이 primary 와 **다른 값(`r`)** 으로 남습니다.\n\nreplica 에서 **원인이 된 행을 정리**해 멈춘 이벤트가 정상 적용되도록 하고 복제를 다시 시작하세요. 끝나면 replica 의 `id=3` 값이 primary 와 같은 `p` 이고 두 스레드가 모두 `Yes` 여야 합니다.',
      '멈춘 이벤트가 왜 실패했는지, replica 쪽에서 무엇이 걸림돌인지 보세요. 걸림돌을 없앤 뒤 멈춘 스레드를 다시 돌리면 같은 이벤트를 다시 적용합니다.',
@@ -56,7 +56,7 @@ b.nt('skip 하지 않고 원인을 없애 복구하기', '앞 문제의 원인�
 b.nt('연결 자체가 안 된다: IO 스레드 오류', '이번에는 replica 의 **IO 스레드**(primary 에서 binlog 를 받아 오는 쪽)가 `Yes` 가 아닙니다. `SHOW SLAVE STATUS\\G` 의 `Last_IO_Errno` (IO 스레드의 마지막 오류 번호)를 `/tmp/io.txt` 에 저장하세요. 그런 다음 원인을 고쳐서(복제 계정 `repl` 의 올바른 비밀번호는 `replpw`) 두 스레드가 모두 `Yes` 가 되게 하세요.',
      '오류 번호는 `Last_IO_Errno` 줄에 있습니다. 연결 정보 중 틀린 항목만 바꿀 수 있고, 바꾸기 전에 스레드를 멈춰야 합니다.',
      SS('Last_IO_Errno') + " > /tmp/io.txt\ncat /tmp/io.txt\n" + R + " -e \"STOP SLAVE; CHANGE MASTER TO MASTER_PASSWORD='replpw'; START SLAVE\"\nsleep 2\n" + R + " -e 'SHOW SLAVE STATUS\\G' | grep -E 'Running'\n\n# 1045(Access denied): 계정·비밀번호 문제. 계정이 맞는지(primary 에서 SHOW GRANTS), 호스트 부분이 맞는지도 같이 본다",
-     BADPW62, [chk('IO 오류 번호가 1045 다', '[ "$(cat /tmp/io.txt)" = 1045 ]'), chk('IO 스레드가 Yes 다', '[ "$(' + SS('Slave_IO_Running') + ')" = Yes ]'), chk('SQL 스레드가 Yes 다', '[ "$(' + SS('Slave_SQL_Running') + ')" = Yes ]'), chk('데이터가 따라왔다', '[ "$(' + R + " -N -e 'SELECT COUNT(*) FROM shop.t')\" = 1 ]")])
+     BADPW62, [chk('IO 오류 번호가 맞다', '[ "$(cat /tmp/io.txt)" = 1045 ]'), chk('IO 스레드가 Yes 다', '[ "$(' + SS('Slave_IO_Running') + ')" = Yes ]'), chk('SQL 스레드가 Yes 다', '[ "$(' + SS('Slave_SQL_Running') + ')" = Yes ]'), chk('데이터가 따라왔다', '[ "$(' + R + " -N -e 'SELECT COUNT(*) FROM shop.t')\" = 1 ]")])
 # 7
 b.choice('Seconds_Behind_Master 가 NULL', 'replica 에서 `SHOW SLAVE STATUS` 를 봤더니 `Seconds_Behind_Master: NULL` 입니다. 가장 알맞은 해석은?', '0 과 NULL 이 각각 무엇을 뜻하는지 비교해 보세요.',
          ['복제가 멈춰 있어 측정할 수 없다', '지연이 전혀 없다', '지연이 너무 커서 표시를 못 한다', 'replica 가 primary 보다 앞서 있다'], 0,
