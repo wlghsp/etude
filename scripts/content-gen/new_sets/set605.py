@@ -43,7 +43,7 @@ b.nt('브리지 만들기 명령', '`ip` 명령으로 브리지 `br0` 를 **만�
 b.nt('포트를 브리지에 넣기 명령', '관리용 접속과 무관한 **두 번째 물리 NIC `eth1`** 을 브리지 `br0` 의 포트로 넣는 `ip` 명령 한 줄을 `/tmp/br_port.txt` 에 적으세요.',
      '링크 하위 명령에서 장치의 마스터(상위 장치)를 정하는 옵션이 있습니다.',
      "echo 'ip link set eth1 master br0' > /tmp/br_port.txt\ncat /tmp/br_port.txt\n\n# 서버로 접속 중인 NIC(eth0)를 이렇게 바로 넣으면 IP 가 사라져 접속이 끊긴다. 먼저 콘솔이나 두 번째 NIC 로 접속한 상태에서 하거나 iface-bridge 로 되돌릴 수 있게 한다",
-     S105, [chk('eth1 을 br0 의 포트로 넣는다', 'grep -Eq "^[[:space:]]*(sudo )?ip( -4)? link set( dev)? eth1 master br0( up)?[[:space:]]*$" /tmp/br_port.txt')])
+     S105, joined('/tmp/br_port.txt', [chk('eth1 을 br0 의 포트로 넣는다', 'grep -Eq "^[[:space:]]*(sudo )?ip( -4)? link set( dev)? eth1 master br0( up)?[[:space:]]*$" /tmp/br_port.txt')]))
 b.nt('VM 의 NIC 를 브리지로', '`/tmp/vm_net.xml` 은 VM 의 `<interface>` 부분입니다. 지금은 libvirt 의 `default` 네트워크(NAT)를 씁니다. 이 VM 이 **브리지 `br0` 에 직접** 붙도록 `type` 을 `bridge` 로 바꾸고 `<source>` 가 브리지를 가리키게 고치세요. (`<model type=\'virtio\'/>` 는 그대로)',
      '`interface` 의 `type` 속성과 `source` 요소의 속성 이름이 둘 다 바뀝니다. 네트워크 이름이 아니라 브리지 이름을 적습니다.',
      "sed -i \"s:<interface type='network'>:<interface type='bridge'>:; s:<source network='default'/>:<source bridge='br0'/>:\" /tmp/vm_net.xml\ncat /tmp/vm_net.xml\n\n# 이렇게 하면 VM 이 호스트와 같은 대역의 IP 를 받는다(외부 DHCP). NAT(default)와 달리 외부에서 VM 으로 직접 접속할 수 있다",

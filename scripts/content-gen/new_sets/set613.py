@@ -25,7 +25,7 @@ b.nt('VF 주소 찾기', '`/tmp/lspci.log` 는 `lspci` 의 출력입니다. SR-I
 b.nt('VF 만들기', '물리 NIC `eth1` 에서 VF 를 **4 개 만들려면** sysfs 의 `sriov_numvfs` 파일에 4 를 써야 합니다. 이 동작을 하는 명령 한 줄을 `/tmp/vf_create.txt` 에 적으세요. (실행하지 않습니다. 경로는 `/sys/class/net/eth1/device/` 아래입니다)',
      '문자열을 출력해 파일에 쓰는 일반 쉘 명령이면 됩니다.',
      "echo 'echo 4 > /sys/class/net/eth1/device/sriov_numvfs' > /tmp/vf_create.txt\ncat /tmp/vf_create.txt\n\n# 이미 0 이 아닌 값이면 먼저 0 으로 되돌린 뒤 바꿔야 한다. 장치·드라이버가 SR-IOV 를 지원해야 하고 BIOS 에서 켜져 있어야 한다",
-     S113, [chk('sriov_numvfs 에 4 를 쓴다', 'grep -Eq "(echo|printf)[[:space:]]+[\\"\']?4[\\"\']?[[:space:]]*(>|\\\\|[[:space:]]*(sudo[[:space:]]+)?tee[[:space:]]+)[[:space:]]*/sys/class/net/eth1/device/sriov_numvfs([[:space:]]|$|[\\"\'])" /tmp/vf_create.txt')])
+     S113, joined('/tmp/vf_create.txt', [chk('sriov_numvfs 에 4 를 쓴다', 'grep -Eq "(echo|printf)[[:space:]]+[\\"\']?4[\\"\']?[[:space:]]*(>|\\\\|[[:space:]]*(sudo[[:space:]]+)?tee[[:space:]]+)[[:space:]]*/sys/class/net/eth1/device/sriov_numvfs([[:space:]]|$|[\\"\'])" /tmp/vf_create.txt'), chk('주석이 아닌 명령이 한 줄이다', '[ "$(grep -cvE "^[[:space:]]*(#|$)" /tmp/vf_create.txt)" = 1 ]')]))
 b.choice('SR-IOV 의 이점', '가상 NIC(virtio)와 비교해 SR-IOV VF 를 VM 에 직접 주는 방식의 주된 이점은?', '패킷이 호스트의 가상 스위치를 거치는지 생각해 보세요.',
          ['호스트 스위치를 거치지 않아 지연과 CPU 부담이 적다', 'VM 을 다른 호스트로 옮기기가 오히려 더 쉬워진다', '물리 NIC 가 없는 서버에서도 네트워크를 쓸 수 있다', '한 VF 하나를 여러 VM 이 동시에 나눠 쓸 수 있다'], 0,
          'VF 는 하드웨어가 직접 처리해 호스트의 브리지·가상 스위치를 건너뛰므로 지연과 CPU 사용이 줄어듭니다. 대신 VM 이동이 어렵고 VF 하나는 VM 하나에만 줄 수 있으며 물리 NIC 가 반드시 필요합니다.')

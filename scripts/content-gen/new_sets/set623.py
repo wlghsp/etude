@@ -37,7 +37,7 @@ b.nt('필요한 최소 호스트 수', '같은 프로파일의 장애 도메인�
 b.nt('프로파일 만들기', '이름이 `ec42` 이고 **k=4, m=2** 인 이레이저 코드 프로파일을 만드는 `ceph` 명령 한 줄을 `/tmp/ec_cmd.txt` 에 적으세요. (실행하지 않습니다)',
      '`ceph osd erasure-code-profile` 의 하위 명령으로 이름과 `키=값` 들을 줍니다.',
      "echo 'ceph osd erasure-code-profile set ec42 k=4 m=2' > /tmp/ec_cmd.txt\ncat /tmp/ec_cmd.txt\n\n# 프로파일은 풀을 만들 때 고정되어 나중에 바꿀 수 없다. crush-failure-domain=host 는 기본값이다. 풀 생성: ceph osd pool create 풀이름 erasure ec42",
-     S123, [chk('프로파일을 k=4, m=2 로 만든다', r'''grep -E "^[[:space:]]*(sudo )?ceph osd erasure-code-profile set ec42( |$)" /tmp/ec_cmd.txt | grep -E "(^|[[:space:]])['\\\"]?k=4['\\\"]?([[:space:]]|$)" | grep -Eq "(^|[[:space:]])['\\\"]?m=2['\\\"]?([[:space:]]|$)"''')])
+     S123, joined('/tmp/ec_cmd.txt', [chk('프로파일을 k=4, m=2 로 만든다', r'''grep -E "^[[:space:]]*(sudo )?ceph osd erasure-code-profile set ec42( |$)" /tmp/ec_cmd.txt | grep -E "(^|[[:space:]])['\\\"]?k=4['\\\"]?([[:space:]]|$)" | grep -Eq "(^|[[:space:]])['\\\"]?m=2['\\\"]?([[:space:]]|$)"''')]))
 b.choice('복제를 쓸 때', '3복제와 이레이저 코딩 중 **작은 임의 쓰기가 많은 VM 디스크(RBD)** 풀에 일반적으로 더 알맞은 것은?', '이레이저 코딩은 쓰기 때 조각을 다시 계산해야 합니다.',
          ['복제: 쓰기 경로가 단순해 작은 쓰기에 유리하다', '이레이저 코딩: 용량 효율이 높아서 항상 더 빠르다', '둘은 어떤 쓰기 패턴에서도 성능이 완전히 같다', '이레이저 코딩만 RBD 디스크를 지원하고 복제는 못 쓴다'], 0,
          '복제는 쓰기를 여러 OSD 에 그대로 복사하므로 작은 쓰기와 지연 민감한 워크로드에 유리합니다. EC 는 용량 효율이 좋지만 쓰기 시 조각 재계산과 CPU 비용이 있고 RBD 에서는 별도 설정(overwrites)이 필요합니다.')

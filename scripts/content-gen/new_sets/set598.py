@@ -53,7 +53,7 @@ b.nt('활성화되지 않은 LV', '`/tmp/lvs_state.log` 는 `lvs` 출력입니�
 b.nt('LV 활성화 명령 적기', '`vg0` 의 비활성 LV `data` 를 활성화하는 `lvchange` 명령 한 줄을 `/tmp/activate.txt` 에 적으세요. (샌드박스에는 LVM 이 없어 실행하지 않습니다)',
      '대상은 `VG명/LV명` 으로 적고, 상태를 바꾸는 옵션은 activate 의 약자입니다.',
      "echo 'lvchange -ay vg0/data' > /tmp/activate.txt\ncat /tmp/activate.txt\n\n# VG 가 partial 이면 거부될 수 있다. 데이터 보호가 우선이고 누락 PV 를 먼저 복구한다. 급하면 --activationmode partial 이 있으나 일부 데이터를 읽지 못할 수 있다",
-     S98, [chk('명령과 대상이 맞다', 'grep -Eq "^[[:space:]]*(sudo )?lvchange( .*)?[ /]vg0/data( .*)?$" /tmp/activate.txt'), chk('활성화(y) 옵션이 있다', 'grep -Eq -- "(-a[ ]?y|--activate[= ]y)( |$)" /tmp/activate.txt')])
+     S98, joined('/tmp/activate.txt', [chk('명령과 대상이 맞다', 'grep -Eq "^[[:space:]]*(sudo )?lvchange( .*)?[ /]vg0/data( .*)?$" /tmp/activate.txt'), chk('활성화(y) 옵션이 있다', 'grep -Eq -- "(-a[ ]?y|--activate[= ]y)( |$)" /tmp/activate.txt')]))
 b.nt('성능 저하 RAID', '`/tmp/boot_md.log` 는 서버를 재부팅한 뒤의 `/proc/mdstat` 입니다. 상태 표기 `[2/1] [U_]` 는 디스크 2 개 중 1 개만 동작합니다. **남아 있는 디스크의 이름**(`sdX1` 형태의 이름, 대괄호 번호 제외)을 `/tmp/alive.txt` 에 저장하세요.',
      '`md0` 줄에서 `raid1` 뒤에 나오는 장치 이름입니다.',
      "cat /tmp/boot_md.log\ngrep '^md0' /tmp/boot_md.log | grep -o 'sd[a-z0-9]*\\[[0-9]*\\]' | cut -d'[' -f1 > /tmp/alive.txt\ncat /tmp/alive.txt\n\n# 미러 한쪽이 빠져 중복이 없다. 나머지 한 디스크가 고장나면 데이터를 잃으니 먼저 백업을 확인하고 새 디스크를 --add 해 재구축한다. auto-read-only 는 처음 쓰기 전까지 읽기 전용이라는 뜻이다",

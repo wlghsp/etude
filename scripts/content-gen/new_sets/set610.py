@@ -40,11 +40,11 @@ b.nt('디스크를 기다리는 VM', '같은 `/tmp/top_vms.log` 에서 **iowait(
 b.nt('호스트에서 VM 의 디스크 통계', '호스트에서 VM `db01` 의 **블록 장치 통계**만 보는 `virsh domstats` 명령 한 줄을 `/tmp/domstats_block.txt` 에 적으세요. (실행하지 않습니다)',
      '통계 하위 명령에 보고 싶은 그룹을 옵션으로 줍니다. 그룹 이름은 장치 종류와 같습니다.',
      "echo 'virsh domstats db01 --block' > /tmp/domstats_block.txt\ncat /tmp/domstats_block.txt\n\n# CPU 는 --cpu-total, 메모리는 --balloon, 네트워크는 --interface 로 그룹을 바꿔 본다. 옵션 없이 쓰면 모든 그룹이 나온다",
-     S110, [chk('domstats 를 쓴다', 'grep -Eq "virsh( (-c|--connect)[ =]?[^ ]+)? domstats( |$)" /tmp/domstats_block.txt'), chk('block 그룹이다', 'grep -Eq "(^|[[:space:]])--block([[:space:]]|$)" /tmp/domstats_block.txt'), chk('db01 이다', 'grep -Eq "(^|[[:space:]])db01([[:space:]]|$)" /tmp/domstats_block.txt')])
+     S110, joined('/tmp/domstats_block.txt', [chk('domstats 를 쓴다', 'grep -Eq "virsh( (-c|--connect)[ =]?[^ ]+)? domstats( |$)" /tmp/domstats_block.txt'), chk('block 그룹이다', 'grep -Eq "(^|[[:space:]])--block([[:space:]]|$)" /tmp/domstats_block.txt'), chk('db01 이다', 'grep -Eq "(^|[[:space:]])db01([[:space:]]|$)" /tmp/domstats_block.txt'), chk('주석이 아닌 명령이 한 줄이다', '[ "$(grep -cvE "^[[:space:]]*(#|$)" /tmp/domstats_block.txt)" = 1 ]')]))
 b.nt('디스크 입출력 제한', '`db01` 의 디스크 `vda` 가 호스트 스토리지를 독점하지 않도록 **초당 총 입출력 수를 500 으로 제한**하는 `virsh` 명령 한 줄을 `/tmp/iotune.txt` 에 적으세요.',
      '장치 입출력 튜닝 하위 명령이 있습니다. VM, 장치 이름 다음에 제한 종류와 값을 줍니다.',
      "echo 'virsh blkdeviotune db01 vda --total-iops-sec 500' > /tmp/iotune.txt\ncat /tmp/iotune.txt\n\n# 옵션 없이 쓰면 현재 제한을 보여 준다. 제한은 다른 VM 을 보호하는 장치지만 너무 낮으면 그 VM 이 느려진다. --live 와 --config 로 반영 범위를 정한다",
-     S110, [chk('입출력 제한 명령을 db01 에 건다', 'grep -Eq "virsh( (-c|--connect)[ =]?[^ ]+)? blkdeviotune db01( |$)" /tmp/iotune.txt'), chk('vda 장치다', 'grep -Eq "blkdeviotune db01( .*)? vda( |$)" /tmp/iotune.txt'), chk('총 IOPS 를 500 으로', 'grep -Eq -- "--total-iops-sec[ =]500( |$)" /tmp/iotune.txt')])
+     S110, joined('/tmp/iotune.txt', [chk('입출력 제한 명령을 db01 에 건다', 'grep -Eq "virsh( (-c|--connect)[ =]?[^ ]+)? blkdeviotune db01( |$)" /tmp/iotune.txt'), chk('vda 장치다', 'grep -Eq "blkdeviotune db01( .*)? vda( |$)" /tmp/iotune.txt'), chk('총 IOPS 를 500 으로', 'grep -Eq -- "--total-iops-sec[ =]500( |$)" /tmp/iotune.txt'), chk('주석이 아닌 명령이 한 줄이다', '[ "$(grep -cvE "^[[:space:]]*(#|$)" /tmp/iotune.txt)" = 1 ]')]))
 b.nt('balloon 현재 메모리', '`/tmp/balloon.log` 는 `virsh domstats --balloon` 의 출력입니다. 값의 단위는 KiB 입니다. **현재 VM 에 주어진 메모리(`balloon.current`)를 MiB 로** 환산해 숫자만 `/tmp/mem_mib.txt` 에 저장하세요.',
      '`=` 뒤의 숫자를 1024 로 나눕니다.',
      "grep 'balloon.current' /tmp/balloon.log | awk -F= '{print $2/1024}' > /tmp/mem_mib.txt\ncat /tmp/mem_mib.txt\n\n# maximum(4096 MiB)보다 current 가 작은 것은 balloon 이 호스트로 메모리를 돌려받은 상태다. 게스트 안에서 메모리가 빠듯해져 스왑이 늘면 느려진다",

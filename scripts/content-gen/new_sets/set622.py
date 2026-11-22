@@ -39,11 +39,11 @@ b.nt('개별 지정된 사용자', '`/tmp/getfacl.log` 는 `getfacl shared` 의 
 b.nt('사용자에게 권한 주기', '디렉터리 `shared` 에 사용자 `han` 이 **읽기와 쓰기**를 할 수 있도록 ACL 항목을 **추가하는** `setfacl` 명령 한 줄을 `/tmp/set_acl.txt` 에 적으세요. (실행하지 않습니다)',
      '항목을 추가하거나 수정하는 옵션이 있습니다. 대상은 `u:이름:권한` 형태입니다.',
      "echo 'setfacl -m u:han:rw shared' > /tmp/set_acl.txt\ncat /tmp/set_acl.txt\n\n# 권한 문자는 r, w, x 의 조합이다. 디렉터리에서 안으로 들어가려면 x 도 필요하다. 설정 후 ls -l 에서 권한 끝에 + 가 붙으면 ACL 이 있다는 표시다",
-     S122, [chk('han 에게 읽기·쓰기를 준다', 'grep -Eq "^[[:space:]]*(sudo )?setfacl( --modify|[[:space:]]-m)[ =]?(u|user):han:rw-?[[:space:]]+shared[[:space:]]*$" /tmp/set_acl.txt')])
+     S122, joined('/tmp/set_acl.txt', [chk('han 에게 읽기·쓰기를 준다', 'grep -Eq "^[[:space:]]*(sudo )?setfacl( --modify|[[:space:]]-m)[ =]?(u|user):han:rw-?[[:space:]]+shared[[:space:]]*$" /tmp/set_acl.txt')]))
 b.nt('새 파일에 상속되는 ACL', '디렉터리 `/srv/shared` 안에 **앞으로 만들어질 파일과 디렉터리에도** 그룹 `ops` 가 **읽기와 실행**을 하도록 하는 `setfacl` 명령 한 줄을 `/tmp/default_acl.txt` 에 적으세요. 이미 있는 파일이 아니라 새로 생길 것에 대한 규칙입니다.',
      '"기본(default)" ACL 을 지정하는 옵션이 있습니다. 앞의 문제와 다른 점은 그것뿐입니다.',
      "echo 'setfacl -d -m g:ops:rx /srv/shared' > /tmp/default_acl.txt\ncat /tmp/default_acl.txt\n\n# -d 없이 건 ACL 은 지금 있는 대상에만 적용된다. 기본 ACL 은 getfacl 에서 default: 로 시작하는 줄로 보이고 새 항목이 만들어질 때 상속된다",
-     S122, [chk('기본 ACL 로 ops 에게 rx 를 준다', r'''grep -E "^[[:space:]]*(sudo )?setfacl[[:space:]]" /tmp/default_acl.txt | grep -E -- "(^|[[:space:]])(-[A-Za-z]*d[A-Za-z]*|--default)([[:space:]]|$)|[[:space:]=](d|default):" | grep -E -- "(^|[[:space:]])(-[A-Za-z]*m[A-Za-z]*|--modify)([[:space:]=]|$)" | grep -E "(g|group):ops:r-?x([[:space:]]|$)" | grep -Eq "[[:space:]]/srv/shared[[:space:]]*$"''')])
+     S122, joined('/tmp/default_acl.txt', [chk('기본 ACL 로 ops 에게 rx 를 준다', r'''grep -E "^[[:space:]]*(sudo )?setfacl[[:space:]]" /tmp/default_acl.txt | grep -E -- "(^|[[:space:]])(-[A-Za-z]*d[A-Za-z]*|--default)([[:space:]]|$)|[[:space:]=](d|default):" | grep -E -- "(^|[[:space:]])(-[A-Za-z]*m[A-Za-z]*|--modify)([[:space:]=]|$)" | grep -E "(g|group):ops:r-?x([[:space:]]|$)" | grep -Eq "[[:space:]]/srv/shared[[:space:]]*$"''')]))
 b.nt('한도를 넘은 사용자', '`/tmp/repquota.log` 는 `repquota` 의 사용자 쿼터 보고서입니다. 사용자 이름 다음 두 글자 중 **첫 글자가 `+`** 이면 블록 사용량이 **소프트 한도를 넘었다**는 뜻입니다. 소프트 한도를 넘은 사용자의 **이름**을 한 줄에 하나씩 `/tmp/over_quota.txt` 에 저장하세요. (이름만)',
      '사용자 이름 바로 뒤의 두 글자 표시를 보세요. 한도를 넘지 않으면 `-` 입니다.',
      "grep -E '^[a-z]+ +[+-]' /tmp/repquota.log | awk '$2 ~ /^\\+/ {print $1}' > /tmp/over_quota.txt\ncat /tmp/over_quota.txt\n\n# lee 는 소프트 한도 204800 을 넘은 230000 이고 유예 기간(grace) 6일이 남았다. 이 기간이 지나면 하드 한도처럼 더 쓸 수 없다",

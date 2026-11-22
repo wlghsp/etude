@@ -40,11 +40,11 @@ b.nt('바탕 이미지 찾기', '같은 `qemu-img info` 출력에서 이 이미�
 b.nt('스냅샷 만들기 명령', '업그레이드 전에 VM `web01` 의 상태를 되돌릴 수 있도록 **이름 `before-patch` 인 스냅샷**을 만드는 `virsh` 명령 한 줄을 `/tmp/snap_create.txt` 에 적으세요. (샌드박스에는 libvirt 가 없어 실행하지 않습니다)',
      '스냅샷을 이름과 함께 간단히 만드는 하위 명령이 있습니다.',
      "echo 'virsh snapshot-create-as web01 before-patch' > /tmp/snap_create.txt\ncat /tmp/snap_create.txt\n\n# --disk-only 를 붙이면 메모리 상태 없이 디스크만 외부 스냅샷으로 만든다. 메모리를 포함하면 되돌릴 때 실행 상태까지 복원된다",
-     S104, [chk('스냅샷 생성 명령이다', 'grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? snapshot-create-as( |$)" /tmp/snap_create.txt && grep -qw web01 /tmp/snap_create.txt && grep -qw before-patch /tmp/snap_create.txt')])
+     S104, joined('/tmp/snap_create.txt', [chk('스냅샷 생성 명령이다', 'grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? snapshot-create-as( |$)" /tmp/snap_create.txt && grep -qw web01 /tmp/snap_create.txt && grep -qw before-patch /tmp/snap_create.txt'), chk('주석이 아닌 명령이 한 줄이다', '[ "$(grep -cvE "^[[:space:]]*(#|$)" /tmp/snap_create.txt)" = 1 ]')]))
 b.nt('스냅샷으로 되돌리기 명령', '패치가 실패해 VM `web01` 을 앞에서 만든 `before-patch` 스냅샷 상태로 **되돌리는** `virsh` 명령 한 줄을 `/tmp/snap_revert.txt` 에 적으세요.',
      '스냅샷 하위 명령 중 되돌리는 것을 고르고, 도메인과 스냅샷 이름을 차례로 적습니다.',
      "echo 'virsh snapshot-revert web01 before-patch' > /tmp/snap_revert.txt\ncat /tmp/snap_revert.txt\n\n# 되돌리면 그 시점 이후의 변경은 사라진다. 필요한 데이터는 먼저 꺼내 둔다. 외부(디스크 전용) 스냅샷은 되돌리기가 제한될 수 있어 만들 때 방식을 정한다",
-     S104, [chk('되돌리기 명령이다', 'grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? snapshot-revert( .*)? web01( .*)? before-patch( .*)?$" /tmp/snap_revert.txt')])
+     S104, joined('/tmp/snap_revert.txt', [chk('되돌리기 명령이다', 'grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? snapshot-revert( .*)? web01( .*)? before-patch( .*)?$" /tmp/snap_revert.txt')]))
 b.nt('이미지 확장과 형식 변환 명령', '`qemu-img` 로 두 가지를 하려 합니다. 명령을 각각 한 줄씩 `/tmp/img_cmds.txt` 에 적으세요. (두 줄, 샌드박스에는 qemu-img 가 없어 실행하지 않습니다)\n1. `disk.qcow2` 의 가상 크기를 **10GiB 더 늘리기**\n2. `disk.raw`(raw 형식)를 **qcow2 형식의 `disk.qcow2`** 로 변환',
      '크기 변경은 resize 하위 명령에 증가량을 `+` 로 줍니다. 변환은 convert 하위 명령에 원본 형식과 출력 형식을 옵션으로 줍니다.',
      "printf '%s\\n' 'qemu-img resize disk.qcow2 +10G' 'qemu-img convert -f raw -O qcow2 disk.raw disk.qcow2' > /tmp/img_cmds.txt\ncat /tmp/img_cmds.txt\n\n# resize 만으로는 이미지만 커지고 게스트 안의 파티션·파일시스템은 그대로다. 게스트에서 growpart 와 resize2fs 로 확장해야 한다. 줄일 때는 데이터 손상 위험이 커 반드시 파일시스템을 먼저 줄이고 백업한다",

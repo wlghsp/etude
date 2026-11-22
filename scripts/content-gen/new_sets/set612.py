@@ -47,7 +47,7 @@ b.nt('현재 큐 개수 읽기', '`/tmp/ethtool_l.log` 는 게스트에서 본 `
 b.nt('게스트의 큐를 늘리는 명령', '게스트 안에서 `eth0` 의 Combined 큐 수를 **4 로 바꾸는** `ethtool` 명령 한 줄을 `/tmp/set_queues.txt` 에 적으세요. (실행하지 않습니다)',
      '큐(채널) 설정은 ethtool 매뉴얼의 Channel 항목에서 찾아 보세요.',
      "echo 'ethtool -L eth0 combined 4' > /tmp/set_queues.txt\ncat /tmp/set_queues.txt\n\n# 호스트에서 VM 의 NIC 에 queues 를 지정해 둬야 4 까지 올릴 수 있다. 재부팅하면 풀리므로 영구 설정은 네트워크 설정 파일에 넣는다",
-     S112, [chk('eth0 의 큐를 4 로 바꾼다', 'grep -Eq "^[[:space:]]*(sudo )?ethtool( --set-channels| -L) eth0 combined 4[[:space:]]*$" /tmp/set_queues.txt')])
+     S112, joined('/tmp/set_queues.txt', [chk('eth0 의 큐를 4 로 바꾼다', 'grep -Eq "^[[:space:]]*(sudo )?ethtool( --set-channels| -L) eth0 combined 4[[:space:]]*$" /tmp/set_queues.txt')]))
 b.nt('NIC XML 을 virtio·멀티큐로', '`/tmp/vm_net.xml` 의 NIC 는 지금 에뮬레이션 모델입니다. **모델을 `virtio` 로 바꾸고**, `<model>` 줄 바로 아래에 **호스트 커널에서 패킷을 처리(vhost)하며 큐를 4개 쓰는** `<driver>` 요소를 추가하세요.',
      '`driver` 요소에는 이름과 큐 수 속성이 있습니다. 이름은 호스트 커널에서 패킷을 처리하는 모듈과 관련됩니다.',
      "sed -i \"s:<model type='e1000'/>:<model type='virtio'/>:\" /tmp/vm_net.xml\nsed -i \"/<model type='virtio'\\/>/a\\\\      <driver name='vhost' queues='4'/>\" /tmp/vm_net.xml\ncat /tmp/vm_net.xml\n\n# queues 를 쓰려면 모델이 virtio 여야 한다. 게스트는 ethtool -L 로 큐를 늘려야 실제로 쓴다",
@@ -55,7 +55,7 @@ b.nt('NIC XML 을 virtio·멀티큐로', '`/tmp/vm_net.xml` 의 NIC 는 지금 �
 b.nt('vhost-net 확인', '호스트에서 커널 모듈 `vhost_net` 이 **올라와 있는지** 확인하는 명령 한 줄을 `/tmp/vhost_check.txt` 에 적으세요. (모듈 목록을 보는 명령과 이름 검색)',
      '모듈 목록을 보는 명령의 출력을 걸러 이름을 찾으세요.',
      "echo 'lsmod | grep vhost_net' > /tmp/vhost_check.txt\ncat /tmp/vhost_check.txt\n\n# 출력이 없으면 modprobe vhost_net 으로 올린다. /dev/vhost-net 장치가 있어야 libvirt 가 vhost 를 쓴다",
-     S112, [chk('모듈 목록에서 vhost_net 을 찾는다', 'grep -Eq "(lsmod|/proc/modules)" /tmp/vhost_check.txt && grep -Eq "vhost_net" /tmp/vhost_check.txt && ! grep -Eq "grep[^|]* -[a-zA-Z]*[vc]" /tmp/vhost_check.txt')])
+     S112, joined('/tmp/vhost_check.txt', [chk('모듈 목록에서 vhost_net 을 찾는다', 'grep -Eq "(lsmod|/proc/modules)" /tmp/vhost_check.txt && grep -Eq "vhost_net" /tmp/vhost_check.txt && ! grep -Eq "grep[^|]* -[a-zA-Z]*[vc]" /tmp/vhost_check.txt'), chk('주석이 아닌 명령이 한 줄이다', '[ "$(grep -cvE "^[[:space:]]*(#|$)" /tmp/vhost_check.txt)" = 1 ]')]))
 b.choice('e1000 와 virtio', 'VM 의 NIC 모델을 `e1000` 에서 `virtio` 로 바꾸면 보통 어떤 변화가 있나요?', '에뮬레이션은 실제 장치를 흉내 내느라 일을 더 합니다.',
          ['호스트 CPU 사용이 줄고 처리량이 늘지만 게스트에 드라이버가 필요하다', '성능은 같고 게스트에서 보이는 장치 이름만 달라질 뿐이다', '처리량은 늘지만 게스트 OS 를 반드시 새로 설치해야만 한다', '지연은 줄지만 라이브 마이그레이션이 더는 불가능해진다'], 0,
          'virtio 는 가상화에 맞춘 반가상화 장치라 에뮬레이션보다 오버헤드가 작습니다. 최신 리눅스 커널은 드라이버를 기본 포함하고 Windows 는 별도 드라이버가 필요합니다. 마이그레이션은 virtio 로도 문제없이 됩니다.')

@@ -50,7 +50,7 @@ b.nt('브리지 만들고 포트 넣기', 'OVS 브리지 `br0` 를 만들고, �
 b.nt('포트에 VLAN 태그 지정', '이미 있는 포트 `vnet0` 을 VLAN `200` 에 속하게 하는 `ovs-vsctl` 명령 한 줄을 `/tmp/vlan.txt` 에 적으세요.',
      '포트의 속성을 바꾸는 하위 명령이 있습니다. 대상 종류, 이름, `이름=값` 형태로 지정합니다.',
      "echo 'ovs-vsctl set port vnet0 tag=200' > /tmp/vlan.txt\ncat /tmp/vlan.txt\n\n# 태그 200 인 포트끼리만 서로 통신한다. 태그를 지우려면 ovs-vsctl remove port vnet0 tag 200 로 지운다",
-     S111, [chk('vnet0 에 VLAN 200 을 건다', 'grep -Eq "^[[:space:]]*(sudo )?ovs-vsctl set (Port|port) vnet0 tag=200[[:space:]]*$" /tmp/vlan.txt')])
+     S111, joined('/tmp/vlan.txt', [chk('vnet0 에 VLAN 200 을 건다', 'grep -Eq "^[[:space:]]*(sudo )?ovs-vsctl set (Port|port) vnet0 tag=200[[:space:]]*$" /tmp/vlan.txt')]))
 b.nt('VM 의 NIC 를 OVS 로', '`/tmp/vm_net.xml` 은 지금 리눅스 브리지 `br0` 를 쓰는 VM 의 `<interface>` 입니다. libvirt 가 이 NIC 를 **OVS 포트로 만들도록** `<source>` 줄 바로 아래에 NIC 가 붙는 스위치 종류를 `openvswitch` 로 지정하는 줄을 추가하세요. (기존 줄은 그대로)',
      'NIC 가 붙는 가상 스위치의 종류를 알려 주는 요소가 있습니다. 도메인 XML 문서의 `<interface>` 절에서 찾아 보세요.',
      "sed -i \"/<source bridge='br0'\\/>/a\\\\      <virtualport type='openvswitch'/>\" /tmp/vm_net.xml\ncat /tmp/vm_net.xml\n\n# br0 는 OVS 브리지여야 한다. virtualport 가 없으면 libvirt 가 리눅스 브리지로 보고 brctl 방식으로 붙인다",

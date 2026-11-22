@@ -30,7 +30,7 @@ b.nt('읽기 ACL 읽기', '`/tmp/stat.log` 는 `swift stat photos` 의 출력입
 b.nt('공개 읽기 켜기', '컨테이너 `docs` 를 **로그인 없이 누구나 오브젝트를 읽을 수 있게(목록 조회는 제외)** 하는 `swift post` 명령 한 줄을 `/tmp/public.txt` 에 적으세요. (실행하지 않습니다)',
      '`swift post` 에는 읽기 ACL 을 지정하는 옵션이 있고, 익명 읽기를 뜻하는 ACL 값이 있습니다.',
      "echo \"swift post -r '.r:*' docs\" > /tmp/public.txt\ncat /tmp/public.txt\n\n# 목록까지 열려면 .rlistings 를 덧붙인다. 개인정보나 내부 파일이 있는 컨테이너에는 절대 쓰지 않는다. 되돌리려면 -r '' 로 비운다",
-     S119, [chk('swift post 로 읽기 ACL 을 건다', r'''grep -Eq "^[[:space:]]*(sudo )?swift( .*)? post( .*)? (-r|--read-acl)[ =]?['\"]?[.]r:[*]['\"]?( |$)" /tmp/public.txt'''), chk('docs 컨테이너다', 'grep -Eq "(^|[[:space:]])docs([[:space:]]|$)" /tmp/public.txt'), chk('목록 조회는 열지 않았다', '! grep -q rlistings /tmp/public.txt')])
+     S119, joined('/tmp/public.txt', [chk('swift post 로 읽기 ACL 을 건다', r'''grep -Eq "^[[:space:]]*(sudo )?swift( .*)? post( .*)? (-r|--read-acl)[ =]?['\"]?[.]r:[*]['\"]?( |$)" /tmp/public.txt'''), chk('docs 컨테이너다', 'grep -Eq "(^|[[:space:]])docs([[:space:]]|$)" /tmp/public.txt'), chk('목록 조회는 열지 않았다', '! grep -q rlistings /tmp/public.txt'), chk('주석이 아닌 명령이 한 줄이다', '[ "$(grep -cvE "^[[:space:]]*(#|$)" /tmp/public.txt)" = 1 ]')]))
 b.nt('임시 URL 만료 시각', '`/tmp/tempurl.log` 의 URL 끝 `temp_url_expires` 는 만료 시각을 유닉스 시간(초)으로 나타냅니다. 이 시각을 **UTC 의 `YYYY-MM-DD HH:MM:SS` 형식**으로 바꿔 `/tmp/expires.txt` 에 저장하세요.',
      '`=` 뒤의 숫자를 뽑아 날짜로 바꾸는 `date` 옵션이 있습니다. 표준시를 지정하세요.',
      "n=$(grep -o 'temp_url_expires=[0-9]*' /tmp/tempurl.log | cut -d= -f2)\ndate -u -d @$n '+%Y-%m-%d %H:%M:%S' > /tmp/expires.txt\ncat /tmp/expires.txt\n\n# 이 시각이 지나면 URL 은 서명이 맞아도 거부된다. 서명에는 메서드·만료 시각·경로가 들어 있어 바꾸면 무효가 된다",
@@ -38,11 +38,11 @@ b.nt('임시 URL 만료 시각', '`/tmp/tempurl.log` 의 URL 끝 `temp_url_expir
 b.nt('임시 URL 키 설정', '임시 URL 서명에 쓰는 **계정 키**를 `mysecretkey` 로 설정하는 `swift post` 명령 한 줄을 `/tmp/setkey.txt` 에 적으세요. 키는 계정의 메타데이터 `Temp-URL-Key` 에 저장됩니다.',
      '계정 메타데이터를 지정하는 옵션이 있습니다. `이름:값` 형태로 줍니다.',
      "echo \"swift post -m 'Temp-URL-Key:mysecretkey'\" > /tmp/setkey.txt\ncat /tmp/setkey.txt\n\n# 컨테이너 이름 없이 쓰면 계정에 설정된다. 키를 바꾸면 그 키로 만든 모든 URL 이 즉시 무효가 된다. 교체를 대비해 Temp-URL-Key-2 도 지원한다",
-     S119, [chk('swift post 로 메타데이터를 건다', r'''grep -Eiq "^[[:space:]]*(sudo )?swift( .*)? post( .*)? (-m|--meta)[ =]?['\"]?Temp-URL-Key:mysecretkey['\"]?[[:space:]]*$" /tmp/setkey.txt'''), chk('컨테이너 이름이 붙지 않았다(계정 설정)', '! grep -Eq "post[[:space:]]+[a-z]" /tmp/setkey.txt')])
+     S119, joined('/tmp/setkey.txt', [chk('swift post 로 메타데이터를 건다', r'''grep -Eiq "^[[:space:]]*(sudo )?swift( .*)? post( .*)? (-m|--meta)[ =]?['\"]?Temp-URL-Key:mysecretkey['\"]?[[:space:]]*$" /tmp/setkey.txt'''), chk('컨테이너 이름이 붙지 않았다(계정 설정)', '! grep -Eq "post[[:space:]]+[a-z]" /tmp/setkey.txt')]))
 b.nt('임시 URL 만들기', '경로 `/v1/AUTH_0123456789abcdef0123456789abcdef/photos/a.jpg` 의 오브젝트를 **GET 으로, 1시간(3600초) 동안** 받을 수 있는 임시 URL 을 만드는 `swift tempurl` 명령 한 줄을 `/tmp/tempurl_cmd.txt` 에 적으세요. 키는 `mysecretkey` 입니다.',
      '`swift tempurl` 은 메서드, 유효 시간(초), 경로, 키를 순서대로 받습니다.',
      "echo 'swift tempurl GET 3600 /v1/AUTH_0123456789abcdef0123456789abcdef/photos/a.jpg mysecretkey' > /tmp/tempurl_cmd.txt\ncat /tmp/tempurl_cmd.txt\n\n# 출력되는 경로 뒤에 스토리지 URL 의 호스트를 붙여 전달한다. 받는 사람은 토큰 없이 GET 만 가능하고 시간이 지나면 거부된다",
-     S119, [chk('swift tempurl GET 3600 이다', 'grep -Eiq "^[[:space:]]*(sudo )?swift( .*)? tempurl GET 3600 " /tmp/tempurl_cmd.txt'), chk('경로와 키가 있다', 'grep -Fq "/v1/AUTH_0123456789abcdef0123456789abcdef/photos/a.jpg mysecretkey" /tmp/tempurl_cmd.txt')])
+     S119, joined('/tmp/tempurl_cmd.txt', [chk('swift tempurl GET 3600 이다', 'grep -Eiq "^[[:space:]]*(sudo )?swift( .*)? tempurl GET 3600 " /tmp/tempurl_cmd.txt'), chk('경로와 키가 있다', 'grep -Fq "/v1/AUTH_0123456789abcdef0123456789abcdef/photos/a.jpg mysecretkey" /tmp/tempurl_cmd.txt')]))
 b.choice('공개 ACL 의 위험', '컨테이너에 `.r:*,.rlistings` 읽기 ACL 을 걸어 두었습니다. 가장 알맞은 설명은?', '읽기를 허용하는 대상의 범위를 생각해 보세요.',
          ['누구나 목록을 보고 오브젝트를 받을 수 있다', '같은 프로젝트의 사용자만 읽을 수 있게 된다', '읽기와 쓰기가 모두 누구에게나 열리게 된다', '클라우드 관리자만 읽을 수 있게 제한된다'], 0,
          '.r:* 는 Referer 와 무관하게 익명 읽기를, .rlistings 는 목록 조회를 허용합니다. 쓰기는 열리지 않지만 내부 파일이 노출될 수 있으므로 공개용 컨테이너에만 씁니다.')

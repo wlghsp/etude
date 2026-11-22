@@ -43,7 +43,7 @@ b.nt('포트를 쥔 프로세스', '9102 포트를 **LISTEN 하는 프로세스�
 b.nt('주소 추가 명령 적기', '`lo` 인터페이스에 보조 주소 **`192.0.2.77/32`** 를 추가하려 합니다. 샌드박스에서는 주소를 바꿀 권한이 없으니 실행할 **`ip` 명령 한 줄**을 `/tmp/add_ip.txt` 에 적으세요.',
      '`ip addr` 의 하위 동작 중 추가하는 것을 고르고, 주소와 어느 인터페이스에 붙일지를 함께 적습니다.',
      "echo 'ip addr add 192.0.2.77/32 dev lo' > /tmp/add_ip.txt\ncat /tmp/add_ip.txt\n\n# 이 방법은 재부팅하면 사라진다. 영구 설정은 netplan·NetworkManager 에 적는다. 확인은 ip -br addr, 되돌리기는 ip addr del",
-     S87, [chk('주소 추가 명령이다', 'grep -Eq "^[[:space:]]*(sudo )?ip( -4)? a(d|dd|ddr|ddress)? (a|ad|add) (dev lo 192\\.0\\.2\\.77/32|192\\.0\\.2\\.77/32 dev lo)( .*)?$" /tmp/add_ip.txt')])
+     S87, joined('/tmp/add_ip.txt', [chk('주소 추가 명령이다', 'grep -Eq "^[[:space:]]*(sudo )?ip( -4)? a(d|dd|ddr|ddress)? (a|ad|add) (dev lo 192\\.0\\.2\\.77/32|192\\.0\\.2\\.77/32 dev lo)( .*)?$" /tmp/add_ip.txt')]))
 # 7
 b.choice('ss -ltn 의 Send-Q', '`ss -ltn` 으로 LISTEN 소켓을 보면 `Recv-Q` 와 `Send-Q` 열이 있습니다. LISTEN 상태에서 이 두 열의 의미로 가장 알맞은 것은?', '연결 대기열과 관련된 값입니다.',
          ['Recv-Q 는 대기열에 쌓인 연결 수, Send-Q 는 대기열의 최대 크기다', 'Recv-Q 는 받은 바이트 수, Send-Q 는 보낸 바이트 수의 누계다', 'Recv-Q 는 서버의 CPU 사용률, Send-Q 는 메모리 사용량이다', '두 열은 LISTEN 소켓에서는 언제나 0 이다'], 0,

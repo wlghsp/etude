@@ -62,7 +62,7 @@ b.nt('Stale file handle 줄 찾기', '`/tmp/nfs_errors.log` 에는 NFS 마운트
 b.nt('iSCSI 로그인 명령 적기', '`discovery` 로 찾은 타깃에 **로그인**(접속)하는 `iscsiadm` 명령 한 줄을 `/tmp/login.txt` 에 적으세요. 타깃은 `iqn.2026-11.com.example:storage.disk1`, 포털은 `192.0.2.50` 입니다. (샌드박스에는 iSCSI 가 없어 실행하지 않습니다)',
      'iscsiadm 의 모드·타깃·포털·동작 옵션을 `man iscsiadm` 의 node 모드 예시에서 찾아보세요.',
      "echo 'iscsiadm -m node -T iqn.2026-11.com.example:storage.disk1 -p 192.0.2.50 --login' > /tmp/login.txt\ncat /tmp/login.txt\n\n# 로그인하면 서버의 LUN 이 새 블록 장치(sdX)로 보인다. 그 뒤 파티션·파일시스템은 클라이언트가 직접 만든다. 같은 LUN 을 여러 서버가 동시에 마운트하면 안 된다",
-     S95, [chk('iscsiadm 로그인 명령이다', 'grep -Eq "^[[:space:]]*(sudo )?iscsiadm .*(--login|-l)([[:space:]]|$)" /tmp/login.txt'), chk('타깃과 포털이 맞다', 'grep -q "iqn.2026-11.com.example:storage.disk1" /tmp/login.txt && grep -q "192.0.2.50" /tmp/login.txt')])
+     S95, joined('/tmp/login.txt', [chk('iscsiadm 로그인 명령이다', 'grep -Eq "^[[:space:]]*(sudo )?iscsiadm .*(--login|-l)([[:space:]]|$)" /tmp/login.txt'), chk('타깃과 포털이 맞다', 'grep -q "iqn.2026-11.com.example:storage.disk1" /tmp/login.txt && grep -q "192.0.2.50" /tmp/login.txt')]))
 b.choice('같은 LUN 을 두 서버가', '같은 iSCSI LUN 을 서버 A 와 서버 B 가 모두 ext4 로 읽기·쓰기 마운트했습니다. 어떤 일이 생길 위험이 있을까요?', '일반 파일시스템은 자기만 쓴다고 가정합니다.',
          ['두 서버가 서로 모르게 메타데이터를 바꿔 파일시스템이 손상된다', '두 서버의 데이터가 자동으로 동기화되어 안전해진다', '두 번째 서버의 마운트는 자동으로 거부된다', '속도가 두 배로 빨라질 뿐 문제는 없다'], 0,
          'iSCSI 는 블록 장치를 넘겨 줄 뿐 파일시스템은 클라이언트가 만듭니다. 일반 파일시스템(ext4·XFS)은 한 서버만 쓴다고 가정해 동시에 마운트하면 메타데이터가 서로 덮어써 깨집니다. 공유가 필요하면 클러스터 파일시스템을 쓰거나 NFS 를 씁니다.')

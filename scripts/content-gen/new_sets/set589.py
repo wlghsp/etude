@@ -32,7 +32,7 @@ b.nt('공개키 지문 읽기', '`/tmp/lab_key.pub` 는 어떤 공개키입니�
 b.nt('로컬 포워딩 명령 적기', '내 PC 에서 직접 접근할 수 없는 DB 서버 `db.example.com:5432` 에 **점프 호스트 `bastion.example.com`**(사용자 `ops`)을 거쳐 접속하려 합니다. 내 PC 의 **15432 포트**로 접속하면 DB 로 전달되게 하는 `ssh` 명령 한 줄을 `/tmp/ssh_L.txt` 에 적으세요. (샌드박스에는 ssh 서버가 없어 실행하지 않습니다)',
      '로컬 포워딩 옵션은 `-L` 이고 `포트:목적지:포트` 세 칸을 콜론으로 잇습니다. 어디서 포트가 열리는지 생각하세요.',
      "echo 'ssh -N -L 15432:db.example.com:5432 ops@bastion.example.com' > /tmp/ssh_L.txt\ncat /tmp/ssh_L.txt\n\n# 이후 내 PC 에서 psql -h 127.0.0.1 -p 15432 로 접속하면 점프 호스트가 db.example.com:5432 로 중계한다. -N 은 원격 명령 없이 터널만 만든다",
-     S89, [chk('로컬 포워딩 옵션이 있다', 'grep -Eq -- "-L[ ]?(127\\.0\\.0\\.1:|localhost:)?15432:db\\.example\\.com:5432" /tmp/ssh_L.txt'), chk('점프 호스트로 접속한다', 'grep -q "ops@bastion.example.com" /tmp/ssh_L.txt'), chk('ssh 명령이다', 'grep -Eq "^[[:space:]]*ssh " /tmp/ssh_L.txt')])
+     S89, joined('/tmp/ssh_L.txt', [chk('로컬 포워딩 옵션이 있다', 'grep -Eq -- "-L[ ]?(127\\.0\\.0\\.1:|localhost:)?15432:db\\.example\\.com:5432" /tmp/ssh_L.txt'), chk('점프 호스트로 접속한다', 'grep -q "ops@bastion.example.com" /tmp/ssh_L.txt'), chk('ssh 명령이다', 'grep -Eq "^[[:space:]]*ssh " /tmp/ssh_L.txt'), chk('주석이 아닌 명령이 한 줄이다', '[ "$(grep -cvE "^[[:space:]]*(#|$)" /tmp/ssh_L.txt)" = 1 ]')]))
 # 4
 b.nt('ProxyJump 설정 쓰기', '`app.example.com` 서버는 점프 호스트 `bastion` 을 거쳐야만 접속됩니다. 매번 옵션을 쓰지 않도록 **ssh 설정 파일 `/tmp/ssh_config`** 를 만들어 아래를 적으세요.\n- `Host bastion` : 실제 주소(`HostName`) `bastion.example.com`, 사용자(`User`) `ops`\n- `Host app` : 실제 주소 `app.example.com`, 점프 호스트(`ProxyJump`) `bastion`',
      '`Host 별칭` 아래에 들여쓴 설정을 적습니다. 완성 후 `ssh -F /tmp/ssh_config -G app` 로 해석 결과를 볼 수 있습니다.',
@@ -47,7 +47,7 @@ b.nt('열려 있는 터널 찾기', '`/tmp/ss.log` 는 내 PC 에서 `ss -ltnp` 
 b.nt('원격 포워딩 명령 적기', '내 PC 에서만 접근되는 개발 서버(**내 PC 의 3000 포트**)를 외부 서버 `pub.example.com` 의 **8080 포트**로 열어 동료가 접근하게 하려 합니다. 내 PC 에서 서버로 연결을 만들어 서버 쪽 포트를 여는 `ssh` 명령 한 줄을 `/tmp/ssh_R.txt` 에 적으세요. (사용자 `ops`)',
      '원격(Remote)에서 포트를 여는 옵션입니다. 로컬 포워딩과 포트를 여는 쪽이 반대입니다.',
      "echo 'ssh -N -R 8080:localhost:3000 ops@pub.example.com' > /tmp/ssh_R.txt\ncat /tmp/ssh_R.txt\n\n# 서버 쪽 sshd 가 기본으로 127.0.0.1 에만 포트를 여므로 외부에 공개하려면 GatewayPorts 설정이 필요하다. 보안상 신중히 쓴다",
-     S89, [chk('원격 포워딩 옵션이 있다', 'grep -Eq -- "-R[ ]?((\\*|0\\.0\\.0\\.0|127\\.0\\.0\\.1|localhost|\\[::\\]):)?8080:(localhost|127\\.0\\.0\\.1):3000" /tmp/ssh_R.txt'), chk('서버로 접속한다', 'grep -q "ops@pub.example.com" /tmp/ssh_R.txt')])
+     S89, joined('/tmp/ssh_R.txt', [chk('원격 포워딩 옵션이 있다', 'grep -Eq -- "-R[ ]?((\\*|0\\.0\\.0\\.0|127\\.0\\.0\\.1|localhost|\\[::\\]):)?8080:(localhost|127\\.0\\.0\\.1):3000" /tmp/ssh_R.txt'), chk('서버로 접속한다', 'grep -q "ops@pub.example.com" /tmp/ssh_R.txt'), chk('주석이 아닌 명령이 한 줄이다', '[ "$(grep -cvE "^[[:space:]]*(#|$)" /tmp/ssh_R.txt)" = 1 ]')]))
 # 7
 b.choice('-L 과 -R 의 방향', '`ssh -L` 과 `ssh -R` 의 차이로 가장 알맞은 것은?', '포트를 어느 쪽에서 여는지가 다릅니다.',
          ['-L 은 내 PC 쪽에서, -R 은 서버 쪽에서 포트를 열어 전달한다', '-L 은 읽기 전용 터널이고 -R 은 읽고 쓰기가 되는 터널이다', '-L 은 로그인용이고 -R 은 원격 명령 실행용이다', '둘은 이름만 다를 뿐 동작은 완전히 같다'], 0,

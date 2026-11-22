@@ -70,7 +70,7 @@ b.nt('볼륨이 삭제되지 않는 이유', '`/tmp/vol_del.log` 는 볼륨 삭�
 b.nt('스냅샷 먼저 지우기', '`data-c` 볼륨에 딸린 스냅샷의 이름이 `snap-c1` 입니다. 볼륨을 지우기 전에 **이 스냅샷을 삭제**하는 `openstack` 명령 한 줄을 `/tmp/snap_del.txt` 에 적으세요. (샌드박스에는 OpenStack 이 없어 실행하지 않습니다)',
      '볼륨의 스냅샷을 다루는 하위 명령이 있습니다. 삭제 동사를 이어 붙이세요.',
      "echo 'openstack volume snapshot delete snap-c1' > /tmp/snap_del.txt\ncat /tmp/snap_del.txt\n\n# 순서: 스냅샷 삭제 → 볼륨 삭제. 스냅샷이 여러 개면 모두 지워야 한다",
-     S86, [chk('스냅샷 삭제 명령이다', 'grep -Eq "^[[:space:]]*openstack volume snapshot delete( --force)? snap-c1[[:space:]]*$" /tmp/snap_del.txt')])
+     S86, joined('/tmp/snap_del.txt', [chk('스냅샷 삭제 명령이다', 'grep -Eq "^[[:space:]]*openstack volume snapshot delete( --force)? snap-c1[[:space:]]*$" /tmp/snap_del.txt')]))
 # 4
 b.nt('내려간 컴퓨트 서비스', '`/tmp/services.log` 는 `openstack compute service list` 의 출력입니다. `State` 가 `down` 인 서비스의 **호스트 이름**을 `/tmp/down_host.txt` 에 저장하세요. (이름만)',
      '`State` 열 값이 down 인 줄에서 호스트 열을 뽑고 공백을 정리하세요.',

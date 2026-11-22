@@ -49,7 +49,7 @@ b.nt('패킷 전달(ip_forward) 값', '`/tmp/sysctl.log` 는 NAT 장비 후보 �
 b.nt('재부팅 후에도 유지되게 설정 적기', '`ip_forward` 를 지금 켜는 것은 `sysctl -w` 로 되지만 재부팅하면 사라집니다. 영구 설정은 `/etc/sysctl.d/` 아래 `.conf` 파일에 `키 = 값` 한 줄로 적습니다. 샌드박스에서는 시스템 설정을 바꿀 수 없으니 **그 파일에 들어갈 한 줄**을 `/tmp/99-forward.conf` 에 적으세요. (`ip_forward` 를 켜는 설정)',
      '`키 = 값` 한 줄입니다. 켜는 값이 무엇인지는 앞 문제의 `ip_forward` 설명을 떠올려 보세요.',
      "echo 'net.ipv4.ip_forward = 1' > /tmp/99-forward.conf\ncat /tmp/99-forward.conf\n\n# 적용은 sysctl --system. 확인은 sysctl net.ipv4.ip_forward 또는 cat /proc/sys/net/ipv4/ip_forward 다",
-     S72, [chk('ip_forward 를 1 로 적었다', 'grep -Eq "^net\\.ipv4\\.ip_forward[[:space:]]*=[[:space:]]*1[[:space:]]*$" /tmp/99-forward.conf')])
+     S72, joined('/tmp/99-forward.conf', [chk('ip_forward 를 1 로 적었다', 'grep -Eq "^net\\.ipv4\\.ip_forward[[:space:]]*=[[:space:]]*1[[:space:]]*$" /tmp/99-forward.conf')]))
 # 5
 b.nt('연결 추적 줄 읽기', '`/tmp/conn.log` 는 `conntrack -L` 로 본 연결 추적 테이블입니다. 한 줄은 **원래 방향**(`src dst sport dport`)과 **응답 방향**(두 번째 `src dst ...`)을 함께 보여 줍니다. 첫 줄은 외부 클라이언트가 포트포워딩된 접속을 한 연결입니다. 이 연결을 **시작한 클라이언트의 주소**(첫 `src=` 값)를 `/tmp/client.txt` 에 저장하세요. (주소만)',
      '한 줄에 `src=` 가 두 번 나옵니다. 앞의 것이 원래 방향입니다. `grep -o` 로 첫 번째만 뽑으세요.',

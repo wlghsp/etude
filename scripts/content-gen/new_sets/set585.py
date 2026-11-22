@@ -77,7 +77,7 @@ b.nt('SSH 규칙이 있는가', '`/tmp/sg.log` 는 인스턴스에 적용된 보
 b.nt('SSH 허용 규칙 명령 적기', '`default` 보안 그룹에 **TCP 22 번 포트**로 들어오는 접속을 허용하는 `openstack` 명령 한 줄을 `/tmp/sg_fix.txt` 에 적으세요. (샌드박스에는 OpenStack 이 없어 실행하지 않습니다)',
      '보안 그룹 규칙을 만드는 하위 명령이 있습니다. 프로토콜과 목적지 포트를 옵션으로 줍니다.',
      "echo 'openstack security group rule create --proto tcp --dst-port 22 default' > /tmp/sg_fix.txt\ncat /tmp/sg_fix.txt\n\n# 출발지를 모든 곳(0.0.0.0/0)이 아니라 관리망 대역으로 제한하는 것이 안전하다(--remote-ip)",
-     S85, [chk('보안 그룹 규칙 생성 명령이다', 'grep -Eq "^[[:space:]]*openstack( --[a-z-]+[= ][^ ]+)* security group rule create " /tmp/sg_fix.txt'), chk('프로토콜과 포트가 맞다', 'grep -Eq -- "--(proto|protocol)[= ]tcp" /tmp/sg_fix.txt && grep -Eq -- "--dst-port[= ]22(:22)?( |$)" /tmp/sg_fix.txt'), chk('default 그룹이다', 'grep -q "default" /tmp/sg_fix.txt')])
+     S85, joined('/tmp/sg_fix.txt', [chk('보안 그룹 규칙 생성 명령이다', 'grep -Eq "^[[:space:]]*openstack( --[a-z-]+[= ][^ ]+)* security group rule create " /tmp/sg_fix.txt'), chk('프로토콜과 포트가 맞다', 'grep -Eq -- "--(proto|protocol)[= ]tcp" /tmp/sg_fix.txt && grep -Eq -- "--dst-port[= ]22(:22)?( |$)" /tmp/sg_fix.txt'), chk('default 그룹이다', 'grep -q "default" /tmp/sg_fix.txt'), chk('주석이 아닌 명령이 한 줄이다', '[ "$(grep -cvE "^[[:space:]]*(#|$)" /tmp/sg_fix.txt)" = 1 ]')]))
 # 5
 b.nt('콘솔 로그에서 DHCP 실패', '`/tmp/console.log` 는 부팅한 인스턴스의 콘솔 로그입니다. 인스턴스가 IP 를 받지 못했습니다. 아래 두 값을 저장하세요.\n- `/tmp/discover_cnt.txt` : DHCP 주소 요청(`sending discover`)을 **보낸 횟수**\n- `/tmp/meta_ip.txt` : 메타데이터를 가져오려던 **주소**(IP 만)',
      '`discover` 가 들어간 줄 수를 세고, `http://` 뒤 주소를 뽑으세요.',

@@ -70,7 +70,7 @@ b.nt('깨진 XML 고치기', '`/tmp/broken.xml` 은 편집하다 태그를 잘�
 b.nt('수정한 XML 을 영구 정의로', '고친 `/tmp/vm.xml` 을 libvirt 에 **영구 정의로 등록**(재정의)하는 `virsh` 명령 한 줄을 `/tmp/define.txt` 에 적으세요. (샌드박스에는 libvirt 가 없어 실행하지 않습니다)',
      '파일로 도메인을 정의하는 하위 명령이 있습니다.',
      "echo 'virsh define /tmp/vm.xml' > /tmp/define.txt\ncat /tmp/define.txt\n\n# define 은 정의(영구 설정)만 바꾸고 실행 중인 VM 에는 즉시 적용되지 않는다. 적용하려면 종료 후 다시 시작한다. 임시로만 띄우려면 create 를 쓴다",
-     S101, [chk('virsh define 명령이다', 'grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? define( .*)?[ =]/tmp/vm\\.xml( .*)?$" /tmp/define.txt')])
+     S101, joined('/tmp/define.txt', [chk('virsh define 명령이다', 'grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? define( .*)?[ =]/tmp/vm\\.xml( .*)?$" /tmp/define.txt')]))
 b.choice('--config 와 --live', '실행 중인 VM 의 vCPU 를 `virsh setvcpus web01 4 --live` 로만 바꿨습니다. VM 을 종료했다가 다시 시작하면 어떻게 될까요?', '--live 는 지금 실행 중인 상태에만, --config 는 영구 정의에 적용합니다.',
          ['영구 정의에는 없어 이전 설정으로 돌아간다', '영구 정의에도 자동으로 반영되어 4 가 유지된다', 'VM 이 삭제되어 정의까지 사라진다', '설정 파일이 비어 있는 상태가 되어 버린다'], 0,
          '`--live` 는 실행 중인 상태만, `--config` 는 영구 정의(XML)만 바꿉니다. 둘 다 바꾸려면 `--live --config` 를 함께 줍니다. 그렇지 않으면 재시작 때 옛 설정으로 돌아갑니다.')

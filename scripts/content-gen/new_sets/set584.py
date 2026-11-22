@@ -87,7 +87,7 @@ b.nt('이미지 점검 결과 읽기', '`/tmp/check.log` 는 `qemu-img check` �
 b.nt('에이전트로 정상 종료', 'VM `web01` 에 `shutdown` 을 보냈는데 게스트가 ACPI 신호를 처리하지 않아 계속 running 입니다. 게스트에 설치된 **에이전트를 통해 종료를 요청**하는 `virsh` 명령 한 줄을 `/tmp/stop.txt` 에 적으세요. (마지막 수단인 강제 종료 `destroy` 는 쓰지 않습니다)',
      '`virsh shutdown` 에는 종료 신호를 어떤 방식으로 보낼지 정하는 모드 옵션이 있습니다.',
      "echo 'virsh shutdown --mode agent web01' > /tmp/stop.txt\ncat /tmp/stop.txt\n\n# 에이전트(qemu-guest-agent)가 설치돼 있어야 동작한다. 그래도 안 되면 마지막으로 destroy(전원을 뽑는 것과 같음)를 쓰고, 그 전에 데이터 손상 가능성을 고려한다",
-     S84, [chk('virsh shutdown 이다', 'grep -Eq "^[[:space:]]*(sudo )?virsh shutdown " /tmp/stop.txt'), chk('에이전트 모드다', 'grep -Eq -- "--mode[= ]agent" /tmp/stop.txt'), chk('대상이 web01 이다', 'grep -q "web01" /tmp/stop.txt')])
+     S84, joined('/tmp/stop.txt', [chk('virsh shutdown 이다', 'grep -Eq "^[[:space:]]*(sudo )?virsh shutdown " /tmp/stop.txt'), chk('에이전트 모드다', 'grep -Eq -- "--mode[= ]agent" /tmp/stop.txt'), chk('대상이 web01 이다', 'grep -q "web01" /tmp/stop.txt'), chk('주석이 아닌 명령이 한 줄이다', '[ "$(grep -cvE "^[[:space:]]*(#|$)" /tmp/stop.txt)" = 1 ]')]))
 # 7
 b.choice('공유 스토리지 없는 마이그레이션', '공유 스토리지 없이 `virsh migrate --live` 만 실행했더니 "Migration without shared storage is unsafe" 오류가 납니다. 이 오류의 의미로 가장 알맞은 것은?', '두 호스트가 같은 디스크 파일을 볼 수 있는지 생각해 보세요.',
          ['대상이 디스크 이미지를 볼 수 없어 디스크도 복사해야 한다', 'VM 의 메모리가 너무 커서 이동할 수 없다', '대상 호스트의 네트워크 카드가 고장 났다', '소스 호스트의 libvirt 가 오래되었다'], 0,

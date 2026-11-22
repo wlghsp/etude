@@ -66,7 +66,7 @@ b.nt('영구 설정으로 포트 열기', 'firewalld 에서 **8443/tcp** 를 **�
 b.nt('nft 규칙 추가 명령 적기', '`inet` 패밀리의 `filter` 테이블 `input` 체인에 **TCP 3306 포트를 허용(accept)** 하는 규칙을 추가하는 `nft` 명령 한 줄을 `/tmp/nft_add.txt` 에 적으세요. (샌드박스에는 nft 가 없어 실행하지 않습니다)',
      '`nft add rule 패밀리 테이블 체인 규칙` 형태입니다. 체인에 이미 있는 허용 규칙의 모양을 참고하세요.',
      "echo 'nft add rule inet filter input tcp dport 3306 accept' > /tmp/nft_add.txt\ncat /tmp/nft_add.txt\n\n# add 는 체인 끝에, insert 는 맨 앞에 넣는다. 순서가 중요하니 앞의 drop 규칙보다 뒤에 오는지 확인한다. 영구 반영은 /etc/nftables.conf 에도 적는다",
-     S88, [chk('nft 규칙 추가 명령이다', 'grep -Eq "^[[:space:]]*(sudo )?nft .?(-a )?(add|insert) rule inet filter input .*tcp dport (3306|[{] *3306 *[}]) .*accept.?[[:space:]]*$" /tmp/nft_add.txt')])
+     S88, joined('/tmp/nft_add.txt', [chk('nft 규칙 추가 명령이다', 'grep -Eq "^[[:space:]]*(sudo )?nft .?(-a )?(add|insert) rule inet filter input .*tcp dport (3306|[{] *3306 *[}]) .*accept.?[[:space:]]*$" /tmp/nft_add.txt')]))
 # 7
 b.choice('firewalld 의 임시와 영구', '`firewall-cmd --add-port=9000/tcp` 를 옵션 없이 실행했습니다. 서버를 재부팅한 뒤 이 포트는?', '옵션 없이 실행한 설정이 저장되는지 생각해 보세요.',
          ['런타임 설정이라 재부팅하면 사라진다', '자동으로 영구 저장되어 계속 열려 있다', '재부팅하면 모든 포트가 열린다', '재부팅 뒤 firewalld 가 삭제된다'], 0,
