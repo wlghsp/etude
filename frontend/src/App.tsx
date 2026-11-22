@@ -298,7 +298,7 @@ function App() {
           Etude
         </button>
         {isQuiz && (
-          <span className="ml-4 font-sans text-label-caps text-on-surface-variant border border-outline-variant px-2 py-0.5">개념 퀴즈 · 터미널 없이 푸는 문제예요</span>
+          <span className="ml-4 hidden sm:inline font-sans text-label-caps text-on-surface-variant border border-outline-variant px-2 py-0.5">개념 퀴즈 · 터미널 없이 푸는 문제예요</span>
         )}
         <div className="ml-auto flex items-center gap-3">
           {combo >= 2 && (

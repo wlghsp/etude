@@ -213,12 +213,12 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
             <div className="px-6 py-4 border-b border-outline-variant shrink-0">
                 <div className="flex items-center justify-between gap-4">
                     <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-1 whitespace-nowrap">
                             <span className="rounded-full border border-sky/40 bg-sky/10 px-2.5 py-0.5 font-sans text-label-caps text-sky tabular-nums">문제 {index + 1} / {total}</span>
                             {steps > 1 && <span className="rounded-full border border-outline-variant px-2.5 py-0.5 font-sans text-label-caps text-on-surface-variant tabular-nums">{Math.floor(index / STEP_SIZE) + 1}단계 / {steps}단계</span>}
                             {completedIndices.size > 0 && <span className="rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 font-sans text-label-caps text-success tabular-nums">✅ {completedIndices.size}개 해결</span>}
                         </div>
-                        <h1 className="font-sans text-headline-lg text-on-surface truncate">{quest.title}</h1>
+                        <h1 className="font-sans text-headline-lg text-on-surface sm:truncate">{quest.title}</h1>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                         {run && left !== null ? (() => {
