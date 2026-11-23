@@ -150,7 +150,7 @@ AI 구현 + 독립 AI 리뷰 + 사용자 승인으로 진행한다. 구현 가�
 | 정보 | 유일한 출처 |
 |------|------------|
 | 샌드박스 환경 설정 (이미지, 마운트) | `sandbox` 테이블 |
-| 퀘스트/세트 내용 | `backend/db/03_quest_set*.sql` |
+| 퀘스트/세트 내용 | 운영 DB. 바꿀 때는 마이그레이션으로만 한다(빈틈 세트는 원본 `setNNN.py` → 생성기). 새 설치는 운영 덤프 `backend/db/02_content_snapshot.sql`(`scripts/seed-snapshot.sh` 로 다시 뽑는다, 손으로 고치지 않음) |
 | API 엔드포인트 URL | `frontend/src/api/` |
 
 ### 레이어 역할 분리
