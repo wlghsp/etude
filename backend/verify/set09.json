@@ -2,7 +2,7 @@
   "setId": 9,
   "answers": {
     "1": "echo 'hello vim' > /tmp/hello.txt",
-    "2": "true",
+    "2": "vim -c 'normal ihello' -c 'q!' /tmp/test.txt </dev/null >/dev/null 2>&1",
     "3": "sed -n '5p' /tmp/lines.txt > /tmp/result.txt",
     "4": "grep -n port /tmp/config.txt > /tmp/result.txt",
     "5": "sed -i '2d' /tmp/remove.txt",
@@ -13,8 +13,5 @@
     "10": "sed -i '1s/$/ # managed by etude/' /tmp/append.txt",
     "11": "echo redo_done >> /tmp/undo.txt",
     "12": "echo modified >> /tmp/readonly.txt"
-  },
-  "allowTriviallyPasses": {
-    "2": "정답 상태(파일이 비어 있음)가 초기 상태와 같아, 저장 없이 종료했는지를 상태로는 구분할 수 없다"
   }
 }
