@@ -41,7 +41,7 @@ export function SplitHandle({ value, onChange, containerRef }: Props) {
                 else if (e.key === 'ArrowRight') { e.preventDefault(); onChange(clamp(value + 2)) }
                 else if (e.key === 'Home') { e.preventDefault(); onChange(SPLIT_DEFAULT) }
             }}
-            className="group relative w-3 shrink-0 cursor-col-resize touch-none select-none flex items-center justify-center focus:outline-none"
+            className="group relative w-3 shrink-0 cursor-col-resize touch-none select-none hidden md:flex items-center justify-center focus:outline-none"
         >
             <span className="h-10 w-1 rounded-full bg-outline-variant transition-colors group-hover:bg-info group-focus-visible:bg-info group-active:bg-info" />
         </div>

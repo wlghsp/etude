@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, type CSSProperties } from 'react'
 import { Terminal, type TerminalStatus } from './components/Terminal'
 import { useTerminalFontSize } from './components/useTerminalFontSize'
 import { FeedbackButton } from './components/FeedbackButton'
@@ -310,12 +310,13 @@ function App() {
           <SoundToggle />
         </div>
       </header>
-      <main ref={panesRef} className={!showTerminal ? 'flex flex-1 overflow-hidden' : `flex flex-1 overflow-hidden bg-surface-container-lowest ${maximized ? 'p-0' : 'p-3'}`}>
+      {/* 휴대폰 폭(md 미만)에서는 문제를 위, 터미널을 아래로 쌓는다. 폭 조절 손잡이는 md 이상에서만 쓴다 */}
+      <main ref={panesRef} className={!showTerminal ? 'flex flex-1 overflow-hidden' : `flex flex-1 flex-col gap-3 md:flex-row md:gap-0 overflow-hidden bg-surface-container-lowest ${maximized ? 'p-0' : 'p-3'}`}>
         <section
           className={!showTerminal
             ? 'w-full max-w-5xl mx-auto flex flex-col bg-gradient-to-b from-accent/10 via-transparent to-transparent'
-            : `flex flex-col overflow-hidden border border-outline-variant bg-surface ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'terminal' ? 'hidden' : ''}`}
-          style={!showTerminal ? undefined : { width: maximized === 'task' ? '100%' : `calc(${splitPct}% - 6px)` }}
+            : `flex flex-col overflow-hidden border border-outline-variant bg-surface w-full md:w-[var(--task-w)] ${maximized === 'task' ? 'flex-1' : 'h-[45%] shrink-0 md:h-auto md:shrink'} ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'terminal' ? 'hidden' : ''}`}
+          style={!showTerminal ? undefined : { '--task-w': maximized === 'task' ? '100%' : `calc(${splitPct}% - 6px)` } as CSSProperties}
         >
           {showTerminal && (
             <div className="h-9 border-b border-outline-variant flex items-center justify-between px-4 bg-surface shrink-0">
@@ -372,7 +373,7 @@ function App() {
         </section>
         {showTerminal && !maximized && <SplitHandle value={splitPct} onChange={setSplitPct} containerRef={panesRef} />}
         {showTerminal && (
-          <section className={`relative flex flex-1 min-w-0 flex-col overflow-hidden border border-outline-variant bg-surface-container-lowest ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'task' ? 'hidden' : ''}`}>
+          <section className={`relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden border border-outline-variant bg-surface-container-lowest ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'task' ? 'hidden' : ''}`}>
             <div className="h-9 border-b border-outline-variant flex items-center px-4 bg-surface justify-between shrink-0">
               <div className="flex items-center gap-4">
                 <span className="font-sans text-label-caps text-on-surface flex items-center gap-2">
