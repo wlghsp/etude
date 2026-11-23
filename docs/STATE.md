@@ -38,7 +38,8 @@
   - Colima VM 의 `fs.inotify.max_user_instances=128` 이 k3d·다른 kind 클러스터와 겹치면 모자라 systemd 실습 컨테이너가 "Too many open files" 로 바로 죽는다. 로컬에서 `colima ssh -- sudo sysctl -w fs.inotify.max_user_instances=512` 로 올려 해결(재시작하면 원래대로). 운영 서버의 값은 미확인.
 - 새 설치 시드 교체(2026-11-23, 미커밋): 옛 시드가 마이그레이션과 크게 어긋나 있었다(새 설치가 단원 외래키 오류로 멈춤, 세트 55개 행 누락, 문제 271개 내용 차이). `docs/specs/spec_seed_snapshot.md` 대로 시드를 운영 콘텐츠 덤프 `backend/db/02_content_snapshot.sql`(마이그레이션 기록 포함) 하나로 바꾸고 옛 시드 541개를 지웠다. 생성기는 시드를 쓰지 않는다. 수용 조건 1·2·4·5·6 `검증됨`(운영 사본과 5개 표 같음, 새 DB 에서 migrate 0개→추가분만 적용, 새 DB 에서 세트 1·10·6·512 통과 48/48). Codex 리뷰(high) 1회 + 재검토 3회(상한) 반영. 마지막 차단 중 "시드 점검이 모든 .sql 을 실행"은 실제 초기화와 같게 하려는 의도라 반박, "--rewrite·기본 생성이 기존 마이그레이션 파일을 덮어씀"은 원래 있던 동작이라 별도 작업으로 남김(사용자 승인).
 - 운영 inotify(2026-11-23): `fs.inotify.max_user_instances` 가 128 이고 root 가 이미 128 을 쓰고 있었다. 1024(감시 수 524288)로 올리고 `/etc/sysctl.d/99-etude-inotify.conf` 에 남겼다. systemd 실습 컨테이너가 2초에 running 이 됨을 확인. `검증됨`.
-- 생성기 후속(별도 작업): `emit_new_sets.py` 의 `--rewrite`·기본 분기와 `gen_pilot_sets.emit` 이 `2026-11-19_gap_setN.sql` 을 같은 이름으로 다시 쓴다. 배포 뒤에는 서버가 건너뛰므로, 배포 후 수정은 새 이름 마이그레이션만 쓰도록 분리할 것. 로컬 DB 의 적용 기록은 518개로 저장소 590개보다 적다(생성기가 로컬 DB 에 직접 넣어 온 탓으로 추정).
+- 생성기 모드 분리(2026-11-23): `emit_new_sets.py` 기본 = 새 세트(같은 이름이 있으면 쓰기 전에 거부), `--rewrite` = 푸시 전 세트만(`git fetch` 후 origin/master 확인), `--sync=이름` = fixture 와 새 동기화 마이그레이션만. Codex medium 리뷰 + 재검토 2회(상한), 마지막 지적 2건(=없는 --sync, 파일럿 안내)은 반영 후 직접 실행으로 확인. `setup.sh` 에 inotify 설정 추가(리뷰 PASS).
+- 로컬 DB 재구성(2026-11-23): 적용 기록 518개(저장소 590개)에 문제 id 도 운영과 9천여 건 어긋나 있어, 덤프를 스크래치에 백업한 뒤 새 설치 순서(00_schema → 02_content_snapshot → 04_users → migrate 0개)로 다시 만들었다. 학습 기록 등 로컬 테스트 데이터는 지워짐. 시드 점검 통과(로컬 = 스냅샷), 세트 1 채점 13/13. `검증됨`.
 - 운영 DB 와 `00_schema.sql` 차이: 운영에는 `quest_set.unit_id` 외래키가 없다(열 순서 외 유일한 차이). 기록만 함.
 
 ## 결정 대기·미해결
