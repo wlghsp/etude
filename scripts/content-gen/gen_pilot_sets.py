@@ -1,5 +1,5 @@
 # 빈틈 보강 파일럿 세트 502·503·504 생성기 (docs/specs/spec_pilot_gap_sets.md). 마이그레이션과 검증 fixture(verify/setN.json)만 쓴다. 시드 파일은 쓰지 않는다 (docs/specs/spec_seed_snapshot.md).
-# 다시 만들 때: 아직 배포 전이면 로컬 DB 의 세트 행과 schema_migrations 기록을 지우고 실행한 뒤 scripts/migrate.sh 로 적용한다.
+# 이 생성기가 만드는 세트(502~504)는 모두 배포됐으므로 다시 실행하지 않는다(실행하면 이미 있는 마이그레이션이라 멈춘다).
 # 이미 배포했으면 이 파일의 정의를 고친 뒤, sync_sql([세트 빌더]) 의 결과를 새 이름의 마이그레이션 파일로 저장해 보낸다 (502~504 는 new_sets 에 없어 emit_new_sets.py --sync 로는 만들 수 없다).
 import json, os, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -109,14 +109,51 @@ def preview(b):
     print('preview ok', b.sid, len(b.Q))
 
 
+_fetched = False
+
+
+def pushed(mig_name):
+    """origin/master 에 이 마이그레이션이 있으면 True. 원격 참조를 읽지 못하면 판단하지 않고 멈춘다."""
+    import subprocess
+    global _fetched
+    if not _fetched:  # 다른 곳에서 푸시한 것까지 보려면 최신 원격 상태가 필요하다
+        if subprocess.run(['git', '-C', ROOT, 'fetch', '-q', 'origin', 'master'], capture_output=True).returncode != 0:
+            sys.exit('git fetch origin master 에 실패해 푸시 여부를 알 수 없습니다. 네트워크를 확인한 뒤 다시 실행하세요.')
+        _fetched = True
+    if subprocess.run(['git', '-C', ROOT, 'rev-parse', '--verify', '-q', 'origin/master^{tree}'], capture_output=True).returncode != 0:
+        sys.exit('origin/master 를 읽지 못해 푸시 여부를 알 수 없습니다.')
+    r = subprocess.run(['git', '-C', ROOT, 'ls-tree', '--name-only', 'origin/master', '--', f'backend/db/migrations/{mig_name}'], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f'git ls-tree 실패: {r.stderr.strip()}')
+    return bool(r.stdout.strip())
+
+
+def tracked(mig_name):
+    """작업 트리·HEAD·origin/master 어디든 이 이름의 마이그레이션이 있으면 True."""
+    import subprocess
+    if os.path.exists(f'{ROOT}/backend/db/migrations/{mig_name}') or pushed(mig_name):
+        return True
+    return subprocess.run(['git', '-C', ROOT, 'cat-file', '-e', f'HEAD:backend/db/migrations/{mig_name}'], capture_output=True).returncode == 0
+
+
+def ensure_new(mig_names, hint):
+    """새 세트용: 요청한 마이그레이션 이름이 하나라도 이미 있으면 아무것도 쓰기 전에 멈춘다."""
+    taken = [m for m in mig_names if tracked(m)]
+    if taken:
+        sys.exit(f'이미 있는 마이그레이션: {", ".join(taken)}. {hint}')
+
+
 def emit(b, mig_name):
+    path = f'{ROOT}/backend/db/migrations/{mig_name}'
+    if os.path.exists(path):  # 새 세트만 만든다 (일괄 실행은 호출 전에 ensure_new 로 모두 검사한다)
+        sys.exit(f'{mig_name} 가 이미 있습니다.')
     rows, answers = rows_of(b)
     sid = b.sid
     kinds = {q['kind'] for q in b.Q}
     assert len(kinds) >= 3, f'세트 {sid}: 형식 3종 이상이어야 한다'
     json.dump(dict(setId=sid, answers=answers), open(f'{ROOT}/backend/verify/set{sid}.json', 'w'), ensure_ascii=False, indent=2)
     mig = mig_sql(b, rows)
-    open(f'{ROOT}/backend/db/migrations/{mig_name}', 'w').write(mig)
+    open(path, 'w').write(mig)
     print('ok', sid, len(b.Q), sorted(kinds))
 
 
@@ -271,5 +308,6 @@ b.order('SSH 키로 첫 push 까지', '새 컴퓨터에서 SSH 키로 Git 서버
 SETS.append((b, '2026-11-19_gap_pilot_set504.sql'))
 
 if __name__ == '__main__':
+    ensure_new([mig for _, mig in SETS], '이 세트들은 이미 배포됐다. 내용을 고치려면 파일 상단 안내대로 sync_sql 결과를 새 이름의 마이그레이션으로 저장한다.')
     for sb, mig in SETS:
         emit(sb, mig)
