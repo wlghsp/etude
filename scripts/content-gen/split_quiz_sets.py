@@ -1,8 +1,7 @@
 # 큰 퀴즈 세트(문제 26개 이상)를 1부·2부로 나누는 생성기. docs/specs/spec_split_large_quiz_sets.md
 # 사용법: python3 scripts/content-gen/split_quiz_sets.py <분야>    (예: 도커, 리눅스, k8s, Git, 데이터베이스)
 # 로컬 DB(etude-db 컨테이너)에서 대상 세트를 읽어 다음을 만든다. 쓰기 전에 DOCKER_HOST 를 맞춰 둔다.
-#   - backend/db/migrations/2026-11-12_split_quiz_sets_<분야 슬러그>.sql  (이미 있는 DB 용, 여러 번 실행해도 안전)
-#   - backend/db/10_split_sets.sql 에 같은 문장 추가                       (새 DB 용)
+#   - backend/db/migrations/<오늘>_split_quiz_sets_<분야 슬러그>.sql  (여러 번 실행해도 안전. 같은 이름이 있으면 덮어쓰지 않고 멈춘다)
 #   - backend/verify/quiz-proofs.json 의 (set, order) 를 옮긴 문제에 맞게 수정
 # 한 번 나눈 세트는 문제 수가 26 미만이 되어 다음 실행에서 대상이 아니다. 적용은 scripts/migrate.sh 로 한다.
 import json, os, subprocess, sys
@@ -66,10 +65,12 @@ def main():
     body = '\n'.join(sql) + '\n'
 
     slug = SLUG[category]
-    with open(f'{ROOT}/backend/db/migrations/2026-11-12_split_quiz_sets_{slug}.sql', 'w') as f:
+    import datetime
+    out = f'{ROOT}/backend/db/migrations/{datetime.date.today().isoformat()}_split_quiz_sets_{slug}.sql'
+    if os.path.exists(out):
+        sys.exit(f'{out} 가 이미 있습니다. 적용된 마이그레이션은 다시 실행되지 않으므로 덮어쓰지 않습니다.')
+    with open(out, 'w') as f:
         f.write("ALTER TABLE quest_set MODIFY title VARCHAR(200) NOT NULL;\n" + body)
-    with open(f'{ROOT}/backend/db/10_split_sets.sql', 'a') as f:
-        f.write(body + '\n')
 
     # verify:quiz 가 읽는 증명 파일: (set, order) 로 문제를 가리키므로 옮긴 문제는 새 세트 번호와 새 순번으로 바꾼다
     path = f'{ROOT}/backend/verify/quiz-proofs.json'

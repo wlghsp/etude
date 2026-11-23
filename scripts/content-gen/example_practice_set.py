@@ -1,4 +1,4 @@
-# 예시 생성기: 세트 126 를 만든 스크립트. 이 파일을 그대로 실행하지 않는다 (02·05·06·08 파일과 마이그레이션에 같은 행이 중복으로 붙는다).
+# 예시 생성기: 세트 126 를 만든 스크립트. 이 파일을 그대로 실행하지 않는다 (마이그레이션 파일을 덮어쓴다).
 # 복사해서 SID, 제목, 설명, display_order, 문제를 바꾼 뒤 쓴다. 사용법: docs/ops/guide_new_pc_setup.md 의 "새 세트 만드는 법".
 import json, os, re, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -71,22 +71,11 @@ for q in Q:
 COLS = 'quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs'
 TITLE = 'DB 기초 1 (실습): 직접 쳐 보며 구경하기'
 DESC = 'MariaDB 에 접속해 데이터베이스와 테이블을 직접 구경해 봅니다. 데이터베이스·테이블 목록 저장, DESC 로 구조 읽기, SELECT 와 LIMIT, 필요한 열 고르기, 별명(AS), mariadb -N 으로 값만 뽑기, 현재 데이터베이스 확인을 작은 실습으로 다룹니다.'
-body = f"-- 세트 {SID}: {TITLE}\n-- 기본기 사다리(docs/specs/spec_foundations_ladder.md). 정답·해설은 서버만 안다. 실습 문제의 grade_cmd 는 checks 의 조건을 && 로 이은 것과 같다.\nINSERT INTO quest ({COLS}) VALUES\n  " + ',\n  '.join(rows) + ';\n'
-open(f'{ROOT}/backend/db/03_quest_set{SID}.sql','w').write(body)
 json.dump(dict(setId=SID, answers=answers), open(f'{ROOT}/backend/verify/set{SID}.json','w'), ensure_ascii=False, indent=2)
 
-setrow = f"  ({SID}, {lit(TITLE)}, {lit(DESC)}, 'linux-db', '미들웨어')"
-p = f'{ROOT}/backend/db/02_quest_set.sql'
-s = open(p).read().rstrip('\n')
-assert s.endswith("');")
-s = s[:-1] + ',\n' + setrow + ';\n'
-open(p,'w').write(s)
-open(f'{ROOT}/backend/db/05_display_order.sql','a').write(f'UPDATE quest_set SET display_order = 539 WHERE id = {SID};\n')
-open(f'{ROOT}/backend/db/06_units.sql','a').write(UNIT_SQL + f'UPDATE quest_set SET unit_id = 20 WHERE id = {SID};\n')
-open(f'{ROOT}/backend/db/08_set_icons.sql','a').write(f"UPDATE quest_set SET icon = '🔍' WHERE id = {SID};\n")
 
 mig_unit = UNIT_SQL
-mig = f"""-- 미들웨어 세트 {SID}. 여러 번 실행해도 안전하다 (NOT EXISTS 가드). 원본: 02_quest_set.sql, 03_quest_set{SID}.sql, 05_display_order.sql, 06_units.sql, 08_set_icons.sql. docs/specs/spec_foundations_ladder.md
+mig = f"""-- 미들웨어 세트 {SID}. 여러 번 실행해도 안전하다 (NOT EXISTS 가드). 원본: 이 생성기 스크립트(새 설치는 02_content_snapshot.sql, docs/specs/spec_seed_snapshot.md). docs/specs/spec_foundations_ladder.md
 {mig_unit}INSERT INTO quest_set (id, title, description, sandbox_type, category)
 SELECT {SID}, {lit(TITLE)}, {lit(DESC)}, 'linux-db', '미들웨어'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest_set WHERE id = {SID});

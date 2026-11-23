@@ -5,13 +5,24 @@
 - UNIT_MOVE: 선행 개념이 다른 단원에 있어서 단원을 옮기는 세트.
 - 분야(category)별로 단원 순서 → 단원 안 순서대로 display_order 를 다시 매긴다.
   분야의 첫 display_order(최솟값)는 그대로라 분야 순서는 바뀌지 않는다 (category-access 가 MIN(display_order)로 분야를 정렬).
-- 결과: backend/db/migrations/2026-11-19_zz_gap_reorder.sql, 05_display_order.sql·06_units.sql 의 해당 줄 갱신, 로컬 DB(etude-db) 반영.
-사용: python3 scripts/content-gen/reorder_gap_sets.py [--dry]
+- 결과: 새 마이그레이션(기본 backend/db/migrations/<오늘>_gap_reorder.sql, --out=이름 으로 지정), 로컬 DB(etude-db) 반영.
+  이미 적용된 마이그레이션은 다시 실행되지 않으므로 같은 이름의 파일이 있으면 덮어쓰지 않고 멈춘다. 시드 파일은 쓰지 않는다 (docs/specs/spec_seed_snapshot.md).
+사용: python3 scripts/content-gen/reorder_gap_sets.py [--dry] [--out=YYYY-MM-DD_설명.sql]
 """
-import re, subprocess, sys, os
+import datetime, re, subprocess, sys, os
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 DRY = '--dry' in sys.argv
+OUT = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--out=')), f'{datetime.date.today().isoformat()}_gap_reorder.sql')
+def new_migration_path(name):
+    """마이그레이션 디렉터리 바로 아래의 새 .sql 파일 경로만 허락한다 (경로 구분자·기존 파일·날짜 없는 이름 거부)."""
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}_[A-Za-z0-9_.-]+\.sql', name) or '..' in name:
+        sys.exit(f'마이그레이션 이름은 YYYY-MM-DD_설명.sql 형식이어야 합니다 (경로 없이): {name}')
+    path = os.path.join(ROOT, 'backend/db/migrations', name)
+    if os.path.exists(path):
+        sys.exit(f'{name} 가 이미 있습니다. 적용된 마이그레이션은 다시 실행되지 않으므로 새 이름을 쓰세요 (배포 전이면 그 파일을 지운 뒤 다시 만듭니다).')
+    return path
+OUT_PATH = None if DRY else new_migration_path(OUT)
 
 UNIT_MOVE = {515: 58, 516: 58, 518: 58, 517: 59}   # 서비스·디스크·패키지 상황집은 systemd·df/du·패키지 세트 뒤로, 접근 거부는 sudo·ACL·방화벽 뒤로
 
@@ -95,21 +106,7 @@ print(f'display_order 변경 {len(changed_order)}개, 단원 이동 {len(changed
 if DRY:
     sys.exit(0)
 
-open(os.path.join(ROOT, 'backend/db/migrations/2026-11-19_zz_gap_reorder.sql'), 'w').write(sql)
-
-# 시드 파일의 해당 줄 갱신 (같은 id 의 줄이 이미 있다)
-def patch(path, pat, repl_for):
-    txt = open(path).read()
-    for i, v in repl_for.items():
-        txt, n = re.subn(pat.format(id=i), lambda m: m.group(1) + str(v) + m.group(2), txt)
-        if n == 0:   # 이 파일에 줄이 없던 세트(다른 마이그레이션이 정한 값)는 줄을 추가한다
-            col = 'display_order' if 'display_order' in pat else 'unit_id'
-            txt = txt.rstrip('\n') + f'\nUPDATE quest_set SET {col} = {v} WHERE id = {i};\n'
-        # n > 1: 같은 세트의 줄이 여러 번 있으면 모두 같은 값으로 바꾼다 (뒤의 줄이 이긴다)
-    open(path, 'w').write(txt)
-
-patch(os.path.join(ROOT, 'backend/db/05_display_order.sql'), r'(UPDATE quest_set SET display_order = )\d+( WHERE id = {id};)', changed_order)
-patch(os.path.join(ROOT, 'backend/db/06_units.sql'), r'(UPDATE quest_set SET unit_id = )\d+( WHERE id = {id};)', changed_unit)
+open(OUT_PATH, 'w').write(sql)
 
 # 로컬 DB 반영
 r = subprocess.run(['docker', 'exec', '-i', 'etude-db', 'mariadb', '-h127.0.0.1', '-uroot', '-proot', 'etude'], input=sql, text=True, capture_output=True)

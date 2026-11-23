@@ -29,7 +29,7 @@ sudo mv vcluster /usr/local/bin/vcluster
 # vcluster 이미지 사전 pull (pool 재보충 시 pull 대기시간 제거)
 docker pull ghcr.io/loft-sh/vcluster-pro:0.35.1
 
-# sandbox 테이블(01_sandbox.sql)이 참조하는 외부 이미지 사전 pull
+# sandbox 테이블이 참조하는 외부 이미지 사전 pull
 # (etude-k8s, etude-ssh는 Step 5에서 직접 빌드하므로 여기 포함하지 않음)
 docker pull ubuntu:latest
 docker pull docker:dind

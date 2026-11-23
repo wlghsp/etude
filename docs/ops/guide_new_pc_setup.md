@@ -53,10 +53,10 @@ docker build -q -f backend/docker/Dockerfile.linux-systemd -t etude-linux-system
 
 ```bash
 scripts/dev-up.sh              # MariaDB(etude-db) + k3d 클러스터(etude). k8s 를 안 쓰면 --no-k8s
-scripts/migrate.sh --baseline  # 새 DB 에서 딱 한 번. 마이그레이션을 실행하지 않고 "적용됨"으로만 기록한다
+scripts/migrate.sh             # 스냅샷 뒤에 추가된 마이그레이션만 적용한다 (스냅샷 시점 그대로면 0개)
 ```
 
-`etude-db` 가 처음 만들어질 때 `backend/db/00~09_*.sql` 이 자동 실행돼 스키마와 세트가 **이미 최신으로** 들어간다 (세트 132개, 문제 1,562개, 이 PC 의 DB 와 세트별 문제 수가 모두 같음을 확인했다). 그러므로 **새 DB 에는 `scripts/migrate.sh` 를 그냥 실행하지 않는다.** 가드가 없는 옛 마이그레이션이 같은 문제를 중복 삽입해서 일부 세트(19, 20, 25, 26, 33)의 문제 수가 두 배가 된다 (실제로 확인함). 새 DB 에서는 `--baseline` 으로 기록만 남기고, 그 **뒤에 새로 추가되는** 마이그레이션부터 `scripts/migrate.sh` 로 적용한다.
+`etude-db` 가 처음 만들어질 때 `backend/db/00_schema.sql`(스키마)과 `02_content_snapshot.sql`(운영 콘텐츠 덤프: 단원·세트·문제·샌드박스와 마이그레이션 적용 기록)이 자동 실행된다. `04_users.sql` 이 있으면 계정도 들어간다(민감 파일이라 저장소에 없다, `04_users.sql.example` 참고). 스냅샷에 적용 기록이 있으므로 `scripts/migrate.sh` 는 스냅샷 뒤에 추가된 마이그레이션만 적용한다 (`docs/specs/spec_seed_snapshot.md`).
 
 로컬 DB 데이터(덤프)를 따로 전달할 필요는 없다. 세트와 문제는 레포의 SQL 에서 그대로 만들어지고, DB 안의 나머지는 이 PC 에서만 의미 있는 테스트 데이터(테스트 계정, 학습 기록)다.
 
@@ -88,14 +88,11 @@ scripts/check-content.sh                          # 깨진 명령, 환경 없는
 
 ## 7. 새 세트 만드는 법
 
-세트는 `quest_set`(세트) 행과 `quest`(문제) 행들이고, 여러 파일에 같은 내용이 들어간다.
+세트는 `quest_set`(세트) 행과 `quest`(문제) 행들이다. 만드는 파일은 둘이다 (시드 파일은 고치지 않는다, `docs/specs/spec_seed_snapshot.md`).
 
 | 파일 | 내용 |
 |---|---|
-| `backend/db/03_quest_setNNN.sql` | 문제 INSERT (원본) |
-| `backend/db/02_quest_set.sql` | 세트 행 추가 |
-| `backend/db/05_display_order.sql`, `06_units.sql`, `08_set_icons.sql` | 표시 순서, 단원, 아이콘 한 줄씩 |
-| `backend/db/migrations/날짜_이름.sql` | 이미 배포된 DB 에 넣는 가드(`NOT EXISTS`) 있는 SQL |
+| `backend/db/migrations/날짜_이름.sql` | 세트·문제를 넣는 가드(`NOT EXISTS`) 있는 SQL. 로컬·운영 모두 `scripts/migrate.sh` 로 적용 |
 | `backend/verify/setNNN.json` | 실습 문제의 정답 명령 (퀴즈 세트는 빈 값) |
 
 이 파일들을 한 번에 만드는 예시 생성기가 `scripts/content-gen/` 에 있다.
@@ -103,7 +100,7 @@ scripts/check-content.sh                          # 깨진 명령, 환경 없는
 - `example_quiz_set.py` — 퀴즈 세트 (객관식·빈칸·순서, 컨테이너 없음). 세트 131 을 만든 스크립트.
 - `example_practice_set.py` — 실습 세트 (터미널 문제, `linux-db`). 세트 126 을 만든 스크립트.
 
-**예시를 그대로 실행하지 않는다** (같은 행이 중복으로 붙는다). 복사해서 `SID`, 제목, 설명, `display_order`, 단원, 아이콘, 문제 목록을 바꾼다. 이미 만든 세트를 다시 만들려면 먼저 그 세트가 붙인 줄(02 마지막 행, 05·06·08 의 `WHERE id = N;` 줄)과 마이그레이션 파일을 지우고 DB 행도 지운 뒤 생성한다.
+**예시를 그대로 실행하지 않는다** (그 세트의 마이그레이션 파일을 덮어쓴다). 복사해서 `SID`, 제목, 설명, `display_order`, 단원, 아이콘, 문제 목록을 바꾼다. 아직 배포하지 않은 세트를 다시 만들려면 로컬 DB 의 그 세트 행과 `schema_migrations` 기록을 지운 뒤 생성하고 `scripts/migrate.sh` 로 다시 적용한다. 이미 배포한 세트는 고친 내용을 새 마이그레이션으로 보낸다.
 
 문제 작성 규칙(요약, 전체는 CLAUDE.md 와 `docs/specs/spec_content_reinforcement.md`):
 

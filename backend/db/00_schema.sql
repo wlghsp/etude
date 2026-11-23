@@ -22,7 +22,7 @@ CREATE TABLE quest_set (
   display_order INT NOT NULL DEFAULT 0,
   unit_id      INT NULL,
   is_review    BOOLEAN NOT NULL DEFAULT FALSE,
-  icon         VARCHAR(16) NULL, -- 홈의 세트 길에 보이는 이모지 (08_set_icons.sql)
+  icon         VARCHAR(16) NULL, -- 홈의 세트 길에 보이는 이모지 (마이그레이션으로 정한다)
   time_limit_sec INT NULL, -- 시험형 세트의 제한 시간(초). NULL 이면 제한 없음
   FOREIGN KEY (sandbox_type) REFERENCES sandbox(type),
   FOREIGN KEY (unit_id) REFERENCES unit(id)

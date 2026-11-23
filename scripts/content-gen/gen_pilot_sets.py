@@ -1,5 +1,6 @@
-# 빈틈 보강 파일럿 세트 502·503·504 생성기 (docs/specs/spec_pilot_gap_sets.md). 한 번만 실행한다 (02·05·06·08 파일과 마이그레이션에 행이 붙는다).
-# 다시 만들려면 붙은 줄(02 마지막 행, 05·06·08 의 `WHERE id = N;` 줄)과 마이그레이션·03·verify 파일을 지우고 DB 행도 지운 뒤 실행한다.
+# 빈틈 보강 파일럿 세트 502·503·504 생성기 (docs/specs/spec_pilot_gap_sets.md). 마이그레이션과 검증 fixture(verify/setN.json)만 쓴다. 시드 파일은 쓰지 않는다 (docs/specs/spec_seed_snapshot.md).
+# 다시 만들 때: 아직 배포 전이면 로컬 DB 의 세트 행과 schema_migrations 기록을 지우고 실행한 뒤 scripts/migrate.sh 로 적용한다.
+# 이미 배포했으면 이 파일의 정의를 고친 뒤, sync_sql([세트 빌더]) 의 결과를 새 이름의 마이그레이션 파일로 저장해 보낸다 (502~504 는 new_sets 에 없어 emit_new_sets.py --sync 로는 만들 수 없다).
 import json, os, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 SETS = []
@@ -68,7 +69,7 @@ def rows_of(b):
 
 def mig_sql(b, rows):
     sid = b.sid
-    mig = f"""-- 세트 {sid}. 여러 번 실행해도 안전하다 (NOT EXISTS 가드). 원본: 02_quest_set.sql, 03_quest_set{sid}.sql, 05·06·08. docs/specs/spec_pilot_gap_sets.md
+    mig = f"""-- 세트 {sid}. 여러 번 실행해도 안전하다 (NOT EXISTS 가드). 원본: scripts/content-gen 의 세트 정의(502~504 는 gen_pilot_sets.py, 그 밖은 new_sets/set{sid}.py). 새 설치는 02_content_snapshot.sql. docs/specs/spec_pilot_gap_sets.md
 INSERT INTO quest_set (id, title, description, sandbox_type, category)
 SELECT {sid}, {lit(b.title)}, {lit(b.desc)}, '{b.sandbox}', '{b.category}'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest_set WHERE id = {sid});
@@ -97,7 +98,7 @@ def sync_sql(bs):
 
 
 def preview(b):
-    """로컬 DB 에만 세트를 넣는다 (검증용). 공유 파일(02·05·06·08)과 저장소는 건드리지 않는다. 같은 세트 번호는 지우고 다시 넣는다."""
+    """로컬 DB 에만 세트를 넣는다 (검증용). 저장소 파일은 fixture 말고는 건드리지 않는다. 같은 세트 번호는 지우고 다시 넣는다."""
     import subprocess
     rows, _ = rows_of(b)
     sql = f"DELETE FROM quest WHERE quest_set_id = {b.sid};\nDELETE FROM quest_set WHERE id = {b.sid};\n" + mig_sql(b, rows)
@@ -113,17 +114,7 @@ def emit(b, mig_name):
     sid = b.sid
     kinds = {q['kind'] for q in b.Q}
     assert len(kinds) >= 3, f'세트 {sid}: 형식 3종 이상이어야 한다'
-    body = f"-- 세트 {sid}: {b.title}\n-- 빈틈 보강 파일럿(docs/specs/spec_pilot_gap_sets.md). 정답·해설은 서버만 안다. 실습 문제의 grade_cmd 는 checks 의 조건을 && 로 이은 것과 같다.\nINSERT INTO quest ({COLS}) VALUES\n  " + ',\n  '.join(rows) + ';\n'
-    open(f'{ROOT}/backend/db/03_quest_set{sid}.sql', 'w').write(body)
     json.dump(dict(setId=sid, answers=answers), open(f'{ROOT}/backend/verify/set{sid}.json', 'w'), ensure_ascii=False, indent=2)
-    setrow = f"  ({sid}, {lit(b.title)}, {lit(b.desc)}, '{b.sandbox}', '{b.category}')"
-    p = f'{ROOT}/backend/db/02_quest_set.sql'
-    s = open(p).read().rstrip('\n')
-    assert s.endswith(');')
-    open(p, 'w').write(s[:-1] + ',\n' + setrow + ';\n')
-    open(f'{ROOT}/backend/db/05_display_order.sql', 'a').write(f'UPDATE quest_set SET display_order = {b.display_order} WHERE id = {sid};\n')
-    open(f'{ROOT}/backend/db/06_units.sql', 'a').write(f'UPDATE quest_set SET unit_id = {b.unit_id} WHERE id = {sid};\n')
-    open(f'{ROOT}/backend/db/08_set_icons.sql', 'a').write(f"UPDATE quest_set SET icon = '{b.icon}' WHERE id = {sid};\n")
     mig = mig_sql(b, rows)
     open(f'{ROOT}/backend/db/migrations/{mig_name}', 'w').write(mig)
     print('ok', sid, len(b.Q), sorted(kinds))

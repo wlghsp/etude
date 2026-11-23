@@ -100,6 +100,21 @@ docker compose -f deploy/docker-compose.prod.yml --project-directory . down
 docker compose -f deploy/docker-compose.prod.yml --project-directory . down -v
 ```
 
+DB 를 새로 만든 뒤(초기화나 서버 재구축)에는 **회원이 접속할 수 있게 되기 전에** 다음 순서를 지킨다 ([spec_seed_snapshot.md](../specs/spec_seed_snapshot.md)). 스냅샷에는 분야 공개 설정(`category_setting`)이 없고, 설정 행이 없는 분야는 공개로 취급된다.
+
+1. **DB 만 띄운다**: `docker compose -f deploy/docker-compose.prod.yml --project-directory . up -d db`. 처음 뜰 때 `backend/db/` 의 시드(스키마 + 콘텐츠 스냅샷 + 계정)가 자동 실행된다. backend·nginx 는 아직 띄우지 않는다.
+2. **시드 복원이 끝날 때까지 기다린다.** 초기화 중에는 TCP 를 열지 않는 임시 서버가 돌므로, TCP 로 접속해 적용 기록이 보일 때까지 기다린다.
+   ```bash
+   until docker exec etude-db sh -c 'mariadb -h127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -N -e "SELECT COUNT(*) FROM schema_migrations"' >/dev/null 2>&1; do sleep 2; done
+   ```
+3. `scripts/migrate.sh` 를 실행한다. 스냅샷의 적용 기록 뒤에 추가된 마이그레이션만 적용된다. 빼면 스냅샷 시점의 내용으로 열린다.
+4. **분야 공개 범위를 DB 에 먼저 넣는다** (관리자 화면은 아직 열리지 않았다). 이전 서버의 `category_setting` 을 그대로 옮기거나, 공개할 분야만 남기고 나머지를 비공개 행으로 넣는다.
+   ```bash
+   docker exec etude-db sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "SELECT DISTINCT category FROM quest_set"'   # 분야 목록
+   docker exec etude-db sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "INSERT INTO category_setting (category, is_public) VALUES (\"도커\", FALSE) ON DUPLICATE KEY UPDATE is_public = FALSE"'   # 비공개로 둘 분야마다
+   ```
+5. backend·nginx 를 띄운 뒤 [배포 직후 체크리스트](guide_post_deploy_checklist.md)의 "0. 분야 공개 범위"로 member 계정에서 비공개 분야가 막히는지 확인한다.
+
 ---
 
 ## 디스크 정리 (도커 볼륨)
@@ -200,10 +215,7 @@ DBeaver 연결 설정:
 
 ## 퀘스트 데이터 수정 원칙
 
-`backend/db/03_quest_set*.sql`은 DB가 처음 만들어질 때(볼륨 최초 생성)만 자동 실행된다. 이미 데이터가 들어있는 로컬/서버 DB는 SQL 파일을 고쳐도 반영되지 않으므로, 퀘스트 내용(제목/힌트/setup_cmd/grade_cmd 등)을 고칠 때는 항상 두 가지를 함께 한다.
-
-1. **원본 SQL 파일 수정** — 다음에 DB를 초기화하거나 서버를 새로 세팅할 때 자동 반영되도록 (단일 진실 공급원 유지)
-2. **UPDATE 문 작성 + 실행** — 지금 이미 떠 있는 로컬/서버 DB에 즉시 반영
+퀘스트 내용(제목/힌트/setup_cmd/grade_cmd 등)은 **마이그레이션으로만** 고친다 (`docs/ops/guide_db_migrations.md`). 배포가 `scripts/migrate.sh` 로 서버 DB 에 적용한다. 시드 파일은 고치지 않는다. 새 설치용 시드는 운영 덤프 `backend/db/02_content_snapshot.sql` 이고, 필요할 때 `scripts/seed-snapshot.sh` 로 다시 뽑는다 (`docs/specs/spec_seed_snapshot.md`).
 
 DB를 통째로 초기화(`down -v`)하는 방식은 팀원 계정, 진행 기록(`quest_attempt`), 피드백 등 실사용 데이터가 전부 날아가므로 팀원 오픈 이후에는 쓰지 않는다.
 

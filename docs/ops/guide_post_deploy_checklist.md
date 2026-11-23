@@ -6,13 +6,20 @@
 
 ---
 
+## 0. DB 를 새로 만들었다면: 회원에게 열기 전에 분야 공개 범위부터
+
+새 DB 는 시드(스키마 + 콘텐츠 스냅샷)로 만들어지는데, 스냅샷에는 분야 공개 설정(`category_setting`)이 없다 ([spec_seed_snapshot.md](../specs/spec_seed_snapshot.md)). 설정 행이 없는 분야는 **공개로 취급**되므로, 그대로 두면 숨겨 두었던 분야가 모든 회원에게 보인다.
+
+1. 공개 범위는 backend·nginx 를 띄우기 **전에** DB 에 넣는다 (절차: [guide_server_operations.md](guide_server_operations.md) "전체 중지 / DB 초기화"의 4단계). 화면을 연 뒤에 관리자 화면에서 바꾸면 그 사이에 회원이 비공개 분야를 볼 수 있다.
+2. 띄운 뒤 일반 회원(member) 계정으로 로그인해 비공개 분야가 홈에 보이지 않고, 그 분야 세트 주소로 직접 들어가도 막히는지 확인한다. 관리자 화면 "접근 관리"의 분야 설정도 의도대로인지 본다.
+
 ## 1. sandbox 이미지가 전부 빌드/존재하는가
 
 ```bash
 docker images | grep etude
 ```
 
-`backend/db/01_sandbox.sql`에 등록된 이미지 전부와 대조한다.
+`sandbox` 테이블에 등록된 이미지 전부와 대조한다 (`SELECT type, image FROM sandbox`).
 
 | sandbox 타입 | 이미지 | 확보 방법 |
 |---|---|---|
@@ -29,7 +36,7 @@ cd ~/etude/backend
 docker build -f docker/Dockerfile.{종류} -t {이미지이름}:latest .
 ```
 
-> `01_sandbox.sql`에 새 sandbox 타입을 추가했다면 이 표와 `infra/scripts/setup.sh`의 사전 pull 목록도 함께 업데이트한다.
+> 마이그레이션으로 새 sandbox 타입을 추가했다면 이 표와 `infra/scripts/setup.sh`의 사전 pull 목록도 함께 업데이트한다.
 
 ---
 
