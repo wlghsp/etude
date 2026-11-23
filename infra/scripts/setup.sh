@@ -1,6 +1,14 @@
 #!/bin/bash
 set -e
 
+# inotify 한도: systemd 실습 컨테이너·k3s·containerd 가 root 의 inotify 인스턴스를 나눠 쓴다.
+# 기본 128 이면 한도에 닿아 systemd 실습이 "Too many open files" 로 시작하지 못한다 (2026-11-23 운영에서 root 가 128 을 다 씀)
+sudo tee /etc/sysctl.d/99-etude-inotify.conf > /dev/null << 'EOF'
+fs.inotify.max_user_instances = 1024
+fs.inotify.max_user_watches = 524288
+EOF
+sudo sysctl -p /etc/sysctl.d/99-etude-inotify.conf
+
 # Docker
 curl -fsSL https://get.docker.com | sh
 sudo usermod -aG docker ubuntu

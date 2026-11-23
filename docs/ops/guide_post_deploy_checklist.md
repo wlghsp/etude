@@ -104,3 +104,11 @@ docker exec etude-db sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATA
 
 - nginx 설정(`deploy/nginx.conf`)을 바꿨다면 web 컨테이너를 다시 띄워 반영한다. `POST /feedback` 만 본문 상한이 12MB 이고 나머지는 기본 1MB 다. 이 설정이 빠지면 이미지를 붙인 피드백이 413 으로 실패한다.
 - 이미지는 첨부 후 30일이 지나면 서버가 알아서 지운다. 기간은 `.env.prod` 의 `FEEDBACK_ATTACHMENT_RETENTION_DAYS` 로 바꾸고, backend 를 `--build` 로 다시 띄워야 반영된다. 저장 경로는 `FEEDBACK_UPLOAD_DIR`(기본 `/app/data/feedback`)이며 바꾸면 compose 의 볼륨 경로도 같이 바꾼다.
+
+## 6. inotify 한도 (서버를 새로 세팅했을 때)
+
+```bash
+sysctl fs.inotify.max_user_instances fs.inotify.max_user_watches   # 1024, 524288 이어야 한다
+```
+
+128(기본값)이면 systemd 실습 컨테이너·k3s 가 root 의 한도를 다 써서 systemd 실습이 "Too many open files" 로 시작하지 못한다. `infra/scripts/setup.sh` 가 `/etc/sysctl.d/99-etude-inotify.conf` 로 설정한다 (2026-11-23 운영에서 root 가 128 을 다 쓴 것을 발견해 추가).
