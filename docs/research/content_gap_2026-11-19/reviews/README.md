@@ -54,6 +54,7 @@
 | 642 | 리눅스 운영 도구 손연습(좀비와 부모, renice, 서브쉘 ulimit, setgid·sticky, cron.d 줄, xargs -0, sed 구간, awk 합계) | [review_642.md](review_642.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set642.py` 직접 수정 | 통과 8/8. cron 줄 가로지르기 차단 |
 | 643 | 리눅스 find·읽기·출력 서식 손연습(-newer·-empty·-prune, tail +N, truncate, dd·split, printf·seq·shuf) | [review_643.md](review_643.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set643.py` 직접 수정 | 통과 10/10 |
 | 644 | 리눅스 서버에 처음 들어갔을 때(서버 정보·getent·dpkg·findmnt·.bashrc·PATH·ss) | [review_644.md](review_644.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set644.py` 직접 수정 | 통과 8/8. 확인 접속으로 nc 가 끝나도 정답이 실패하지 않게 |
+| 645 | k8s 워크로드와 설정 손연습(podFailurePolicy, 이름 있는 포트, stringData, envFrom 우선순위, requests>limits 거부, DaemonSet 되돌리기, ConfigMap 반영) | [review_645.md](review_645.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set645.py` 직접 수정 | 통과 7/7(로컬 k3d). 첫 구성이 기존 실습과 겹쳐 대부분 교체 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
