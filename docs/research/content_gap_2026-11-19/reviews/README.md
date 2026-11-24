@@ -50,6 +50,9 @@
 | 638 | DB 동시성 사고 재현 (2)(SKIP LOCKED 작업 큐·write skew·데드락 재시도) | [review_638.md](review_638.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set638.py` 직접 수정 | 통과 5/5. 시간 기준 체크(5초)로 줄 서기 구분 |
 | 639 | k8s Helm 릴리스 운영(이력·되돌리기·get values/manifest·실패 복구·--atomic·upgrade --install) | [review_639.md](review_639.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set639.py` 직접 수정 | 통과 8/8. k8s 이미지에 python3·jq 없음, 체크 15초 제한 |
 | 640 | Git 되돌리기 손연습(reset 세 모드·ORIG_HEAD·--source 복원·범위 revert·revert 충돌·fsck) | [review_640.md](review_640.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set640.py` 직접 수정 | 통과 6/6 |
+| 641 | 리눅스 링크·신호·날짜·백그라운드 손연습(하드 링크·inode, 깨진 링크, HUP 다시 읽기, TERM 무시, 날짜 백업, 중괄호, wait) | [review_641.md](review_641.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set641.py` 직접 수정 | 통과 8/8. wait 없는 오답이 파이프 때문에 통과하던 체크 수정 |
+| 643 | 리눅스 find·읽기·출력 서식 손연습(-newer·-empty·-prune, tail +N, truncate, dd·split, printf·seq·shuf) | [review_643.md](review_643.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set643.py` 직접 수정 | 통과 10/10 |
+| 644 | 리눅스 서버에 처음 들어갔을 때(서버 정보·getent·dpkg·findmnt·.bashrc·PATH·ss) | [review_644.md](review_644.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set644.py` 직접 수정 | 통과 8/8. 확인 접속으로 nc 가 끝나도 정답이 실패하지 않게 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.

@@ -1,0 +1,13 @@
+{
+  "setId": 644,
+  "answers": {
+    "1": "hostname > /tmp/server.txt\n. /etc/os-release\necho \"$VERSION_ID\" >> /tmp/server.txt\nuname -r >> /tmp/server.txt\nnproc >> /tmp/server.txt\ncat /tmp/server.txt\n\n# /etc/os-release 는 쉘이 읽을 수 있는 형식이라 . 로 불러오면 VERSION_ID 같은 변수가 생긴다. grep VERSION_ID 로 뽑아도 된다",
+    "2": "getent passwd deploy\ngetent passwd deploy | cut -d: -f6 > /tmp/home.txt\ngetent passwd deploy | cut -d: -f7 > /tmp/shell.txt\n\n# 칸 순서: 이름:x:UID:GID:설명:홈:쉘 (6번째가 홈, 7번째가 쉘). nologin 쉘은 로그인이 막힌 서비스용 계정이라는 뜻이다",
+    "3": "dpkg -S /etc/bash.bashrc\ndpkg -S /etc/bash.bashrc | cut -d: -f1 > /tmp/owner.txt\ncat /tmp/owner.txt\n\n# dpkg -S 경로 : 그 파일을 가진 패키지 (apt 로 설치한 것 포함). 반대로 패키지가 가진 파일 목록은 dpkg -L 패키지",
+    "4": "dpkg -l tar\ndpkg -s tar | grep '^Version:' | cut -d' ' -f2 > /tmp/tarver.txt\ncat /tmp/tarver.txt\n\n# dpkg-query -W -f='${Version}' tar 로도 바로 뽑을 수 있다. 설치 안 된 패키지는 dpkg -s 가 오류를 낸다",
+    "5": "df -hT /\nfindmnt -no FSTYPE / > /tmp/rootfs.txt\ncat /tmp/rootfs.txt\n\n# df -T 는 Type 칸을 추가한다. findmnt -n(제목 없이) -o(열 선택) FSTYPE 으로 값만 얻는다. 컨테이너에서는 overlay, 일반 서버에서는 ext4/xfs 가 흔하다",
+    "6": "echo 'export APP_ENV=staging' >> ~/.bashrc\nbash -ic 'echo $APP_ENV'\n\n# ~/.bashrc 는 대화형 bash 가 시작할 때 읽는다. source ~/.bashrc 로 지금 쉘에도 바로 반영할 수 있다. > 로 쓰면 기존 설정이 지워지니 >> 를 쓴다",
+    "7": "echo $PATH\nprintf '#!/bin/sh\\necho server-ok\\n' > /usr/local/bin/hello-etude\nchmod +x /usr/local/bin/hello-etude\ncd / && hello-etude\n\n# 실행 권한이 없으면 'Permission denied'. PATH 에 없는 곳에 두면 'command not found' 라서 ./ 나 전체 경로로 써야 한다",
+    "8": "ss -ltn\nss -ltn | awk 'NR>1 {n=split($4, a, \":\"); print a[n]}' > /tmp/port.txt\ncat /tmp/port.txt\n\n# 0.0.0.0:7431 은 모든 주소에서, 127.0.0.1:7431 은 서버 자신에게서만 접속된다는 뜻이다. 프로세스까지 보려면 -p 를 더한다"
+  }
+}
