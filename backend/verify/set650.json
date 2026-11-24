@@ -1,0 +1,12 @@
+{
+  "setId": 650,
+  "answers": {
+    "1": "cd /srv/lab/home\nmkdir pdf images\nmv *.pdf pdf/\nmv *.jpg *.png images/\nls -R\n\n# *.pdf 는 mv 가 실행되기 전에 쉘이 report1.pdf report2.pdf 로 펼친다. 폴더 이름이 마지막 인자이므로 파일들이 그 안으로 들어간다",
+    "2": "tar tzf /srv/lab/release.tar.gz\ntar xzf /srv/lab/release.tar.gz -C /srv/lab/live app/conf/app.conf\ncat /srv/lab/live/app/conf/app.conf\n\n# 묶음 안의 경로(app/conf/app.conf)를 그대로 적어야 하고, -C 로 풀 위치를 정하면 live/app/conf/app.conf 에 덮어쓴다. 이름을 안 적으면 전부 풀려 손댄 run.sh 도 되돌아간다",
+    "3": "/srv/lab/deploy.sh          # Permission denied\nchmod +x /srv/lab/deploy.sh\n/srv/lab/deploy.sh          # bad interpreter: /bin/bash^M\ncat -A /srv/lab/deploy.sh   # 줄마다 ^M$ 가 붙어 있다\nsed -i 's/\\r$//' /srv/lab/deploy.sh\n/srv/lab/deploy.sh && cat /srv/lab/deploy.out\n\n# 원인이 둘이다. 실행 권한(x)이 없었고, 윈도우 줄바꿈(CRLF)의 \\r 이 첫 줄 인터프리터 이름 뒤에 붙어 /bin/bash\\r 를 찾다가 실패했다",
+    "4": "cd /srv/lab/logs\nfind . -name '*.log' -mtime +7\nfind . -name '*.log' -mtime +7 > /tmp/old.list\ntar czf /srv/lab/archive/old-logs.tar.gz -T /tmp/old.list\ntar tzf /srv/lab/archive/old-logs.tar.gz\nxargs rm < /tmp/old.list\nls\n\n# 묶고 → 열어서 확인하고 → 그다음에 지운다. tar 가 실패했는데 원본을 먼저 지우면 되돌릴 수 없다",
+    "5": "cd /srv/lab\nln -sfn releases/v2 current\nls -l current\ncat current/VERSION\n\n# -f 는 기존 이름을 덮어쓰고, -n 은 current 가 폴더로 가는 링크여도 그 안에 만들지 않고 링크 자체를 바꾼다. -n 이 없으면 releases/v1/v2 라는 엉뚱한 링크가 생긴다. rm current && ln -s ... 도 같은 결과",
+    "6": "cat > /tmp/humans.sh <<'EOF'\nawk -F: '$3 >= 1000 && $3 < 60000 { print $1 }' \"$1\"\nEOF\nbash /tmp/humans.sh /srv/lab/passwd.sample\n\n# awk -F: 는 구분자가 :, $3 은 UID 칸, $1 은 이름 칸. 조건이 맞는 줄만 이름을 출력한다. cut 은 칸을 뽑을 뿐 숫자 조건으로 줄을 고르지 못한다",
+    "7": "ls -lt /srv/lab/conf\nls -t /srv/lab/conf | head -n 1 > /tmp/newest.txt\nls -tr /srv/lab/conf | head -n 1 > /tmp/oldest.txt\ncat /tmp/newest.txt /tmp/oldest.txt\n\n# ls -t 는 최근 수정이 맨 위, -r 은 뒤집기. 이름순(기본)과 헷갈리기 쉽다. 파일을 열어 저장하거나 touch 하면 수정 시각이 바뀌어 조사 대상이 오염된다"
+  }
+}
