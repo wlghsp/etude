@@ -1,0 +1,13 @@
+{
+  "setId": 673,
+  "answers": {
+    "1": "cd /tmp/proj\ngit init -b trunk\ngit add README.md\ngit commit -m '처음 안내 문서'\ngit branch\n\n# git init 만 하면 이 환경에서는 master 가 만들어진다. 이미 만들었다면 git branch -m trunk 로 이름을 바꾼다",
+    "2": "cd /tmp/proj\ngit status --short\ngit add -u\ngit status --short\n\n# -u(--update)는 이미 추적 중인 파일의 수정과 삭제만 스테이징한다. 새 파일(??)은 그대로 남는다",
+    "3": "cd /tmp/proj\ngit log --format='%h %ad %s' --date=short   # 먼저 날짜를 보고\ngit log --since=2026-10-01 --until=2026-11-01 --oneline > /tmp/oct.txt\ncat /tmp/oct.txt\n\n# --since/--until 은 날짜가 그 범위 안인 커밋만 보여 준다. 'N weeks ago' 같은 말도 받는다",
+    "4": "cd /tmp/proj\ngit log --oneline\ngit log --grep=타임아웃 --format=%h > /tmp/hits.txt\ncat /tmp/hits.txt\n\n# --grep 은 커밋 메시지, -S 는 바뀐 코드 안의 글자를 찾는다. 메시지에는 없고 코드에만 timeout 이 나오는 커밋은 --grep 에 걸리지 않는다",
+    "5": "cd /tmp/proj\ngit log --format='%an: %s' > /tmp/who.txt\ncat /tmp/who.txt\n\n# %an 은 작성자 이름, %s 는 제목이다. 앞뒤 글자는 그대로 출력된다. %h(짧은 해시), %ad(날짜) 같은 것도 있다",
+    "6": "cd /tmp/proj\ngit tag\ngit diff v1 v3 -- config.txt > /tmp/config.patch\ncat /tmp/config.patch\n\n# 두 시점을 주면 순서대로 '앞 → 뒤' 차이다. 순서를 바꾸면 반대(되돌리는) 패치가 된다. HEAD 는 v3 뒤에도 커밋이 있어 v3 와 다르다",
+    "7": "cd /tmp/proj\ngit status --short\ngit stash push -m '로그인 화면 작업' -- a.txt\ngit stash push -m '결제 화면 작업' -- b.txt\ngit stash list\n\n# 경로를 주면 그 파일의 변경만 치워진다. -m 의 메시지는 git stash list 에 그대로 보여서 나중에 어느 것인지 알아보기 쉽다",
+    "8": "cd /tmp/proj\ngit remote -v\ngit remote rename origin upstream\ngit remote -v\ngit rev-parse --abbrev-ref main@{upstream}\n\n# rename 은 원격 이름뿐 아니라 origin/main 같은 추적 참조와 브랜치의 따라가기 설정도 함께 바꾼다. remove 후 add 로 하면 따라가기가 끊긴다"
+  }
+}
