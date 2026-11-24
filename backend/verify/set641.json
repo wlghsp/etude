@@ -1,0 +1,13 @@
+{
+  "setId": 641,
+  "answers": {
+    "1": "ln /srv/lab/app.conf /srv/lab/app.conf.bak\nls -li /srv/lab/\nstat -c %i /srv/lab/app.conf > /tmp/inode.txt\n\n# 두 이름의 inode 가 같고 링크 수(ls -l 의 둘째 칸)가 2 다. cp 로 만든 복사본은 inode 가 다르다",
+    "2": "cd /srv/lab/links\nls -l\nfind . -xtype l -printf '%f\\n' > /tmp/broken.txt\ncat /tmp/broken.txt\n\n# -type l 은 링크 자체(전부), -xtype l 은 따라가도 여전히 링크 = 대상이 없는 링크. 원본을 지우면 심볼릭 링크는 깨지고 하드 링크는 남는다",
+    "3": "cat /srv/lab/worker.pid\nkill -HUP $(cat /srv/lab/worker.pid)\nsleep 1; cat /srv/lab/worker.log\n\n# SIGHUP(1). 프로그램이 trap 으로 받아 설정을 다시 읽는다. kill 에 신호를 주지 않으면 TERM(끝내기)이라 프로세스가 사라진다",
+    "4": "P=$(cat /srv/lab/stubborn.pid)\nkill $P; sleep 1; ps -p $P   # 아직 있다\nkill -9 $P\nsleep 1; ps -p $P || echo gone\n\n# TERM(15)은 trap 으로 무시할 수 있고 KILL(9)은 막을 수 없다. KILL 은 정리(파일 닫기, 임시 파일 삭제)할 기회를 주지 않으므로 TERM 을 먼저 보낸다",
+    "5": "tar czf /tmp/backup-$(date +%Y%m%d).tar.gz -C /srv/lab data\nls /tmp/backup-*\ntar tzf /tmp/backup-$(date +%Y%m%d).tar.gz\n\n# $(date +%Y%m%d) 가 먼저 오늘 날짜로 바뀐 뒤 tar 가 실행된다. -C 로 폴더를 옮겨 묶으면 압축 안의 경로가 data/... 로 짧아진다",
+    "6": "date -d '30 days ago' +%F > /tmp/cutoff.txt\ncat /tmp/cutoff.txt\n\n# %F 는 %Y-%m-%d 와 같다. -d 'yesterday', -d '2026-11-24 +3 days' 처럼 기준 날짜를 주고 더하고 뺄 수도 있다",
+    "7": "cat > /tmp/mkenv.sh <<'EOF'\nmkdir -p /srv/proj/{dev,stg,prod}/{logs,conf}\nEOF\nbash /tmp/mkenv.sh\nfind /srv/proj -type d | sort\n\n# 중괄호 확장은 쉘이 명령을 실행하기 전에 3×2 = 6 개 경로로 펼친다. echo /srv/proj/{dev,stg,prod}/{logs,conf} 로 먼저 확인해 볼 수 있다",
+    "8": "cat > /tmp/fetch_all.sh <<'EOF'\nfor n in a b c; do\n  /srv/lab/fetch.sh \"$n\" &\ndone\nwait\necho \"all done\"\nEOF\ntime bash /tmp/fetch_all.sh\ncat /srv/lab/fetch.log\n\n# & 로 세 개를 동시에 띄우고 wait 로 모두 끝날 때까지 기다린다(약 3초). wait 를 빼면 all done 이 바로 나오고 작업은 뒤에서 계속 돈다"
+  }
+}
