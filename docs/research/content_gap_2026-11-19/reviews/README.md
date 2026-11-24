@@ -45,6 +45,7 @@
 | 629~631 | k8s(볼륨 마운트 상황집, DNS·Ingress 상황집, kubeconfig) | [review_629-631.md](review_629-631.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set629~631.py` 직접 수정 | 통과 20/20(로컬 k3d). Multi-Attach 교착 정정, 빈칸 복수 정답 제거, 위조 kubeconfig 차단 |
 | 632·633 | k8s(Pod Security 손연습, kubectl debug 사본) | [review_632-633.md](review_632-633.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set632·633.py` 직접 수정 | 통과 11/11(로컬 k3d). 임시 컨테이너 권한 없음 → --copy-to 로 재설계 |
 | 634 | DB(InnoDB 핵심 설정, mariadb-backup 절차) | [review_634.md](review_634.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set634.py` 직접 수정 | 통과 5/5. 복원 순서 고정, 힌트 누설 제거 |
+| 635 | Git 인증 오류 상황집(publickey·개인키 권한·서버 키 변경·계정·키 선택) | [review_635.md](review_635.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set635.py` 직접 수정 | 통과 5/5. 컨테이너 안 sshd 로 ssh 오류 실제 재현 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.

@@ -1,0 +1,10 @@
+{
+  "setId": 635,
+  "answers": {
+    "1": "cat /tmp/err.log\ncat /root/.ssh/id_ed25519.pub >> /home/git/.ssh/authorized_keys\nssh -p 2222 git@localhost 'echo 접속됨: $(whoami)'\n\n# 실제 서비스(GitHub·GitLab)에서는 웹 화면의 SSH Keys 에 공개키를 붙여 넣는 것이 같은 일이다. 개인키(.pub 이 없는 파일)는 절대 올리지 않는다",
+    "2": "cat /tmp/err.log\nls -l /root/.ssh/id_ed25519\nchmod 600 /root/.ssh/id_ed25519\nssh -p 2222 git@localhost true && echo 접속됨\n\n# 다른 PC 에서 키를 복사해 오거나 압축을 풀면 권한이 644 로 바뀌기 쉽다. 400(읽기 전용)도 된다",
+    "3": "cat /tmp/err.log\nssh-keygen -R '[localhost]:2222'\nssh -p 2222 -o StrictHostKeyChecking=accept-new git@localhost true && echo 접속됨\n\n# 서버를 다시 설치하지 않았는데 이 경고가 나오면 중간에서 가로채는 공격일 수 있다. 지우기 전에 관리자에게 새 키의 지문(fingerprint)을 확인받는다",
+    "4": "cat /tmp/err.log\nssh -G gitsrv | grep -E '^(user|hostname|port) '\nsed -i 's/^\\( *User \\)root$/\\1git/' /root/.ssh/config\nssh gitsrv true && echo 접속됨\n\n# Git 주소 git@github.com:org/repo.git 의 git 이 접속 계정이다. 내 이름으로 바꾸면 publickey 오류가 난다",
+    "5": "cat /tmp/err.log\nprintf '    IdentityFile ~/.ssh/id_work\\n    IdentitiesOnly yes\\n' >> /root/.ssh/config\ncat /root/.ssh/config\nssh gitsrv true && echo 접속됨\n\n# 504 의 core.sshCommand 는 저장소 하나에만 거는 방법이고, ~/.ssh/config 는 그 서버로 가는 모든 접속에 건다"
+  }
+}
