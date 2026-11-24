@@ -1,0 +1,13 @@
+{
+  "setId": 639,
+  "answers": {
+    "1": "helm history shop\nfor r in 1 2 3 4; do echo \"== $r\"; helm get values shop --revision $r; done\necho 3 > /tmp/rev.txt\n\n# history 는 언제·무엇이 바뀌었는지(설명)를, get values --revision N 은 그때 사람이 준 값을 보여 준다",
+    "2": "helm history shop\nhelm rollback shop 3\nhelm history shop\nhelm get values shop\n\n# 되돌리기는 이력을 지우지 않고 새 리비전(5)을 만든다. 설명에 'Rollback to 3' 이 남는다",
+    "3": "helm get values shop > /tmp/vals.yaml\ncat /tmp/vals.yaml\n\n# USER-SUPPLIED VALUES 만 나온다(service.port 8080). --all 을 붙이면 차트 기본값(image, resources …)까지 모두 나온다",
+    "4": "helm get manifest shop | grep '^kind:' | awk '{print $2}' | sort -u > /tmp/kinds.txt\ncat /tmp/kinds.txt\n\n# Deployment, Service, ServiceAccount. 차트를 고쳤는데 클러스터가 다르게 보이면 manifest 로 실제 적용분을 먼저 본다",
+    "5": "helm upgrade shop /tmp/lab/web --set image.tag=no-such-tag --wait --timeout 20s\nhelm history shop\nhelm status shop | awk '/^STATUS:/{print $2}' > /tmp/status.txt\ncat /tmp/status.txt\n\n# failed. 없는 이미지라 Pod 가 준비되지 않아 기다리다 실패했다. --wait 없이 올렸다면 helm 은 deployed 라고 하고 Pod 만 ImagePullBackOff 로 남는다. 그래서 운영 배포는 --wait 로 결과를 확인한다",
+    "6": "helm history shop\nhelm rollback shop 1\nhelm status shop | grep STATUS\nhelm get values shop\n\n# 실패한 리비전 2 를 두고 리비전 1 의 내용으로 새 리비전 3 을 만든다. 실패한 이미지 태그 값도 사라진다",
+    "7": "cat > /tmp/safe_upgrade.sh <<'EOF'\nhelm upgrade shop /tmp/lab/web --set image.tag=\"$1\" --atomic --timeout 20s\nEOF\nbash /tmp/safe_upgrade.sh no-such-tag; echo \"exit=$?\"\nhelm history shop\n\n# 처음 실행하면 실패한 리비전 2 다음에 'Rollback to 1' 리비전 3 이 자동으로 생기고 상태는 deployed(먼저 다른 태그로 시험했다면 번호는 달라진다). 실패는 종료 코드로 CI 에 알려진다",
+    "8": "cat > /tmp/deploy.sh <<'EOF'\nhelm upgrade --install shop /tmp/lab/web\nEOF\nhelm uninstall shop\nbash /tmp/deploy.sh && bash /tmp/deploy.sh\nhelm history shop\n\n# upgrade --install 은 몇 번 실행해도 같은 결과로 수렴한다(멱등 배포). CI 배포 스크립트의 기본형"
+  }
+}
