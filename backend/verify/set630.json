@@ -1,0 +1,12 @@
+{
+  "setId": 630,
+  "answers": {
+    "1": "kubectl run dns -n $NS --image=busybox --restart=Never --rm -i --quiet -- nslookup web.$NS.svc.cluster.local > /tmp/dns_out.txt\ncat /tmp/dns_out.txt\nawk '/^Address/ && !/:53$/ {print $2}' /tmp/dns_out.txt | tail -1 > /tmp/ip.txt\ncat /tmp/ip.txt\nkubectl get svc web -n $NS\n\n# 조회 결과는 Service 의 ClusterIP 다. 앱(wget·curl 등)은 /etc/resolv.conf 의 search 도메인을 붙여 web 만으로도 푼다. busybox nslookup 은 search 를 쓰지 않으므로 조회할 때는 전체 이름을 쓴다",
+    "2": "kubectl run dns -n $NS --image=busybox --restart=Never --rm -i --quiet -- nslookup webb.$NS.svc.cluster.local > /tmp/nx.txt 2>&1\ncat /tmp/nx.txt\n\n# NXDOMAIN 은 그 이름이 존재하지 않는다는 응답이다. DNS 서버는 동작하고 있다는 뜻이기도 하다(서버가 죽었으면 timed out)",
+    "3": "kubectl logs deploy/client -n $NS --tail=2\nkubectl get deploy client -n $NS -o jsonpath='{.spec.template.spec.containers[0].env}'; echo\nkubectl set env deployment/client -n $NS TARGET=web\nkubectl rollout status deployment/client -n $NS --timeout=120s\nsleep 8\nkubectl logs deploy/client -n $NS --tail=2\n\n# 다른 네임스페이스의 Service 라면 web.다른네임스페이스 처럼 네임스페이스까지 적어야 한다",
+    "4": "kubectl get svc web -n $NS -o jsonpath='{.spec.ports[0].port}'; echo\nkubectl get ingress web-ing -n $NS -o jsonpath='{.spec.rules[0].http.paths[0].backend.service.port.number}'; echo\nkubectl patch ingress web-ing -n $NS --type=json -p='[{\"op\":\"replace\",\"path\":\"/spec/rules/0/http/paths/0/backend/service/port/number\",\"value\":80}]'\nkubectl describe ingress web-ing -n $NS | grep -A2 Rules\n\n# Ingress 의 port 는 컨테이너 포트가 아니라 Service 의 port 다. 컨트롤러는 그 Service 포트의 엔드포인트로 요청을 넘긴다",
+    "5": "kubectl get ingress api-ing -n $NS -o jsonpath='{.spec.rules[0].http.paths[0].pathType}'; echo\nkubectl patch ingress api-ing -n $NS --type=json -p='[{\"op\":\"replace\",\"path\":\"/spec/rules/0/http/paths/0/pathType\",\"value\":\"Prefix\"}]'\n\n# Prefix 는 / 로 나뉜 경로 단위로 비교한다. /api 는 /api/v1 과 맞지만 /apix 와는 맞지 않는다",
+    "6": "cat /tmp/curl.log /tmp/ingress.log /tmp/endpoints.log\necho admin.example.com > /tmp/no_pods.txt\necho blog.example.com > /tmp/no_rule.txt\n\n# ingress-nginx 는 규칙은 맞는데 엔드포인트가 없으면 503, 맞는 규칙이 없으면 기본 백엔드의 404 를 돌려준다",
+    "7": "grep FATAL /tmp/coredns.log\nsed -n 's/.*\\[FATAL\\] plugin\\/\\([a-z]*\\):.*/\\1/p' /tmp/coredns.log > /tmp/plugin.txt\ncat /tmp/plugin.txt\n\n# loop 는 CoreDNS 가 위로 넘긴 질의가 자기에게 되돌아온다는 뜻이다. 노드의 /etc/resolv.conf 가 127.0.0.53 같은 로컬 주소를 가리킬 때 흔하다. 실제 상위 DNS 를 가리키게 고친다"
+  }
+}

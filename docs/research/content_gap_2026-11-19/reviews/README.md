@@ -42,6 +42,7 @@
 | 624 | 가상화(nwfilter: clean-traffic, 필터 적용·확인, IP 변경 후 차단) | [review_624.md](review_624.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set624.py` 직접 수정 | 통과 6/6. 따옴표·`--connect` 변형 허용 |
 | 625·626 | Git(포크·upstream 기여, 상황집 2: 병합 되돌리기·강제 push 복구·작성자·CRLF·prune·stash) | [review_625-626.md](review_625-626.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set625·626.py` 직접 수정 | 통과 12/12. 순서 고정, 빈 커밋 차단, 힌트 누설 제거 |
 | 627·628 | Git(서브모듈 손연습, 팀 협업 흐름·브랜치 전략·hotfix·squash) | [review_627-628.md](review_627-628.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set627·628.py` 직접 수정 | 통과 8/8. HEAD 의 .gitmodules 확인, 힌트 누설 제거 |
+| 629~631 | k8s(볼륨 마운트 상황집, DNS·Ingress 상황집, kubeconfig) | [review_629-631.md](review_629-631.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set629~631.py` 직접 수정 | 통과 20/20(로컬 k3d). Multi-Attach 교착 정정, 빈칸 복수 정답 제거, 위조 kubeconfig 차단 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.

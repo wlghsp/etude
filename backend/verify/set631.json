@@ -1,0 +1,12 @@
+{
+  "setId": 631,
+  "answers": {
+    "1": "kubectl config --kubeconfig /tmp/kc current-context\nkubectl config --kubeconfig /tmp/kc view --minify -o jsonpath='{.clusters[0].cluster.server}' > /tmp/server.txt\ncat /tmp/server.txt\n\n# --minify 는 현재 컨텍스트와 그 컨텍스트가 쓰는 클러스터·사용자만 남긴다",
+    "2": "kubectl config --kubeconfig /tmp/kc get-contexts\nkubectl config --kubeconfig /tmp/kc get-contexts -o name | sort > /tmp/contexts.txt\ncat /tmp/contexts.txt\n\n# 표 형식에서는 현재 컨텍스트 앞에 * 가 붙는다",
+    "3": "kubectl config --kubeconfig /tmp/kc use-context prod\nkubectl config --kubeconfig /tmp/kc current-context\n\n# 운영 컨텍스트로 바꾼 뒤에는 명령이 운영 클러스터로 간다. 프롬프트에 현재 컨텍스트를 띄우거나, 운영은 읽기 전용 사용자로 두는 습관이 사고를 줄인다",
+    "4": "kubectl config --kubeconfig /tmp/kc set-context dev --namespace shop\nkubectl config --kubeconfig /tmp/kc get-contexts\n\n# 현재 컨텍스트라면 set-context --current --namespace shop 으로도 된다",
+    "5": "kubectl config --kubeconfig /tmp/kc set-context prod-pay --cluster prod --user prod-reader --namespace pay\nkubectl config --kubeconfig /tmp/kc get-contexts\n\n# 컨텍스트는 클러스터와 사용자와 네임스페이스를 묶은 이름표일 뿐이다. 클러스터·사용자 정보는 한 번만 적어 두고 여러 컨텍스트가 나눠 쓴다",
+    "6": "KUBECONFIG=/tmp/kc:/tmp/kc2 kubectl config view --flatten > /tmp/merged\nkubectl config --kubeconfig /tmp/merged get-contexts\ngrep token /tmp/merged\n\n# --flatten 없이 view 하면 token 은 REDACTED, 인증서 데이터는 DATA+OMITTED 로 가려져 쓸 수 없는 파일이 된다. 같은 이름이 겹치면 앞에 적은 파일이 이긴다",
+    "7": "kubectl config current-context\nkubectl config view --minify -o jsonpath='{..namespace}' > /tmp/my_ns.txt\ncat /tmp/my_ns.txt\n\n# 이 실습 환경은 세션마다 자기 네임스페이스만 쓸 수 있는 사용자를 준다. 그래서 -n 없이 명령해도 내 네임스페이스로 간다"
+  }
+}

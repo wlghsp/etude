@@ -1,0 +1,11 @@
+{
+  "setId": 629,
+  "answers": {
+    "1": "kubectl get pod web -n $NS\nkubectl describe pod web -n $NS | tail -5\nkubectl get events -n $NS --field-selector involvedObject.name=web,type=Warning -o jsonpath='{.items[0].reason}' > /tmp/reason.txt\ncat /tmp/reason.txt\n\n# 메시지에 configmap \"app-config\" not found 가 보인다. 마운트할 볼륨의 원본이 없어 컨테이너를 만들지 못한 것이다",
+    "2": "kubectl create configmap app-config -n $NS --from-literal=app.conf=port=8080\nkubectl wait --for=condition=ready pod/web -n $NS --timeout=180s\nkubectl exec web -n $NS -- cat /etc/app/app.conf\n\n# 다시 시도하는 간격이 점점 길어지므로 1~2분 걸릴 수 있다. 급하면 Pod 를 지우고 다시 만든다",
+    "3": "kubectl describe pod api -n $NS | tail -3\nkubectl create secret generic db-cred -n $NS --from-literal=user=app --from-literal=password=s3cret --dry-run=client -o yaml | kubectl apply -n $NS -f -\nkubectl wait --for=condition=ready pod/api -n $NS --timeout=180s\nkubectl exec api -n $NS -- cat /etc/cred/password\n\n# items 에 적은 키가 원본에 없으면 마운트가 실패한다. secret 에 optional: true 를 주면 키가 없어도 마운트는 되지만 그 파일은 생기지 않는다",
+    "4": "kubectl logs writer -n $NS\nsed -i '/readOnly: true/d' /tmp/writer.yaml\nkubectl delete pod writer -n $NS --wait=true\nkubectl apply -n $NS -f /tmp/writer.yaml\nkubectl wait --for=condition=ready pod/writer -n $NS --timeout=120s\nkubectl exec writer -n $NS -- cat /data/out.txt\n\n# 로그의 Read-only file system 은 볼륨이 readOnly 로 붙었거나 원본 자체가 읽기 전용(ConfigMap·Secret)일 때 나온다",
+    "5": "kubectl exec deploy/web -n $NS -- cat /usr/share/nginx/html/index.html\nkubectl rollout restart deployment/web -n $NS\nkubectl rollout status deployment/web -n $NS --timeout=120s\nkubectl exec deploy/web -n $NS -- cat /usr/share/nginx/html/index.html\n\n# subPath 없이 폴더째 붙이면 kubelet 이 1분 안팎으로 파일을 바꿔 준다(앱이 다시 읽어야 반영). 설정을 바꾸면 재시작하는 습관이 안전하다",
+    "6": "grep 'Multi-Attach' /tmp/describe.log\nsed -n 's/.*already used by pod(s) \\([^ ,]*\\).*/\\1/p' /tmp/describe.log > /tmp/holder.txt\ncat /tmp/holder.txt\n\n# 롤링 업데이트에서 옛 Pod(다른 노드)가 아직 볼륨을 붙잡고 있어 새 Pod 가 붙이지 못했다. 옛 Pod 는 새 Pod 가 Ready 가 돼야 내려가므로 서로 기다리며 멈춘다. 같은 RWO PVC 를 쓰는 Deployment 는 전략을 Recreate 로 둔다"
+  }
+}

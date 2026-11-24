@@ -77,3 +77,11 @@
 - 같은 내용을 두 경로(시드, 마이그레이션)에 손으로 적으면 반드시 어긋난다. 시드를 운영 덤프 하나(`02_content_snapshot.sql`)로 바꾸고 마이그레이션 기록까지 담아, 새 DB 도 `migrate.sh` 로 스냅샷 뒤의 변경만 받게 했다 (`docs/specs/spec_seed_snapshot.md`). 콘텐츠 작업은 마이그레이션만 만든다.
 - 로컬 DB 도 기준으로 믿지 않는다. 운영과 비교하니 초기 세트 문구 22곳이 로컬에만 옛 값이었다. 기준은 운영 덤프다.
 - 점검은 "실제로 새로 만들어 보고 비교"해야 잡힌다: `scripts/check-seed-drift.sh <기준 DB>`.
+
+## k8s 세트 검증이 전부 setup 실패로 나올 때 (2026-11-24, 629)
+
+`verify:quests` 의 k8s 세트는 호스트의 kubectl(관리자)로 세션 네임스페이스를 만들고, 학습자 컨테이너에는 `KUBECONFIG_PATH`(컨테이너에서 닿는 주소 `k3d-etude-server-0:6443`)를 준다. 호스트 kubectl 은 `KUBECONFIG` 를 따르므로, 그 값이 컨테이너용 주소라면 호스트에서 이름을 못 풀어 모든 문제가 `setup-failed`·`answer-rejected` 로 나온다(이미 검증된 512 도 0/9). 호스트에서 닿는 kubeconfig(`k3d kubeconfig get etude`, 서버 `0.0.0.0:포트`)를 `KUBECONFIG` 로, 컨테이너용을 `KUBECONFIG_PATH` 로 따로 준다.
+
+## kubectl 의 JSON 출력은 `>`·`&` 를 이스케이프한다 (2026-11-24, 629)
+
+`-o jsonpath='{.spec.containers[0].command}'` 처럼 배열·객체를 출력하면 JSON 으로 인코딩되어 `>` 가 `>`, `&&` 가 `&&` 이 된다. 체크에서 명령 문자열을 비교하려면 `command[2]` 처럼 문자열 원소 하나를 꺼내 비교한다(원소 하나는 그대로 출력된다).
