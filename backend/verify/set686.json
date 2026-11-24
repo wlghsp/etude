@@ -1,0 +1,13 @@
+{
+  "setId": 686,
+  "answers": {
+    "1": "cd /tmp/w\ngit merge --no-commit feature\ngit status --short\ngit diff --cached --stat\n\n# 지금은 병합 중 상태다. 마음에 들면 git commit, 아니면 git merge --abort",
+    "2": "cd /tmp/w\ngit merge-base main feature > /tmp/fork.txt\ngit diff --name-only main...feature > /tmp/feature-files.txt\ncat /tmp/fork.txt /tmp/feature-files.txt\n\n# main...feature (점 세 개)는 '공통 조상 ↔ feature' 를 비교한다. 점 두 개(main..feature)나 main feature 는 두 끝을 그대로 비교해 main 쪽 변경까지 나온다",
+    "3": "cd /tmp/w\ngit merge cleanup        # CONFLICT (modify/delete)\ngit status --short        # UD: 상대(cleanup)가 지움\ngit rm notes.txt\ngit commit --no-edit\ngit log --oneline --graph\n\n# 파일을 남기기로 했다면 git add notes.txt 로 고른 뒤 같은 방식으로 커밋한다",
+    "4": "cd /tmp/w\ngit merge topic-a topic-b topic-c -m 'merge: 세 주제 한꺼번에'\ngit log --oneline --graph\ngit cat-file -p HEAD   # parent 줄이 네 개\n\n# 이런 병합을 octopus 병합이라 한다. 충돌이 나면 멈추지 않고 실패하므로 그럴 땐 하나씩 합친다",
+    "5": "cd /tmp/w\ngit merge --squash feature/search\ngit commit -m 'feat: 검색 기능'\ngit branch -d feature/search   # 거절된다: not fully merged\ngit show --stat HEAD           # 내용이 들어갔는지 확인한 뒤\ngit branch -D feature/search\n\n# squash 커밋은 feature 의 커밋을 부모로 잇지 않아서 git 은 아직 합쳐지지 않은 브랜치로 본다. -D 는 내용을 직접 확인한 뒤에만 쓴다",
+    "6": "cd /tmp/w\ngit fetch /tmp/other main\ngit merge FETCH_HEAD            # fatal: refusing to merge unrelated histories\ngit merge --allow-unrelated-histories --no-edit FETCH_HEAD\ngit log --oneline --graph\n\n# 한 번에 하려면 git pull --no-rebase --allow-unrelated-histories /tmp/other main",
+    "7": "cd /tmp/w\ngit config merge.conflictStyle diff3\ngit checkout --merge conf.txt   # 충돌 표시를 새 방식으로 다시 만든다\ncat conf.txt                   # ||||||| 아래가 원래 값\nprintf '30\\n' > /tmp/base.txt\n\n# 참고: git show :1:conf.txt 로도 원래 버전을 볼 수 있지만, 이 문제는 충돌 표시 자체에 원래 값이 보이게 하는 것이 목표다",
+    "8": "cd /tmp/clone\ngit branch -a\ngit switch feature/report       # 같은 이름의 원격 브랜치를 찾아 추적 브랜치를 자동 생성\ngit status -sb                  # ## feature/report...origin/feature/report\n\n# 명시하려면: git switch -c feature/report --track origin/feature/report. 출발점 없이 git switch -c feature/report 만 하면 main 에서 따고 추적도 없다"
+  }
+}
