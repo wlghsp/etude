@@ -79,6 +79,7 @@
 | 665 | DB MariaDB 운영 실습(MAX_USER_CONNECTIONS, max_statement_time, 설정 영구화와 재시작, --where 부분 덤프, PK 없는 표 점검, AUTO_INCREMENT 확장, read_only 점검 창, KILL USER) | [review_665.md](review_665.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set665.py` 직접 수정 | 통과 8/8. 망가진 설정 파일이 다음 과제를 막지 않게 |
 | 669 | 리눅스 찾기·읽기·서식 손연습 3(find -iregex, find -printf 보고서, 주인 없는 파일, -lname, -quit, wc -c 와 -m, numfmt, BOM·CRLF) | [review_669.md](review_669.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set669.py` 직접 수정 | 통과 8/8. 로케일을 명시하는 문제로 고침 |
 | 673 | Git 기초 손연습 2(init -b, add -u, log --since/--until·--grep·--format, 파일 하나 diff 패치, stash push -m 나눠 치우기, remote rename) | [review_673.md](review_673.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set673.py` 직접 수정 | 통과 8/8. 점검 PASS, 초급자용 보강 |
+| 674 | Git 이력 다듬기 심화 손연습 2(rebase edit 로 커밋 쪼개기, --rebase-merges, --fixup=reword, --skip, worktree lock, 서브모듈 주소 바꾸기, sparse-checkout, rebase -i --root) | [review_674.md](review_674.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set674.py` 직접 수정 | 통과 8/8 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
