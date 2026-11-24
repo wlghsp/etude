@@ -89,3 +89,15 @@
 ## 학습자는 임시 컨테이너를 붙일 수 없다 (2026-11-24, 633)
 
 k8s 샌드박스 학습자의 `edit` 권한에는 `pods/ephemeralcontainers` 를 patch 하는 권한이 없어 `kubectl debug <pod> --image=...`(임시 컨테이너)가 Forbidden 이다. 지워지는 중인 네임스페이스에서 `kubectl auth can-i` 를 돌리면 엉뚱하게 yes 가 나올 수 있으니, 권한 확인은 살아 있는 네임스페이스에서 실제 명령을 `--as=system:serviceaccount:NS:SA` 로 실행해 본다. Pod 를 새로 만드는 `kubectl debug --copy-to=... --share-processes` 는 된다. 또 학습자 네임스페이스는 baseline 이라 `--profile=general`(SYS_PTRACE)은 거부되고 `--profile=baseline` 을 써야 한다. zsh 에서 `$N:learner` 는 `:l` 수정자로 깨지므로 `${N}` 으로 쓴다.
+
+## 마이그레이션은 파일 이름순이다 — 단원을 만드는 파일보다 그 단원을 쓰는 파일이 앞서면 안 된다 (2026-11-24)
+
+세트 638 의 순서 파일(`2026-11-24_gap_reorder_638.sql`)이 단원 73 을 만드는 `2026-11-24_unit_split_db.sql` 보다 이름순으로 앞서서, 새 DB 흉내(`check-migrations.sh`)에서 외래 키 오류(1452)가 났다. 로컬 DB 는 이미 단원이 있어 통과했다. 새 단원을 쓰는 순서 파일은 단원 생성 파일 뒤로 가게 이름을 짓는다(`..._zz_...`). 세트 마이그레이션은 `unit_id = (SELECT id FROM unit WHERE id = N)` 이라 단원이 없으면 NULL 로 들어가 안전하다.
+
+## git 이력을 다시 쓴 뒤 check-migrations 의 기준 커밋 (2026-11-24)
+
+`check-migrations.sh` 는 기준을 "마지막 성공 배포의 커밋"(GitHub Actions)에서 가져온다. 사내 원문을 지우려고 이력을 다시 쓴 뒤에는 그 커밋(bc6d442)이 저장소에 없어 멈춘다. 다음 배포 전까지는 같은 내용의 새 커밋을 인자로 준다: `scripts/check-migrations.sh 0a66c5c`.
+
+## 채점 체크 하나는 15초 안에 끝나야 한다 (2026-11-24)
+
+운영 채점(`services/quest.ts` 의 execCheck)과 `verify:quests`(GRADE_TIMEOUT_MS) 모두 체크 하나에 15초를 준다. 세트 639 의 `--atomic` 문제를 "체크 안에서 실패 업그레이드(약 25초)를 다시 돌려 확인"하게 만들었다가 정답도 실패했다. 오래 걸리는 동작은 학습자가 직접 실행하게 하고, 체크는 남은 상태(이력·상태)와 스크립트 내용만 본다. 또 k8s 이미지에는 python3·jq 가 없어서 helm·kubectl 출력은 awk·grep 이나 -o jsonpath 로 읽는다.
