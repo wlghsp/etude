@@ -17,6 +17,7 @@ import { fetchMe, token } from './api/auth'
 import { Login } from './pages/Login'
 import { ChangePasswordModal } from './components/ChangePasswordModal'
 import { ConfirmModal } from './components/ConfirmModal'
+import { QuestTour, TOUR_DONE_KEY } from './components/QuestTour'
 import { LoadingScreen } from './components/LoadingScreen'
 import { SoundToggle } from './components/SoundToggle'
 import { Logo } from './components/Logo'
@@ -55,6 +56,7 @@ function App() {
   // 이번에 세트에 들어와서 푼 기록 (세트 완료 화면에서 보여 준다). 세트가 바뀌면 비운다.
   const [records, setRecords] = useState<Record<number, QuestRecord>>({})
   const [resumeNotice, setResumeNotice] = useState<string | null>(null) // 이어 풀기로 들어왔을 때의 안내
+  const [tourOpen, setTourOpen] = useState(false) // 문제 화면 둘러보기 (처음 한 번 자동, 그 뒤로는 ? 버튼으로만)
   // 문제를 연속으로 한 번에 맞힌 횟수 (틀렸다가 맞히면 끊긴다)
   const [combo, setCombo] = useState(0)
   const [summaryOpen, setSummaryOpen] = useState(false)
@@ -68,6 +70,15 @@ function App() {
   const [maximized, setMaximized] = useState<null | 'task' | 'terminal'>(null)
   const panesRef = useRef<HTMLElement>(null)
   useEffect(() => { try { localStorage.setItem('etude.split', String(Math.round(splitPct))) } catch { /* 기억하지 못해도 화면은 그대로다 */ } }, [splitPct])
+  // 처음 문제 화면에 들어온 사람에게만 둘러보기를 한 번 띄운다. 화면이 자리 잡은 뒤에 띄워야 위치를 바로 잰다
+  useEffect(() => {
+    if (selectedSetId === null || quests.length === 0) return
+    let done = true
+    try { done = localStorage.getItem(TOUR_DONE_KEY) === '1' } catch { /* 기억할 수 없으면 띄우지 않는다 */ }
+    if (done) return
+    const t = setTimeout(() => setTourOpen(true), 800)
+    return () => clearTimeout(t)
+  }, [selectedSetId, quests.length])
   useEffect(() => {
     if (!maximized) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMaximized(null) }
@@ -348,6 +359,7 @@ function App() {
               />
             : quest && (
             <QuestPanel
+              onTour={() => setTourOpen(true)}
               key={quest.id}
               quest={quest}
               setId={selectedSetId}
@@ -373,7 +385,7 @@ function App() {
         </section>
         {showTerminal && !maximized && <SplitHandle value={splitPct} onChange={setSplitPct} containerRef={panesRef} />}
         {showTerminal && (
-          <section className={`relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden border border-outline-variant bg-surface-container-lowest ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'task' ? 'hidden' : ''}`}>
+          <section data-tour="terminal" className={`relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden border border-outline-variant bg-surface-container-lowest ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'task' ? 'hidden' : ''}`}>
             <div className="h-9 border-b border-outline-variant flex items-center px-4 bg-surface justify-between shrink-0">
               <div className="flex items-center gap-4">
                 <span className="font-sans text-label-caps text-on-surface flex items-center gap-2">
@@ -421,6 +433,7 @@ function App() {
           </section>
         )}
       </main>
+      <QuestTour open={tourOpen} onClose={() => setTourOpen(false)} />
       <ConfirmModal
         open={leaveMessage !== null}
         title="세트에서 나갈까요?"

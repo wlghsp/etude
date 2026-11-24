@@ -76,6 +76,7 @@ interface Props {
     run?: { limitSec: number; deadlineMs: number } | null
     onExpire?: () => void
     combo?: number // 이 문제 전까지 한 번에 맞힌 연속 수 (위 막대의 콤보와 같은 값)
+    onTour?: () => void // 문제 화면 둘러보기를 다시 연다
 }
 
 function gradeErrorMessage(err: unknown): string {
@@ -86,10 +87,18 @@ function gradeErrorMessage(err: unknown): string {
     return '채점 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.'
 }
 
+// 문제 형식별 조작 도움말 (처음 만날 때 한 번). 실제 조작 방법과 같게 쓴다 (PickQuestions.tsx)
+const TYPE_TIPS: Record<string, string> = {
+    terminal: '오른쪽(휴대폰은 아래) 터미널에 명령을 직접 치고, 다 했으면 아래 확인 버튼을 눌러요.',
+    choice: '알맞은 보기 하나를 고르고 확인을 눌러요. 틀리면 그 보기가 지워지니 다시 골라 보세요.',
+    order: '아래 카드를 순서대로 누르면 차례로 놓여요. 놓은 카드는 화살표로 자리를 바꿀 수 있어요.',
+    fill: '아래 칩을 누르면 빈칸이 차례로 채워져요. 채운 빈칸을 누르면 다시 비워져요.',
+}
+
 // 틀렸을 때의 첫 줄. 탓하지 않고 다시 해 볼 마음이 들게 공감하는 말로 쓰고, 틀린 횟수에 따라 돌아가며 보여 준다.
 const FAIL_LINES = ['아깝네요, 거의 다 왔어요', '괜찮아요, 여기서 많이들 헷갈려요', '한 번만 더 해 볼까요?', '천천히 다시 살펴봐요']
 
-export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0 }: Props) {
+export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour }: Props) {
     const timer = useQuestTimer(sessionId, quest.id)
     const left = useCountdown(run ? run.deadlineMs : null)
     const exam = run !== null
@@ -118,6 +127,11 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     const isChoice = quest.kind === 'choice'
     const isOrder = quest.kind === 'order'
     const isFill = quest.kind === 'fill'
+    // 처음 만나는 문제 형식이면 조작 방법을 한 줄로 알려 준다. 형식마다 한 번만, 닫으면 다시 보이지 않는다
+    const tipKey = `etude.typeTip.${quest.kind}`
+    const [typeTipSeen, setTypeTipSeen] = useState(() => { try { return localStorage.getItem(tipKey) === '1' } catch { return true } })
+    const typeTip = typeTipSeen ? null : TYPE_TIPS[quest.kind] ?? null
+    const dismissTypeTip = () => { setTypeTipSeen(true); try { localStorage.setItem(tipKey, '1') } catch { /* 다음에 한 번 더 보일 수 있다 */ } }
     const isPick = quest.kind !== 'terminal' // 컨테이너 없이 보기에서 답을 고르는 형식 (객관식·순서 맞추기·빈칸 채우기)
     const blankCount = isFill ? new Set(quest.template?.match(/\{\d+\}/g) ?? []).size : 0
     // 순서 맞추기: 놓은 카드 번호(놓은 순서), 빈칸 채우기: 빈칸마다 고른 칩 번호. 바꾸면 이전 채점 결과는 지운다.
@@ -263,7 +277,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
             </div>
 
             {/* 탭: 문제 / 힌트 / 풀이 (한 번에 하나만 보여 각 내용이 길어져도 깔끔하다) */}
-            <div role="tablist" className="flex gap-1 px-6 border-b border-outline-variant shrink-0">
+            <div role="tablist" data-tour="tabs" className="flex gap-1 px-6 border-b border-outline-variant shrink-0">
                 {([
                     { id: 'task', label: '문제', icon: 'assignment', show: true },
                     { id: 'hint', label: '힌트', icon: 'lightbulb', show: !exam },
@@ -282,10 +296,18 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         {t.id === 'solution' && solutionUsed && <span className="w-1.5 h-1.5 rounded-full bg-warning" aria-label="풀이 사용함" />}
                     </button>
                 ))}
+                {onTour && <button onClick={onTour} title="화면 둘러보기" aria-label="화면 둘러보기" className="ml-auto self-center rounded-full p-1 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"><span className="material-symbols-outlined text-[18px]">help</span></button>}
             </div>
 
             {/* Scrollable Content */}
-            <div className="p-6 flex-1 overflow-y-auto">
+            <div data-tour="task" className="p-6 flex-1 overflow-y-auto">
+                {tab === 'task' && typeTip && (
+                    <div className="mb-4 flex items-start gap-2 rounded-lg border border-info/40 bg-info/10 px-3 py-2">
+                        <span className="material-symbols-outlined text-[18px] text-info" aria-hidden="true">tips_and_updates</span>
+                        <p className="flex-1 font-sans text-body-md text-on-surface">{typeTip}</p>
+                        <button onClick={dismissTypeTip} aria-label="도움말 닫기" className="text-on-surface-variant hover:text-on-surface"><span className="material-symbols-outlined text-[18px]">close</span></button>
+                    </div>
+                )}
                 <div className="space-y-4">
                     {tab === 'task' && <>
                     {quest.docs && (
@@ -374,6 +396,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
 
                     {/* Grade Button */}
                     <button
+                        data-tour="grade"
                         onClick={grade}
                         disabled={loading || result === true || (isChoice && selected === null) || (!isChoice && isPick && !pickReady)}
                         className="w-full py-3 rounded-lg bg-info text-white font-sans text-label-caps hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
