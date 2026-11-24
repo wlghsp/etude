@@ -1,0 +1,11 @@
+{
+  "setId": 625,
+  "answers": {
+    "1": "cd /tmp/work\ngit remote add upstream /tmp/upstream.git\ngit remote -v\n\n# origin = 내가 push 할 수 있는 포크, upstream = 읽기만 하는 원본. 이름은 관례일 뿐이지만 대부분의 안내가 이 이름을 쓴다",
+    "2": "cd /tmp/work\ngit fetch upstream\ngit log --format=%s main..upstream/main > /tmp/new.txt\ncat /tmp/new.txt\n\n# A..B 는 B 에는 있고 A 에는 없는 커밋이다. fetch 는 upstream/main 만 움직이고 내 main 은 건드리지 않는다",
+    "3": "cd /tmp/work\ngit fetch upstream\ngit switch main\ngit merge --ff-only upstream/main\ngit push origin main\n\n# --ff-only 는 앞으로 당길 수 없으면(내 main 에 다른 커밋이 있으면) 멈춘다. 그때 원인을 보고 rebase 할지 정한다",
+    "4": "cd /tmp/work\ngit switch -c feature/login\nprintf 'login\\n' > login.txt\ngit add login.txt\ngit commit -m 'add login'\ngit push -u origin feature/login\n\n# 실제로는 이어서 GitHub·GitLab 화면에서 포크의 feature/login 을 원본 main 으로 보내는 PR(MR)을 만든다",
+    "5": "cd /tmp/work\ngit fetch upstream\ngit switch feature/login\ngit rebase upstream/main\ngit push --force-with-lease origin feature/login\n\n# --force-with-lease 는 원격 브랜치가 내가 마지막으로 본 위치일 때만 덮어쓴다. --force 는 확인 없이 덮어써 남의 커밋을 지울 수 있다",
+    "6": "cd /tmp/work\ngit switch main\ngit fetch upstream\ngit merge --ff-only upstream/main\ngit push origin main\ngit branch -d feature/login\ngit push origin --delete feature/login\n\n# branch -d 는 병합된 브랜치만 지운다(안전). 병합 커밋으로 들어갔으므로 main 에 포함돼 있어 -d 로 지워진다"
+  }
+}

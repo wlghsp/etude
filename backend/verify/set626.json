@@ -1,0 +1,11 @@
+{
+  "setId": 626,
+  "answers": {
+    "1": "cd /tmp/proj\ngit log --oneline --graph -5\ngit revert -m 1 --no-edit HEAD\ngit push origin main\n\n# -m 1 은 첫 번째 부모(병합할 때 있던 main)를 기준으로 남기고, 두 번째 부모(feature)에서 들어온 변경을 되돌린다",
+    "2": "cd /tmp/proj\ngit reflog -5\ngit reset --hard main@{1}\ngit push origin main\n\n# reflog 는 내 저장소에만 있다. 원격에서 사라진 커밋은 그 커밋을 가진 사람(push 한 사람이나 미리 받아 둔 팀원)의 저장소에서만 되살릴 수 있다",
+    "3": "cd /tmp/proj\ngit config user.email me@example.com\ngit commit --amend --reset-author --no-edit\ngit log -1 --format='%an <%ae> %s'\n\n# git config 는 범위를 주지 않으면 --local(이 저장소)이다. 이미 push 한 커밋이면 이력이 바뀌므로 함께 쓰는 브랜치에서는 하지 않는다",
+    "4": "cd /tmp/proj\ngit diff --stat\ncat -A app.conf | head -3\nsed -i 's/\\r$//' app.conf\ngit diff\n\n# 팀 전체에 같은 규칙을 걸려면 저장소에 .gitattributes(예: * text=auto)를 둔다. 개인 설정 core.autocrlf 는 사람마다 다를 수 있다",
+    "5": "cd /tmp/proj\ngit branch -r\ngit fetch --prune\ngit branch -r\n\n# git remote prune origin 도 같은 일을 한다. 늘 정리하려면 git config fetch.prune true",
+    "6": "cd /tmp/proj\ncat /tmp/drop.log\nsha=$(sed -n 's/.*(\\([0-9a-f]*\\)).*/\\1/p' /tmp/drop.log)\ngit stash apply \"$sha\"\ncat wip.txt\n\n# 메시지를 놓쳤다면 git fsck --unreachable | grep commit 으로 주인 없는 커밋을 찾아 git show 로 확인한다. gc 로 지워지기 전까지만 가능하다. 내용을 손으로 다시 쓰는 것은 되살리기가 아니다"
+  }
+}
