@@ -19,7 +19,11 @@ export const BADGES: Array<Omit<Badge, 'unlocked'>> = [
     { id: 'unit', icon: '🎖️', title: '단원 정복', desc: '한 단원의 모든 세트를 끝냈어요' },
     { id: 'category', icon: '🏆', title: '분야 정복', desc: '한 분야의 모든 세트를 끝냈어요' },
     { id: 'review', icon: '🔁', title: '복습왕', desc: '같은 세트를 3번 끝냈어요' },
+    { id: 'launch', icon: '🎉', title: '첫 주 개척자', desc: '공개 첫 주(11/23~11/29)에 세트를 3번 끝냈어요' },
 ]
+
+// 기간 한정 배지: 공개 첫 주에 세트를 3번 끝낸 사람. 기간이 끝나면 새로 열리지 않는다 (이미 받은 사람은 계속 가진다)
+const LAUNCH_WEEK = { from: '2026-11-23', to: '2026-11-29', count: 3 }
 
 export interface LevelInfo { level: number; title: string; xp: number; into: number; need: number; pct: number }
 
@@ -58,6 +62,7 @@ export function snapshot(recs: CompletionRec[], sets: SetInfo[], today: string) 
     if (units.size > 0) badges.add('unit')
     if (categories.size > 0) badges.add('category')
     if ([...counts.values()].some((c) => c >= 3)) badges.add('review')
+    if (recs.filter((r) => r.day >= LAUNCH_WEEK.from && r.day <= LAUNCH_WEEK.to).length >= LAUNCH_WEEK.count) badges.add('launch')
     return { xp: xpOf(recs), streak, badges, units, categories, monthCount }
 }
 

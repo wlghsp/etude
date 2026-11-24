@@ -24,9 +24,20 @@ describe('levelInfo', () => {
 })
 
 describe('badges', () => {
-    it('배지 10종이 정의돼 있고 id 가 겹치지 않는다', () => {
-        expect(BADGES).toHaveLength(10)
-        expect(new Set(BADGES.map((b) => b.id)).size).toBe(10)
+    it('배지 11종이 정의돼 있고 id 가 겹치지 않는다', () => {
+        expect(BADGES).toHaveLength(11)
+        expect(new Set(BADGES.map((b) => b.id)).size).toBe(11)
+    })
+
+    it('공개 첫 주(11/23~11/29)에 세트를 3번 끝내면 첫 주 개척자 배지가 열린다', () => {
+        nid = 1
+        const inWeek = snapshot([rec(1, '2026-11-23'), rec(2, '2026-11-25'), rec(1, '2026-11-29')], sets, '2026-11-29')
+        expect(inWeek.badges.has('launch')).toBe(true)
+        const two = snapshot([rec(1, '2026-11-23'), rec(2, '2026-11-25')], sets, '2026-11-29')
+        expect(two.badges.has('launch')).toBe(false)
+        // 기간 밖의 완료는 세지 않는다 (이벤트가 끝난 뒤에는 새로 열리지 않는다)
+        const outside = snapshot([rec(1, '2026-11-22'), rec(2, '2026-11-30'), rec(1, '2026-12-01')], sets, '2026-12-01')
+        expect(outside.badges.has('launch')).toBe(false)
     })
 
     it('완료 기록이 없으면 모두 잠겨 있다', () => {
@@ -63,6 +74,6 @@ describe('getGamification', () => {
         expect(g.badges.find((b) => b.id === 'first')).toMatchObject({ unlocked: true, title: '첫 걸음' })
         expect(g.badges.find((b) => b.id === 'perfect')!.unlocked).toBe(true)
         expect(g.badges.find((b) => b.id === 'ten')!.unlocked).toBe(false)
-        expect(g.badges).toHaveLength(10)
+        expect(g.badges).toHaveLength(11)
     })
 })
