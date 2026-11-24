@@ -41,6 +41,8 @@ class SetBuilder:
         self.Q.append(dict(n=len(self.Q) + 1, kind='fill', title=title, desc=desc, hint=hint, tpl=tpl, chips=chips, spec=spec, expl=expl))
 
     def order(self, title, desc, hint, pieces, spec, expl):
+        # 화면은 카드를 섞지 않고 pieces 순서대로 보인다. 정답 순서 그대로 저장하면 답이 보인다
+        assert list(spec) != list(range(len(pieces))), f'세트 {self.sid}: 순서 문제의 카드가 이미 정답 순서다. 섞어서 저장하세요'
         self.Q.append(dict(n=len(self.Q) + 1, kind='order', title=title, desc=desc, hint=hint, pieces=pieces, spec=spec, expl=expl))
 
 
