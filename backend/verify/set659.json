@@ -1,0 +1,13 @@
+{
+  "setId": 659,
+  "answers": {
+    "1": "cat > /srv/lab/latest.sh <<'EOF'\nsort -V -r \"$1\" | head -n 3\nEOF\nbash /srv/lab/latest.sh /srv/lab/tags.txt\n\n# sort -V 는 v1.9.3 < v1.10.0 처럼 숫자 덩어리를 크기로 비교한다. sort -r 만 쓰면 v1.9.3 이 v1.10.12 보다 앞서 나온다",
+    "2": "( head -n 1 /srv/lab/staff.csv; tail -n +2 /srv/lab/staff.csv | sort -t, -k1,1 -k3,3nr ) > /srv/lab/staff_sorted.csv\ncat /srv/lab/staff_sorted.csv\n\n# -t, 는 구분자, -k1,1 은 1열만, -k3,3nr 은 3열을 숫자 내림차순. -k3 처럼 끝을 안 적으면 3열 이후 전부가 키가 된다",
+    "3": "sort /srv/lab/orders.log | uniq -d > /srv/lab/dup.txt\nsort /srv/lab/orders.log | uniq -u > /srv/lab/once.txt\ncat /srv/lab/dup.txt; echo ---; cat /srv/lab/once.txt\n\n# uniq -d 는 중복된 줄을 한 번씩, -u 는 겹치지 않는 줄만. sort 없이 쓰면 떨어져 있는 같은 번호를 중복으로 보지 못한다",
+    "4": "cd /srv/lab\npatch --no-backup-if-mismatch -p1 -d /srv/lab/app < /srv/lab/fix.patch > /srv/lab/patch.log\ncat /srv/lab/patch.log\ncp /srv/lab/app/server.conf /srv/lab/server.conf.patched\npatch --no-backup-if-mismatch -R -p1 -d /srv/lab/app < /srv/lab/fix.patch >> /srv/lab/patch.log\ncat /srv/lab/app/server.conf\n\n# 줄이 밀려 적용되면 patch 가 .orig 백업을 자동으로 만든다(--no-backup-if-mismatch 로 끄거나 rm 으로 치운다). 출력의 'succeeded at 4 (offset 3 lines)' 가 줄이 3칸 밀렸지만 맞춰 적용했다는 뜻. -R 은 패치를 거꾸로 적용한다. 먼저 --dry-run 으로 시험해 볼 수도 있다",
+    "5": "cd /srv/lab\nzip -r site.zip site -x 'site/node_modules/*' 'site/.git/*' 'site/logs/*' '*.tmp'\nunzip -Z1 site.zip | grep -v '/$' > zip_list.txt\ncat zip_list.txt\n\n# -x 패턴은 따옴표로 막아야 zip 이 직접 해석한다. unzip -Z1 은 이름만 한 줄씩, unzip -l 은 크기와 날짜가 섞여 나온다",
+    "6": "cd /srv/lab/logs\nfor f in *.gz; do gzip -t \"$f\" 2>/dev/null || echo \"$f\"; done > /srv/lab/bad.txt\nfor f in *.gz; do gzip -t \"$f\" 2>/dev/null && zcat \"$f\"; done | grep -c ERROR > /srv/lab/errors.txt\ncat /srv/lab/bad.txt /srv/lab/errors.txt\n\n# gzip -t 는 온전하면 0, 깨졌으면 0이 아닌 값. 끝부분(검사값)만 잘린 gz 는 zcat 하면 내용을 전부 내보낸 뒤에야 오류를 내서, 그냥 합치면 깨진 파일의 ERROR 까지 세어 틀어진다. 소문자 error 줄은 세지 않는다",
+    "7": "cat > /srv/lab/blocked.sh <<'EOF'\ngrep -Fwf \"$1\" \"$2\"\nEOF\nbash /srv/lab/blocked.sh /srv/lab/blocklist.txt /srv/lab/access.log\n\n# -F 는 정규식이 아닌 글자 그대로, -w 는 앞뒤가 낱말 글자가 아닐 때만, -f 는 패턴을 파일에서 읽는다. -F 없이 쓰면 점이 아무 글자와 맞아 198a51b100c7 같은 줄도 걸린다",
+    "8": "cd /srv/lab/etc\nstat -c %y app.conf\ntouch -r app.conf /tmp/ref.conf\nsed -i 's/^debug=true$/debug=false/' app.conf\ntouch -r /tmp/ref.conf app.conf\nstat -c %y app.conf\ncat app.conf\n\n# sed -i 로 고치면 수정 시각이 지금으로 바뀐다. touch -r 기준파일 대상 은 기준 파일의 시각을 대상에 복사한다 (시각을 직접 적어도 되지만 틀리기 쉽다)"
+  }
+}
