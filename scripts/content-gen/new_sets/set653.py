@@ -137,7 +137,7 @@ b.nt('API 경로를 직접 읽기',
      '`kubectl get` 은 내부에서 API 서버의 경로를 부릅니다. 그 경로를 직접 불러, 내 네임스페이스에서 `lab=raw` 라벨이 붙은 ConfigMap 목록의 **원본 응답(JSON)** 을 `/tmp/raw.json` 에 저장하세요. (`get cm -o json` 으로 만든 출력이 아니라 API 가 준 응답 그대로여야 합니다.)',
      'kubectl get 에는 사람이 읽는 표 대신 API 경로를 그대로 부르는 옵션이 있습니다. 경로는 /api/v1/namespaces/… 형태이고, 라벨 조건은 쿼리 문자열로 붙입니다.',
      "kubectl get --raw \"/api/v1/namespaces/$NS/configmaps?labelSelector=lab%3Draw\" > /tmp/raw.json\ncat /tmp/raw.json; echo\n\n# -o json 은 kubectl 이 List 로 다시 감싼 것이고, --raw 는 서버가 준 ConfigMapList 그대로다. -v=6 을 붙이면 kubectl get 이 부르는 경로가 보인다",
-     S2, [chk('API 서버가 준 목록 응답이다', 'grep -q \'"kind":"ConfigMapList"\' /tmp/raw.json'),
+     S2, [chk('API 서버가 준 목록 응답이다', 'grep -q \'"kind":"ConfigMapList"\' /tmp/raw.json && grep -q \'"items":\\[\' /tmp/raw.json && grep -q \'"resourceVersion":"[0-9]\' /tmp/raw.json'),
           chk('lab=raw 인 ConfigMap 이 모두 들어 있다', 'grep -q \'"name":"raw-1"\' /tmp/raw.json && grep -q \'"name":"raw-2"\' /tmp/raw.json && grep -q \'"name":"raw-3"\' /tmp/raw.json'),
           chk('다른 라벨은 들어 있지 않다', '! grep -q \'"name":"raw-x"\' /tmp/raw.json')])
 
@@ -160,8 +160,8 @@ b.nt('준비 안 된 Pod 의 주소까지 공개하기',
           chk('그런데 엔드포인트는 ready 로 올라 있다', 'for i in 1 2 3 4 5 6 7 8; do v=$(kubectl get endpointslice -n $NS -l kubernetes.io/service-name=slow-hl -o jsonpath=\'{.items[*].endpoints[*].conditions.ready}\' 2>/dev/null); [ "$v" = true ] && exit 0; sleep 1; done; exit 1')])
 
 b.nt('폴더에서 뺀 파일의 오브젝트만 정리하기',
-     '`/tmp/app` 폴더의 `cm-a.yaml`, `cm-b.yaml` 은 이미 `kubectl apply -f /tmp/app` 으로 적용돼 있습니다(두 ConfigMap 모두 `stack: lab` 라벨). 이제 **b 는 쓰지 않게 됐고 a 의 `ver` 는 `"2"` 가 됩니다.** `cm-b.yaml` 을 폴더에서 지우고 `cm-a.yaml` 의 ver 를 `"2"` 로 고친 뒤, **한 번의 apply 로** 둘 다 반영하세요. 이름이 `site-manual`(손으로 만듦, 같은 라벨)과 `site-other`(다른 라벨)인 ConfigMap 은 그대로 남아야 합니다. (명령이 오류 없이 끝나야 합니다.)',
-     'apply 에는 입력에 없어진 오브젝트를 지워 주는 옵션이 있고, 라벨로 범위를 한정해야 합니다. 이전에 apply 로 만든 것만 대상이라는 점도 기억하세요. 내 권한은 네임스페이스 안뿐이니, 지울 리소스 종류를 직접 정해 주는 옵션도 함께 써야 오류 없이 끝납니다.',
+     '`/tmp/app` 폴더의 `cm-a.yaml`, `cm-b.yaml` 은 이미 `kubectl apply -f /tmp/app` 으로 적용돼 있습니다(두 ConfigMap 모두 `stack: lab` 라벨). 이제 **b 는 쓰지 않게 됐고 a 의 `ver` 는 `"2"` 가 됩니다.** `cm-b.yaml` 을 폴더에서 지우고 `cm-a.yaml` 의 ver 를 `"2"` 로 고친 뒤, **한 번의 apply 로** 둘 다 반영하세요(b 를 `kubectl delete` 로 따로 지우지 말고 apply 가 정리하게 합니다). 이름이 `site-manual`(손으로 만듦, 같은 라벨)과 `site-other`(다른 라벨)인 ConfigMap 은 그대로 남아야 합니다. 내 권한은 이 네임스페이스 안뿐이라 권한 오류가 나면 지울 범위를 더 좁혀 보세요.',
+     'apply 에도 입력에서 사라진 것을 정리하는 방법이 있습니다(`kubectl apply --help`). 무엇을 정리 대상으로 볼지 범위를 좁혀야 합니다.',
      "rm /tmp/app/cm-b.yaml\nsed -i 's/ver: \"1\"/ver: \"2\"/' /tmp/app/cm-a.yaml\nkubectl apply -n $NS -f /tmp/app --prune -l stack=lab --prune-allowlist=core/v1/ConfigMap\nkubectl get cm -n $NS -l 'stack in (lab,other)'\n\n# 학습자 권한은 네임스페이스 안뿐이라 --prune-allowlist 로 지울 종류(core/v1/ConfigMap)를 정해야 오류 없이 끝난다. --prune 은 이전 apply 기록(last-applied)이 있는 것 중 입력에 없는 것만 지운다. 손으로 만든 site-manual 은 기록이 없어 남는다. 실수로 --all 을 쓰면 라벨이 다른 apply 오브젝트까지 지워질 수 있어 -l 을 꼭 붙인다",
      S5, [chk('폴더에서 b 를 뺐고 a 는 ver 2 로 고쳤다', '[ ! -e /tmp/app/cm-b.yaml ] && grep -Eq \'ver: *["\'"\'"\']2["\'"\'"\']\' /tmp/app/cm-a.yaml'),
           chk('a 가 apply 로 새 값이 반영됐다', '[ "$(' + CM('site-a', '.data.ver') + ')" = 2 ] && ' + CM('site-a', '.metadata.annotations') + ' | grep -q last-applied'),
@@ -186,15 +186,15 @@ b.nt('돌고 있는 Job 의 병렬 수 올리기',
 
 b.choice('--prune 이 지우는 것은?',
          '폴더의 파일 하나를 지운 뒤 `kubectl apply -f 폴더 --prune -l app=shop` 을 실행했습니다. 이 명령이 지우는 것으로 맞는 것은?',
-         '이 단원 실습에서 손으로 만든 ConfigMap 이 왜 남았는지 떠올려 보세요.',
-         ['이전에 apply 로 만들어졌고 app=shop 라벨이 있으나 이번 입력에 없는 오브젝트', 'app=shop 라벨이 붙은 모든 오브젝트(손으로 만든 것도 포함)', '폴더에 없는 이름의 오브젝트 전부(라벨과는 무관하게 지운다)', '삭제한 파일과 이름이 같은 오브젝트만(라벨과는 무관하게 지운다)'], 0,
+         '정리할 대상을 고를 때 무엇을 기준으로 삼는지 떠올려 보세요.',
+         ['전에 apply 로 만들었고 app=shop 라벨이 있으며 이번 입력에 없는 것', 'app=shop 라벨이 붙은 모든 오브젝트(손으로 만든 것도 포함해서)', '폴더에 없는 이름의 오브젝트 전부(라벨과 상관없이 모두 지운다)', '삭제한 파일과 이름이 같은 오브젝트만(라벨과 상관없이 지운다)'], 0,
          '`--prune` 은 이전 apply 기록(last-applied)이 있고, `-l` 조건에 맞으며, 이번 입력에 없는 오브젝트만 지웁니다. 손으로 만든 오브젝트는 기록이 없어 남고, 라벨이 다르면 범위 밖입니다. 그래서 `-l` 이나 `--all` 중 하나를 반드시 줘야 하고, 지울 종류는 `--prune-allowlist` 로 좁힐 수 있습니다(권한이 네임스페이스 안뿐이면 이렇게 해야 오류 없이 끝납니다).')
 
 b.fill('Job 표의 성공 수 칸', 'Job 마다 지금까지 성공한 Pod 수를 DONE 열로 보여 주는 명령을 완성하세요.', 'Job 의 status 아래에서 성공한 수를 뜻하는 필드를 찾아보세요.',
        'kubectl get jobs -o custom-columns=JOB:.metadata.name,DONE:{0}', ['.status.succeeded', '.spec.completions', '.status.completionTime', '.status.failed', '.status.active'], [0],
        '`.status.succeeded` 가 지금까지 성공한 Pod 수입니다. `.spec.completions` 는 목표 횟수, `.status.active` 는 지금 도는 Pod 수, `.status.completionTime` 은 끝난 시각, `.status.failed` 는 실패한 Pod 수입니다. 성공한 적이 없으면 이 필드가 없어 `<none>` 으로 나옵니다.')
 
-b.order('폴더 정리 배포의 순서', '폴더로 관리하는 ConfigMap 중 하나를 더 쓰지 않게 됐습니다. 이를 안전하게 클러스터에서도 지우는 순서로 놓으세요.', '정리는 "이미 적용된 것"과 "이번 입력"을 견줘서 일어납니다. 견줄 두 가지가 각각 어떻게 만들어지는지 생각해 보세요.',
+b.order('폴더 정리 배포의 순서', '새로 만든 설정 폴더를 **처음으로** 클러스터에 올리고, 얼마 뒤 그중 ConfigMap 하나를 더 쓰지 않게 되어 클러스터에서도 지우려 합니다. 처음 올리는 일부터 정리 확인까지 순서대로 놓으세요.', '정리는 "이미 적용된 것"과 "이번 입력"을 견줘서 일어납니다. 견줄 두 가지가 각각 어떻게 만들어지는지 생각해 보세요.',
          ['kubectl apply -f 폴더 --prune -l 라벨 로 다시 적용한다', '폴더 전체를 apply 해 현재 상태를 클러스터에 올린다', '쓰지 않는 오브젝트의 파일을 폴더에서 삭제한다', 'kubectl get 으로 라벨 조건에 남은 오브젝트를 확인한다'], [1, 2, 0, 3],
          '먼저 폴더가 apply 로 적용돼 기록(last-applied)이 남아야 합니다. 그다음 파일을 지우고, 라벨로 범위를 좁힌 `--prune` 으로 다시 적용하면 입력에서 사라진 오브젝트만 지워집니다. 마지막으로 남은 것을 확인합니다.')
 
