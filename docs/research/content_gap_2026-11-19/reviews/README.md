@@ -66,6 +66,7 @@
 | 651 | 리눅스 로그 구간·curl·쉘 스크립트 손연습(두 시각 사이 로그, 리다이렉트 따라가기, JSON POST, 따옴표 버그, TERM trap 정리, ssh -G 설정 우선순위) | [review_651.md](review_651.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set651.py` 직접 수정 | 통과 6/6. 중복 실습 2개·퀴즈 2개 교체 |
 | 649 | 리눅스 쉘 스크립트와 작업 제어 손연습(timeout 124·137, until 백오프, case 서비스 스크립트, set -x 디버깅, xargs -P, kill -0, CRLF 줄, base64 와 .env source) | [review_649.md](review_649.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set649.py` 직접 수정 | 통과 8/8. 낡은 PID 파일 체크 추가 |
 | 654 | k8s 컨테이너 재시작 읽고 다루기(fieldRef 환경 변수, 재시작하는 컨테이너 찾기, 컨테이너만 재시작, emptyDir 로 남기기, FallbackToLogsOnError, 성급한 liveness 고치기, Available 조건) | [review_654.md](review_654.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set654.py` 직접 수정 | 통과 7/7(로컬 k3d). 프로브 꼼수 차단 |
+| 653 | k8s kubectl 도구·Job·Service 손연습(요청량 합산, get --raw, StatefulSet Pod 하나만 고르는 Service, publishNotReadyAddresses, apply --prune, Job 표, 실행 중 Job parallelism) | [review_653.md](review_653.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set653.py` 직접 수정 | 통과 7/7(로컬 k3d). 한 네임스페이스 이어 풀기 확인 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
