@@ -85,3 +85,7 @@
 ## kubectl 의 JSON 출력은 `>`·`&` 를 이스케이프한다 (2026-11-24, 629)
 
 `-o jsonpath='{.spec.containers[0].command}'` 처럼 배열·객체를 출력하면 JSON 으로 인코딩되어 `>` 가 `>`, `&&` 가 `&&` 이 된다. 체크에서 명령 문자열을 비교하려면 `command[2]` 처럼 문자열 원소 하나를 꺼내 비교한다(원소 하나는 그대로 출력된다).
+
+## 학습자는 임시 컨테이너를 붙일 수 없다 (2026-11-24, 633)
+
+k8s 샌드박스 학습자의 `edit` 권한에는 `pods/ephemeralcontainers` 를 patch 하는 권한이 없어 `kubectl debug <pod> --image=...`(임시 컨테이너)가 Forbidden 이다. 지워지는 중인 네임스페이스에서 `kubectl auth can-i` 를 돌리면 엉뚱하게 yes 가 나올 수 있으니, 권한 확인은 살아 있는 네임스페이스에서 실제 명령을 `--as=system:serviceaccount:NS:SA` 로 실행해 본다. Pod 를 새로 만드는 `kubectl debug --copy-to=... --share-processes` 는 된다. 또 학습자 네임스페이스는 baseline 이라 `--profile=general`(SYS_PTRACE)은 거부되고 `--profile=baseline` 을 써야 한다. zsh 에서 `$N:learner` 는 `:l` 수정자로 깨지므로 `${N}` 으로 쓴다.

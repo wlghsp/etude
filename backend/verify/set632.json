@@ -1,0 +1,12 @@
+{
+  "setId": 632,
+  "answers": {
+    "1": "kubectl get ns $NS --show-labels\nkubectl get ns $NS -o jsonpath='{.metadata.labels.pod-security\\.kubernetes\\.io/enforce}' > /tmp/level.txt\ncat /tmp/level.txt\n\n# enforce 외에 audit(감사 로그에 남김)·warn(경고만 표시) 라벨도 같은 방식으로 걸 수 있다. 라벨은 네임스페이스를 고칠 권한이 있는 관리자만 바꾼다",
+    "2": "kubectl apply -n $NS -f /tmp/priv.yaml 2> /tmp/err.txt\ncat /tmp/err.txt\nsed -i '/securityContext:/d; /privileged: true/d' /tmp/priv.yaml\nkubectl apply -n $NS -f /tmp/priv.yaml\nkubectl wait --for=condition=ready pod/tool -n $NS --timeout=120s\n\n# privileged 는 컨테이너에 호스트의 거의 모든 권한을 준다. baseline 이 막는 대표 항목이다",
+    "3": "kubectl apply -n $NS -f /tmp/logger.yaml\nsed -i 's#    hostPath:#    emptyDir: {}#; /      path: \\/var\\/log/d' /tmp/logger.yaml\ncat /tmp/logger.yaml\nkubectl apply -n $NS -f /tmp/logger.yaml\nkubectl wait --for=condition=ready pod/logger -n $NS --timeout=120s\nkubectl exec logger -n $NS -- cat /logs/start.txt\n\n# hostPath 는 노드 파일을 읽고 쓸 수 있어 위험하다. 노드에 남겨야 하는 로그라면 DaemonSet 과 별도 권한이 있는 네임스페이스에서 다룬다",
+    "4": "kubectl get deploy,rs,pod -n $NS -l app=agent\nkubectl describe rs -n $NS -l app=agent | tail -4\nkubectl get events -n $NS --field-selector reason=FailedCreate -o jsonpath='{.items[0].reason}' > /tmp/reason.txt\ncat /tmp/reason.txt\n\n# Pod Security 는 Pod 를 만드는 순간에만 검사한다. Deployment 자체는 통과하므로 apply 가 성공해도 Pod 가 0개일 수 있다",
+    "5": "kubectl describe rs -n $NS -l app=agent | grep -i violates\nsed -i '/hostNetwork: true/d' /tmp/agent.yaml\nkubectl apply -n $NS -f /tmp/agent.yaml\nkubectl rollout status deployment/agent -n $NS --timeout=120s\n\n# 템플릿이 바뀌면 새 ReplicaSet 이 만들어지고 그쪽에서 Pod 가 생긴다",
+    "6": "grep -o 'must set securityContext[^ =]*' /tmp/warn.log | sed 's/must set //' | sort > /tmp/fields.txt\ncat /tmp/fields.txt\n\n# warn 모드는 막지 않고 경고만 한다. 그래서 deployment.apps/web created 가 함께 나온다. enforce 로 바꾸기 전에 warn 으로 먼저 걸어 고칠 곳을 찾는다",
+    "7": "kubectl apply -n $NS -f - <<'EOF'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: safe\nspec:\n  containers:\n  - name: safe\n    image: busybox\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n    securityContext:\n      runAsNonRoot: true\n      runAsUser: 1000\n      allowPrivilegeEscalation: false\n      capabilities:\n        drop: [\"ALL\"]\n      seccompProfile:\n        type: RuntimeDefault\nEOF\nkubectl wait --for=condition=ready pod/safe -n $NS --timeout=120s\nkubectl exec safe -n $NS -- id\n\n# runAsNonRoot 만 두고 runAsUser 가 없으면, 이미지 기본 사용자가 root 인 busybox 는 시작하지 못한다(CreateContainerConfigError)"
+  }
+}
