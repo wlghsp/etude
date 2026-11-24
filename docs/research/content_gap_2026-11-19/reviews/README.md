@@ -82,6 +82,7 @@
 | 674 | Git 이력 다듬기 심화 손연습 2(rebase edit 로 커밋 쪼개기, --rebase-merges, --fixup=reword, --skip, worktree lock, 서브모듈 주소 바꾸기, sparse-checkout, rebase -i --root) | [review_674.md](review_674.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set674.py` 직접 수정 | 통과 8/8 |
 | 676 | 리눅스 파일 도구 손연습(tar --exclude-from·--transform, tar -tvf 읽기, --strip-components 일부 풀기, ln -r 상대 링크, paste -sd, cut -c, mv -n, 긴 옵션 직접 해석) | [review_676.md](review_676.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set676.py` 직접 수정 | 통과 8/8. 이전 채점 파일로 통과하던 체크 수정 |
 | 675 | DB SQL 조회 실습 2(WHERE 와 HAVING 자리, 월별 피벗, 윈도 없이 그룹별 최신 한 건, 조합 DISTINCT, 이메일 도메인 집계, DATEDIFF 연체, FIELD 정렬, 동점 포함 상위 3) | [review_675.md](review_675.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set675.py` 직접 수정 | 통과 8/8. 셸 실행 명령으로 우회하는 구멍 차단(657 도) |
+| 668 | 리눅스 운영 도구 손연습 3(awk 두 파일 합치기, awk -v 보고서, sed 블록 꺼내기·보류 공간 뒤집기·날짜 재배열, cron 다음 실행 시각, date 계산, nice 와 CPU 시간) | [review_668.md](review_668.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set668.py` 직접 수정 | 통과 8/8 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
