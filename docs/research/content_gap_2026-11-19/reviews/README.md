@@ -92,6 +92,7 @@
 | 686 | Git 병합 손연습 2(merge --no-commit, merge-base 와 세 점 비교, 수정/삭제 충돌, octopus, squash 뒤 정리, 관계없는 이력 합치기, diff3 로 원래 값 읽기, 원격 브랜치 받기) | [review_686.md](review_686.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set686.py` 직접 수정 | 통과 8/8. 점검 PASS |
 | 678 | 리눅스 한 줄씩 손연습 1(ls -l 칸 읽기, ps etime 으로 가장 오래 돈 프로세스, STOP/CONT 멈췄다 재개, pkill -u 사용자별 정리, stat -c 한 줄 보고) | [review_678.md](review_678.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set678.py` 직접 수정 | 통과 5/5. 중복 3문제 삭제 |
 | 680 | 리눅스 운영 도구 손연습 4(/proc 표본으로 디스크·CPU 계산, 코어당 부하·MemAvailable 판정 스크립트, ulimit -S -t, nohup 출력 위치, sed -i.bak 되돌리기, awk 구분자 섞인 비율 보고) | [review_680.md](review_680.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set680.py` 직접 수정 | 통과 8/8. 학습자 셸이 / 에서 시작하는 점 반영 |
+| 679 | 리눅스 한 줄씩 손연습 2(공개키 되살리고 등록 줄 찾기, 해시된 known_hosts, nc -z 포트 훑기, 가려진 hosts 항목, ip -o 파싱, case 확장자 분기, CSV 루프 stdin 함정, script 로 기록) | [review_679.md](review_679.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set679.py` 직접 수정 | 통과 8/8 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
