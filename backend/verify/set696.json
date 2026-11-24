@@ -1,0 +1,13 @@
+{
+  "setId": 696,
+  "answers": {
+    "1": "cd /tmp/w\ngit status --short\ngit rm -r legacy\ngit commit -m 'chore: remove legacy folder'\ngit status --short     # M src/main.txt 만 남는다\n\n# git rm -r 는 rm -r + 삭제 스테이징. commit -a 를 쓰면 고치던 src/main.txt 까지 따라 들어간다",
+    "2": "cd /tmp/w\ngit status --short     # docs/ 가 폴더로 뭉쳐 보인다\ngit ls-files --others --exclude-standard > /tmp/new.txt\ncat /tmp/new.txt\n\n# 같은 일: git status -s -uall | grep '^??' | cut -c4-\n# --exclude-standard 가 없으면 .gitignore 로 무시되는 debug.log 같은 파일도 섞인다",
+    "3": "cd /tmp/w\ngit log main..feature/search --format=%s > /tmp/mine.txt\ncat /tmp/mine.txt\n\n# main..feature/search = main 에는 없고 feature/search 에는 있는 커밋. 순서를 뒤집은 feature/search..main 은 반대쪽을 보여 준다\n# --reverse 를 붙이면 오래된 것부터 나온다(순서는 상관없다)",
+    "4": "cd /tmp/w\ngit log --oneline --graph\ngit rev-list --count --merges HEAD > /tmp/m\ngit rev-list --count --no-merges HEAD > /tmp/n\necho \"$(cat /tmp/m) $(cat /tmp/n)\" > /tmp/count.txt\ncat /tmp/count.txt\n\n# --merges 는 부모가 둘 이상인 커밋만, --no-merges 는 그것을 뺀다. 둘을 더하면 전체 커밋 수",
+    "5": "cd /tmp/w\ngit switch --detach v1.0\nsh /tmp/w/build.sh > /tmp/v1.out\ncat /tmp/v1.out\ngit switch main\ngit status\n\n# 태그로 가면 브랜치가 아니라 그 커밋에 직접 서게 된다(detached HEAD). 둘러보기만 할 때는 괜찮고, 끝나면 브랜치로 돌아온다",
+    "6": "cd /tmp/w\ngit branch -v          # 후보가 둘이다\ngit switch -\ngit log -1 --format=%s > /tmp/last.txt\ncat /tmp/last.txt\n\n# git switch - 는 직전 브랜치로 돌아간다(cd - 와 같은 느낌). git reflog 에서 'moving from wip/... to main' 을 읽어도 알 수 있다",
+    "7": "cd /tmp/w\ngit log --oneline --graph\ngit log -1 --format=%s HEAD^2 > /tmp/p2.txt\ncat /tmp/p2.txt\n\n# HEAD^1 은 병합하던 때 서 있던 쪽(main), HEAD^2 는 합쳐 들어온 쪽. git show HEAD^2 처럼 쓴다",
+    "8": "cd /tmp/w\ngit config --local user.name 'Partner Kim'\ngit config --local user.email kim@partner.example.com\nprintf 'hello\\n' >> README.md\ngit commit -am 'docs: add greeting'\ngit log -1 --format='%an <%ae>'\ngit config --global user.email     # 여전히 tester@example.com\n\n# --local 은 이 저장소의 .git/config 에 저장된다. --global 을 쓰면 모든 저장소에 적용되어 다른 곳에도 영향을 준다"
+  }
+}
