@@ -1,4 +1,4 @@
-import { setKind, firstXpLabel } from '../setKind'
+import { setKind, firstXpLabel, setSizeLabel } from '../setKind'
 import { stageOf } from '../characters'
 import { useEffect, useState } from "react";
 import type { QuestSet } from "../types";
@@ -112,6 +112,10 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
     const nextSet = recommendedCategory ? nextIn(recommendedCategory) : undefined
     // 분야 카드로 고른 분야 (고른 적이 없으면 이어서 학습할 분야). 마지막으로 고른 분야는 기억해 둔다.
     const selectedCategory = chosen && grouped[chosen] ? chosen : (recommendedCategory ?? categoryOrder[0])
+    // 위의 큰 카드는 지금 고른 분야의 다음 세트를 보여 준다. 다른 분야에서 이어 하던 세트가 있으면 카드 아래에 한 줄로 알린다.
+    const heroSet = selectedCategory ? nextIn(selectedCategory) : undefined
+    const otherNext = nextSet && nextSet.category !== selectedCategory ? nextSet : undefined
+    const categoryStarted = (grouped[selectedCategory] ?? []).some((s) => (completedCount[s.id] ?? 0) > 0)
 
     // 탭을 눌러 구경하는 것은 기억하지 않는다. 세트에 들어갈 때만 그 분야를 "마지막에 풀던 분야"로 기억한다 (docs/specs/spec_quest_layout_and_home.md).
     function chooseCategory(category: string) { setChosen(category) }
@@ -128,7 +132,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
             <div className="flex flex-1 pt-14">
                 <SideNav activePage="home" userName={userName} userEmail={userEmail} userRole={userRole} onHome={() => {}} onProgress={onProgress} onLeaderboard={onLeaderboard} onHall={onHall} onReview={onReview} onFeed={onFeed} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
 
-                <main className="fx-page flex-1 min-w-0 md:ml-60 p-8bg-surface bg-[radial-gradient(ellipse_at_top_right,rgba(167,139,250,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(56,189,248,0.08),transparent_50%)]">
+                <main className="fx-page flex-1 min-w-0 md:ml-60 p-8 bg-surface bg-[radial-gradient(ellipse_at_top_right,rgba(167,139,250,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(56,189,248,0.08),transparent_50%)]">
                     <div className="max-w-[1000px] mx-auto space-y-8">
                         {stats && (
                             <section aria-label="내 상태" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-outline-variant bg-gradient-to-r from-accent/15 via-info/10 to-transparent px-4 py-3">
@@ -136,27 +140,33 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                     <span className="font-sans text-body-md font-semibold text-on-surface truncate">안녕하세요, {userName}님 👋</span>
                                     <span className="rounded-full border border-gold/40 bg-gold/10 px-2.5 py-0.5 font-sans text-label-caps text-gold">{stageOf(stats.level.level).body} Lv.{stats.level.level} {stats.level.title}</span>
                                     {stats.streak > 0 && <span className="font-sans text-label-caps text-gold">🔥 {stats.streak}일 연속</span>}
-                                    {goals && <span className="font-sans text-label-caps text-on-surface-variant tabular-nums">🎁 오늘 {goals.today.goals.filter((g) => g.done).length}/{goals.today.goals.length} · {goals.month.label} {goals.month.current}/{goals.month.target}</span>}
+                                    {goals && <span className="font-sans text-label-caps text-on-surface-variant tabular-nums">🎁 오늘 목표 {goals.today.goals.filter((g) => g.done).length}/{goals.today.goals.length} · {goals.month.label} 목표 {goals.month.current}/{goals.month.target}</span>}
                                 </button>
                             </section>
                         )}
                         {/* 세트 목록이 오기 전에는 nextSet 이 비어 "모두 끝냈어요"가 잠깐 보이므로, 목록이 온 뒤에만 그린다 */}
-                        {stats && sets.length > 0 && (nextSet ? (
+                        {stats && sets.length > 0 && (heroSet ? (
                             <section aria-label="다음 세트" className="relative overflow-hidden rounded-3xl border border-info/30 bg-gradient-to-br from-info/25 via-accent/15 to-rose/10 px-6 py-6 md:px-8">
                                 <div className="flex flex-col md:flex-row md:items-center gap-5">
                                     <Logo size={64} className="shrink-0 drop-shadow-[0_0_18px_rgba(129,140,248,0.5)]" />
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate font-sans text-label-caps text-on-surface-variant">{homeGreeting({ lastAt: stats.lastAt, streak: stats.streak, completed: stats.completed, lastSetTitle: sets.find((s) => s.id === stats.lastSetId)?.title ?? null, now: new Date() })}</p>
-                                        <h2 className="mt-1 font-sans text-headline-lg text-on-surface">{nextSet.title}</h2>
-                                        <p className="mt-1 font-sans text-label-caps text-on-surface-variant">{setKind(nextSet).icon} {setKind(nextSet).label} · {setKind(nextSet).hint}</p>
-                                        {(completedCount[nextSet.id] ?? 0) === 0 && firstXpLabel(nextSet) && <span className="mt-2 inline-block rounded-full border border-gold/50 bg-gold/10 px-3 py-0.5 font-sans text-label-caps text-gold">첫 완료 {firstXpLabel(nextSet)}</span>}
-                                        <p className="mt-1 line-clamp-2 font-sans text-body-md text-on-surface-variant">{nextSet.description.split(/(?<=[.。])\s/)[0]}</p>
+                                        <h2 className="mt-1 font-sans text-headline-lg text-on-surface">{heroSet.title}</h2>
+                                        <p className="mt-1 font-sans text-label-caps text-on-surface-variant">{setKind(heroSet).icon} {setKind(heroSet).label} · {setKind(heroSet).hint}{setSizeLabel(heroSet) && ` · ⏱ ${setSizeLabel(heroSet)}`}</p>
+                                        {(completedCount[heroSet.id] ?? 0) === 0 && firstXpLabel(heroSet) && <span className="mt-2 inline-block rounded-full border border-gold/50 bg-gold/10 px-3 py-0.5 font-sans text-label-caps text-gold">첫 완료 {firstXpLabel(heroSet)}</span>}
+                                        <p className="mt-1 line-clamp-2 font-sans text-body-md text-on-surface-variant">{heroSet.description.split(/(?<=[.。])\s/)[0]}</p>
+                                        {otherNext && <button onClick={() => chooseCategory(otherNext.category)} className="mt-2 font-sans text-label-caps text-info hover:underline">{otherNext.category}에서 하던 세트 이어서 하기: {otherNext.title} →</button>}
                                     </div>
                                     <button
-                                        onClick={() => enterSet(nextSet.id, nextSet.sandbox_type)}
+                                        onClick={() => enterSet(heroSet.id, heroSet.sandbox_type)}
                                         className="shrink-0 rounded-2xl bg-white px-7 py-3.5 font-sans text-body-lg font-extrabold text-[#3b1fa8] shadow-[0_5px_0_0_rgba(0,0,0,0.3)] hover:brightness-95 active:translate-y-[3px] active:shadow-[0_2px_0_0_rgba(0,0,0,0.3)] transition-all"
-                                    >{stats.completed === 0 ? '시작하기' : '이어서 하기'} →</button>
+                                    >{categoryStarted ? '이어서 하기' : '시작하기'} →</button>
                                 </div>
+                            </section>
+                        ) : otherNext ? (
+                            <section aria-label="다음 세트" className="rounded-3xl border border-success/40 bg-success/10 px-6 py-6 text-center">
+                                <p className="font-sans text-headline-md text-on-surface">🎉 {selectedCategory} 분야를 모두 끝냈어요!</p>
+                                <button onClick={() => chooseCategory(otherNext.category)} className="mt-3 font-sans text-label-caps text-info hover:underline">{otherNext.category}에서 이어서 하기 →</button>
                             </section>
                         ) : (
                             <section aria-label="다음 세트" className="rounded-3xl border border-success/40 bg-success/10 px-6 py-6 text-center">
@@ -170,6 +180,9 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                 const meta = CATEGORY_META[category] ?? DEFAULT_META
                                 const catDone = items.filter((s) => (completedCount[s.id] ?? 0) > 0).length
                                 const catPct = items.length > 0 ? Math.round((catDone / items.length) * 100) : 0
+                                // 탭에는 세트 수(예: 4/135) 대신 단원 진행을 보여 준다. 분모가 크면 끝이 안 보여 의욕이 꺾인다
+                                const units = groupByUnit(items, (s) => ({ unitId: s.unit_id, unitTitle: s.unit_title, unitOrder: s.unit_order }))
+                                const unitsDone = units.filter((u) => u.items.every((s) => (completedCount[s.id] ?? 0) > 0)).length
                                 const nextHere = nextIn(category)
                                 const selected = category === selectedCategory
                                 return (
@@ -183,7 +196,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                     >
                                         <span className="text-[20px] leading-none">{meta.icon}</span>
                                         <h2 className={`font-sans text-body-md font-bold ${meta.text}`}>{category}</h2>
-                                        <span className="font-sans text-code-sm text-on-surface-variant tabular-nums">{catDone}/{items.length}</span>
+                                        <span className="font-sans text-code-sm text-on-surface-variant tabular-nums" title={`세트 ${catDone}/${items.length}`}>단원 {unitsDone}/{units.length}</span>
                                         <span aria-hidden className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10"><span className={`block h-full bg-current ${meta.ring}`} style={{ width: `${catPct}%` }} /></span>
                                     </button>
                                 )
@@ -199,7 +212,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                             {(() => {
                                               const groups = groupByUnit(items, (s) => ({ unitId: s.unit_id, unitTitle: s.unit_title, unitOrder: s.unit_order }))
                                               // 내가 보는 단원(추천 세트가 있는 단원)만 기본으로 펼치고, 나머지는 머리글만 보이게 접어 둔다
-                                              const openIdx = defaultOpenGroupIndex(groups, nextSet?.id ?? null, (s) => (completedCount[s.id] ?? 0) > 0)
+                                              const openIdx = defaultOpenGroupIndex(groups, heroSet?.id ?? null, (s) => (completedCount[s.id] ?? 0) > 0)
                                               return groups.map((g, gi) => {
                                                 const done = g.items.filter((s) => (completedCount[s.id] ?? 0) > 0).length
                                                 // 끝낸 세트가 3개 이상이면 접어서 다음에 할 세트가 먼저 보이게 한다 (펼치면 전부 보인다)
@@ -233,7 +246,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                                                 className="mb-3 font-sans text-label-caps text-info hover:underline"
                                                             >{collapsed ? `✅ 끝낸 ${done}개 펼치기` : '끝낸 세트 접기'}</button>
                                                         )}
-                                                        {unitOpen && <SetPath items={shown} hiddenDone={g.items.length - shown.length} completedCount={completedCount} perfectIds={perfectIds} nextId={nextSet?.id ?? null} firstTime={(stats?.completed ?? 0) === 0} tone={meta} onSelect={enterSet} />}
+                                                        {unitOpen && <SetPath items={shown} hiddenDone={g.items.length - shown.length} completedCount={completedCount} perfectIds={perfectIds} nextId={heroSet?.id ?? null} firstTime={(stats?.completed ?? 0) === 0} tone={meta} onSelect={enterSet} />}
                                                     </div>
                                                 )
                                               })

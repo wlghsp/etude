@@ -2,7 +2,7 @@
 //   backend/node_modules/.bin/tsx --test frontend/src/setKind.test.ts
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { setKind } from './setKind.ts'
+import { setKind, setSizeLabel } from './setKind.ts'
 
 const s = (sandbox_type: string, quest_count: number, terminal_count: number) => ({ sandbox_type, quest_count, terminal_count })
 
@@ -33,4 +33,15 @@ test('터미널 문제와 다른 문제가 섞이면 혼합이고 개수를 알�
 test('개수 정보가 없으면(옛 응답) 유형만 보고 기존처럼 표시한다', () => {
     assert.equal(setKind({ sandbox_type: 'linux' }).label, '터미널 실습')
     assert.equal(setKind({ sandbox_type: 'quiz' }).label, '문제 풀이')
+})
+
+// 세트 크기 문구: 문제 수와 대략의 시간. 터미널 문제 2분, 문제 풀이 1분으로 어림하고 5분 단위로 올린다(최소 5분).
+test('문제 수와 예상 시간을 보여 준다', () => {
+    assert.equal(setSizeLabel({ quest_count: 12, terminal_count: 6 }), '12문제 · 약 20분')
+    assert.equal(setSizeLabel({ quest_count: 10, terminal_count: 0 }), '10문제 · 약 10분')
+    assert.equal(setSizeLabel({ quest_count: 2, terminal_count: 0 }), '2문제 · 약 5분')
+})
+
+test('문제 수가 없으면 빈 문자열', () => {
+    assert.equal(setSizeLabel({ quest_count: 0, terminal_count: 0 }), '')
 })

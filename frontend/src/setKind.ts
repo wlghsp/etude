@@ -16,3 +16,12 @@ export function setKind(s: Pick<QuestSet, 'sandbox_type'> & Partial<Pick<QuestSe
 
 // 아직 끝내지 않은 세트에 붙이는 "첫 완료 시 +N XP" 문구. 값의 기준은 서버(first_xp)다.
 export const firstXpLabel = (s: Pick<QuestSet, 'first_xp'>) => (s.first_xp > 0 ? `+${s.first_xp} XP` : '')
+
+// 세트를 시작하기 전에 분량을 알 수 있게 하는 문구 (예: "12문제 · 약 20분").
+// 시간은 실제 기록이 아니라 어림값이다: 터미널 문제 2분, 문제 풀이 1분, 5분 단위로 올리고 최소 5분.
+export function setSizeLabel(s: Pick<QuestSet, 'quest_count' | 'terminal_count'>) {
+  if (!s.quest_count || s.quest_count <= 0) return ''
+  const term = Math.min(s.terminal_count ?? 0, s.quest_count)
+  const minutes = Math.max(5, Math.ceil((term * 2 + (s.quest_count - term)) / 5) * 5)
+  return `${s.quest_count}문제 · 약 ${minutes}분`
+}

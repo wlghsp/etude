@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { QuestSet } from '../types'
-import { setKind, firstXpLabel } from '../setKind'
+import { setKind, firstXpLabel, setSizeLabel } from '../setKind'
 import { Logo } from '../components/Logo'
 import { MAX_WIDTH, OFFSETS, pathLayout } from './pathLayout'
 
@@ -126,7 +126,7 @@ export function SetPath({ items, hiddenDone = 0, completedCount, perfectIds, nex
                             >
                                 <p className="line-clamp-2 font-sans text-body-md font-semibold text-on-surface"><span className="mr-1.5 font-normal text-on-surface-variant">#{s.id}</span>{s.icon} {s.title}</p>
                                 <p className="mt-1 line-clamp-2 font-sans text-code-sm leading-5 text-on-surface-variant">{s.description}</p>
-                                <p className="mt-2 font-sans text-label-caps text-on-surface-variant">{setKind(s).icon} {setKind(s).label} · {setKind(s).hint}{!done && firstXpLabel(s) ? ` · 첫 완료 ${firstXpLabel(s)}` : ''}</p>
+                                <p className="mt-2 font-sans text-label-caps text-on-surface-variant">{setKind(s).icon} {setKind(s).label} · {setKind(s).hint}{setSizeLabel(s) ? ` · ⏱ ${setSizeLabel(s)}` : ''}{!done && firstXpLabel(s) ? ` · 첫 완료 ${firstXpLabel(s)}` : ''}</p>
                                 <div className="mt-3 flex items-center gap-3">
                                     <button
                                         onClick={() => onSelect(s.id, s.sandbox_type)}
