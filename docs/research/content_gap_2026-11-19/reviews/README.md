@@ -106,6 +106,7 @@
 | 692 | 쉘 스크립트 손연습 3 (파이프 뒤 변수, mkfifo, export -f 병렬, USR1 상태, sh 와 bash, 08 의 8진수, exec 로그) | [review_692.md](review_692.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set692.py` 직접 수정 | 실습 부족 점검 6회차, 단원 55 짝 실습 |
 | 694 | 워크로드와 설정 실전 2 (키 이름 그대로의 환경 변수, 이진 ConfigMap, create|apply 갱신, patch 로 컨테이너 추가, replicas 빼기, set env -c·--keys) | [review_694.md](review_694.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set694.py` 직접 수정 | 실습 부족 점검 6회차, k8s 단원 7 짝 실습 |
 | 695 | 컨테이너 실행·Deployment 읽기 3 (exec 따옴표, 종료 코드의 신호, 두 컨테이너 중 하나만, Pod 없는 Deployment, run --command, Job 으로 옮기기, attach -i) | [review_695.md](review_695.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set695.py` 직접 수정 | 실습 부족 점검 6회차, k8s 단원 64 짝 실습 |
+| 691 | 텍스트·파일 도구 심화 손연습 3 (같은 체크섬의 tar.gz, 하드 링크 스냅샷, grep -L, join -v, 폴더 패치, set -e 함정, 링크로 불린 스크립트) | [review_691.md](review_691.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set691.py` 직접 수정 | 실습 부족 점검 6회차, 단원 54 짝 실습 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
