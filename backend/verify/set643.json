@@ -1,0 +1,15 @@
+{
+  "setId": 643,
+  "answers": {
+    "1": "find /srv/lab/app -type f -newer /srv/lab/app/.deployed > /tmp/changed.txt\ncat /tmp/changed.txt\n\n# -newer 기준파일 은 기준보다 수정 시각이 나중인 것. -type f 가 없으면 파일이 바뀌며 시각이 갱신된 폴더도 나온다",
+    "2": "find /srv/lab/site -mindepth 1 -empty -delete\nfind /srv/lab/site\n\n# -empty 는 0바이트 파일과 빈 폴더. -delete 는 안쪽부터 처리해서, 빈 파일을 지워 비게 된 cache/ 도 같은 명령 한 번에 지워진다. 먼저 -print 로 목록을 보는 습관을 들일 것",
+    "3": "find /srv/lab/proj -name node_modules -prune -o -name '*.js' -print > /tmp/js.txt\ncat /tmp/js.txt\n\n# -prune 은 그 폴더를 건너뛰고(안으로 안 들어감), -o 뒤에서 -name '*.js' -print 가 나머지에 적용된다. -print 를 빼면 prune 한 폴더 이름까지 나온다",
+    "4": "tail -n +2 /srv/lab/data/users.csv > /tmp/body.csv\nhead -n 1 /srv/lab/data/users.csv > /tmp/header.txt\ncat /tmp/body.csv /tmp/header.txt\n\n# tail -n +2 는 2번째 줄부터 끝까지(= 첫 줄 건너뛰기). tail -n 2 와는 뜻이 완전히 다르다",
+    "5": "truncate -s 0 /srv/lab/app.log\nls -l /srv/lab/app.log\nsleep 1; ls -l /srv/lab/app.log\n\n# rm 하면 쓰는 프로세스는 지워진 파일에 계속 쓰고(디스크는 안 비워짐) 새 로그는 안 생긴다. truncate -s 0 (또는 : > 파일)은 같은 inode 를 비운다",
+    "6": "dd if=/dev/zero of=/srv/lab/test.img bs=1M count=10\nstat -c %s /srv/lab/test.img > /tmp/size.txt\ncat /tmp/size.txt\n\n# bs × count = 크기. bs=1M 은 1048576 바이트, 10개면 10485760. (bs=1MB 는 1000000 이라 크기가 달라진다)",
+    "7": "split -l 250 /srv/lab/big.txt /srv/lab/parts/part_\ncat /srv/lab/parts/part_* > /srv/lab/rebuilt.txt\nmd5sum /srv/lab/rebuilt.txt > /tmp/sum.txt\nmd5sum /srv/lab/big.txt /srv/lab/rebuilt.txt\n\n# 원본과 합친 파일의 md5 가 같으면 전송·분할 중에 변한 게 없다. split -b 로 바이트 단위로도 나눌 수 있다",
+    "8": "cat > /tmp/report.sh <<'EOF'\nwhile read id name amt; do\n  printf '%04d %-8s %8.2f\\n' \"$id\" \"$name\" \"$amt\"\ndone < /srv/lab/sales.txt\nEOF\nbash /tmp/report.sh\n\n# %04d 는 0 채운 4자리, %-8s 는 8칸 왼쪽 정렬, %8.2f 는 8칸에 소수 둘째 자리(반올림). printf 는 echo 와 달리 \\n 을 직접 써야 한다",
+    "9": "for n in $(seq -w 1 120); do touch /srv/lab/shots/img_$n.jpg; done\nseq -s, 1 2 9 > /tmp/odd.txt\nls /srv/lab/shots | head -3; cat /tmp/odd.txt\n\n# seq -w 는 가장 긴 숫자에 맞춰 앞을 0 으로 채운다(001..120). seq -s, 는 줄바꿈 대신 쉼표로 잇는다",
+    "10": "shuf -n 5 /srv/lab/users.txt > /tmp/sample.txt\ncat /tmp/sample.txt\n\n# shuf -n 5 는 섞은 뒤 5줄만 낸다(중복 없음). -r 은 복원 추출이라 같은 줄이 또 나올 수 있고, -e 는 파일 대신 인자를 섞는다"
+  }
+}
