@@ -1,0 +1,13 @@
+{
+  "setId": 664,
+  "answers": {
+    "1": "cd /srv/lab/work\ngit config core.hooksPath /srv/lab/hooks\nchmod +x /srv/lab/hooks/pre-push\ngit push origin main              # main 직접 push 금지 → 거절\ngit push origin HEAD:refs/heads/hotfix   # 다른 이름은 통과\n\n# 훅 폴더를 통째로 바꾸므로 .git/hooks 의 훅은 더 이상 쓰이지 않는다. 실행 권한이 없으면 훅은 조용히 무시되고 push 가 그대로 간다",
+    "2": "cd /srv/lab/src\ngit bundle create /srv/lab/transfer.bundle --all\ngit bundle verify /srv/lab/transfer.bundle\ngit bundle list-heads /srv/lab/transfer.bundle\ncd /srv/lab && git clone transfer.bundle copy\ngit -C copy branch -r ; git -C copy tag\n\n# main 만 지정하면 feature 와 태그는 빠진다. --all 대신 --branches --tags 도 된다",
+    "3": "cd /srv/lab/hq\ngit bundle create /srv/lab/update.bundle v1.0..main\ncd /srv/lab/office\ngit bundle verify /srv/lab/update.bundle   # 필요한 앞선 커밋이 있는지 확인\ngit pull /srv/lab/update.bundle main\ngit log --oneline\n\n# 번들 앞머리에 '-해시' 로 적힌 줄이 선행 조건이다. 받는 쪽에 그 커밋이 없으면 verify 가 실패한다",
+    "4": "cd /srv/lab/app\nh=$(git log --grep='결제 모듈 추가' -1 --format=%H)\ngit notes add -m '리뷰 완료: 김대리' $h\ngit notes show $h\ngit log --oneline --notes\n\n# 메모는 refs/notes/commits 에 따로 저장되어 커밋 해시가 그대로다. 이 ref 는 push 할 때 따로 올려야 한다",
+    "5": "cd /srv/lab/shop\ngit fsck --lost-found | grep commit\n# dangling commit <해시>\nh=$(git fsck --lost-found 2>/dev/null | awk '/dangling commit/{print $3}')\ngit show $h\ngit branch rescued $h\ngit log --oneline rescued\n\n# 640 의 fsck 는 add 만 한 blob 을 찾았다. 커밋은 branch 로 이름만 붙이면 이력이 통째로 돌아온다. gc 가 돌면 이 객체도 사라진다",
+    "6": "cd /srv/lab/rel\ngit cat-file --batch-all-objects --batch-check > /tmp/all.out\ncut -d' ' -f2 /tmp/all.out | sort | uniq -c\nawk '$2==\"tag\"{c++} END{print c}' /tmp/all.out > /tmp/tag-objects.txt\ngit rev-parse v2.0 > /tmp/v2-tag.txt\n\n# 경량 태그(build-*)는 .git/refs/tags 의 파일일 뿐 객체가 없다. 주석 태그(-a)만 tag 객체가 생긴다. v2.0^{commit} 은 커밋 해시다",
+    "7": "cd /srv/lab/refs\ngit pack-refs --all --prune\nfind .git/refs/heads -type f      # 아무것도 안 나온다\ncat .git/packed-refs\ngrep ' refs/heads/release$' .git/packed-refs | cut -d' ' -f1 > /tmp/release.txt\n\n# --all 없이 git pack-refs 만 하면 태그만 묶인다. 묶인 ref 도 rev-parse·branch 는 똑같이 읽는다. 브랜치를 새로 만들면 다시 파일 하나로 생긴다",
+    "8": "cd /srv/lab/site\ngit apply --reject /srv/lab/change.patch   # port 덩어리만 적용되고 config.ini.rej 가 생긴다\ncat config.ini.rej                         # 못 들어간 ttl 덩어리\nsed -i 's/^ttl=120$/ttl=300/' config.ini\nrm config.ini.rej\ncat config.ini\n\n# 옵션 없이 git apply 하면 실패한 시점에 아무것도 적용하지 않는다(원자적). --3way 는 충돌 표시로 푸는 방법(655)이다"
+  }
+}
