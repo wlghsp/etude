@@ -1,0 +1,13 @@
+{
+  "setId": 662,
+  "answers": {
+    "1": "grep -B3 -A2 'ERROR.*req=r-4821 ' /srv/lab/app.log > /tmp/ctx.txt\ncat /tmp/ctx.txt\n\n# -B3 는 앞 3줄(Before), -A2 는 뒤 2줄(After). req=r-4821 만 찾으면 시작·WARN·재시도 줄까지 걸려 문맥이 달라진다. ERROR 와 번호를 함께 건 패턴이어야 한 곳만 잡힌다",
+    "2": "awk '$3==\"ERROR\"{c[substr($2,1,2)]++} END{for(h in c) print h, c[h]}' /srv/lab/web.log | sort > /tmp/hourly.txt\ncat /tmp/hourly.txt\n\n# 같은 결과: awk '$3==\"ERROR\"{print substr($2,1,2)}' web.log | sort | uniq -c 로 세고 순서만 바꿔 적어도 된다. grep ERROR | cut -c12-13 | sort | uniq -c 도 가능",
+    "3": "cd /srv/lab/rot\nzgrep -h 'payment failed' app.log.3.gz app.log.2.gz app.log.1 app.log > /tmp/fails.log\ncat /tmp/fails.log\n\n# zgrep 은 평문·gz 를 가리지 않는다(-h 는 파일 이름 접두어를 뺌). app.log* 로 쓰면 이름 순이라 오늘 것이 먼저 나온다: 번호가 큰 파일이 오래된 것. 날짜가 줄 맨 앞이라 모아서 sort 해도 된다",
+    "4": "printf 'g/^#/d\\n%%s/8080/9090/\\nx\\n' > /srv/lab/edit.ex\nex -s /srv/lab/server.conf < /srv/lab/edit.ex\ncat /srv/lab/server.conf\n\n# g/^#/d : 패턴 ^# 에 맞는 모든 줄에 d(삭제). %s/8080/9090/ : 전체 줄 치환. x : 저장하고 종료(wq 도 된다). -s 는 조용히 실행. 저장 명령이 없으면 파일은 안 바뀐다",
+    "5": "# 실서버: TZ=Asia/Seoul date -d @$e\ne=$(awk '$2==\"FAIL\"{print $1; exit}' /srv/lab/events.log)\n{ date -u -d @$e '+%F %T'; TZ=KST-9 date -d @$e '+%F %T'; } > /tmp/when.txt\ncat /tmp/when.txt\n\n# date -d @숫자 가 epoch 를 시각으로 바꾼다. TZ=KST-9 는 그 명령 한 번에만 UTC+9 를 준다(POSIX 표기라 부호가 반대: 동쪽이 마이너스). 지역 이름(Asia/Seoul)은 시간대 데이터가 있는 서버에서만 통한다. date -u -d @$((e+32400)) 처럼 9시간(32400초)을 더해도 같다. 같은 순간이 날짜까지 다르게 보일 수 있다",
+    "6": "s=$(date -d '2026-11-25 03:10:00 +0900' +%s)\nawk -v s=$s '$1>=s' /srv/lab/events.log > /tmp/after.txt\ncat /tmp/after.txt\n\n# +0900 을 빼면 컨테이너 기본(UTC)으로 읽혀 9시간 뒤의 시각이 된다: 이후 줄이 하나도 안 나온다. TZ=KST-9 date -d '2026-11-25 03:10:00' +%s 도 같다. 숫자(epoch)끼리의 비교라 문자열 비교의 함정이 없다",
+    "7": "sed -i '2i shopt -s nullglob dotglob' /srv/lab/archive.sh\ncat /srv/lab/archive.sh\nbash /srv/lab/archive.sh; ls -A /srv/lab/arch\n\n# dotglob: * 가 숨김 파일도 포함(. 과 .. 은 포함되지 않는다). nullglob: 맞는 게 없으면 * 가 빈 목록이 된다. find /srv/lab/stage -maxdepth 1 -type f -exec mv -t /srv/lab/arch {} + 로 바꿔도 같은 결과",
+    "8": "cat > /srv/lab/release.sh <<'EOF'\n#!/bin/bash\ncd /srv/lab/bin\nif ./check.sh && ./deploy.sh; then\n  ./announce.sh || echo 'announce failed' >&2\nelse\n  ./rollback.sh\nfi\nEOF\n\n# A && B && C || D 에서 C 의 실패도 D 를 부른다. check·deploy 만 묶어 성공/실패로 갈라야 한다. 한 줄로 쓰면 ./check.sh && ./deploy.sh && { ./announce.sh; true; } || ./rollback.sh"
+  }
+}

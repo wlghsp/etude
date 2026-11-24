@@ -67,6 +67,7 @@
 | 649 | 리눅스 쉘 스크립트와 작업 제어 손연습(timeout 124·137, until 백오프, case 서비스 스크립트, set -x 디버깅, xargs -P, kill -0, CRLF 줄, base64 와 .env source) | [review_649.md](review_649.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set649.py` 직접 수정 | 통과 8/8. 낡은 PID 파일 체크 추가 |
 | 654 | k8s 컨테이너 재시작 읽고 다루기(fieldRef 환경 변수, 재시작하는 컨테이너 찾기, 컨테이너만 재시작, emptyDir 로 남기기, FallbackToLogsOnError, 성급한 liveness 고치기, Available 조건) | [review_654.md](review_654.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set654.py` 직접 수정 | 통과 7/7(로컬 k3d). 프로브 꼼수 차단 |
 | 653 | k8s kubectl 도구·Job·Service 손연습(요청량 합산, get --raw, StatefulSet Pod 하나만 고르는 Service, publishNotReadyAddresses, apply --prune, Job 표, 실행 중 Job parallelism) | [review_653.md](review_653.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set653.py` 직접 수정 | 통과 7/7(로컬 k3d). 한 네임스페이스 이어 풀기 확인 |
+| 662 | 리눅스 로그 읽기·시각 변환·쉘 함정(오류 앞뒤 문맥, 시간대별 집계, 회전된 gz 로그 시간순, ex 로 vi 명령, epoch 와 서울 시각, 숨김 파일 glob, && || 함정) | [review_662.md](review_662.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set662.py` 직접 수정 | 통과 8/8. 샌드박스에 tzdata 없음을 설명에 명시 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
