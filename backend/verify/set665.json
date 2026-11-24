@@ -1,0 +1,13 @@
+{
+  "setId": 665,
+  "answers": {
+    "1": "mariadb -e \"ALTER USER 'batch'@'localhost' WITH MAX_USER_CONNECTIONS 2\"\nmariadb -N -e \"SELECT user, max_user_connections FROM mysql.user WHERE user='batch'\"",
+    "2": "mariadb -e 'SET GLOBAL max_statement_time = 1'\nmariadb shop -e 'SELECT SLEEP(3)'   # ERROR 1969: ... max_statement_time exceeded",
+    "3": "printf '[mysqld]\\nmax_connections = 300\\n' > /etc/mysql/mariadb.conf.d/99-ops.cnf\nmariadb-admin shutdown; for i in $(seq 1 30); do mariadb-admin ping >/dev/null 2>&1 || break; sleep 0.5; done\nnohup mysqld_safe >/dev/null 2>&1 &\nfor i in $(seq 1 60); do mariadb -e 'select 1' >/dev/null 2>&1 && break; sleep 0.5; done\nmariadb -N -e 'SELECT @@max_connections'",
+    "4": "mariadb-dump --where=\"created_at < '2026-01-01'\" shop orders > /tmp/orders_2025.sql\nmariadb -e 'CREATE DATABASE archive'\nmariadb archive < /tmp/orders_2025.sql\nmariadb -N archive -e 'SELECT COUNT(*) FROM orders'",
+    "5": "cat > /tmp/nopk.sql <<'EOF'\nSELECT t.table_schema, t.table_name FROM information_schema.tables t LEFT JOIN information_schema.table_constraints c ON c.table_schema=t.table_schema AND c.table_name=t.table_name AND c.constraint_type='PRIMARY KEY' WHERE t.table_type='BASE TABLE' AND t.table_schema NOT IN ('mysql','information_schema','performance_schema','sys') AND c.constraint_name IS NULL;\nEOF\nmariadb -N < /tmp/nopk.sql",
+    "6": "mariadb shop -e 'ALTER TABLE notifications MODIFY id BIGINT NOT NULL AUTO_INCREMENT'\nmariadb shop -e 'SHOW CREATE TABLE notifications\\G'",
+    "7": "mariadb -e 'SET GLOBAL read_only = 1'\nmariadb -ubatch -pBatch_pw_1 shop -e \"INSERT INTO orders (customer, amount, created_at) VALUES ('x', 1, NOW())\"   # ERROR 1290 read-only",
+    "8": "mariadb -e \"KILL USER 'batch'@'localhost'\"\nmariadb -e \"SELECT id, user, info FROM information_schema.processlist\""
+  }
+}
