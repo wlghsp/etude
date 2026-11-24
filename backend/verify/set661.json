@@ -1,0 +1,12 @@
+{
+  "setId": 661,
+  "answers": {
+    "1": "ls -l /srv/lab/share\nfind /srv/lab/share -maxdepth 1 -type f -perm -o+w -printf '%f\\n' > /tmp/open.txt\ncat /tmp/open.txt\n\n# 권한 문자열 마지막 세 글자가 \"그 밖\" 몫이다. 가운데 w 가 있으면 누구나 쓸 수 있다(숫자로는 마지막 자리가 2, 3, 6, 7). 폴더 pub 도 777 이지만 파일이 아니라 제외한다",
+    "2": "chown -R webapp /srv/www/site\nchown root /srv/www/site/app.env\nls -lA /srv/www/site\n\n# -R 은 하위까지 전부(숨김 파일 포함). 예외 한 건은 뒤에서 되돌리면 된다. 되돌릴 때 chmod 는 필요 없다(chown 은 권한 비트를 건드리지 않는다)",
+    "3": "find /srv/lab/site -type d -exec chmod 755 {} +\nfind /srv/lab/site -type f -exec chmod 644 {} +\nfind /srv/lab/site -type f -name '*.sh' -exec chmod 755 {} +\nfind /srv/lab/site -printf '%m %p\\n'\n\n# chmod -R 755 는 파일에도 x 가 붙고, chmod -R 644 는 폴더의 x 가 사라져 안에 들어갈 수 없다. find -type 으로 나눠 바꾼다. 순서상 .sh 는 파일 644 를 먼저 준 뒤 755 로 덮는다. -exec ... {} + 는 공백 이름도 안전하다",
+    "4": "ps -ef --forest | grep -e sync-loop -e 'sleep 7777'\nkill -- -$(cat /srv/lab/sync.pid)\nps -ef | grep sleep\n\n# 부모(스크립트)가 사는 동안은 자식을 죽여도 새로 띄운다. 부모와 자식이 한 프로세스 그룹이라 kill -- -PID 로 한 번에 끈다. 부모를 먼저 kill 하고 남은 sleep 7777 을 따로 kill 해도 된다(순서가 반대면 자식이 되살아난다)",
+    "5": "cd /srv/lab/dl\ncurl -sO http://127.0.0.1:8099/tool-1.4.tar.gz -O http://127.0.0.1:8099/tool-1.4.tar.gz.sha256\nsha256sum -c tool-1.4.tar.gz.sha256 | tee /tmp/verify.txt\n\n# curl -O 는 주소 끝 이름으로 저장한다(-o 는 이름을 직접 정한다). 체크섬 파일 안의 이름(tool-1.4.tar.gz)을 현재 폴더에서 찾으므로 같은 폴더에 두고 확인한다. 한 번 틀리면 \"FAILED\" 가 나온다",
+    "6": "cat /srv/lab/lists/team_a.txt /srv/lab/lists/team_b.txt | tr 'A-Z' 'a-z' | sort -u > /srv/lab/all.txt\ncat /srv/lab/all.txt\n\n# tr 로 먼저 소문자로 통일해야 Bob@ 와 bob@ 가 같은 줄이 된다. sort -u 는 정렬과 중복 제거를 한 번에 한다. sort -fu 는 대소문자를 무시하고 합치지만 남는 줄의 대소문자가 그대로라 소문자 조건을 못 채운다",
+    "7": "cd /srv/lab/photos\nfor f in *.jpeg; do mv \"$f\" \"${f%.jpeg}.jpg\"; done\nls\n\n# \"${f%.jpeg}\" 는 변수 값에서 뒤의 .jpeg 를 뗀 것. 따옴표가 없으면 trip 01.jpeg 가 trip 과 01.jpeg 로 쪼개져 오류가 난다. sed 로 새 이름을 만들어 mv 해도 같다"
+  }
+}
