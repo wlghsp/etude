@@ -60,6 +60,7 @@
 | 655 | Git 설정·패치·내부 구조 손연습 2(설정 값 하나만 지우기, .gitattributes 줄바꿈, apply --3way, blob 해시, update-index --cacheinfo, commit-msg 훅, gc, info/exclude) | [review_655.md](review_655.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set655.py` 직접 수정 | 통과 8/8. status 숨기기 우회 차단 |
 | 656 | Git 첫 주 손연습(status -s 코드, 제목·본문 커밋, amend --no-edit, 지운 파일만 복구, git mv, show 로 옛 값, 태그에서 브랜치, ahead/behind) | [review_656.md](review_656.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set656.py` 직접 수정 | 통과 8/8 |
 | 652 | 리눅스 운영 도구 손연습 2(자원 먹는 프로세스 찾기, /proc environ·cwd, vmstat 계산, 응답 시간 평균, sed 편집, setuid 점검, umask 스크립트, tee -a) | [review_652.md](review_652.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set652.py` 직접 수정 | 통과 8/8 |
+| 648 | 리눅스 텍스트·파일 도구 손연습(comm, grep -P 룩비하인드·종료 코드, 증분 tar mtime/ctime, 번호 백업, mktemp+trap, 경로 쪼개기, pipefail) | [review_648.md](review_648.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set648.py` 직접 수정 | 통과 8/8 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
