@@ -1,0 +1,11 @@
+{
+  "setId": 651,
+  "answers": {
+    "1": "awk '$2>=\"10:15:00\" && $2<\"10:20:00\"' /srv/lab/app.log > /tmp/window.log\nhead -n 2 /tmp/window.log; tail -n 2 /tmp/window.log; wc -l /tmp/window.log\n\n# 끝은 \"<\" 로 10:20:00 을 빼야 한다(\"<=\" 로 쓰면 20분 정각 줄이 섞인다). 시각 칸의 자리 수가 고정이어서 문자열 비교가 시간 비교가 된다. sed -n '/10:15:00/,/10:19:59/p' 는 그 시각의 줄이 정확히 있을 때만 된다",
+    "2": "curl -s -L -o /tmp/page.txt -w '%{url_effective}\\n' http://127.0.0.1:8081/old > /tmp/final.txt\ncat /tmp/final.txt /tmp/page.txt\n\n# -L 로 301/302 의 Location 을 따라간다. -w '%{url_effective}' 는 마지막으로 요청한 주소. 본문은 -o 로 파일에, -w 출력은 화면(여기서는 final.txt)으로 나뉜다. -I 는 헤더만 받아 오고 따라가지도 않아(-L 없이) Location 만 보일 뿐 최종 페이지 본문은 얻지 못한다",
+    "3": "curl -s -X POST -H 'X-Api-Key: k-7f3a' -H 'Content-Type: application/json' -d '{\"name\":\"nightly\"}' http://127.0.0.1:8081/api/jobs > /tmp/job.txt\ncat /tmp/job.txt\n\n# -d 만 쓰면 Content-Type 이 application/x-www-form-urlencoded 로 가서 JSON 을 기대하는 API 가 거부한다. -X POST 는 -d 와 함께면 생략해도 된다",
+    "4": "sed -i 's/\\[ \\$cmd = /[ \"$cmd\" = /' /srv/lab/svc.sh\nbash /srv/lab/svc.sh; bash /srv/lab/svc.sh 'a b'; bash /srv/lab/svc.sh start\n\n# 따옴표가 없으면 빈 값은 [ = start ] 로, 공백 값은 [ a b = start ] 로 단어가 사라지거나 늘어나 [ 가 문법 오류를 낸다. 변수는 \"$cmd\" 처럼 항상 따옴표로 감싼다. [[ ]] 를 쓰거나 case \"$1\" 로 바꿔도 된다",
+    "5": "cat > /srv/lab/job.sh <<'EOF'\n#!/bin/bash\nif [ -e /srv/lab/job.lock ]; then echo \"이미 실행 중 (job.lock 있음)\" >&2; exit 1; fi\necho $$ > /srv/lab/job.lock\ntrap 'rm -f /srv/lab/job.lock; exit 0' TERM\nwhile [ ! -e /srv/lab/job.stop ]; do sleep 1; done\nrm -f /srv/lab/job.lock\nEOF\n\n# trap '명령' TERM : TERM 이 오면 그 명령을 실행한다. rm 만 하고 exit 를 빼면 lock 은 지워져도 프로세스가 계속 돈다. trap '...' EXIT 로 정상 종료와 신호 종료를 한 번에 처리하는 방법도 있다. KILL(-9)은 trap 으로 못 잡는다",
+    "6": "cat > /root/.ssh/config <<'EOF'\nHost db-prod\n    HostName 198.51.100.10\n    User dba\n    Port 2200\n\nHost *\n    User deploy\n    Port 22\n    ServerAliveInterval 30\nEOF\nssh -G db-prod | grep -E '^(user|port|hostname|serveraliveinterval) '\nssh -G web1 | grep -E '^(user|port) '\n\n# 같은 항목은 먼저 읽은 값이 이긴다. 그래서 구체적인 Host 를 위에, Host * 같은 공통 기본값을 맨 아래에 둔다. db-prod 도 ServerAliveInterval 은 Host * 에서 받는다"
+  }
+}
