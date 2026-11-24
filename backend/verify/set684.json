@@ -1,0 +1,13 @@
+{
+  "setId": 684,
+  "answers": {
+    "1": "cd /srv/lab/data\nprintf '*.dat diff=nul\\n' > .gitattributes\ngit config diff.nul.textconv /srv/lab/nul2nl\ngit diff\n\n# diff=이름 속성이 파일을 그 이름의 드라이버에 연결하고, textconv 가 diff 용 글자 사본을 만든다. 저장된 파일은 그대로다",
+    "2": "cd /srv/lab/web\nprintf 'lock.txt merge=keepmine\\n' > .gitattributes\ngit config merge.keepmine.driver true\ngit merge feature -m 'feature 병합'\ncat lock.txt app.txt\n\n# 드라이버 명령이 성공(true)하면서 현재 쪽 파일(%A)을 건드리지 않으므로 lock.txt 는 main 내용 그대로 남는다. app.txt 는 평소처럼 자동 병합된다",
+    "3": "cd /srv/lab/app\nprintf 'tests export-ignore\\ndocs-internal export-ignore\\n' > .gitattributes\ngit add .gitattributes && git commit -m 'archive 에서 테스트와 내부 문서 제외'\ngit archive --prefix=app-1.0/ -o /srv/lab/app-1.0.tar.gz HEAD\ntar tzf /srv/lab/app-1.0.tar.gz\n\n# .gitattributes 의 export-ignore 는 git archive 가 읽는다. 속성이 커밋에 들어 있어야 그 커밋을 압축할 때 적용된다",
+    "4": "git config --global --type=int http.postBuffer > /tmp/bytes.txt\ngit config --global --type=bool deploy.autoPush > /tmp/autopush.txt\ncat /tmp/bytes.txt /tmp/autopush.txt\n\n# --type=int 는 k·m·g 접미사를 풀어 숫자로, --type=bool 은 on·off·yes·no·1·0 을 true·false 로 바꿔 준다. 값이 그 종류가 아니면 오류로 알려 주므로 검증에도 쓴다",
+    "5": "git config --global url.ssh://git@git.example.com/.pushInsteadOf https://git.example.com/\ngit -C /srv/lab/app remote get-url --push origin\ngit -C /srv/lab/app remote get-url origin\n\n# pushInsteadOf 는 push 때만 주소를 바꾼다. insteadOf 는 받기와 올리기 모두 바꾼다. 개별 저장소의 remote.origin.pushurl 은 그 저장소만의 설정이라 여러 곳에 쓰기 번거롭다",
+    "6": "cd /srv/lab/repo\ngit ls-tree -r HEAD\ngit ls-tree -r HEAD | awk '$1==\"100755\" {print $4}' > /tmp/exec.txt\ncat /tmp/exec.txt\n\n# git ls-files -s 도 같은 모드를 보여 준다(스테이징 기준). 100644 일반, 100755 실행, 120000 심볼릭 링크, 160000 서브모듈이다",
+    "7": "cd /srv/lab/win\ngit update-index --chmod=+x deploy.sh\ngit commit -m 'deploy.sh 를 실행 파일로'\ngit ls-tree HEAD\n\n# git add --chmod=+x deploy.sh 도 같다. 둘 다 작업 폴더의 실제 권한은 바꾸지 않고 인덱스의 모드만 바꾼다",
+    "8": "cd /srv/lab/old\ngit log --oneline\ngit replace --graft $(cat /srv/lab/cut.sha)\ngit log --oneline\ngit --no-replace-objects log --oneline   # 원래 이력은 그대로\n\n# --graft 뒤에 부모를 적지 않으면 그 커밋은 루트(부모 없음)로 보인다. 결과는 refs/replace/ 에 저장되고, 이력을 고쳐 쓰는 rebase 와 달리 해시가 바뀌지 않는다"
+  }
+}
