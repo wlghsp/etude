@@ -151,10 +151,142 @@ describe('destroySessionAccess', () => {
 
         await destroySessionAccess(NS, { kubectl })
 
-        expect(calls).toEqual([
+        expect(calls.slice(0, 2)).toEqual([
             ['delete', 'clusterrolebinding', `etude-learner-${NS}`, '--ignore-not-found'],
             ['delete', 'namespace', NS, '--ignore-not-found', '--wait=false'],
         ])
+    })
+
+    // 목록 조회(get <종류들>)는 finalizer 가 있는 객체 이름만, 객체 조회(get kind/name)는 최신 resourceVersion 과 finalizer 를 돌려준다
+    const RESOURCE_KIND: Record<string, string> = {
+        configmaps: 'configmap', secrets: 'secret', serviceaccounts: 'serviceaccount', persistentvolumeclaims: 'persistentvolumeclaim',
+        services: 'service', endpoints: 'endpoints', pods: 'pod', 'horizontalpodautoscalers.autoscaling': 'horizontalpodautoscaler',
+        'poddisruptionbudgets.policy': 'poddisruptionbudget', 'deployments.apps': 'deployment', 'replicasets.apps': 'replicaset',
+        'statefulsets.apps': 'statefulset', 'daemonsets.apps': 'daemonset', 'jobs.batch': 'job', 'cronjobs.batch': 'cronjob',
+        'ingresses.networking.k8s.io': 'ingress', 'networkpolicies.networking.k8s.io': 'networkpolicy',
+    }
+    function clusterFake(objects: Record<string, string[]>, opts: { failPatch?: (ref: string, n: number) => boolean; deleteFails?: boolean; failListOf?: string } = {}) {
+        const calls: string[][] = []
+        const patchCount: Record<string, number> = {}
+        const rv: Record<string, number> = {}
+        const kubectl: Kubectl = async (args) => {
+            calls.push(args)
+            if (args[0] === 'delete' && args[1] === 'namespace' && opts.deleteFails) throw new Error('forbidden')
+            // 목록 조회는 요청한 종류의 객체만 돌려준다 (조회 목록에서 빠진 종류를 테스트가 잡도록). 조회 이름 → 응답 Kind 를 명시한다
+            if (args[0] === 'get' && args[2] === '-n' && args[4] === '-o' && args[5].startsWith('jsonpath={range')) {
+                if (opts.failListOf && args[1].split(',').includes(opts.failListOf)) throw new Error('the server could not find the requested resource')
+                const kinds = new Set(args[1].split(',').map((k) => RESOURCE_KIND[k]).filter(Boolean))
+                return Object.keys(objects).filter((r) => kinds.has(r.split('/')[0])).map((r) => `${r}\n`).join('')
+            }
+            if (args[0] === 'get') { const r = args[1]; rv[r] = (rv[r] ?? 100) + 1; return `${rv[r]}\t${JSON.stringify(objects[r] ?? [])}` }
+            if (args[0] === 'patch') {
+                const r = args[1]; patchCount[r] = (patchCount[r] ?? 0) + 1
+                if (opts.failPatch?.(r, patchCount[r])) throw new Error('Conflict')
+                return ''
+            }
+            return ''
+        }
+        return { kubectl, calls }
+    }
+    const patchesOf = (calls: string[][]) => calls.filter((c) => c[0] === 'patch').map((c) => [c[1], JSON.parse(c[6])])
+
+    it('학습자가 남긴 finalizer 만 비우고 쿠버네티스 시스템 finalizer 는 남긴다 (세트 492:9 처럼 남은 경우)', async () => {
+        const { kubectl, calls } = clusterFake({
+            'configmap/stuck': ['example.com/hold'],
+            'persistentvolumeclaim/data': ['kubernetes.io/pvc-protection'],
+            'secret/mixed': ['kubernetes.io/foo', 'example.com/a'],
+        })
+
+        await destroySessionAccess(NS, { kubectl })
+
+        expect(patchesOf(calls)).toEqual([
+            ['configmap/stuck', { metadata: { resourceVersion: '101', finalizers: [] } }],
+            ['secret/mixed', { metadata: { resourceVersion: '101', finalizers: ['kubernetes.io/foo'] } }],
+        ])
+        expect(calls.find((c) => c[0] === 'patch')!.slice(2, 5)).toEqual(['-n', NS, '--type=merge'])
+    })
+
+    it('실습에서 만든 ServiceAccount 도 정리하고, kubernetes.io 를 흉내 낸 다른 도메인은 학습자 것으로 본다', async () => {
+        const { kubectl, calls } = clusterFake({
+            'serviceaccount/robot': ['example.com/hold'],
+            'configmap/lookalike': ['example-kubernetes.io/hold', 'apps.kubernetes.io/real'],
+        })
+
+        await destroySessionAccess(NS, { kubectl })
+
+        expect(patchesOf(calls)).toEqual([
+            ['serviceaccount/robot', { metadata: { resourceVersion: '101', finalizers: [] } }],
+            ['configmap/lookalike', { metadata: { resourceVersion: '101', finalizers: ['apps.kubernetes.io/real'] } }],
+        ])
+    })
+
+    it('정리 대상 종류마다 학습자 finalizer 를 지운다 (조회 목록에 빠진 종류가 없다)', async () => {
+        const objects = Object.fromEntries(Object.values(RESOURCE_KIND).map((k) => [`${k}/x`, ['example.com/hold']]))
+        const { kubectl, calls } = clusterFake(objects)
+
+        await destroySessionAccess(NS, { kubectl })
+
+        expect(patchesOf(calls).map(([r]) => r).sort()).toEqual(Object.keys(objects).sort())
+    })
+
+    it('어떤 종류의 조회가 실패해도 나머지 종류는 정리한다 (세트 492:9 의 ConfigMap)', async () => {
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const { kubectl, calls } = clusterFake({ 'configmap/stuck': ['example.com/hold'] }, { failListOf: 'poddisruptionbudgets.policy' })
+
+        await destroySessionAccess(NS, { kubectl })
+
+        expect(patchesOf(calls)).toEqual([['configmap/stuck', { metadata: { resourceVersion: '101', finalizers: [] } }]])
+        errorSpy.mockRestore()
+    })
+
+    it('finalizer 가 남은 객체가 없으면 아무것도 고치지 않는다', async () => {
+        const { kubectl, calls } = clusterFake({})
+
+        await destroySessionAccess(NS, { kubectl })
+
+        expect(calls.some((c) => c[0] === 'patch')).toBe(false)
+    })
+
+    it('네임스페이스 삭제 요청이 실패하면 finalizer 를 건드리지 않는다', async () => {
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const { kubectl, calls } = clusterFake({ 'configmap/stuck': ['example.com/hold'] }, { deleteFails: true })
+
+        await expect(destroySessionAccess(NS, { kubectl })).resolves.toBeUndefined()
+
+        expect(calls.some((c) => c[0] === 'get' || c[0] === 'patch')).toBe(false)
+        errorSpy.mockRestore()
+    })
+
+    it('patch 가 충돌하면 최신 상태를 다시 읽어 재시도한다 (그 사이 컨트롤러가 시스템 finalizer 를 지운 경우)', async () => {
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const objects: Record<string, string[]> = { 'persistentvolumeclaim/data': ['kubernetes.io/pvc-protection', 'example.com/hold'] }
+        const { kubectl, calls } = clusterFake(objects, {
+            // 첫 patch 직전에 컨트롤러가 pvc-protection 을 지워 resourceVersion 이 바뀌었다고 가정한다
+            failPatch: (r, n) => { if (n === 1) { objects[r] = ['example.com/hold']; return true } return false },
+        })
+
+        await destroySessionAccess(NS, { kubectl })
+
+        expect(patchesOf(calls)).toEqual([
+            ['persistentvolumeclaim/data', { metadata: { resourceVersion: '101', finalizers: ['kubernetes.io/pvc-protection'] } }],
+            ['persistentvolumeclaim/data', { metadata: { resourceVersion: '102', finalizers: [] } }],
+        ])
+        errorSpy.mockRestore()
+    })
+
+    it('객체 하나가 끝내 실패해도 다음 객체를 계속 시도하고, 재시도는 3번까지만 한다', async () => {
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const { kubectl, calls } = clusterFake(
+            { 'configmap/gone': ['example.com/a'], 'configmap/stuck': ['example.com/b'] },
+            { failPatch: (r) => r === 'configmap/gone' },
+        )
+
+        await destroySessionAccess(NS, { kubectl })
+
+        const refs = calls.filter((c) => c[0] === 'patch').map((c) => c[1])
+        expect(refs.filter((r) => r === 'configmap/gone')).toHaveLength(3)
+        expect(refs).toContain('configmap/stuck')
+        errorSpy.mockRestore()
     })
 
     it('앞 단계가 실패해도 네임스페이스 삭제는 시도하고, 예외를 던지지 않는다', async () => {
