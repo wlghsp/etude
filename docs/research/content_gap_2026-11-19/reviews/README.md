@@ -57,6 +57,7 @@
 | 645 | k8s 워크로드와 설정 손연습(podFailurePolicy, 이름 있는 포트, stringData, envFrom 우선순위, requests>limits 거부, DaemonSet 되돌리기, ConfigMap 반영) | [review_645.md](review_645.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set645.py` 직접 수정 | 통과 7/7(로컬 k3d). 첫 구성이 기존 실습과 겹쳐 대부분 교체 |
 | 646 | k8s Pod 등급·볼륨 권한·훅·root 금지·NetworkPolicy(QoS 비교, ipBlock except, fsGroup, runAsNonRoot 시작 실패, 실패하는 postStart, egress+DNS, namespaceSelector AND podSelector) | [review_646.md](review_646.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set646.py` 직접 수정 | 통과 7/7(로컬 k3d). 중복 2문제 교체 |
 | 647 | k8s Kustomize 응용(JSON 패치, secretGenerator, 해시와 롤링, diff -k, namespace·commonAnnotations, 깨진 파일 고치기, images 롤아웃) | [review_647.md](review_647.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set647.py` 직접 수정 | 통과 7/7(로컬 k3d). kustomize 없이 푸는 우회 차단 |
+| 655 | Git 설정·패치·내부 구조 손연습 2(설정 값 하나만 지우기, .gitattributes 줄바꿈, apply --3way, blob 해시, update-index --cacheinfo, commit-msg 훅, gc, info/exclude) | [review_655.md](review_655.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set655.py` 직접 수정 | 통과 8/8. status 숨기기 우회 차단 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
