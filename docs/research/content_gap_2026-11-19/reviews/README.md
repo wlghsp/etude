@@ -75,6 +75,7 @@
 | 661 | 리눅스 운영 첫 달 자주 하는 일(권한 문자열 읽기, 예외 둔 chown -R, 폴더·파일 권한 나눠 맞추기, 되살아나는 프로세스 끄기, curl 받고 sha256 검증, 두 목록 합치기, 이름 일괄 바꾸기) | [review_661.md](review_661.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set661.py` 직접 수정 | 통과 7/7. 중복 1문제 삭제 |
 | 660 | 리눅스 쉘 스크립트 손연습 2(연관 배열 집계, mapfile, eval 없이 설정 읽기, wait -n 작업 제어, diff -r 과 cmp, fold·tr -s, 함수 라이브러리, local 버그) | [review_660.md](review_660.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set660.py` 직접 수정 | 통과 8/8. 동시 실행 여부를 실행 흔적과 시간으로 채점 |
 | 667 | k8s Kustomize 겹치기(환경별 overlay, configMapGenerator merge, generatorOptions, replacements, components, target.labelSelector, env 목록 병합) | [review_667.md](review_667.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set667.py` 직접 수정 | 통과 7/7(로컬 k3d). 점검 PASS 뒤 우회 3건 차단 |
+| 666 | k8s 워크로드와 설정 실전(Pod 빼내기, ReplicaSet 입양, Secret 타입 키, 리비전이 생기는 변경, 멈춘 Job 시작, apply 3-way 병합, ConfigMap 키 이름) | [review_666.md](review_666.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set666.py` 직접 수정 | 통과 7/7(로컬 k3d). 재시도 때 남은 RS 정리 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
