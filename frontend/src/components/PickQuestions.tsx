@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { cardOrder } from '../cardOrder'
 
 // 순서 맞추기·빈칸 채우기: 누르기만으로 풀 수 있다 (끌기 없이도 되고 키보드로도 된다). 정답은 서버만 안다. docs/specs/spec_question_types.md
 // 카드·칩은 `백틱`(코드)과 **굵게** 표기를 쓸 수 있도록 부모가 넘긴 renderText 로 그린다.
@@ -9,7 +10,8 @@ const slotTone = (result: boolean | undefined) =>
     result === undefined ? 'border-outline-variant bg-surface-container' : result ? 'border-success bg-success/10' : 'border-error bg-error/10'
 
 interface OrderProps {
-    cards: string[] // 섞인 순서로 저장된 카드 글
+    cards: string[] // 저장된 카드 글 (정답 순서와 같을 수 있어 묶음은 seed 로 섞어 보인다)
+    seed: number // 묶음을 섞는 씨앗 (문제 id). 같은 문제는 늘 같은 순서
     value: number[] // 지금까지 놓은 카드 번호 (놓은 순서)
     onChange: (next: number[]) => void
     results: boolean[] | null // 틀렸을 때 자리별 정답 여부
@@ -17,8 +19,8 @@ interface OrderProps {
     renderText: Render
 }
 
-export function OrderQuestion({ cards, value, onChange, results, locked, renderText }: OrderProps) {
-    const remaining = cards.map((_, i) => i).filter((i) => !value.includes(i))
+export function OrderQuestion({ cards, seed, value, onChange, results, locked, renderText }: OrderProps) {
+    const remaining = cardOrder(cards.length, seed).filter((i) => !value.includes(i))
     const [dragFrom, setDragFrom] = useState<number | null>(null)
     // 놓은 카드끼리 자리를 바꾼다 (위/아래 버튼이나 끌어서 놓기)
     const move = (from: number, to: number) => {
