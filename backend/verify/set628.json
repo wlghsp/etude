@@ -1,0 +1,7 @@
+{
+  "setId": 628,
+  "answers": {
+    "5": "cd /tmp/proj\ngit switch -c hotfix/1.0.1 main\nprintf 'app 1.0.1\\n' > VERSION\ngit commit -am 'fix: hotfix 1.0.1'\ngit switch main && git merge --no-ff -m 'Merge hotfix/1.0.1' hotfix/1.0.1\ngit tag v1.0.1\ngit switch develop && git merge --no-ff -m 'Merge hotfix/1.0.1 into develop' hotfix/1.0.1\n\n# develop 에도 합쳐야 다음 출시에서 같은 버그가 되살아나지 않는다. 다 쓰면 git branch -d hotfix/1.0.1",
+    "6": "cd /tmp/proj\ngit switch main\ngit merge --squash feature/login\ngit commit -m 'feat: add login (#12)'\ngit log --oneline -3\n\n# GitHub·GitLab 의 'Squash and merge' 버튼이 하는 일이다. 브랜치의 커밋들은 main 에 남지 않으므로 squash 뒤 브랜치는 git branch -D 로 지운다"
+  }
+}

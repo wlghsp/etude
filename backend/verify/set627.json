@@ -1,0 +1,11 @@
+{
+  "setId": 627,
+  "answers": {
+    "1": "cd /tmp/app\ngit submodule add /tmp/lib.git libs/lib\ngit status --short\ngit commit -m 'add lib submodule'\n\n# .gitmodules 에 경로와 주소가 기록되고, libs/lib 은 파일이 아니라 커밋 해시 하나(모드 160000)로 기록된다",
+    "2": "git clone --recurse-submodules /tmp/app.git /tmp/work\ncat /tmp/work/libs/lib/VERSION\n\n# 이미 복제했다면 cd /tmp/work && git submodule update --init 으로 같은 결과를 얻는다",
+    "3": "cd /tmp/app\ngit submodule update --remote libs/lib\ngit diff --submodule\ngit add libs/lib\ngit commit -m 'bump lib to v2'\ngit push origin main\n\n# 서브모듈 안에서 git -C libs/lib pull 을 해도 된다. 어느 쪽이든 부모에서 add·commit 해야 포인터가 기록된다",
+    "4": "cd /tmp/work\ngit status --short\ngit submodule update\ncat libs/lib/VERSION\ngit status --short\n\n# 이때 git add libs/lib 으로 커밋하면 팀원이 올린 버전을 옛 버전으로 되돌리는 사고가 난다. pull 할 때마다 맞추려면 git pull --recurse-submodules",
+    "5": "cat /tmp/sub_status.log\ngrep '^-' /tmp/sub_status.log | awk '{print $2}' > /tmp/uninit.txt\ngrep '^+' /tmp/sub_status.log | awk '{print $2}' > /tmp/moved.txt\ncat /tmp/uninit.txt /tmp/moved.txt\n\n# - 는 git submodule update --init 으로, + 는 의도한 변경이면 add·commit, 아니면 git submodule update 로 맞춘다",
+    "6": "cd /tmp/app\ngit rm libs/lib\ncat .gitmodules\ngit commit -m 'remove lib submodule'\n\n# git rm 이 .gitmodules 의 항목도 지운다. 남은 .git/modules/libs/lib 은 다시 추가할 때를 위한 사본이며, 완전히 지우려면 rm -rf .git/modules/libs/lib"
+  }
+}
