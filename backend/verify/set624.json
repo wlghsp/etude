@@ -1,0 +1,11 @@
+{
+  "setId": 624,
+  "answers": {
+    "1": "grep filterref /tmp/clean_traffic.xml\nsed -n \"s/.*<filterref filter='\\([^']*\\)'.*/\\1/p\" /tmp/clean_traffic.xml | sort > /tmp/refs.txt\ncat /tmp/refs.txt\n\n# no-mac-spoofing·no-ip-spoofing·no-arp-spoofing 이 사칭을 막고, no-other-l2-traffic 이 IPv4·ARP 가 아닌 나머지 L2 트래픽을 막는다",
+    "2": "port=$(awk 'NR>2 && NF {print $1}' /tmp/web02_iflist.log)\nawk -v p=\"$port\" '$1==p {print $2}' /tmp/bindings.log > /tmp/web02_filter.txt\ncat /tmp/web02_filter.txt\n\n# web02 만 clean-traffic 이 아니라 MAC 사칭만 막는 필터다. IP·ARP 사칭은 막히지 않는다",
+    "3": "sed -i \"/<\\/interface>/i\\\\      <filterref filter='clean-traffic'>\\n        <parameter name='IP' value='192.0.2.10'/>\\n      </filterref>\" /tmp/vm_net.xml\ncat /tmp/vm_net.xml\n\n# 실제로는 virsh edit 으로 고치고 VM 을 다시 시작하면 그 NIC 포트에 필터가 걸린다. IP 를 적지 않으면 libvirt 가 VM 이 처음 쓰는 주소를 보고 배운다",
+    "4": "echo 'virsh nwfilter-dumpxml clean-traffic' > /tmp/cmd.txt\ncat /tmp/cmd.txt\n\n# 목록은 nwfilter-list, 정의 바꾸기는 nwfilter-define 파일.xml(또는 nwfilter-edit), 포트별 적용 상태는 nwfilter-binding-list 로 본다",
+    "5": "sed -n \"s/.*name='IP' value='\\([^']*\\)'.*/\\1/p\" /tmp/db01_net.xml > /tmp/allowed.txt\nawk '$1==\"inet\" {split($2, a, \"/\"); print a[1]}' /tmp/guest_ip.log > /tmp/current.txt\ncat /tmp/allowed.txt /tmp/current.txt\n\n# no-ip-spoofing 은 VM 이 보내는 패킷의 출발지 IP 가 허용 주소가 아니면 버린다. 게스트 안에서 IP 만 바꾸면 사칭으로 보고 막는다",
+    "6": "sed -i \"s/name='IP' value='192.0.2.10'/name='IP' value='192.0.2.20'/\" /tmp/db01_net.xml\ngrep -A1 filterref /tmp/db01_net.xml\n\n# 실제로는 virsh edit db01 로 고친 뒤 VM 을 다시 시작해야 새 값이 걸린다. IP 를 자주 바꾸는 VM 이면 매개변수를 빼고 libvirt 가 주소를 배우게 하는 방법도 있다"
+  }
+}
