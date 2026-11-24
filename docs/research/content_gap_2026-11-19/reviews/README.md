@@ -55,6 +55,7 @@
 | 643 | 리눅스 find·읽기·출력 서식 손연습(-newer·-empty·-prune, tail +N, truncate, dd·split, printf·seq·shuf) | [review_643.md](review_643.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set643.py` 직접 수정 | 통과 10/10 |
 | 644 | 리눅스 서버에 처음 들어갔을 때(서버 정보·getent·dpkg·findmnt·.bashrc·PATH·ss) | [review_644.md](review_644.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set644.py` 직접 수정 | 통과 8/8. 확인 접속으로 nc 가 끝나도 정답이 실패하지 않게 |
 | 645 | k8s 워크로드와 설정 손연습(podFailurePolicy, 이름 있는 포트, stringData, envFrom 우선순위, requests>limits 거부, DaemonSet 되돌리기, ConfigMap 반영) | [review_645.md](review_645.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set645.py` 직접 수정 | 통과 7/7(로컬 k3d). 첫 구성이 기존 실습과 겹쳐 대부분 교체 |
+| 646 | k8s Pod 등급·볼륨 권한·훅·root 금지·NetworkPolicy(QoS 비교, ipBlock except, fsGroup, runAsNonRoot 시작 실패, 실패하는 postStart, egress+DNS, namespaceSelector AND podSelector) | [review_646.md](review_646.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set646.py` 직접 수정 | 통과 7/7(로컬 k3d). 중복 2문제 교체 |
 | 647 | k8s Kustomize 응용(JSON 패치, secretGenerator, 해시와 롤링, diff -k, namespace·commonAnnotations, 깨진 파일 고치기, images 롤아웃) | [review_647.md](review_647.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set647.py` 직접 수정 | 통과 7/7(로컬 k3d). kustomize 없이 푸는 우회 차단 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
