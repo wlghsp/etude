@@ -1,0 +1,11 @@
+{
+  "setId": 640,
+  "answers": {
+    "1": "cd /tmp/proj\ngit reset HEAD~1        # 기본이 --mixed\ngit status --short\ncat app.txt config.txt\n\n# --soft: 커밋만 취소(스테이징에 남음) / --mixed: 스테이징도 취소(파일은 남음) / --hard: 파일까지 버림",
+    "2": "cd /tmp/proj\ncat .git/ORIG_HEAD\ngit reset --hard ORIG_HEAD\ngit log --oneline\n\n# ORIG_HEAD 는 마지막 '큰 이동' 직전 위치 하나만 기억한다. 그 뒤에 또 reset 하면 덮이므로, 더 오래전 것은 reflog 로 찾는다",
+    "3": "cd /tmp/proj\ngit restore --source=v1 --staged --worktree -- config.txt\ngit status --short\ncat config.txt\n\n# 예전 방식으로는 git checkout v1 -- config.txt 도 같은 일을 한다(작업 폴더와 스테이징을 함께 바꾼다)",
+    "4": "cd /tmp/proj\ngit revert --no-commit v1..HEAD\ngit commit -m 'v1 이후 변경 모두 되돌리기'\ngit log --oneline\ngit diff v1 HEAD   # 아무것도 안 나오면 v1 과 같다\n\n# v1..HEAD 는 v1 은 빼고 그 뒤 커밋들이다. --no-commit 으로 되돌리기를 모아 한 커밋으로 남긴다. 이력은 지우지 않으므로 공유 브랜치에서도 안전하다",
+    "5": "cd /tmp/proj\ngit log --oneline\ngit revert --no-edit HEAD~2      # 'config: 포트 8080' 되돌리기 → 충돌\nprintf 'port=9090\\n' > config.txt   # 포트는 지키고 debug 줄은 뺀다\ngit add config.txt\ngit -c core.editor=true revert --continue\ngit log --oneline -2\n\n# 풀기 어려우면 git revert --abort 로 시작 전으로 돌아간다",
+    "6": "cd /tmp/proj\ngit fsck --lost-found\n# dangling blob <해시> 가 보인다\nh=$(git fsck --lost-found 2>/dev/null | awk '/dangling blob/{print $3}' | head -1)\ngit show $h\ngit show $h > /tmp/recovered.txt\n\n# add 한 적이 있는 내용만 살릴 수 있다. 한 번도 add 하지 않고 지운 파일은 git 이 모른다"
+  }
+}
