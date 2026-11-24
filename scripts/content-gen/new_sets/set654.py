@@ -12,7 +12,10 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 #   7 Deployment 조건 읽기: 345 는 progressDeadlineSeconds·rollout status. Available 조건의 status·reason 을 jsonpath 필터로 읽는 건 없음.
 
 K = 'kubectl -n "$NS"'
-CLEAN = "rm -rf /tmp/*.txt /tmp/*.yaml /tmp/.keeper_uid; "
+# 같은 세션 네임스페이스에서 과제를 이어 풀기 때문에, 앞 과제에서 남은 워크로드를 치워 쿼터(pods·limits.cpu)를 비운다.
+CLEAN = ("rm -rf /tmp/*.txt /tmp/*.yaml /tmp/.keeper_uid; "
+         + K + " delete deployment slowapp api --ignore-not-found --grace-period=1 --wait=true --timeout=60s >/dev/null 2>&1; "
+         + K + " delete pod whoami duo keeper retry crashy --ignore-not-found --grace-period=1 --wait=true --timeout=60s >/dev/null 2>&1; ")
 DELP = lambda n: K + f" delete pod {n} --ignore-not-found --grace-period=1 --wait=true --timeout=60s >/dev/null 2>&1; "
 RC = lambda n, i=0: K + f" get pod {n} -o jsonpath='{{.status.containerStatuses[{i}].restartCount}}'"
 
@@ -46,7 +49,7 @@ b.nt('컨테이너가 둘인 Pod 에서 재시작하는 쪽 찾기',
 b.nt('Pod 는 그대로 두고 컨테이너만 재시작시키기',
      'Pod `keeper` 의 컨테이너는 종료 신호(SIGTERM)를 받으면 스스로 끝나도록 만들어져 있습니다. **Pod 를 지우거나 다시 만들지 말고**, 컨테이너 프로세스만 끝나게 해서 컨테이너가 **재시작**되게 하세요. Pod 가 Running 이 된 뒤에 하세요.\n\n채점은 같은 Pod(생성 때 받은 고유 ID 가 그대로)이면서 재시작 횟수가 1 이상인지 봅니다.',
      'Pod 를 지우면 재시작이 아니라 새 Pod 입니다. 컨테이너 안에서 명령을 실행할 수 있다면, 컨테이너 안에서 실행 중인 프로세스에 신호를 보내면 컨테이너가 끝납니다. 컨테이너의 메인 프로세스가 끝나면 어떻게 되는지 떠올려 보세요.',
-     "kubectl wait --for=condition=Ready pod/keeper -n $NS --timeout=120s\nkubectl exec keeper -n $NS -- kill 1\nsleep 5\nkubectl get pod keeper -n $NS\nkubectl get pod keeper -n $NS -o jsonpath='{.status.containerStatuses[0].lastState.terminated.exitCode}'\n\n# RESTARTS 가 1 이 되고 Pod 이름·IP·고유 ID 는 그대로다. 컨테이너만 새로 뜬다(컨테이너 안에 직접 쓴 파일은 사라진다). Pod 를 지우면 Deployment 같은 주인이 새 Pod 를 만드는 것이라 RESTARTS 는 0 으로 돌아간다",
+     "kubectl wait --for=condition=Ready pod/keeper -n $NS --timeout=120s\nsleep 2   # 막 뜬 직후에는 프로그램이 신호 처리(trap)를 아직 걸지 않았을 수 있다\nkubectl exec keeper -n $NS -- kill 1\nsleep 5\nkubectl get pod keeper -n $NS\nkubectl get pod keeper -n $NS -o jsonpath='{.status.containerStatuses[0].lastState.terminated.exitCode}'\n\n# RESTARTS 가 1 이 되고 Pod 이름·IP·고유 ID 는 그대로다. 컨테이너만 새로 뜬다(컨테이너 안에 직접 쓴 파일은 사라진다). Pod 를 지우면 Deployment 같은 주인이 새 Pod 를 만드는 것이라 RESTARTS 는 0 으로 돌아간다",
      CLEAN + DELP('keeper') + K + " apply -f - >/dev/null <<'EOF'\napiVersion: v1\nkind: Pod\nmetadata:\n  name: keeper\nspec:\n  containers:\n  - name: main\n    image: busybox\n    command: [\"sh\", \"-c\", \"trap 'exit 7' TERM; while true; do sleep 1; done\"]\nEOF\n" + K + " get pod keeper -o jsonpath='{.metadata.uid}' > /tmp/.keeper_uid",
      [chk('Pod 가 지워지지 않고 처음 그대로다', '[ -s /tmp/.keeper_uid ] && [ "$(' + K + ' get pod keeper -o jsonpath="{.metadata.uid}")" = "$(cat /tmp/.keeper_uid)" ]'),
       chk('컨테이너가 재시작됐다', 'c=$(' + RC('keeper') + '); case "$c" in ""|*[!0-9]*) exit 1;; esac; [ "$c" -ge 1 ]'),
