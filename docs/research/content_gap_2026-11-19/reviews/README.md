@@ -88,6 +88,7 @@
 | 670 | k8s Pod 수명주기·보안·네트워크 정책 손연습 2(필요한 capability 하나만, 비루트의 실제 권한, SIGTERM 못 받는 Pod, Running 과 Ready, 서비스에서만 빼기, egress 기본 거부와 허용, endPort 범위) | [review_670.md](review_670.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set670.py` 직접 수정 | 통과 7/7(로컬 k3d). 점검 PASS 뒤 채점 안정화 |
 | 671 | k8s kubectl 도구 깊이 쓰기(explain --recursive 경로, 서버 dry-run 기본값, 서버만 거부하는 오류, 없어진 apiVersion, view-last-applied, backoffLimitPerIndex, auth can-i --list) | [review_671.md](review_671.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set671.py` 직접 수정 | 통과 7/7(로컬 k3d). 672 와 겹친 오류 교체 |
 | 684 | Git 속성과 내부 구조 손연습(textconv diff 드라이버, merge 드라이버, export-ignore 배포본, config --type, pushInsteadOf, 저장된 파일 모드, update-index --chmod, replace --graft) | [review_684.md](review_684.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set684.py` 직접 수정 | 통과 8/8. 점검 PASS |
+| 685 | Git 기록 파고들기 손연습(-G 와 -S, log -L 함수 이력, blame -w·-C, --first-parent, 지난 시점 git grep, --word-diff, 지워진 파일 되살리기) | [review_685.md](review_685.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set685.py` 직접 수정 | 통과 8/8 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
