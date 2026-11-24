@@ -7,6 +7,7 @@ import {
   type AdminUser, type AdminQuestSet, type AdminCategory,
 } from "../api/admin"
 import { AdminStats } from "./AdminStats"
+import { ConfirmModal } from "../components/ConfirmModal"
 
 const CATEGORY_ORDER = ['리눅스', '도커', 'k8s', 'Git', '미들웨어', '데이터베이스', '가상화', '스토리지', '네트워크', 'OpenStack']
 
@@ -28,6 +29,8 @@ interface Props {
 export function Admin({ onHome, onProgress, onLeaderboard, onHall, onReview, onFeed, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
     const [users, setUsers] = useState<AdminUser[]>([])
     const [sets, setSets] = useState<AdminQuestSet[]>([])
+    // 브라우저 기본 확인 창 대신 쓰는 확인 모달. 확인하면 action 을 실행한다
+    const [pending, setPending] = useState<{ message: string; confirmLabel: string; action: () => Promise<void> } | null>(null)
     const [categorySettings, setCategorySettings] = useState<AdminCategory[]>([])
     const [accessCategory, setAccessCategory] = useState<string | null>(null)
     const [selectedSetId, setSelectedSetId] = useState<number | null>(null)
@@ -61,9 +64,7 @@ export function Admin({ onHome, onProgress, onLeaderboard, onHall, onReview, onF
         const msg = isPublic
             ? `'${category}' 분야를 공개할까요? 세트별 공개 설정에 따라 모든 사용자에게 보입니다.`
             : `'${category}' 분야를 비공개로 바꿀까요? 세트 공개 여부와 상관없이 관리자와 접근 허용자만 볼 수 있습니다.`
-        if (!window.confirm(msg)) return
-        await setCategoryPublic(category, isPublic)
-        reload()
+        setPending({ message: msg, confirmLabel: isPublic ? '공개하기' : '비공개로 바꾸기', action: async () => { await setCategoryPublic(category, isPublic); reload() } })
     }
 
     const handleToggleCategoryUser = async (category: string, userId: number, granted: boolean) => {
@@ -75,9 +76,11 @@ export function Admin({ onHome, onProgress, onLeaderboard, onHall, onReview, onF
     const handleBulkPublic = async (category: string, group: AdminQuestSet[], isPublic: boolean) => {
         const targets = group.filter((s) => s.is_public !== isPublic)
         if (targets.length === 0) return
-        if (!window.confirm(`'${category}' 분야의 세트 ${targets.length}개를 모두 ${isPublic ? '공개' : '비공개'}로 바꿀까요?`)) return
-        for (const s of targets) await setQuestSetPublic(s.id, isPublic)
-        reload()
+        setPending({
+            message: `'${category}' 분야의 세트 ${targets.length}개를 모두 ${isPublic ? '공개' : '비공개'}로 바꿀까요?`,
+            confirmLabel: isPublic ? '모두 공개하기' : '모두 비공개로 바꾸기',
+            action: async () => { for (const s of targets) await setQuestSetPublic(s.id, isPublic); reload() },
+        })
     }
 
     // 검색어와 "비공개만" 필터를 적용한 뒤 분야별로 묶는다. 분야 순서는 화면 홈과 같게 고정하고, 모르는 분야는 뒤에 붙인다.
@@ -245,6 +248,15 @@ export function Admin({ onHome, onProgress, onLeaderboard, onHall, onReview, onF
           </div>
         </main>
       </div>
+      <ConfirmModal
+        open={pending !== null}
+        title="공개 범위 바꾸기"
+        message={pending?.message ?? ''}
+        confirmLabel={pending?.confirmLabel ?? '확인'}
+        cancelLabel="취소"
+        onConfirm={() => { const p = pending; setPending(null); if (p) void p.action() }}
+        onCancel={() => setPending(null)}
+      />
     </div>
   )
 }
