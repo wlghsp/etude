@@ -1,0 +1,13 @@
+{
+  "setId": 642,
+  "answers": {
+    "1": "ps -eo pid,ppid,stat,comm | awk '$3 ~ /^Z/'\nps -eo pid=,ppid=,stat= | awk '$3 ~ /^Z/ {print $1 > \"/tmp/zombie.txt\"; print $2 > \"/tmp/zombie_parent.txt\"}'\ncat /tmp/zombie.txt /tmp/zombie_parent.txt\n\n# 상태가 Z 로 시작하면 좀비. 좀비는 이미 끝난 프로세스라 kill 로는 못 없앤다 — 부모가 wait 로 거둬 가야 하므로 부모를 재시작하거나 고쳐야 한다",
+    "2": "P=$(cat /srv/lab/burn.pid)\nps -o pid,ni,comm -p $P\nrenice -n 15 -p $P\nps -o pid,ni,comm -p $P\n\n# nice 는 -20(가장 우선) ~ 19(가장 양보). 일반 사용자는 값을 올리기만 할 수 있고 내리는 것은 root 만 가능. 새 작업은 nice -n 15 명령 으로 시작한다",
+    "3": "( ulimit -n 4096; /srv/lab/limit.sh )\ncat /srv/lab/limit.out\nulimit -n    # 바깥 쉘은 그대로\n\n# ulimit 은 쉘과 그 자식에만 적용된다. 서브쉘 ( ... ) 안에서 바꾸면 끝나고 원래대로. 영구 설정은 /etc/security/limits.conf 나 systemd 의 LimitNOFILE",
+    "4": "chgrp ops /srv/lab/share\nchmod 3770 /srv/lab/share\nls -ld /srv/lab/share\ntouch /srv/lab/share/test && ls -l /srv/lab/share/test\n\n# 3770 = 앞의 3 은 setgid(2) + sticky(1), 770 은 소유자·그룹 rwx. ls 에서는 drwxrws--T 로 보인다(그룹 칸 s, 기타 칸 T). /tmp 가 1777 인 것과 같은 sticky 원리",
+    "5": "echo '30 2 * * 1-5 root /srv/lab/backup.sh >> /var/log/backup.log 2>&1' > /etc/cron.d/backup\ncat /etc/cron.d/backup\n\n# 분 시 일 월 요일 사용자 명령. 1-5 는 월~금. >> 는 이어 쓰기, 2>&1 은 오류도 같은 곳으로. cron 은 환경이 최소라 명령은 풀 경로로 쓰는 게 안전하다",
+    "6": "find /srv/lab/uploads -name '*.tmp' -print0 | xargs -0 mv -t /srv/lab/trash\nls /srv/lab/trash\nfind /srv/lab/uploads -type f\n\n# -print0 과 xargs -0 은 널 문자로 구분해 공백·줄바꿈이 든 이름도 한 덩어리로 다룬다. mv -t 는 대상을 앞에 두는 옵션. find -exec mv -t /srv/lab/trash {} + 도 같은 결과",
+    "7": "sed -i '/^\\[cache\\]/,/^\\[/ s/^port=.*/port=6380/' /srv/lab/app.ini\ngrep -n 'port\\|^\\[' /srv/lab/app.ini\n\n# 범위 /^\\[cache\\]/,/^\\[/ 는 [cache] 줄부터 다음 구간 시작 줄까지. 범위 안의 s 만 적용되어 다른 구간의 port 는 그대로다. 실수에 대비해 -i.bak 으로 백업을 남길 수도 있다",
+    "8": "awk 'NR > 1 && $4 == 200 { sum[$1] += $5 } END { for (ip in sum) printf \"%s %d\\n\", ip, sum[ip] }' /srv/lab/access.log > /tmp/traffic.txt\ncat /tmp/traffic.txt\n\n# NR 은 현재 줄 번호, $4·$5 는 4·5번째 필드. sum[$1] 은 IP 별 합계 칸이고 END 는 입력이 끝난 뒤 한 번 실행된다. 배열을 돌 때 순서는 정해져 있지 않다"
+  }
+}
