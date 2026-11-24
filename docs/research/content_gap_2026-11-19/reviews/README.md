@@ -86,6 +86,7 @@
 | 677 | 리눅스 스크립트 손연습(번호 로그 회전, flock 중복 실행 막기, heredoc 설정 생성, printf %q 안전한 인용, 필수 인자와 전부 치환, PIPESTATUS, ERR trap 줄 번호, 프로세스 치환) | [review_677.md](review_677.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set677.py` 직접 수정 | 통과 8/8. 완료 조건 이름의 정답 노출 제거 |
 | 672 | k8s 컨테이너·Deployment 읽고 다루기 2(ReplicaSet 만든 순서, exec 종료 코드 점검 스크립트, 재시작 순위, digest 고정, 네이티브 사이드카, selector 불일치 고치기, 바꿀 수 없는 selector 다시 만들기) | [review_672.md](review_672.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set672.py` 직접 수정 | 통과 7/7(로컬 k3d) |
 | 670 | k8s Pod 수명주기·보안·네트워크 정책 손연습 2(필요한 capability 하나만, 비루트의 실제 권한, SIGTERM 못 받는 Pod, Running 과 Ready, 서비스에서만 빼기, egress 기본 거부와 허용, endPort 범위) | [review_670.md](review_670.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set670.py` 직접 수정 | 통과 7/7(로컬 k3d). 점검 PASS 뒤 채점 안정화 |
+| 671 | k8s kubectl 도구 깊이 쓰기(explain --recursive 경로, 서버 dry-run 기본값, 서버만 거부하는 오류, 없어진 apiVersion, view-last-applied, backoffLimitPerIndex, auth can-i --list) | [review_671.md](review_671.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set671.py` 직접 수정 | 통과 7/7(로컬 k3d). 672 와 겹친 오류 교체 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
