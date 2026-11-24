@@ -90,6 +90,7 @@
 | 684 | Git 속성과 내부 구조 손연습(textconv diff 드라이버, merge 드라이버, export-ignore 배포본, config --type, pushInsteadOf, 저장된 파일 모드, update-index --chmod, replace --graft) | [review_684.md](review_684.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set684.py` 직접 수정 | 통과 8/8. 점검 PASS |
 | 685 | Git 기록 파고들기 손연습(-G 와 -S, log -L 함수 이력, blame -w·-C, --first-parent, 지난 시점 git grep, --word-diff, 지워진 파일 되살리기) | [review_685.md](review_685.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set685.py` 직접 수정 | 통과 8/8 |
 | 686 | Git 병합 손연습 2(merge --no-commit, merge-base 와 세 점 비교, 수정/삭제 충돌, octopus, squash 뒤 정리, 관계없는 이력 합치기, diff3 로 원래 값 읽기, 원격 브랜치 받기) | [review_686.md](review_686.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set686.py` 직접 수정 | 통과 8/8. 점검 PASS |
+| 678 | 리눅스 한 줄씩 손연습 1(ls -l 칸 읽기, ps etime 으로 가장 오래 돈 프로세스, STOP/CONT 멈췄다 재개, pkill -u 사용자별 정리, stat -c 한 줄 보고) | [review_678.md](review_678.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set678.py` 직접 수정 | 통과 5/5. 중복 3문제 삭제 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.

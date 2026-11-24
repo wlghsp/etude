@@ -1,0 +1,10 @@
+{
+  "setId": 678,
+  "answers": {
+    "1": "cd /srv/lab/site\nls -l\nls -lS | sed -n 2p     # 크기순\nls -lt | sed -n 2p     # 최근 수정순\necho zz-dump.bin > /tmp/biggest.txt\necho m-config.ini > /tmp/newest.txt\necho k-cache.dat > /tmp/foreign.txt\n\n# 다섯째 칸이 크기(바이트), 셋째 칸이 소유자, 날짜는 수정 시각. ls 는 기본이 이름순이라 첫 줄이 가장 큰 파일은 아니다",
+    "2": "ps -eo pid,etime,cmd | grep '[s]leep 71'\npgrep -o -f '^sleep 71' > /tmp/oldest.txt\ncat /tmp/oldest.txt\n\n# etime(경과 시간)이 가장 긴 줄이 가장 먼저 시작한 프로세스. pgrep -o 는 가장 오래된 것만 골라 준다",
+    "3": "ps -o pid,stat,cmd -p $(cat /srv/lab/a.pid),$(cat /srv/lab/b.pid)   # b 는 T(멈춤)\nkill -STOP $(cat /srv/lab/a.pid)\nkill -CONT $(cat /srv/lab/b.pid)\nps -o pid,stat,cmd -p $(cat /srv/lab/a.pid),$(cat /srv/lab/b.pid)\n\n# STOP 은 막을 수 없는 일시 정지, CONT 는 이어서 실행. STAT 의 T 가 멈춘 상태다. kill -9 와 달리 프로세스는 그대로 남는다",
+    "4": "pgrep -u batchuser -a\npkill -u batchuser\nsleep 1; pgrep -u batchuser -a\nps -eo user,pid,cmd | grep '[s]leep 72'\n\n# -u 는 프로세스 소유자로 고른다. pkill sleep 은 이름이 같은 root·nobody 것까지 끝낸다. 지우기 전에 pgrep 으로 같은 조건을 먼저 확인하는 습관을 들이자",
+    "5": "cd /srv/lab/site\nstat -c '%n %s %a %U' k-cache.dat > /tmp/fileinfo.txt\ncat /tmp/fileinfo.txt\n\n# %n 이름, %s 크기, %a 8진 권한, %U 소유자. 서식을 바꾸면 날짜(%y)·그룹(%G)·inode(%i)도 한 줄로 뽑을 수 있어 점검 스크립트에 쓰기 좋다"
+  }
+}
