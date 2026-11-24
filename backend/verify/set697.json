@@ -1,0 +1,13 @@
+{
+  "setId": 697,
+  "answers": {
+    "1": "cd /srv/lab/replica\necho 'hello etude' > hello.txt\ngit add hello.txt\nGIT_AUTHOR_NAME='Kim Dev' GIT_AUTHOR_EMAIL=kim@example.com GIT_AUTHOR_DATE='2024-03-05T09:00:00+0900' GIT_COMMITTER_NAME='Kim Dev' GIT_COMMITTER_EMAIL=kim@example.com GIT_COMMITTER_DATE='2024-03-05T09:00:00+0900' git commit -m 'initial import'\ncat /srv/lab/want.sha\ngit rev-parse HEAD\n\n# --author·--date 는 작성자 쪽만 바꾼다. 커미터와 커미터 시각까지 같아야 해시가 같으므로 환경 변수를 쓴다",
+    "2": "cd /srv/lab/svc\nprintf 'app.conf filter=mask\\n' > .gitattributes\ngit config filter.mask.clean \"sed 's/^api_key=.*/api_key=__REDACTED__/'\"\ngit config filter.mask.smudge cat\ngit add .gitattributes app.conf\ngit commit -m '설정 파일 추가'\ngit show HEAD:app.conf\ncat app.conf\n\n# clean 은 작업 폴더 → 저장소 방향(add 때), smudge 는 저장소 → 작업 폴더 방향(checkout 때)이다. 작업 폴더 파일은 그대로라서 status 도 깨끗하다",
+    "3": "cd /srv/lab\ngit diff --no-index rel-1.0 rel-1.1 > up.patch\nhead -5 up.patch\ncd site\ngit apply -p2 ../up.patch\ndiff -r -x local.ini /srv/lab/site /srv/lab/rel-1.1\n\n# 패치 경로는 a/rel-1.0/conf/app.ini 형태라 앞의 두 단계(a/ 와 rel-1.0/)를 -p2 로 뗀다. 차이가 있으면 diff 가 종료 코드 1 을 내므로 >로 받아도 파일은 만들어진다. patch -p2 < ../up.patch 도 같은 결과다",
+    "4": "cd /srv/lab\ngit ls-remote --symref remote.git HEAD\ngit ls-remote remote.git 'refs/tags/*'\necho trunk > branch.txt\ngit ls-remote remote.git 'refs/tags/v2.0^{}' | cut -f1 > rel.txt\ncat branch.txt rel.txt\n\n# ref: refs/heads/trunk HEAD 줄이 기본 브랜치다(--symref). 주석 태그는 refs/tags/v2.0 (태그 객체)과 refs/tags/v2.0^{} (가리키는 커밋) 두 줄이고, 커밋은 ^{} 줄이다",
+    "5": "cd /srv/lab/ops\ngit log --format='%(trailers:key=Ticket,valueonly)' | sed '/^$/d' | sort -u > /srv/lab/tickets.txt\ncat /srv/lab/tickets.txt\n\n# grep Ticket: 으로는 본문 속 글자와 Related-Ticket 도 잡힌다. %(trailers) 는 메시지 끝의 꼬리말 단락만 해석하고 key= 로 이름이 정확히 같은 것만 고른다",
+    "6": "cd /srv/lab/rel\nfix=$(git log --format=%H --grep='payment timeout')\ngit tag --contains $fix > /srv/lab/tags.txt\ncat /srv/lab/tags.txt\n\n# git branch --contains 의 태그 버전이다. v1.0·v1.1 은 그 커밋보다 앞이고, v1.0.1 은 갈라진 가지라 포함하지 않는다. 태그 이름 순서는 사전순이라 v1.2 v1.3 v2.0 으로 나온다",
+    "7": "cd /srv/lab/cfg\ngit merge-file --ours -p mine.conf base.conf vendor.conf > merged.conf\ncat merged.conf\n\n# 인자 순서는 현재(내 것) 기준 공통 조상 상대편이다. -p 가 없으면 mine.conf 가 덮어써진다. --ours 는 충돌 구간에서 내 쪽을 고른다. (cp 로 사본을 만든 뒤 사본에 대고 실행해도 된다)",
+    "8": "git init --bare /srv/lab/dots.git\nD='git --git-dir=/srv/lab/dots.git --work-tree=/srv/lab/home'\n$D config status.showUntrackedFiles no\ncd /srv/lab/home\n$D add .bashrc .vimrc\n$D commit -m '설정 파일 추가'\n$D status\n$D ls-tree -r --name-only HEAD\n\n# 별칭으로 만들어 두면 편하다 (alias dots='git --git-dir=$HOME/.dots.git --work-tree=$HOME'). showUntrackedFiles 를 no 로 해 두지 않으면 홈 폴더의 모든 파일이 untracked 로 나온다"
+  }
+}
