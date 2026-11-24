@@ -140,7 +140,8 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                 </button>
                             </section>
                         )}
-                        {stats && (nextSet ? (
+                        {/* 세트 목록이 오기 전에는 nextSet 이 비어 "모두 끝냈어요"가 잠깐 보이므로, 목록이 온 뒤에만 그린다 */}
+                        {stats && sets.length > 0 && (nextSet ? (
                             <section aria-label="다음 세트" className="relative overflow-hidden rounded-3xl border border-info/30 bg-gradient-to-br from-info/25 via-accent/15 to-rose/10 px-6 py-6 md:px-8">
                                 <div className="flex flex-col md:flex-row md:items-center gap-5">
                                     <Logo size={64} className="shrink-0 drop-shadow-[0_0_18px_rgba(129,140,248,0.5)]" />
