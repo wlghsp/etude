@@ -1,0 +1,13 @@
+{
+  "setId": 693,
+  "answers": {
+    "1": "find -L /srv/lab/site -type f -name '*.md' > /tmp/md.txt\ncat /tmp/md.txt\n\n# 기본값(-P)은 링크를 따라가지 않아 site/shared 안이 비어 보인다. -L 이면 링크 대상 폴더로 들어가고, 깨진 링크는 -type f 에 걸리지 않는다",
+    "2": "find /srv/lab/cache -type f -atime +30 > /tmp/stale.txt\ncat /tmp/stale.txt\n\n# -mtime 은 수정 시각이라 이 파일들은 걸리지 않는다. -atime 은 마지막으로 읽은 시각. 읽으면 atime 이 바뀌므로 확인하려고 cat 하지 않는다(stat -c %x 나 ls -lu 로 본다)",
+    "3": "csplit -z -f /srv/lab/parts/host- -b '%02d.txt' /srv/lab/report.txt '/^=== /' '{*}'\nls /srv/lab/parts\nhead -n 2 /srv/lab/parts/host-*.txt\n\n# 패턴 '{*}' 로 끝까지 반복, -z 는 크기 0 인 조각을 지운다. 파일이 구분선으로 시작하면 첫 조각(00)이 비어 있어서 -z 가 필요하다. awk 로 나눠도 같은 결과면 된다",
+    "4": "cat > /tmp/rec.sh <<'EOF'\ndd if=\"$1\" bs=12 skip=$(($2 - 1)) count=1 2>/dev/null\nEOF\nbash /tmp/rec.sh /srv/lab/records.dat 3\n\n# 대안: tail -c +$((($2-1)*12+1)) \"$1\" | head -c 12  (tail -c +N 은 N번째 바이트부터). 줄바꿈이 없어 sed -n 3p 는 통하지 않는다",
+    "5": "cat > /tmp/stamp.sh <<'EOF'\nTZ=UTC\nprintf '%(%Y-%m-%d %H:%M:%S)T\\n' \"$1\"\nEOF\nbash /tmp/stamp.sh 1700000000\n\n# printf '%(서식)T' 인자 : 인자가 epoch 초. -1 이면 지금, -2 면 쉘이 시작된 시각. 쉘 안에서 끝나므로 date 를 매번 새로 띄우지 않아 반복문에서 빠르다",
+    "6": "du -h -d1 --threshold=1M --exclude='*cache*' /srv/lab/proj > /tmp/du.txt\ncat /tmp/du.txt\n\n# --exclude 는 계산에서 빼므로 app 이 3.x M 으로 나온다. du 결과를 grep -v cache 로 거르면 app 은 5M 대로 남는다. 맨 끝의 /srv/lab/proj 합계 줄은 있어도 된다",
+    "7": "find /srv/lab/svc -name check.sh -execdir ./check.sh \\; > /tmp/status.txt\ncat /tmp/status.txt\n\n# -execdir 는 각 일치 파일이 있는 폴더에서 명령을 돌리고 {} 는 ./check.sh 처럼 상대 경로가 된다. -exec 로 하면 status 를 못 찾아 unknown 이 나온다",
+    "8": "cat > /tmp/total.sh <<'EOF'\nfind \"$1\" -type f -name '*.log' -printf '%s\\n' | awk '{s += $1} END {print s + 0}'\nEOF\nbash /tmp/total.sh /var/log\n\n# 대안: find \"$1\" -type f -name '*.log' -print0 | du -cb --files0-from=- | tail -n 1 | cut -f1 (결과가 없을 때 0 이 나오는지 확인). awk END 의 s + 0 은 비었을 때 빈 줄 대신 0 을 찍는다"
+  }
+}
