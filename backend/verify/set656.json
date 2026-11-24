@@ -1,0 +1,13 @@
+{
+  "setId": 656,
+  "answers": {
+    "1": "cd /tmp/w\ngit status --short\n# 두 글자가 모두 공백이 아닌 파일 (MM, AM 같은 것)만 고른다\ngit status --short | grep '^[MA][MD]' | cut -c4- > /tmp/both.txt\ncat /tmp/both.txt\n\n# 왼쪽 글자 = 스테이징(다음 커밋에 들어갈 것), 오른쪽 글자 = 아직 add 안 한 변경",
+    "2": "cd /tmp/w\ngit switch -c fix/readme-typo\nsed -i 's/dont/does not/' README.md\ngit commit -qam 'docs: README 문법 오타 수정' -m '설치 안내 문장에서 dont 를 does not 으로 고쳤습니다. 내용은 바뀌지 않습니다.'\ngit log -1 --format=%B\n\n# 제목은 한 줄로 짧게, 본문에는 무엇을 왜 바꿨는지 적는다. -m 을 한 번만 쓰면 제목만 남는다",
+    "3": "cd /tmp/w\ngit status --short\ngit add login.conf\ngit commit --amend --no-edit\ngit show --stat HEAD\n\n# amend 는 커밋을 새로 만들어 바꿔치기한다(해시가 달라진다). push 하기 전 내 커밋에만 쓴다",
+    "4": "cd /tmp/w\ngit status --short     # D notes.txt, M todo.txt\ngit restore notes.txt\ngit status --short     # M todo.txt 만 남는다\n\n# git checkout -- notes.txt 도 같은 일을 한다. git restore . 처럼 점을 쓰면 todo.txt 의 변경도 사라진다",
+    "5": "cd /tmp/w\ngit mv run.sh start.sh\ngit status --short     # R  run.sh -> start.sh\n\n# git mv 는 mv + git add 를 한 번에 한다. 이름만 바뀌고 내용이 거의 같으면 이력을 따라갈 수 있다",
+    "6": "cd /tmp/w\ngit log --oneline\ngit show --format= $(git log --format=%h --grep='timeout 90') | grep '^[-+]timeout'\ngit show --format= $(git log --format=%h --grep='timeout 90') | grep '^-timeout' | cut -d= -f2 > /tmp/old.txt\ncat /tmp/old.txt\n\n# git show 해시 는 그 커밋의 메시지와 변경(diff)을 보여 준다. - 줄이 바뀌기 전, + 줄이 바뀐 뒤",
+    "7": "cd /tmp/w\ngit switch -c hotfix/1.0.1 v1.0\nsed -i 's/versoin/version/' app.txt\ngit commit -qam 'fix: version 오타 수정'\ngit log --oneline --graph --all\n\n# 출발점을 쓰지 않으면 지금 위치(main 의 맨 위)에서 갈라져 개발 중인 커밋이 따라온다",
+    "8": "cd /tmp/w\ngit status -sb | head -1     # ## main...origin/main [ahead 2, behind 1]\ngit rev-list --left-right --count main...origin/main > /tmp/ab.txt\ncat /tmp/ab.txt\n\n# ... 의 왼쪽(main)에만 있는 커밋 수가 앞선 수, 오른쪽(origin/main)에만 있는 커밋 수가 뒤처진 수. 먼저 fetch 로 원격 정보를 갱신해 두어야 정확하다"
+  }
+}
