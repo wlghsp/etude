@@ -1,0 +1,12 @@
+{
+  "setId": 637,
+  "answers": {
+    "1": "cat /opt/shop/buy_naive.sh\nbash /opt/shop/buy_naive.sh & bash /opt/shop/buy_naive.sh & wait\nmariadb -N shop -e 'SELECT stock FROM products WHERE id=1' > /tmp/lost.txt\ncat /tmp/lost.txt /opt/shop/sold.log\n\n# 두 개 팔렸는데 재고는 9. 둘 다 10을 읽고 각자 9를 썼기 때문에 한쪽의 변경이 덮였다(갱신 손실, lost update)",
+    "2": "echo \"mariadb shop -e 'UPDATE products SET stock = stock - 1 WHERE id = 1'\" > /tmp/buy.sh\nfor i in 1 2 3 4 5; do bash /tmp/buy.sh & done; wait\nmariadb -N shop -e 'SELECT stock FROM products WHERE id=1'\n\n# 10 → 5. UPDATE 는 행에 배타 락을 걸고 '지금 값'을 읽어 계산하므로 동시에 들어와도 차례로 적용된다",
+    "3": "cat > /tmp/buy_one.sh <<'EOF'\nR=$(mariadb -N shop -e 'UPDATE products SET stock = stock - 1 WHERE id = 1 AND stock > 0; SELECT ROW_COUNT()')\n[ \"$R\" = 1 ] && echo ok || echo soldout\nEOF\nmariadb shop -e 'UPDATE products SET stock=1 WHERE id=1'\nfor i in 1 2 3; do bash /tmp/buy_one.sh & done; wait\n\n# 조건을 WHERE 에 넣으면 '확인'과 '차감'이 한 문장이라 끼어들 틈이 없다. 바뀐 행 수(ROW_COUNT, 앱에서는 affected rows)로 성공 여부를 판단한다",
+    "4": "cp /opt/shop/use_coupon.sh /tmp/use_coupon.sh\nsed -i \"/SELECT used/ s/;$/ FOR UPDATE;/\" /tmp/use_coupon.sh\ngrep -n 'FOR UPDATE' /tmp/use_coupon.sh\n\n# SELECT used INTO @u FROM coupons WHERE code='WELCOME' FOR UPDATE;\n# 비관적 락: 충돌이 날 것이라 보고 읽는 순간 잠근다. 두 번째 요청은 기다렸다가 used=1 을 읽어 기록을 남기지 않는다",
+    "5": "cat > /tmp/edit_price.sh <<'EOF'\nR=$(mariadb -N shop -e \"UPDATE products SET price = $1, version = version + 1 WHERE id = 1 AND version = $2; SELECT ROW_COUNT()\")\n[ \"$R\" = 1 ] && echo ok || echo conflict\nEOF\nbash /tmp/edit_price.sh 1200 0   # ok\nbash /tmp/edit_price.sh 1500 0   # conflict (version 이 이미 1)\n\n# 낙관적 락: 충돌이 드물다고 보고 잠그지 않는다. 저장할 때 version 이 바뀌었으면 실패로 알리고 다시 읽게 한다",
+    "6": "mariadb shop -e 'SELECT request_id, COUNT(*) FROM orders GROUP BY request_id HAVING COUNT(*) > 1'\nmariadb shop -e 'DELETE o1 FROM orders o1 JOIN orders o2 ON o1.request_id = o2.request_id AND o1.id > o2.id'\nmariadb shop -e 'ALTER TABLE orders ADD UNIQUE KEY uq_request (request_id)'\n\n# 앱에서 '이미 있나 SELECT 로 확인 후 INSERT' 는 1번과 같은 이유로 동시 요청을 못 막는다. 중복 방지는 DB 제약이 마지막 방어선이다",
+    "7": "cat > /tmp/order.sh <<'EOF'\nmariadb shop -e \"INSERT INTO orders (request_id, item) VALUES ('$1', '$2') ON DUPLICATE KEY UPDATE id = id\"\nEOF\nbash /tmp/order.sh req-9 pen; bash /tmp/order.sh req-9 pen; echo $?\nmariadb shop -e \"SELECT * FROM orders WHERE request_id='req-9'\"\n\n# 멱등(idempotent): 같은 요청을 몇 번 보내도 결과가 한 번 보낸 것과 같다. 결제·주문 API 는 요청 번호(멱등 키)와 UNIQUE 로 이것을 보장한다"
+  }
+}
