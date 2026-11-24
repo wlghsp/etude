@@ -95,6 +95,7 @@
 | 679 | 리눅스 한 줄씩 손연습 2(공개키 되살리고 등록 줄 찾기, 해시된 known_hosts, nc -z 포트 훑기, 가려진 hosts 항목, ip -o 파싱, case 확장자 분기, CSV 루프 stdin 함정, script 로 기록) | [review_679.md](review_679.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set679.py` 직접 수정 | 통과 8/8 |
 | 681 | 리눅스 권한 거부·계정 정책·커널 값 진단(링크 너머 두 곳 막힘, limits.d, login.defs 와 chage, 커널 값 비교, capability 로 서비스 끄기, prlimit, pwck, sudoers.d 읽기) | [review_681.md](review_681.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set681.py` 직접 수정 | 통과 8/8. 517:4 와 겹친 문제를 새 각도로 |
 | 687 | DB SQL 데이터 바꾸기 실습(UPDATE JOIN, 서브쿼리 DELETE, 최근 5건만 남기기, ORDER BY LIMIT 큐 집기, ODKU 누적, INSERT IGNORE 와 REPLACE, safe-updates, DELETE RETURNING) | [review_687.md](review_687.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set687.py` 직접 수정 | 통과 8/8. 학습자 SQL 은 DML 전용 계정으로 |
+| 683 | k8s 롤아웃·Pod 스펙 2(퍼센트 롤링 업데이트 세어 보기, Recreate 와 틀린 이미지, hostname·subdomain DNS, DNS 직접 설정, 토큰 마운트, priorityClassName 거부) | [review_683.md](review_683.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set683.py` 직접 수정 | 통과 6/6(로컬 k3d). 중복 1문제 삭제 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
