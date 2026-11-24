@@ -272,7 +272,7 @@ function App() {
           onAdmin={() => navigate('admin')}
           onLogout={handleLogout}
           onChangePassword={openChangePassword}
-          userName={user.name}
+          userId={user.id} userName={user.name}
           userEmail={user.email}
           userRole={user.role}
       />

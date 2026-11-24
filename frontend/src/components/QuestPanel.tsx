@@ -86,6 +86,9 @@ function gradeErrorMessage(err: unknown): string {
     return '채점 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.'
 }
 
+// 틀렸을 때의 첫 줄. 탓하지 않고 다시 해 볼 마음이 들게 공감하는 말로 쓰고, 틀린 횟수에 따라 돌아가며 보여 준다.
+const FAIL_LINES = ['아깝네요, 거의 다 왔어요', '괜찮아요, 여기서 많이들 헷갈려요', '한 번만 더 해 볼까요?', '천천히 다시 살펴봐요']
+
 export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0 }: Props) {
     const timer = useQuestTimer(sessionId, quest.id)
     const left = useCountdown(run ? run.deadlineMs : null)
@@ -387,10 +390,10 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         </div>
                     )}
                     {result === false && (
-                        <div key={`fail-${failedAttempts}`} className="fx-shake fx-glow-error rounded-xl border-2 border-error bg-error/10 p-4 flex items-center gap-3">
-                            <span className="material-symbols-outlined text-error text-[34px] shrink-0" style={{ fontVariationSettings: "'FILL' 1" }}>cancel</span>
+                        <div key={`fail-${failedAttempts}`} className="rounded-xl border-2 border-warning/70 bg-warning/10 p-4 flex items-center gap-3">
+                            <span className="material-symbols-outlined text-warning text-[34px] shrink-0" style={{ fontVariationSettings: "'FILL' 1" }}>emoji_objects</span>
                             <div>
-                                <p className="font-sans text-body-lg font-bold text-error">틀렸어요</p>
+                                <p className="font-sans text-body-lg font-bold text-warning">{FAIL_LINES[(Math.max(failedAttempts, 1) - 1) % FAIL_LINES.length]}</p>
                                 <p className="font-sans text-body-md text-on-surface-variant">
                                     {isChoice ? '틀린 선택지는 지워졌어요. 다른 선택지를 골라 보세요.' : isPick ? '빨간 칸을 눌러 바꾸고 다시 확인해 보세요. 초록 칸은 맞았어요.' : checkLabels ? '빨간 표시가 된 조건을 확인하고 다시 시도해 보세요.' : '문제에 적힌 결과가 만들어졌는지 확인하고 한 번 더 시도해 보세요.'}
                                     {failedAttempts >= 2 && !hintUsed && ' 막히면 힌트를 열어 볼 수 있어요.'}
@@ -406,7 +409,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                                 <div>
                                     <h4 className="font-sans text-body-md font-bold text-success">퀘스트 완료!</h4>
                                     <p className="font-sans text-label-caps text-success/80">
-                                        정답입니다{finalSeconds !== null && ` · 걸린 시간 ${formatDuration(finalSeconds)}`}{hintUsed && ' · 힌트 사용'}{solutionUsed && ' · 풀이 사용'}
+                                        정답입니다{finalSeconds !== null && ` · 걸린 시간 ${formatDuration(finalSeconds)}`}{hintUsed && ' · 힌트로 해결'}{solutionUsed && ' · 풀이를 보고 해결'}
                                     </p>
                                 </div>
                             </div>

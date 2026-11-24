@@ -3,7 +3,9 @@ import { stageOf } from '../characters'
 import { useEffect, useState } from "react";
 import type { QuestSet } from "../types";
 import { fetchQuestSets } from "../api/quest";
-import { fetchGamification, fetchGoals, fetchProgress, type Gamification, type Goals, type LevelInfo } from "../api/user";
+import { fetchGamification, fetchGoals, fetchProgress, fetchReport, type Gamification, type Goals, type LevelInfo, type Report } from "../api/user";
+import { MvpCelebration } from "../components/MvpCelebration";
+import { MVP_SEEN_KEY, shouldCelebrateMvp, weekKey } from "../mvpCelebration";
 import { SideNav } from "../components/SideNav";
 import { TopNav } from "../components/TopNav";
 import { defaultOpenGroupIndex, groupByUnit } from "../units";
@@ -22,6 +24,7 @@ interface Props {
     onAdmin?: () => void
     onLogout: () => void
     onChangePassword: () => void
+    userId: number
     userName: string
     userEmail: string
     userRole?: string
@@ -55,7 +58,7 @@ interface Stats {
 // 한 단원에서 끝낸 세트가 이 수 이상이면 접는다
 const COLLAPSE_DONE_FROM = 3
 
-export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onReview, onFeed, onAdmin, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
+export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onReview, onFeed, onAdmin, onLogout, onChangePassword, userId, userName, userEmail, userRole }: Props) {
     const [sets, setSets] = useState<QuestSet[]>([])
     // 세트별 완료 횟수. 세트 완료만 기록으로 보여 주고, 문제별 진행은 보여 주지 않는다.
     const [completedCount, setCompletedCount] = useState<Record<number, number>>({})
@@ -66,6 +69,19 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
     const [expandedUnits, setExpandedUnits] = useState<Set<string>>(new Set()) // 완료 세트를 펼쳐 둔 단원
     const [toggledUnits, setToggledUnits] = useState<Set<string>>(new Set()) // 기본 펼침/접힘을 뒤집은 단원
     const [perfectIds, setPerfectIds] = useState<Set<number>>(new Set()) // 힌트·풀이 없이 끝낸 적이 있는 세트
+    const [mvp, setMvp] = useState<Report['mvp']>(null) // 내가 이번 주 MVP 면 축하 창을 한 번 띄운다
+
+    useEffect(() => {
+        fetchReport().then((r) => {
+            let seen: string | null = null
+            try { seen = localStorage.getItem(MVP_SEEN_KEY) } catch { /* 기억하지 못하면 이번에 보여 준다 */ }
+            if (shouldCelebrateMvp(r.mvp, userId, seen, new Date())) setMvp(r.mvp)
+        }).catch(() => { /* 축하를 못 띄워도 홈은 그대로 쓴다 */ })
+    }, [userId])
+    const closeMvp = () => {
+        setMvp(null)
+        try { localStorage.setItem(MVP_SEEN_KEY, weekKey(new Date())) } catch { /* 다음 방문에 한 번 더 보일 수 있다 */ }
+    }
 
     useEffect(() => {
         fetchQuestSets().then(setSets)
@@ -150,6 +166,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                 <div className="flex flex-col md:flex-row md:items-center gap-5">
                                     <Logo size={64} className="shrink-0 drop-shadow-[0_0_18px_rgba(129,140,248,0.5)]" />
                                     <div className="min-w-0 flex-1">
+                                        {stats.completed === 0 && <span className="mb-1 inline-block rounded-full border border-success/50 bg-success/10 px-3 py-0.5 font-sans text-label-caps text-success">처음이라면 여기서 시작해요 · 막히면 힌트를 열어도 괜찮아요</span>}
                                         <p className="truncate font-sans text-label-caps text-on-surface-variant">{homeGreeting({ lastAt: stats.lastAt, streak: stats.streak, completed: stats.completed, lastSetTitle: sets.find((s) => s.id === stats.lastSetId)?.title ?? null, now: new Date() })}</p>
                                         <h2 className="mt-1 font-sans text-headline-lg text-on-surface">{heroSet.title}</h2>
                                         <p className="mt-1 font-sans text-label-caps text-on-surface-variant">{setKind(heroSet).icon} {setKind(heroSet).label} · {setKind(heroSet).hint}{setSizeLabel(heroSet) && ` · ⏱ ${setSizeLabel(heroSet)}`}</p>
@@ -259,6 +276,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                     </div>
                 </main>
             </div>
+            <MvpCelebration open={mvp !== null} userName={userName} weekCount={mvp?.weekCount ?? 0} streak={mvp?.streak ?? 0} onClose={closeMvp} onHall={onHall} />
         </div>
     )
 }
