@@ -77,6 +77,21 @@ export async function fetchAdminStats(): Promise<AdminStats> {
     return res.json()
 }
 
+// 사용자별 이용 현황: 관리자 화면에만 보인다 (docs/specs/spec_admin_user_usage.md)
+export interface UserUsage {
+    userId: number; name: string; email: string
+    lastLoginAt: string | null; logins7d: number
+    completionsTotal: number; completions7d: number; secondsTotal: number
+    categories: { category: string; count: number }[]
+    lastActivityAt: string | null
+}
+
+export async function fetchUserUsage(): Promise<{ generatedAt: string; users: UserUsage[] }> {
+    const res = await fetch(`${BASE}/admin/stats/users`, { headers: authHeaders() })
+    if (!res.ok) throw new Error('사용자별 이용 현황을 불러오지 못했습니다.')
+    return res.json()
+}
+
 export async function fetchAdminCategories(): Promise<AdminCategory[]> {
     const res = await fetch(`${BASE}/admin/categories`, { headers: authHeaders() })
     return res.json()

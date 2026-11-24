@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react"
 import { fetchAdminStats, type AdminStats as Stats } from "../api/admin"
 import { formatDuration } from "../components/useQuestTimer"
+import { UserUsageTable } from "./UserUsageTable"
 
-// 관리자 화면의 "이용 통계" 탭. 인원 수와 합계만 보여 준다 (docs/specs/spec_admin_stats.md)
+// 관리자 화면의 "이용 통계" 탭. 위는 합계(docs/specs/spec_admin_stats.md), 아래는 사용자별 이용 표(docs/specs/spec_admin_user_usage.md)
 
 function Card({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
     return (
@@ -79,6 +80,8 @@ export function AdminStats() {
                     <Card label="피드백" value={stats.feedback.total} sub={`최근 7일 ${stats.feedback.last7d} · 관리자 포함 전체`} />
                 </div>
             </section>
+
+            <UserUsageTable />
         </div>
     )
 }

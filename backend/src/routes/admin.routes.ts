@@ -5,7 +5,7 @@ import { getFeedbackList } from "../services/feedback.js";
 import { deleteAttachment, deleteFeedbackAttachments, getAttachment } from "../services/feedback-attachments.js";
 import { categoryExists, getCategoriesForAdmin, grantCategoryAccess, revokeCategoryAccess, setCategoryPublic } from "../services/category-access.js";
 import { getQuestSetsForAdmin, grantQuestSetAccess, revokeQuestSetAccess, setQuestSetPublic } from "../services/quest.js";
-import { getAdminStats } from "../services/admin-stats.js";
+import { getAdminStats, getUserUsage } from "../services/admin-stats.js";
 
 
 export const adminRoutes: FastifyPluginAsync = async (app) => {
@@ -77,6 +77,8 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
 
     // 이용 통계: 인원 수와 합계만 (docs/specs/spec_admin_stats.md)
     app.get('/admin/stats', { preHandler: adminMiddleware }, async () => getAdminStats())
+    // 관리자에게만 사용자별 이용 현황을 보여 준다 (docs/specs/spec_admin_user_usage.md)
+    app.get('/admin/stats/users', { preHandler: adminMiddleware }, async () => getUserUsage())
 
     app.patch<{ Params: { category: string } }>('/admin/categories/:category', { preHandler: adminMiddleware }, async (request, reply) => {
         const { is_public } = (request.body ?? {}) as { is_public?: unknown }
