@@ -1,0 +1,10 @@
+{
+  "setId": 634,
+  "answers": {
+    "1": "mariadb -N -e 'SELECT @@innodb_buffer_pool_size'\nmariadb -N -e 'SELECT @@innodb_buffer_pool_size DIV 1024 DIV 1024' > /tmp/bp.txt\ncat /tmp/bp.txt\n\n# DB 전용 서버라면 보통 메모리의 50~70% 를 준다. 기본값 128MB 는 운영에는 대개 작다",
+    "2": "mariadb -e 'SET GLOBAL innodb_buffer_pool_size = 256*1024*1024'\nsleep 2\nmariadb -N -e \"SHOW GLOBAL STATUS LIKE 'Innodb_buffer_pool_resize_status'\" > /tmp/resize.txt\ncat /tmp/resize.txt\n\n# 크기는 innodb_buffer_pool_chunk_size(기본 128MB)의 배수로 맞춰진다. SET GLOBAL 은 재시작하면 사라지므로 설정 파일에도 적어야 한다",
+    "3": "mariadb -e 'SET GLOBAL innodb_log_file_size = 256*1024*1024' 2> /tmp/err.txt\ncat /tmp/err.txt\n\n# 읽기 전용 변수는 설정 파일([mariadb] 절)에 적고 서버를 다시 시작해야 바뀐다. 어떤 변수가 실행 중에 바뀌는지는 문서의 Dynamic 항목으로 확인한다. innodb_log_file_size 는 10.9 부터 실행 중에도 바뀐다",
+    "4": "mariadb -e 'SET GLOBAL innodb_flush_log_at_trx_commit = 2'\nseq 1000 | awk '{print \"INSERT INTO shop.orders (amount) VALUES (\" $1 \");\"}' | mariadb\nmariadb -e 'SET GLOBAL innodb_flush_log_at_trx_commit = 1'\nmariadb -N -e 'SELECT COUNT(*) FROM shop.orders; SELECT @@innodb_flush_log_at_trx_commit'\n\n# 2 로 두면 MariaDB 가 죽어도 데이터는 OS 에 남지만, 서버(OS)가 꺼지면 최근 1초 안팎의 커밋을 잃을 수 있다. 그래서 적재가 끝나면 1 로 되돌린다",
+    "5": "mariadb -N -e 'SELECT @@innodb_file_per_table, @@datadir'\nls $(mariadb -N -e 'SELECT @@datadir')shop/\necho \"$(mariadb -N -e 'SELECT @@datadir')shop/orders.ibd\" > /tmp/ibd.txt\ncat /tmp/ibd.txt\n\n# 테이블별 파일이면 DROP·TRUNCATE·OPTIMIZE 로 지운 공간이 OS 로 돌아온다. 공유 테이블스페이스(ibdata1)에 넣으면 파일이 줄지 않는다"
+  }
+}
