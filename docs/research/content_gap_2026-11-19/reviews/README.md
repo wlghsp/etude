@@ -69,6 +69,7 @@
 | 653 | k8s kubectl 도구·Job·Service 손연습(요청량 합산, get --raw, StatefulSet Pod 하나만 고르는 Service, publishNotReadyAddresses, apply --prune, Job 표, 실행 중 Job parallelism) | [review_653.md](review_653.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set653.py` 직접 수정 | 통과 7/7(로컬 k3d). 한 네임스페이스 이어 풀기 확인 |
 | 662 | 리눅스 로그 읽기·시각 변환·쉘 함정(오류 앞뒤 문맥, 시간대별 집계, 회전된 gz 로그 시간순, ex 로 vi 명령, epoch 와 서울 시각, 숨김 파일 glob, && || 함정) | [review_662.md](review_662.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set662.py` 직접 수정 | 통과 8/8. 샌드박스에 tzdata 없음을 설명에 명시 |
 | 664 | Git 설정·패치·내부 구조 손연습 3(공용 훅 폴더로 main push 막기, bundle 전체·증분, notes, fsck 로 잃은 커밋 구조, 객체 종류 세기, packed-refs, apply --reject) | [review_664.md](review_664.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set664.py` 직접 수정 | 통과 8/8. 점검 PASS |
+| 658 | 리눅스 find·읽기·출력 서식 함정(-size 올림, -mtime 경계, 쓰기 가능 파일 점검, -exec + 한 번 호출, 끝줄·끝바이트 떼기, 희소 파일 크기, 너비 맞춤, 재현되는 추첨) | [review_658.md](review_658.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set658.py` 직접 수정 | 통과 9/9 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.

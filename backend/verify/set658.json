@@ -1,0 +1,14 @@
+{
+  "setId": 658,
+  "answers": {
+    "1": "find /srv/lab/media -type f -size +0c -size -1048576c > /tmp/small.txt\ncat /tmp/small.txt\n\n# -size -1M 은 '올림하면 1M 미만' 이라 0블록 = 빈 파일뿐이다. -size -1024k 도 1047553 바이트부터는 1024k 로 올림돼 빠진다.\n# 정확히 비교하려면 단위를 c(바이트)로. 빈 파일 제외는 +0c 또는 ! -empty",
+    "2": "find /srv/lab/spool -type f -mmin +2880 -exec mv -t /srv/lab/archive {} +\nls /srv/lab/spool /srv/lab/archive\n\n# -mtime +2 는 '3일(72시간) 이상' 이라 49시간 된 파일을 놓친다(내림 후 2 초과). 48시간 넘음은 -mmin +2880 또는 -mtime +1.\n# mv -t 는 대상 폴더를 앞에 두는 형태라 -exec ... {} + 와 짝이 맞는다",
+    "3": "find /srv/lab/share -type f -perm -002 > /tmp/ww.txt\ncat /tmp/ww.txt\nxargs chmod o-w < /tmp/ww.txt\nfind /srv/lab/share -printf '%m %p\\n'\n\n# -perm 666 은 정확히 666 만 → 777·646·662 를 놓친다. -perm -002 는 others 쓰기 비트가 켜진 모든 것. /002 도 같은 뜻.\n# chmod o-w 는 그 비트만 끄고 나머지는 보존한다(666→664, 777→775). chmod -R o-w 로 한꺼번에 하면 일부러 연 drop 폴더까지 바뀐다",
+    "4": "rm -f /srv/lab/calls.log /srv/lab/args.log\nfind /srv/lab/data -name '*.dat' -exec /srv/lab/bin/count {} +\ncat /srv/lab/calls.log /srv/lab/args.log\n\n# \\; 로 끝내면 파일마다 한 번씩(6번) 호출 → calls.log 가 6줄. + 로 끝내면 인자를 모아 한 번에 호출 → 한 줄 '6'.\n# find -print0 | xargs -0 도 같은 결과(인자가 아주 많으면 xargs 도 여러 번으로 나눠 부른다)",
+    "5": "head -n -3 /srv/lab/invoice.csv > /tmp/body.csv\ncat /tmp/body.csv\n\n# head -n 3 은 앞 3줄, head -n -3 은 '끝 3줄을 뺀 전부'. 파일 길이를 몰라도 되고 데이터가 늘어도 그대로 쓸 수 있다. (tail -n +N 은 앞쪽을 빼는 쪽)",
+    "6": "tail -c 16 /srv/lab/blob.bin > /tmp/trailer.bin\nhead -c -16 /srv/lab/blob.bin > /tmp/payload.bin\nls -l /tmp/trailer.bin /tmp/payload.bin\n\n# tail -c N 은 끝 N바이트, head -c -N 은 끝 N바이트를 뺀 전부(여기서는 2000바이트). dd 의 skip/count 로도 같은 결과를 낼 수 있다",
+    "7": "stat -c %s /srv/lab/vm/disk.img > /tmp/apparent.txt\ndu -k /srv/lab/vm/disk.img | cut -f1 > /tmp/used_kb.txt\ncat /tmp/apparent.txt /tmp/used_kb.txt\n\n# 겉보기(ls -l, stat %s, du -b/--apparent-size)는 2147483648 바이트지만 실제로 쓴 블록은 약 1MiB(1024KB) 뿐이다. du 의 기본값은 디스크 블록 기준.\n# 구멍(truncate 로 늘린 부분)은 블록을 쓰지 않아서 df 도 거의 안 줄고, 복사하면 구멍이 메워질 수 있어 백업 용량 계산에 조심해야 한다",
+    "8": "cat > /srv/lab/align.sh <<'EOF'\n#!/bin/bash\nw=$(wc -L < \"$1\")\nwhile IFS= read -r line; do\n  printf '%*s\\n' \"$w\" \"$line\"\ndone < \"$1\"\nEOF\nbash /srv/lab/align.sh /srv/lab/names.txt\n\n# wc -L 은 가장 긴 줄의 길이. printf '%*s' 는 첫 인자를 너비로 쓰고 다음 인자를 그 너비에 오른쪽 정렬로 찍는다(왼쪽 정렬은 %-*s). awk 의 printf 도 같은 * 를 지원한다",
+    "9": "seq -f 'TKT-%04g' 1 200 | shuf -n 5 --random-source=/srv/lab/seed.txt > /tmp/pick.txt\ncat /tmp/pick.txt\n\n# seq -f 는 %e %f %g 형 서식만 받으므로 %04g 로 0 채우기(%04d 는 오류). shuf --random-source=파일 은 그 파일의 바이트를 난수로 쓴다 → 같은 파일이면 매번 같은 결과.\n# 전체를 셔플한 뒤 head -5 로 자르면 shuf -n 5 와 다른 5개가 나오지만 그것도 같은 시드면 항상 같다(체크는 두 방식 모두 인정).\n# 시드 파일이 바뀌면 결과도 바뀐다. 감사·재현이 필요한 추첨에 쓰는 방식"
+  }
+}
