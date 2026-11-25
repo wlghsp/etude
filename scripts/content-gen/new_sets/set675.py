@@ -52,7 +52,7 @@ def same(label, qf, ref, extra=None, srt=None):
     """저장한 SQL(qf)의 결과가 정답 쿼리(ref)의 결과와 같은지. extra 가 있으면 새 행을 끼워 넣고 다시 비교한 뒤 되돌린다."""
     # 정답 쿼리를 먼저 실행하고, 학습자 SQL 은 SELECT 권한만 있는 계정(chkro)으로 실행한다 (데이터를 바꾸는 꼼수 방지)
     pre = put('/tmp/chk_ref.sql', ref) + '; rm -f /tmp/chk_a.out /tmp/chk_b.out; '
-    run = f"mariadb -N shop < /tmp/chk_ref.sql > /tmp/chk_b.out; if grep -Eiq '^[[:space:]]*([\\][!.]|(system|source)([^a-z0-9_]|$))' {qf}; then : > /tmp/chk_a.out; else mariadb -uchkro -N shop < {qf} > /tmp/chk_a.out 2>/dev/null; fi; "
+    run = f"mariadb -N shop < /tmp/chk_ref.sql > /tmp/chk_b.out; if grep -Eiq '^[[:space:]]*([\\][!.]|(system|source)([^a-z0-9_]|$))' {qf}; then : > /tmp/chk_a.out; else mariadb --binary-mode -uchkro -N shop < {qf} > /tmp/chk_a.out 2>/dev/null; fi; "
     if srt: run += "sort /tmp/chk_a.out -o /tmp/chk_a.out; sort /tmp/chk_b.out -o /tmp/chk_b.out; "
     cmpc = "[ -s /tmp/chk_b.out ] && cmp -s /tmp/chk_a.out /tmp/chk_b.out"
     if extra is None:

@@ -32,7 +32,7 @@ def grade(label, qf, inits, ref, dump, flags='', cmpout=False, extra=''):
     for k, init in enumerate(inits):
         body += put('/tmp/.c_init.sql', HEAD + init) + '; '
         body += f"mariadb < /tmp/.c_init.sql && mariadb {flags} -N shop < /tmp/.c_ref.sql > /tmp/.c_b.out 2>/dev/null; mariadb -N shop < /tmp/.c_dump.sql >> /tmp/.c_b.out; "
-        body += f"mariadb < /tmp/.c_init.sql && mariadb -uchkdml {flags} -N shop < {qf} > /tmp/.c_a.out 2>/dev/null; "
+        body += f"mariadb < /tmp/.c_init.sql && mariadb --binary-mode -uchkdml {flags} -N shop < {qf} > /tmp/.c_a.out 2>/dev/null; "
         if not cmpout: body += ": > /tmp/.c_a.out; "
         body += "mariadb -N shop < /tmp/.c_dump.sql >> /tmp/.c_a.out; "
         if cmpout: body += "sort /tmp/.c_a.out -o /tmp/.c_a.out; sort /tmp/.c_b.out -o /tmp/.c_b.out; "
