@@ -71,7 +71,7 @@ export function FeedbackButton({ page, questId, questSetId, inline = false }: Pr
                 className={`${inline ? '' : 'fixed top-[11px] right-[72px] z-50'} flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 border border-outline-variant bg-surface hover:border-rose/60 hover:bg-rose/10 hover:text-rose font-sans text-label-caps text-on-surface-variant transition-colors`}
             >
                 <span className="material-symbols-outlined text-[16px]">feedback</span>
-                피드백
+                <span className="max-[359px]:hidden">피드백</span>
             </button>
 
             {/* 모달 */}

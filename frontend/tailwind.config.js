@@ -14,8 +14,9 @@ export default {
         'surface-variant': '#353434',
         'on-surface': '#e5e2e1',
         'on-surface-variant': '#c4c7c7',
-        'primary': '#c8c6c5',
-        'on-primary': '#313030',
+        // 브랜드 색(보라). 로그인 버튼의 파랑→보라 그라데이션 끝 색과 같다. 버튼·진행 막대·선택 상태에 쓴다
+        'primary': '#a78bfa',
+        'on-primary': '#1e1338',
         'primary-container': '#111111',
         'on-primary-container': '#7e7c7c',
         'primary-fixed': '#e5e2e1',

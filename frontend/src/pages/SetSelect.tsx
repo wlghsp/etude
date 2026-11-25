@@ -148,7 +148,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
             <div className="flex flex-1 pt-14">
                 <SideNav activePage="home" userName={userName} userEmail={userEmail} userRole={userRole} onHome={() => {}} onProgress={onProgress} onLeaderboard={onLeaderboard} onHall={onHall} onReview={onReview} onFeed={onFeed} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
 
-                <main className="fx-page flex-1 min-w-0 md:ml-60 p-8 bg-surface bg-[radial-gradient(ellipse_at_top_right,rgba(167,139,250,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(56,189,248,0.08),transparent_50%)]">
+                <main className="fx-page flex-1 min-w-0 md:ml-60 p-4 sm:p-8 bg-surface bg-[radial-gradient(ellipse_at_top_right,rgba(167,139,250,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(56,189,248,0.08),transparent_50%)]">
                     <div className="max-w-[1000px] mx-auto space-y-8">
                         {stats && (
                             <section aria-label="내 상태" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-outline-variant bg-gradient-to-r from-accent/15 via-info/10 to-transparent px-4 py-3">
@@ -162,7 +162,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                         )}
                         {/* 세트 목록이 오기 전에는 nextSet 이 비어 "모두 끝냈어요"가 잠깐 보이므로, 목록이 온 뒤에만 그린다 */}
                         {stats && sets.length > 0 && (heroSet ? (
-                            <section aria-label="다음 세트" className="relative overflow-hidden rounded-3xl border border-info/30 bg-gradient-to-br from-info/25 via-accent/15 to-rose/10 px-6 py-6 md:px-8">
+                            <section aria-label="다음 세트" className="relative overflow-hidden rounded-3xl border border-info/30 bg-gradient-to-br from-info/25 via-primary/15 to-transparent px-6 py-6 md:px-8">
                                 <div className="flex flex-col md:flex-row md:items-center gap-5">
                                     <Logo size={64} className="shrink-0 drop-shadow-[0_0_18px_rgba(129,140,248,0.5)]" />
                                     <div className="min-w-0 flex-1">
@@ -176,7 +176,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                     </div>
                                     <button
                                         onClick={() => enterSet(heroSet.id, heroSet.sandbox_type)}
-                                        className="shrink-0 rounded-2xl bg-white px-7 py-3.5 font-sans text-body-lg font-extrabold text-[#3b1fa8] shadow-[0_5px_0_0_rgba(0,0,0,0.3)] hover:brightness-95 active:translate-y-[3px] active:shadow-[0_2px_0_0_rgba(0,0,0,0.3)] transition-all"
+                                        className="shrink-0 rounded-2xl bg-gradient-to-r from-info to-primary px-7 py-3.5 font-sans text-body-lg font-extrabold text-white shadow-[0_5px_0_0_rgba(0,0,0,0.3)] hover:brightness-110 active:translate-y-[3px] active:shadow-[0_2px_0_0_rgba(0,0,0,0.3)] transition-all"
                                     >{categoryStarted ? '이어서 하기' : '시작하기'} →</button>
                                 </div>
                             </section>
@@ -209,12 +209,12 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                         aria-selected={selected}
                                         title={nextHere ? `다음: #${nextHere.id} ${nextHere.title}` : '모두 끝냈어요! 🎉'}
                                         onClick={() => chooseCategory(category)}
-                                        className={`relative flex items-center gap-2 overflow-hidden rounded-lg border-2 bg-gradient-to-br ${meta.grad} to-transparent px-3 py-1.5 text-left transition-all ${selected ? `${meta.border} shadow-[0_0_24px_rgba(129,140,248,0.15)]` : 'border-outline-variant opacity-80 hover:opacity-100 hover:border-outline'}`}
+                                        className={`relative flex items-center gap-2 overflow-hidden rounded-lg border-2 px-3 py-1.5 text-left transition-all ${selected ? `bg-gradient-to-br ${meta.grad} to-transparent ${meta.border} shadow-[0_0_24px_rgba(129,140,248,0.15)]` : 'bg-surface-container-low border-outline-variant hover:border-outline'}`}
                                     >
                                         <span className="text-[20px] leading-none">{meta.icon}</span>
-                                        <h2 className={`font-sans text-body-md font-bold ${meta.text}`}>{category}</h2>
+                                        <h2 className={`font-sans text-body-md font-bold ${selected ? meta.text : 'text-on-surface'}`}>{category}</h2>
                                         <span className="font-sans text-code-sm text-on-surface-variant tabular-nums" title={`세트 ${catDone}/${items.length}`}>단원 {unitsDone}/{units.length}</span>
-                                        <span aria-hidden className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10"><span className={`block h-full bg-current ${meta.ring}`} style={{ width: `${catPct}%` }} /></span>
+                                        <span aria-hidden className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10"><span className={`block h-full bg-current ${selected ? meta.ring : 'text-outline'}`} style={{ width: `${catPct}%` }} /></span>
                                     </button>
                                 )
                             })}
@@ -245,9 +245,9 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                                                 type="button"
                                                                 onClick={() => setToggledUnits((prev) => { const next = new Set(prev); if (next.has(unitKey)) next.delete(unitKey); else next.add(unitKey); return next })}
                                                                 aria-expanded={unitOpen}
-                                                                className={`flex w-full items-center gap-3 ${unitOpen ? 'mb-4' : ''} rounded-2xl border border-outline-variant bg-gradient-to-r ${meta.grad} to-transparent px-4 py-3 text-left transition-colors hover:border-outline`}
+                                                                className={`flex w-full items-center gap-3 ${unitOpen ? 'mb-4' : ''} rounded-2xl border border-outline-variant bg-surface-container-low px-4 py-3 text-left transition-colors hover:border-outline`}
                                                             >
-                                                                <ProgressRing value={Math.round((done / g.items.length) * 100)} size={36} stroke={4} className={done === g.items.length ? 'text-success' : meta.ring}>
+                                                                <ProgressRing value={Math.round((done / g.items.length) * 100)} size={36} stroke={4} className={done === g.items.length ? 'text-success' : 'text-primary'}>
                                                                     {done === g.items.length
                                                                         ? <span className="material-symbols-outlined text-[18px] text-success" style={{ fontVariationSettings: "'FILL' 1" }}>check</span>
                                                                         : <span className="font-sans text-[10px] font-bold text-on-surface-variant tabular-nums">{done}/{g.items.length}</span>}

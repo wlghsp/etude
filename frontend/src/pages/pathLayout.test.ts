@@ -35,3 +35,13 @@ test('좁은 화면에서도 제목 칸이 최소 폭(90px) 이상 남는다', (
         assert.ok(l.width - 10 - (maxX + l.nodeNext / 2 + 12) >= 90, `제목 칸 부족 avail=${avail}`)
     }
 })
+
+test('아주 좁은 화면(240~340px)에서도 제목 칸이 100px 이상 남아 한 글자씩 줄바꿈되지 않는다', () => {
+    for (let avail = 240; avail < 480; avail += 5) {
+        const l = pathLayout(avail)
+        const maxX = Math.max(...OFFSETS.map((o) => l.baseX + o * l.swing))
+        const minX = Math.min(...OFFSETS.map((o) => l.baseX + o * l.swing))
+        assert.ok(l.width - 10 - (maxX + l.nodeNext / 2 + 14) >= 100, `제목 칸 부족 avail=${avail}`)
+        assert.ok(minX - l.nodeNext / 2 >= 0, `왼쪽 넘침 avail=${avail}`)
+    }
+})

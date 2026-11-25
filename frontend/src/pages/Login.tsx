@@ -50,7 +50,7 @@ export function Login({ onLogin }: Props) {
           <h2 className="text-label-caps font-sans uppercase tracking-[0.3em] text-on-surface-variant opacity-60">
             etude
           </h2>
-          <h1 className="font-sans text-[40px] font-extrabold tracking-tighter fx-shine-text">
+          <h1 className="font-sans text-[40px] font-extrabold tracking-tighter bg-gradient-to-r from-info to-primary bg-clip-text text-transparent">
             Etude
           </h1>
           <p className="font-mono text-code-sm text-success" aria-hidden="true">$ etude start<span className="fx-blink ml-0.5">▍</span></p>
@@ -108,7 +108,7 @@ export function Login({ onLogin }: Props) {
                 type="checkbox"
                 checked={remember}
                 onChange={e => setRemember(e.target.checked)}
-                className="w-4 h-4 rounded accent-info"
+                className="w-4 h-4 rounded accent-primary"
               />
               아이디 저장
             </label>
@@ -116,7 +116,7 @@ export function Login({ onLogin }: Props) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-lg bg-gradient-to-r from-info to-accent text-white font-sans text-body-md font-semibold shadow-[0_6px_20px_rgba(96,165,250,0.25)] flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50"
+              className="w-full py-3 rounded-lg bg-gradient-to-r from-info to-primary text-white font-sans text-body-md font-semibold shadow-[0_6px_20px_rgba(96,165,250,0.25)] flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50"
             >
               <span>{loading ? '로그인 중...' : '로그인'}</span>
               {!loading && <span className="material-symbols-outlined text-[18px]">arrow_forward</span>}

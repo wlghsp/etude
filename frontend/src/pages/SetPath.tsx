@@ -115,7 +115,7 @@ export function SetPath({ items, hiddenDone = 0, completedCount, perfectIds, nex
                             style={{ left: x + size / 2 + 14, top: y - 18, width: L.width - 10 - (x + size / 2 + 14) }}
                         >
                             <span className={`block ${L.compact ? 'line-clamp-2 text-code-sm leading-4' : 'truncate text-body-md'} font-sans font-semibold ${done ? 'text-on-surface' : 'text-on-surface-variant'}`}>{s.title}</span>
-                            <span className="font-sans text-code-sm text-on-surface-variant/80">{setKind(s).icon} {s.is_review ? '복습 · ' : ''}{done ? (perfect ? '퍼펙트 ★' : '끝냈어요') : isNext ? '다음 추천' : '도전해 봐요'}</span>
+                            <span className="block truncate font-sans text-code-sm text-on-surface-variant/80">{setKind(s).icon} {s.is_review ? '복습 · ' : ''}{done ? (perfect ? '퍼펙트 ★' : '끝냈어요') : isNext ? '다음 추천' : '도전해 봐요'}</span>
                         </button>
 
                         {open && (

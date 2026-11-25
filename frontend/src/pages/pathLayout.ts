@@ -4,6 +4,8 @@
 export const MAX_WIDTH = 520 // 길 영역의 최대 폭(px)
 export const OFFSETS = [0, 52, 84, 52, 0, -52, -84, -52] // 노드가 좌우로 굽이치는 정도(px, 넓은 배치 기준)
 const COMPACT_BELOW = 480
+const MAX_OFFSET = Math.max(...OFFSETS.map(Math.abs))
+const LABEL_MIN = 100 // 좁은 배치에서 노드 오른쪽 제목 칸의 최소 폭(px)
 
 export interface PathLayout {
     width: number // 길 영역의 폭
@@ -17,5 +19,8 @@ export interface PathLayout {
 export function pathLayout(available: number): PathLayout {
     const width = Math.min(MAX_WIDTH, Math.max(0, available))
     if (width >= COMPACT_BELOW) return { width: MAX_WIDTH, baseX: 200, swing: 1, nodeNext: 84, nodeNormal: 68, compact: false }
-    return { width, baseX: 84, swing: 0.55, nodeNext: 72, nodeNormal: 58, compact: true }
+    // 좁을수록 굽이침을 줄여 오른쪽 제목 칸을 최소 LABEL_MIN 만큼 남긴다 (320px 휴대폰에서 제목이 한 글자씩 줄바꿈되던 문제)
+    const nodeNext = 72
+    const swing = Math.max(0.15, Math.min(0.55, (width - 10 - 14 - LABEL_MIN - nodeNext - 4) / (2 * MAX_OFFSET)))
+    return { width, baseX: nodeNext / 2 + 4 + MAX_OFFSET * swing, swing, nodeNext, nodeNormal: 58, compact: true }
 }
