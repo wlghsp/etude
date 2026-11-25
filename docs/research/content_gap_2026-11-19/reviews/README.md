@@ -129,6 +129,7 @@
 | 714 | 클러스터 운영·보안 점검 (Service 개수 쿼터, 남은 저장 용량, 막힌 자원 읽기, PDB 와 eviction, 서버 쪽 apply 충돌, managedFields, 평문 비밀) | [review_714.md](review_714.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set714.py` 직접 수정 | 실습 부족 점검 8회차, k8s 단원 29 짝 실습 |
 | 721 | Git 이력 다듬기 심화 손연습 4 (서브모듈 충돌·foreach·recurse, --submodule=log, fork-point rebase, -X theirs, --edit-todo, 태그 worktree) | [review_721.md](review_721.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set721.py` 직접 수정 | 실습 부족 점검 9회차, 단원 49 짝 실습 |
 | 722 | SQL 조회 실습 4 (겹치는 예약, 빠진 번호, 둘 다 산 고객, 연속 접속, 조직도 재귀, 정규식, JSON, 소계) | [review_722.md](review_722.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set722.py` 직접 수정 | 실습 부족 점검 9회차, 단원 44 짝 실습(단원 30 에서 옮김) |
+| 719 | 텍스트·파일 도구 심화 손연습 5 (sort -M·-s·-m, --ignore-missing, join -a -e, 한글 가리기, paste 레코드, --keep-newer-files, IP 순서) | [review_719.md](review_719.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set719.py` 직접 수정 | 실습 부족 점검 9회차, 단원 54 짝 실습 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.

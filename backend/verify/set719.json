@@ -1,0 +1,13 @@
+{
+  "setId": 719,
+  "answers": {
+    "1": "cat > /tmp/by_date.sh <<'EOF'\nLC_ALL=C sort -k1,1M -k2,2n -k3,3 \"$1\"\nEOF\nbash /tmp/by_date.sh /srv/lab/auth.log\n\n# -k1,1M 은 첫 칸을 달 이름(Jan<...<Dec)으로, -k2,2n 은 둘째 칸을 숫자로(3 < 10), -k3,3 은 시각을 문자로 비교한다. sort -M 만 쓰면 달만 보고 나머지는 줄 전체를 문자로 비교해 Nov 10 이 Nov 3 보다 앞에 온다",
+    "2": "cat > /tmp/merge_logs.sh <<'EOF'\nsort -m -s -k1,1 \"$@\"\nEOF\nbash /tmp/merge_logs.sh /srv/lab/logs/web-a.log /srv/lab/logs/web-b.log /srv/lab/logs/web-c.log\n\n# -k1,1 로 시각만 비교하고 -s 로 \"기준이 같을 때 줄 전체로 다시 비교\"를 끄면 입력 순서가 유지된다. -m 은 이미 정렬된 파일을 합치기만 해서 빠르다(-m 없이 sort -s 만 써도 결과는 같다)",
+    "3": "cat > /tmp/verify_dl.sh <<'EOF'\ncd \"$1\" || exit 1\nsha256sum -c --ignore-missing SHA256SUMS 2>/dev/null | grep ': FAILED$' | sed 's/: FAILED$//'\nEOF\nbash /tmp/verify_dl.sh /srv/lab/dl\n\n# 목록에 있는데 파일이 없으면 -c 는 FAILED open or read 를 내고 종료 코드도 실패다. --ignore-missing 이 그런 줄을 건너뛴다. cd 를 빼면 상대 경로 파일을 못 찾아 모두 건너뛰어 어긋난 파일도 못 잡는다",
+    "4": "cat > /tmp/leave_report.sh <<'EOF'\nLC_ALL=C sort -k1,1 \"$1\" > /tmp/.emp.$$\nLC_ALL=C sort -k1,1 \"$2\" > /tmp/.lv.$$\nLC_ALL=C join -a1 -e0 -o 1.1,1.2,2.2 /tmp/.emp.$$ /tmp/.lv.$$\nrm -f /tmp/.emp.$$ /tmp/.lv.$$\nEOF\nbash /tmp/leave_report.sh /srv/lab/emp.txt /srv/lab/leave.txt\n\n# -a1 은 첫 파일의 짝 없는 줄도 낸다(왼쪽 조인), -e0 은 빈 칸을 0 으로, -o 는 출력 칸(1.1 은 첫 파일 1열)을 정한다. 정렬하지 않고 join 하면 \"not in sorted order\" 경고와 함께 일부 줄이 빠진다",
+    "5": "cat > /tmp/mask_names.sh <<'EOF'\nperl -CSD -pe 's/^([^,])([^,]*)/$1 . (\"*\" x length($2))/e' \"$1\"\nEOF\nbash /tmp/mask_names.sh /srv/lab/members.csv\n\n# cut -c 와 mawk 는 UTF-8 한글(3바이트)을 바이트로 세어 글자가 깨진다. perl -CSD 는 입출력을 UTF-8 로 읽어 length 가 글자 수다. bash 의 ${n:0:1} 이나 sed 의 [^,] 도 된다. 주의: 이 sandbox 의 GNU sed 4.8(C.UTF-8)에서는 ^ 로 시작점을 고정한 . 이 U+D400~U+D7A3 의 한글 932자(홍·한 등)와 맞지 않는다(고정하지 않은 . 과 [^,] 는 전부 맞는다). 로케일을 바꿔도 해결되지 않는다",
+    "6": "cat > /tmp/to_csv.sh <<'EOF'\npaste -d, - - - < \"$1\"\nEOF\nbash /tmp/to_csv.sh /srv/lab/people.txt\n\n# paste 의 각 - 는 같은 표준입력에서 줄을 하나씩 가져온다. - - - 이면 세 줄이 한 줄이 된다. xargs -n3 은 공백 단위로 끊어 \"Kim Minsu\" 가 둘로 갈라진다(awk 'ORS=NR%3?\",\":\"\\n\"' 도 같은 결과)",
+    "7": "tar -tvf /srv/lab/backup.tar\nls -l --time-style=long-iso /srv/lab/app\ntar -xf /srv/lab/backup.tar -C /srv/lab/app --keep-newer-files\nhead /srv/lab/app/*\n\n# --keep-newer-files 는 디스크의 파일이 묶음 속 파일보다 새로우면 건너뛰고(\"Current ... is newer or same age\"), 없거나 더 오래된 파일은 풀어 덮어쓴다. -k(--keep-old-files)는 있는 파일을 모두 지켜 옛날로 돌아간 파일이 안 고쳐진다",
+    "8": "cat > /tmp/ip_count.sh <<'EOF'\nawk '{print $1}' \"$1\" | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n | uniq -c\nEOF\nbash /tmp/ip_count.sh /srv/lab/access.log\n\n# -t. 로 . 를 구분자로 삼고 -k1,1n -k2,2n ... 으로 칸마다 숫자 비교한다(문자 정렬은 10.0.0.10 을 10.0.0.9 앞에 둔다). sort -V 도 같은 결과를 낸다. uniq -c 는 이웃한 같은 줄만 세므로 정렬이 먼저다"
+  }
+}
