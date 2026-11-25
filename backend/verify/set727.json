@@ -1,0 +1,13 @@
+{
+  "setId": 727,
+  "answers": {
+    "1": "mariadb -e 'CREATE DATABASE shop_new'\nsed 's/DEFINER=`olduser`@`%`//' /srv/migrate/legacy_shop.sql | mariadb shop_new\nmariadb shop_new -e 'SELECT * FROM v_gold; CALL p_count(); SELECT f_label(\"abc\")'",
+    "2": "mariadb -e 'SET GLOBAL max_allowed_packet = 67108864; CREATE DATABASE shop_restored'\nmariadb shop_restored < /srv/restore/docs.sql\nmariadb -N shop_restored -e 'SELECT id, LENGTH(body) FROM docs'",
+    "3": "sh /opt/nightly/heartbeat.sh   # 2006 오류\nmariadb -N -e \"SHOW VARIABLES LIKE '%timeout%'\"\nmariadb -e 'SET GLOBAL wait_timeout = 600'\nsh /opt/nightly/heartbeat.sh   # recorded",
+    "4": "mv /var/log/mysql/slow-query.log /var/log/mysql/archive/slow-202611.log\nmariadb -e 'FLUSH SLOW LOGS'\nls -l /var/log/mysql /var/log/mysql/archive",
+    "5": "mariadb -e \"INSTALL SONAME 'server_audit'\"\nmariadb -e \"SET GLOBAL server_audit_events='CONNECT'\"\nmariadb -e \"SET GLOBAL server_audit_file_path='/var/log/mysql/audit.log'\"\nmariadb -e 'SET GLOBAL server_audit_logging=ON'\nmariadb -uprobe -e 'SELECT 1'; cat /var/log/mysql/audit.log",
+    "6": "mariadb -e \"ALTER USER 'svc'@'localhost' PASSWORD EXPIRE NEVER\"\nmariadb -e 'SET GLOBAL default_password_lifetime = 90'\nmariadb -usvc -pSvc_pw_4 -e 'SELECT 1'      # 되어야 함\nmariadb -ualice -pAlice_pw_1 -e 'SELECT 1'   # ERROR 1820",
+    "7": "mariadb -N -e \"SELECT event_name, event_definition FROM information_schema.events WHERE event_schema='shop'\"\nmariadb -e 'ALTER EVENT shop.ev_ops_03 DISABLE'\nmariadb -e 'SHOW EVENTS FROM shop'",
+    "8": "mariadb -N -e \"SELECT CONCAT('ALTER TABLE \\`',table_schema,'\\`.\\`',table_name,'\\` ENGINE=InnoDB;') FROM information_schema.tables WHERE engine='MyISAM' AND table_schema NOT IN ('mysql','information_schema','performance_schema','sys')\" > /tmp/conv.sql\ncat /tmp/conv.sql\nmariadb < /tmp/conv.sql\nmariadb -N -e \"SELECT table_schema, table_name, engine FROM information_schema.tables WHERE table_schema IN ('shop','crm','inventory')\""
+  }
+}
