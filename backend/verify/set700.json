@@ -1,0 +1,13 @@
+{
+  "setId": 700,
+  "answers": {
+    "1": "cd /srv/lab/logs\nsed -s -n '$p' *.log > /tmp/last.txt\ncat /tmp/last.txt\n\n# sed -s 는 파일마다 따로 줄 번호/마지막 줄을 센다(없으면 전체의 마지막 한 줄). tail -q -n 1 *.log 는 머리글은 없애지만 b.log 처럼 줄바꿈 없이 끝난 파일 뒤에 다음 출력이 붙는다. awk 나 for 반복으로도 가능",
+    "2": "find /srv/lab -samefile /srv/lab/store/blob-7f3a.bin > /tmp/names.txt\ncat /tmp/names.txt\n\n# 같은 방법: find /srv/lab -inum $(stat -c %i /srv/lab/store/blob-7f3a.bin). 하드 링크는 이름만 여럿인 하나의 파일이라 이름 하나를 지워도 나머지로 읽힌다",
+    "3": "find /srv/lab/exports -type f -newermt 2026-11-01 ! -newermt 2026-12-01 > /tmp/nov.txt\ncat /tmp/nov.txt\n\n# -newermt 날짜 는 \"그 시각보다 나중에 수정\". 시작은 -newermt 2026-11-01, 끝은 ! -newermt 2026-12-01(12월 1일 0시 이전). 폴더는 만들 때마다 수정 시각이 바뀌므로 -type f 로 거른다",
+    "4": "cat -A /srv/lab/deploy.yaml\nexpand -t 2 /srv/lab/deploy.yaml > /tmp/deploy.new && mv /tmp/deploy.new /srv/lab/deploy.yaml\ncat -A /srv/lab/deploy.yaml\n\n# expand -t 2 는 탭을 2칸 간격의 칸 맞춤으로 늘린다. sed -i 's/\\t/  /g' 도 같은 결과(앞쪽 탭만 있을 때). cat -A 에서 탭은 ^I 로 보인다",
+    "5": "cat > /tmp/number.sh <<'EOF'\nnl -b a -n rz -w 4 -s ': '\nEOF\nbash /tmp/number.sh < /srv/lab/steps.txt\n\n# nl 은 기본이 -b t(내용 있는 줄만). -b a 로 모든 줄, -n rz 로 0 채운 오른쪽 정렬, -w 4 로 너비, -s 로 번호 뒤 구분 문자열. awk '{printf \"%04d: %s\\n\", NR, $0}' 도 같은 결과",
+    "6": "cd /srv/lab/fw\ncmp -l good.bin flashed.bin | awk '{print $1}' > /tmp/diffpos.txt\ncat /tmp/diffpos.txt\n\n# cmp -l 은 \"위치(10진, 1부터) 원본값(8진) 비교값(8진)\" 을 달라진 바이트마다 한 줄씩 낸다. 옵션 없이 cmp 만 하면 첫 차이 한 곳만 말한다",
+    "7": "# 7200 = 0x1C20 → 리틀 엔디언 바이트 20 1c 00 00 (8진 040 034 000 000)\nprintf '\\040\\034\\000\\000' | dd of=/srv/lab/hdr.bin bs=1 seek=12 conv=notrunc\nxxd /srv/lab/hdr.bin | head -2\n\n# conv=notrunc 가 없으면 dd 가 쓴 자리 뒤를 모두 잘라 16바이트짜리 파일이 된다. seek 의 단위는 bs 라서 bs=1 이면 바이트 위치다",
+    "8": "cat > /tmp/watch.sh <<'EOF'\ntail -F /srv/lab/app.log\nEOF\ntimeout 5 bash /tmp/watch.sh\n\n# tail -f 는 열린 파일을 따라가서 회전 뒤에는 app.log.1 에 머문다. -F(= --follow=name --retry)는 이름으로 다시 열고, 파일이 잠깐 없어도 기다린다"
+  }
+}
