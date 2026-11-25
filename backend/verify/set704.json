@@ -1,0 +1,13 @@
+{
+  "setId": 704,
+  "answers": {
+    "1": "cd /tmp/proj\ngit worktree list\ngit worktree repair /tmp/wt-b\ngit worktree list\ngit worktree prune --dry-run -v\n\n# repair 는 옮겨진 폴더를 경로로 알려 주면 양쪽 기록을 새 위치로 고친다. 폴더 안에서 git worktree repair 만 쳐도 된다. 옛 경로로 mv 해서 되돌리는 것은 \"새 위치로 쓰기\"가 아니다",
+    "2": "cd /tmp/app\ngit push --recurse-submodules=on-demand origin main\n\n# on-demand 는 부모가 가리키는 서브모듈 커밋이 원격에 없으면 서브모듈 쪽을 먼저 push 한다. 손으로 하려면 cd lib && git push, 그다음 부모 push 순서다",
+    "3": "cd /tmp/app\ngit submodule set-branch --branch release lib\ngit submodule update --remote lib\ngit add .gitmodules lib\ngit commit -m 'lib 를 release 최신으로'\ngit submodule status\n\n# 브랜치를 안 적어 두면 update --remote 는 원격의 기본 브랜치(main)로 간다. set-branch 는 .gitmodules 의 branch 항목을 고친다",
+    "4": "cd /tmp/leak\nexport FILTER_BRANCH_SQUELCH_WARNING=1\ngit filter-branch -f --index-filter 'git rm -q --cached --ignore-unmatch config.env' --tag-name-filter cat -- --all\nrm -rf .git/refs/original\ngit rev-list --all -- config.env | wc -l   # 0\n\n# 주석 태그는 --tag-name-filter cat 이 없으면 옛 커밋을 계속 가리킨다(가벼운 태그는 --all 로 따라온다). filter-branch 는 refs/original/ 아래에 백업을 두므로 지우기 전에는 옛 이력이 --all 에 보인다",
+    "5": "cd /tmp/api-only\nFILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch --subdirectory-filter services/api -- --all\ngit log --oneline\nls\n\n# git subtree split --prefix=services/api -b 새브랜치 도 같은 이력을 만든다(원본에서 하면 원본에 브랜치만 늘어난다). 복제본에서 하는 이유는 원본을 보호하기 위해서다",
+    "6": "cd /tmp/ex\ngit rebase -x 'sh test.sh' base       # 깨지는 커밋에서 멈춘다 (3번째)\ngit rebase --abort\ngit log --oneline base..feature\nGIT_SEQUENCE_EDITOR=\"sed -i '4s/^pick/fixup/'\" git rebase -i base   # 4번째(고치는 커밋)를 3번째에 합친다\ngit rebase -x 'sh test.sh' base       # 이제 끝까지 통과\n\n# 깨진 커밋 바로 뒤에서 고치는 커밋은 fixup 으로 합쳐 처음부터 안 깨진 것처럼 만든다",
+    "7": "cd /tmp/ch\ngit cherry -v main feature\ngit cherry -v main feature | grep '^+' | cut -d' ' -f3- > /tmp/unmerged.txt\ncat /tmp/unmerged.txt\n\n# git log --cherry-pick --right-only --format=%s main...feature 도 같은 결과다. + 는 main 에 같은 패치가 없음, - 는 이미 있음",
+    "8": "cd /tmp/host\ngit submodule absorbgitdirs vendor/util\ncat vendor/util/.git\ngit -C vendor/util log --oneline\n\n# 이 상태가 일반적인 submodule update 로 받은 서브모듈의 모양이다. .git 이 폴더로 남아 있으면 부모에서 폴더를 지울 때 로컬 커밋이 같이 사라진다"
+  }
+}
