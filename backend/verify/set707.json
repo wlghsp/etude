@@ -1,0 +1,13 @@
+{
+  "setId": 707,
+  "answers": {
+    "1": "for u in app report; do\n  mariadb -N -e \"SHOW CREATE USER '$u'@'localhost'; SHOW GRANTS FOR '$u'@'localhost'\" | sed 's/$/;/'\ndone > /tmp/accounts.sql\ncat /tmp/accounts.sql",
+    "2": "mariadb-dump --no-data --routines shop > /tmp/schema.sql\ngrep -c '^INSERT INTO' /tmp/schema.sql   # 0\ngrep -E 'PROCEDURE|FUNCTION|TRIGGER|VIEW' /tmp/schema.sql | head",
+    "3": "cd /srv/backup\nfor f in shop-*.sql.gz; do\n  if gzip -t $f 2>/dev/null && zcat $f | tail -1 | grep -q 'Dump completed'; then echo ok $f; else echo BAD $f; fi\ndone\nmariadb -e 'CREATE DATABASE shop_restored'\nzcat /srv/backup/shop-20261120.sql.gz | mariadb shop_restored",
+    "4": "mariadb -e \"SET GLOBAL log_output='TABLE'; SET GLOBAL general_log=ON\"\nsleep 4\nmariadb -e \"SET GLOBAL general_log=OFF\"\nmariadb -N -e \"SELECT user_host, argument FROM mysql.general_log WHERE argument LIKE 'SELECT%' LIMIT 4\"\nmariadb -N -e \"SELECT argument FROM mysql.general_log WHERE user_host LIKE 'batch[%' AND argument LIKE 'SELECT%' LIMIT 1\" | sed 's/.*shop[.]//; s/;.*//' > /tmp/batch_table.txt\ncat /tmp/batch_table.txt",
+    "5": "mariadb -e \"CREATE EVENT shop.purge_old ON SCHEDULE EVERY 1 DAY DO DELETE FROM shop.user_sessions WHERE last_seen < NOW() - INTERVAL 30 DAY\"\nmariadb -e \"SET GLOBAL event_scheduler = ON\"\nmariadb -e \"SELECT event_name, status, interval_value, interval_field FROM information_schema.events; SHOW VARIABLES LIKE 'event_scheduler'\"",
+    "6": "cat > /tmp/volatile.sql <<'EOF'\nSELECT variable_name FROM information_schema.system_variables WHERE global_value_origin = 'SQL' ORDER BY 1;\nEOF\nmariadb -N < /tmp/volatile.sql",
+    "7": "mariadb -N -e 'SELECT @@global.sql_mode'    # 지금은 비어 있다\nmariadb -e \"SET GLOBAL sql_mode = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'\"\nmariadb shop -e \"INSERT INTO profiles (name, age) VALUES ('abcdefghijklmnopqrstuvwxyz', 20)\"   # ERROR 1406",
+    "8": "mariadb -e \"ALTER USER 'vendor'@'localhost' ACCOUNT LOCK\"\nmariadb -e \"KILL USER 'vendor'@'localhost'\"\nmariadb -uvendor -pVendor_pw_5 -e 'select 1'   # ERROR 4151: this account is locked\nmariadb -e \"SHOW GRANTS FOR 'vendor'@'localhost'\""
+  }
+}
