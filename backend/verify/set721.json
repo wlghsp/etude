@@ -1,0 +1,13 @@
+{
+  "setId": 721,
+  "answers": {
+    "1": "cd /tmp/app\ngit merge feature-a            # Failed to merge submodule lib\ngit status --short           # UU lib\ncd lib\ngit merge $(git -C /tmp/app rev-parse feature-a:lib)   # A 와 B 를 서브모듈 안에서 병합\ncd ..\ngit add lib\ngit commit --no-edit\n\n# 부모는 서브모듈을 커밋 해시 하나로만 기억한다. 서로 후손이 아니면 git 이 고를 수 없어 멈춘다. 한쪽 후손이면 자동으로 앞선 쪽으로 빨리 감기한다",
+    "2": "cd /tmp/suite\ngit submodule foreach -q 'git describe --tags --exact-match HEAD >/dev/null 2>&1 || echo $sm_path' > /tmp/untagged.txt\ncat /tmp/untagged.txt\n\n# foreach 는 서브모듈 폴더마다 명령을 실행하고 $sm_path 같은 변수를 준다. describe --exact-match 는 태그와 정확히 같을 때만 성공하고, --tags 가 없으면 가벼운 태그를 못 본다",
+    "3": "cd /tmp/app\ngit config submodule.recurse true\ngit pull\ncat lib/lib.txt\ngit submodule status\n\n# submodule.recurse 를 켜면 pull·checkout·fetch·reset 등이 서브모듈까지 함께 처리한다. 켜지 않으면 pull 뒤에 git submodule update 를 따로 해야 한다",
+    "4": "cd /tmp/app\ngit diff --submodule=log HEAD~1 HEAD      # 훑어보기용. 병합 안쪽 커밋은 빠질 수 있다\nold=$(git rev-parse HEAD~1:lib); new=$(git rev-parse HEAD:lib)\ngit -C lib log --no-merges --format=%s $old..$new > /tmp/incoming.txt\ncat /tmp/incoming.txt\n\n# 부모는 서브모듈을 해시로만 기억하므로, 안에서 old..new 범위를 log 로 보는 것이 곧 이번 갱신의 내용이다",
+    "5": "cd /tmp/me\ngit fetch\ngit rebase                       # 인자 없이: 이 브랜치의 업스트림(origin/main)의 옛 위치(fork-point)를 reflog 로 찾아 내 커밋만 옮긴다\ngit log --oneline\n\n# 또는 git rebase --onto origin/main <옛 main 끝 해시>. git rebase origin/main 처럼 업스트림을 직접 적으면 fork-point 를 쓰지 않아 지워진 커밋이 되살아난다",
+    "6": "cd /tmp/proj\ngit switch feature\ngit rebase -X theirs main\ngit show HEAD:app.conf\ngit log --oneline\n\n# rebase 는 main 위에 내 커밋을 한 개씩 다시 얹는 일이라, 그때 'theirs'(얹히는 쪽)가 내 커밋이다. -X theirs 는 충돌한 덩어리만 내 쪽을 고르고 겹치지 않는 변경(level=warn)은 둘 다 받는다. -X ours 는 main 쪽을 고른다",
+    "7": "cd /tmp/proj\ngit status | head -5\nGIT_SEQUENCE_EDITOR=\"sed -i 's/^pick \\(.*debug\\)/drop \\1/'\" git rebase --edit-todo\ngit rebase --continue\ngit log --oneline\n\n# 손으로는 git rebase --edit-todo 로 편집기를 열어 debug 줄의 pick 을 drop 으로 바꾸거나 줄을 지운 뒤 저장한다(vi: :wq). 처음부터 다시 하려면 --abort 후 새로 시작해도 된다",
+    "8": "cd /tmp/proj\ngit worktree add /tmp/rel-v1 v1.0\ngit worktree add --detach /tmp/rel-v2 v2.0\ngit worktree list\ngit diff --name-only v1.0 v2.0 > /tmp/changed.txt\ncat /tmp/changed.txt\n\n# 태그를 주면 detached HEAD 로 열려 브랜치가 늘지 않는다(--detach 를 명시해도 같다). 다 보고 나면 git worktree remove /tmp/rel-v1 처럼 정리한다"
+  }
+}
