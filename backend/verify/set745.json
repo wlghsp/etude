@@ -1,0 +1,13 @@
+{
+  "setId": 745,
+  "answers": {
+    "1": "cd /tmp/work/q1\ncat compose.yaml\ndocker compose --profile diag up -d\ndocker compose --profile diag config --services > /tmp/q1.txt\ncat /tmp/q1.txt\ndocker compose ps\n\n# profiles 가 적힌 서비스는 그 프로파일을 켜야만 대상이 된다. 켜는 법: --profile 이름, 또는 COMPOSE_PROFILES=이름 (config 도 같은 규칙으로 목록을 만든다)",
+    "2": "cd /tmp/work/q2\ncat want.txt\nGREETING=$(cat want.txt) docker compose config | grep GREETING\nGREETING=$(cat want.txt) docker compose up -d\ndocker compose exec app printenv GREETING\n\n# ${변수} 를 채울 때 쉘에 이미 있는 환경 변수가 .env 보다 우선한다. 설정이 바뀐 서비스는 up -d 때 컨테이너가 새로 만들어진다. (대안: --env-file 로 다른 파일을 읽게 해도 된다)",
+    "3": "cd /tmp/work/q3\ncat app.env\ndocker compose config | grep -A4 environment\nsed -i '/LEVEL: info/d' compose.yaml\ndocker compose up -d\ndocker compose exec app sh -c 'echo $LEVEL $EXTRA'\n\n# environment 에 적은 값이 env_file 의 값보다 우선한다. 겹친 LEVEL 줄을 environment 에서 지우면 app.env 의 값이 들어온다",
+    "4": "cd /tmp/work/q4\ndocker compose up -d --scale web=3     # 경고와 오류를 읽는다\nsed -i '/container_name/d' compose.yaml\nsed -i 's/8080:80/8080-8082:80/' compose.yaml\ndocker compose up -d --scale web=3\ndocker compose ps\n\n# 같은 이름·같은 호스트 포트는 컨테이너 한 개만 쓸 수 있어 늘릴 수 없다. container_name 을 지우고 호스트 포트는 범위(또는 컨테이너 쪽 포트만)로 바꾼다",
+    "5": "cd /tmp/work/q5\ncat ticket.txt\ndocker compose run --rm report sh -c \"echo $(cat ticket.txt) > /out/result.txt\"\ndocker ps -a\n\n# run 은 서비스 정의(볼륨·환경 변수·네트워크)를 그대로 쓰는 새 컨테이너를 만든다. 서비스 이름 뒤에 명령을 쓰면 command 를 대체하고, --rm 이면 끝난 뒤 컨테이너가 지워진다",
+    "6": "cd /tmp/work/q6\ndocker compose logs app\nsed -i 's/^      - migrate$/      migrate:\\n        condition: service_completed_successfully/' compose.yaml\ndocker compose down -v\ndocker compose up -d\ndocker compose logs app\n\n# 짧은 depends_on 은 migrate 컨테이너가 시작되기만 기다린다. condition: service_completed_successfully 는 migrate 가 종료 코드 0 으로 끝날 때까지 app 을 기다리게 한다(실패하면 app 은 시작되지 않는다)",
+    "7": "cd /tmp/work/q7\ndocker compose ps -a                                  # api 가 Exited (숫자)\ndocker compose ps -a --format '{{.ExitCode}}' --filter status=exited\ndocker compose logs api                               # unknown MODE: stagng\ndocker compose ps -a --format '{{.Service}} {{.ExitCode}}' | grep '^api ' | cut -d' ' -f2 > /tmp/q7.txt\nsed -i 's/stagng/staging/' compose.yaml\ndocker compose up -d\ndocker compose ps\n\n# up -d 는 설정이 달라진 api 만 다시 만든다. down 후 up 을 하면 db 컨테이너도 새로 만들어져 안의 파일을 잃는다",
+    "8": "cd /tmp/work/q8/blue/app\nsed -i '1i name: blue-app' compose.yaml\ndocker compose up -d\ncd /tmp/work/q8/green/app\necho 'COMPOSE_PROJECT_NAME=green-app' > .env\ndocker compose up -d\ndocker compose ls\n\n# 프로젝트 이름은 compose.yaml 의 name: 이나 .env 의 COMPOSE_PROJECT_NAME 으로 폴더 이름 대신 정할 수 있다. 이름이 다르면 컨테이너·네트워크 이름이 달라져 서로 덮어쓰지 않는다"
+  }
+}
