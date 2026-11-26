@@ -178,6 +178,16 @@ UNIT_ORDER.update({
     69: [466, 467, 468, 469, 470, 471, 472, 616, 760],
 })
 
+# 17회차 실습 세트(761~764·766~768)도 단원 끝에 (2026-11-26)
+UNIT_ORDER.update({
+    4: [10, 24, 123, 16, 75, 124, 549, 27, 548, 32, 534, 535, 536, 537, 28, 762],
+    8: [108, 37, 25, 348, 422, 80, 489, 13, 122, 512, 26, 764],
+    9: [23, 31, 29, 227, 230, 233, 339, 345, 423, 425, 629, 630, 633, 763],
+    13: [51, 63, 70, 72, 84, 92, 98, 766],
+    20: [158, 332, 507, 524, 559, 402, 403, 665, 707, 727, 768],
+    25: [88, 767],
+    59: [426, 542, 427, 543, 428, 429, 432, 433, 550, 540, 541, 517, 681, 711, 729, 761],
+})
 
 def q(sql):
     r = subprocess.run(['docker', 'exec', 'etude-db', 'mariadb', '-h127.0.0.1', '-uroot', '-proot', '-N', '--raw', '-e', sql, 'etude'],
@@ -188,7 +198,9 @@ def q(sql):
 
 
 rows = q("SELECT q.id, q.category, IFNULL(q.unit_id,0), IFNULL(u.display_order,999999), q.display_order FROM quest_set q LEFT JOIN unit u ON u.id=q.unit_id")
-sets = {int(i): dict(cat=c, unit=int(un), uord=int(uo), order=int(o)) for i, c, un, uo, o in rows}
+# 로컬 DB 에 미리보기로만 들어가 있고 커밋하지 않은 세트는 재배치에서 뺀다 (운영에 없는 세트가 순서 계산을 흔들지 않게)
+LOCAL_ONLY = {765}  # 중단한 Git 세트 미리보기 (2026-11-26)
+sets = {int(i): dict(cat=c, unit=int(un), uord=int(uo), order=int(o)) for i, c, un, uo, o in rows if int(i) not in LOCAL_ONLY}
 for sid, un in UNIT_MOVE.items():
     sets[sid]['unit'] = un
     sets[sid]['uord'] = int(q(f"SELECT display_order FROM unit WHERE id={un}")[0][0])
