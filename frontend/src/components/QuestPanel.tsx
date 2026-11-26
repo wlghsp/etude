@@ -363,7 +363,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         <OrderQuestion cards={quest.choices} seed={quest.id} value={picks as number[]} onChange={changePicks} results={pickResults} locked={result === true || loading} renderText={(t) => <RichText text={resolve(t)} />} />
                     )}
                     {isFill && quest.choices && quest.template && (
-                        <FillQuestion template={quest.template} chips={quest.choices} value={picks} onChange={changePicks} results={pickResults} locked={result === true || loading} />
+                        <FillQuestion template={quest.template} chips={quest.choices} seed={quest.id} value={picks} onChange={changePicks} results={pickResults} locked={result === true || loading} />
                     )}
 
                     {allDone && result !== true && (

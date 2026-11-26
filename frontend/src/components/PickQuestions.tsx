@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { cardOrder } from '../cardOrder'
+import { cardOrder, shownChips } from '../cardOrder'
 
 // 순서 맞추기·빈칸 채우기: 누르기만으로 풀 수 있다 (끌기 없이도 되고 키보드로도 된다). 정답은 서버만 안다. docs/specs/spec_question_types.md
 // 카드·칩은 `백틱`(코드)과 **굵게** 표기를 쓸 수 있도록 부모가 넘긴 renderText 로 그린다.
@@ -86,14 +86,15 @@ export function OrderQuestion({ cards, seed, value, onChange, results, locked, r
 
 interface FillProps {
     template: string // 빈칸이 {0}, {1} … 로 표시된 명령 줄
-    chips: string[]
+    chips: string[] // 저장된 칩 (정답 칩이 맨 앞인 문제가 대부분이라 보기는 seed 로 섞어 보인다)
+    seed: number // 보기를 섞는 씨앗 (문제 id). 같은 문제는 늘 같은 순서
     value: Array<number | null> // 빈칸마다 고른 칩 번호 (아직이면 null)
     onChange: (next: Array<number | null>) => void
     results: boolean[] | null
     locked: boolean
 }
 
-export function FillQuestion({ template, chips, value, onChange, results, locked }: FillProps) {
+export function FillQuestion({ template, chips, seed, value, onChange, results, locked }: FillProps) {
     const used = value.filter((v): v is number => v !== null)
     const place = (chip: number) => {
         const slot = value.indexOf(null)
@@ -120,13 +121,13 @@ export function FillQuestion({ template, chips, value, onChange, results, locked
                 })}
             </pre>
             <div aria-label="보기 칩" className="flex flex-wrap gap-2">
-                {chips.map((c, i) => (
+                {shownChips(chips, seed).map(({ index: i, text }) => (
                     <button
                         key={i}
                         onClick={() => place(i)}
                         disabled={locked || used.includes(i) || !value.includes(null)}
                         className="rounded-full border border-outline-variant bg-surface-container-high px-4 py-1.5 font-mono text-code-sm text-on-surface shadow-[0_3px_0_0_rgba(0,0,0,0.3)] hover:border-info/60 active:translate-y-[2px] active:shadow-none transition-all disabled:opacity-35 disabled:shadow-none"
-                    >{c}</button>
+                    >{text}</button>
                 ))}
             </div>
         </div>
