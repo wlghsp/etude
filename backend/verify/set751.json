@@ -1,0 +1,11 @@
+{
+  "setId": 751,
+  "answers": {
+    "1": "cd /srv/repo\ngit rm -r -q --cached dist .env\ngit status --short\n\n# git reset -- .env dist 도 같은 일을 한다. git restore --staged 는 HEAD 를 찾지 못해 'could not resolve HEAD' 로 실패한다",
+    "2": "cd /srv/repo\ngit reflog -3        # HEAD@{1} 이 amend 하기 전 커밋\ngit reset HEAD@{1}  # 기본 --mixed: 커밋과 스테이징만 되돌리고 작업 폴더는 그대로\ngit status --short\n\n# --soft 로 하면 두 파일이 스테이징에 남는다. --hard 는 settings.cfg 의 수정을 버리므로 안 된다",
+    "3": "cd /srv/repo\ngit stash list\ngit restore --source='stash@{1}' -- b.txt   # 목록에서 '검색 작업' 은 stash@{1}\ngit status --short\n\n# git checkout 'stash@{1}' -- b.txt 도 같다(스테이징까지 함께 바뀐다). 보관함은 그대로 남는다",
+    "4": "cd /srv/repo\ngit restore --source=release-1 -- config\nls -A config\ngit status --short\n\n# git checkout release-1 -- config 는 cache.conf 를 지우지 않는다. 그 경우 git rm -f config/cache.conf 로 따로 지워야 한다",
+    "5": "cd /srv/repo\ngit status --short        # UU f\ngit stash list           # 보관함은 아직 남아 있다\ngit reset --hard HEAD    # 충돌 상태를 버리고 현재 커밋 모습으로\ngit status --short\ngit stash list\n\n# git restore --source=HEAD --staged --worktree -- f 도 같다. git stash drop 을 하면 보관함이 사라지므로 안 된다",
+    "6": "cd /srv/site\ngit clean -ndx -e .env.local > /tmp/clean-preview.txt   # 미리보기 저장: 'Would skip repository libs/shared' 도 보인다\ngit clean -fdx -e .env.local     # 실제로 지움\ngit status --short --ignored\n\n# -x: 무시된 파일까지 / -e: 지울 대상에서 뺄 패턴 / -d: 폴더까지. -f 를 두 번(-ff) 주면 libs/shared 같은 다른 저장소까지 지워지므로 한 번만 쓴다"
+  }
+}
