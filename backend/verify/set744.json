@@ -1,0 +1,13 @@
+{
+  "setId": 744,
+  "answers": {
+    "1": "cd /tmp/work/q1\ncat > Dockerfile <<'EOF'\nFROM alpine:3.19\nWORKDIR /app\nCOPY requirements.txt /app/\nRUN sort requirements.txt > /opt/deps.list && cat /proc/sys/kernel/random/uuid > /opt/deps.id\nCOPY . /app\nCMD [\"sh\", \"/app/main.sh\"]\nEOF\ndocker build -t shop:1 .\nsed -i 's/v1/v2/' main.sh\ndocker build -t shop:2 .\ndocker run --rm --entrypoint cat shop:1 /opt/deps.id\ndocker run --rm --entrypoint cat shop:2 /opt/deps.id\n\n# 의존성 목록만 먼저 복사해 설치하고, 소스는 그 뒤에 복사한다. main.sh 만 바뀌면 설치 단계는 CACHED 로 재사용된다",
+    "2": "cd /tmp/work/q2\ncat .dockerignore\necho '**/*.log' > .dockerignore\ndocker build -t t2 .\ndocker run --rm --entrypoint find t2 /app -type f\n\n# *.log 는 빌드 폴더 바로 아래의 .log 만 맞춘다. **/ 를 붙이면 어느 깊이의 폴더에 있든 .log 파일을 제외한다",
+    "3": "cd /tmp/work/q3\ncat > entrypoint.sh <<'EOF'\n#!/bin/sh\necho \"[init] ready\"\nexec \"$@\"\nEOF\ndocker build -t t3 .\ndocker run --rm t3\ndocker run --rm t3 echo hi\ndocker run --rm t3 cat /proc/1/comm\n\n# exec \"$@\" 는 스크립트 프로세스를 받은 명령으로 바꾼다. 그래서 그 명령이 PID 1 이 된다",
+    "4": "docker history --no-trunc portal:1\n# ARG DB_PASSWORD=... 줄과 RUN 줄에 값이 그대로 보인다. 컨테이너를 실행해 env 를 봐도 안 보이는 값이다\ndocker history --no-trunc --format '{{.CreatedBy}}' portal:1 | sed -n 's/^ARG DB_PASSWORD=//p' > /tmp/q4.txt\ncat /tmp/q4.txt\n\ncd /tmp/work/q4\ncat > Dockerfile <<'EOF'\nFROM alpine:3.19\nRUN echo 'db user: app' > /etc/db.conf\nCMD [\"sh\", \"-c\", \"echo db-password=$DB_PASSWORD\"]\nEOF\ndocker build -t portal:2 .\ndocker run --rm -e DB_PASSWORD=abc portal:2\n\n# ARG 값은 실행 중 환경에는 없지만 docker history 에는 남는다. 비밀은 빌드 인자가 아니라 실행할 때 -e 로 넘긴다",
+    "5": "mkdir -p /tmp/transfer\ndocker save svc/api:1.0 svc/worker:1.0 | gzip > /tmp/transfer/bundle.tar.gz\nls -l /tmp/transfer\ngunzip -c /tmp/transfer/bundle.tar.gz | tar -tf - | head\n\n# docker save 는 이미지 이름을 여러 개 받아 하나의 tar 로 만든다. gzip 으로 압축하면 전송량이 줄어든다",
+    "6": "docker load -i /tmp/incoming/report.tar | tee /tmp/load.out\n# Loaded image ID: sha256:... (이름 없이 ID 만 불러와진다)\nID=$(sed 's/.*ID: //' /tmp/load.out)\ndocker images -a\ndocker tag $ID svc/report:3.1\ndocker run --rm svc/report:3.1\n\n# 이미지 ID 로 save 한 파일에는 이름·태그가 없다. load 하면 ID 만 생기므로 docker tag 로 이름을 붙인다",
+    "7": "cd /tmp/work/q7\nD=$(docker image inspect -f '{{index .RepoDigests 0}}' alpine:3.19)\necho $D\nsed -i \"s#^FROM .*#FROM $D#\" Dockerfile\ncat Dockerfile\ndocker build -t pinned:1 .\ndocker run --rm pinned:1\n\n# FROM 이름@sha256:지문 은 태그가 옮겨 가도 같은 내용만 받는다",
+    "8": "docker images --filter label=lifecycle=scratch\ndocker image prune -a -f --filter label=lifecycle=scratch\ndocker images\n\n# 라벨 필터는 값이 정확히 같은 것만 고른다 (scratch-old 는 제외). prune -a 는 컨테이너가 쓰는 이미지는 건너뛰고, 이름이 둘인 이미지도 함께 지운다"
+  }
+}
