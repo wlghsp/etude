@@ -34,7 +34,7 @@ b.nt('캐시 폴더를 크기 제한 있는 메모리에 두기',
 b.nt('같은 이름 api 로 두 대를 번갈아 부르기',
      '`shop` 네트워크에서 `api-1` 과 `api-2`(둘 다 nginx, 응답 본문은 각자 자기 이름)가 실행 중입니다. 그런데 같은 네트워크의 다른 컨테이너가 `http://api` 로 부르면 **`api-1` 에게만** 갑니다. `api-2` 는 네트워크에 붙어 있기는 하지만 `api` 라는 이름이 없습니다.\n\n`http://api` 로 부를 때 **두 컨테이너가 번갈아** 응답하도록 고치세요. 컨테이너 이름(`api-1`, `api-2`)과 응답 내용은 그대로 두고, 둘 다 실행 중이어야 합니다.',
      '네트워크 안에서 컨테이너를 부르는 이름은 컨테이너 이름 말고도 따로 붙일 수 있고, 같은 이름을 여러 컨테이너에 붙이면 이름 조회 결과에 모두 나옵니다. 이미 연결된 컨테이너에 이름을 더 하려면 연결을 어떻게 다뤄야 할지 `docker network connect --help` 로 확인하세요.',
-     "docker network disconnect shop api-2\ndocker network connect --alias api shop api-2\ndocker run --rm --network shop alpine:3.19 nslookup api\n\n# 같은 별칭(alias)을 가진 컨테이너가 둘이면 내장 DNS 가 두 주소를 모두 돌려준다. 이미 연결된 상태에서는 별칭을 더할 수 없어 연결을 끊고 --alias 와 함께 다시 연결한다",
+     "docker network disconnect shop api-2\ndocker network connect --alias api shop api-2\ndocker run --rm --network shop alpine:3.19 nslookup api\n\n# 같은 별칭(alias)을 가진 컨테이너가 둘이면 내장 DNS 가 그 이름에 두 주소를 모두 돌려준다. 요청을 반복하면 두 컨테이너가 번갈아 응답하는 것을 볼 수 있다(DNS 가 균등 분배를 보장하는 것은 아니다). 이미 연결된 상태에서는 별칭을 더할 수 없어 연결을 끊고 --alias 와 함께 다시 연결한다",
      CLEAN + "docker network create shop >/dev/null; "
      "docker run -d --name api-1 --network shop --network-alias api nginx:alpine >/dev/null; "
      "docker run -d --name api-2 --network shop nginx:alpine >/dev/null; "
