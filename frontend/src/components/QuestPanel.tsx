@@ -8,6 +8,7 @@ import { ConfirmModal } from './ConfirmModal'
 import { markSoundAsked, playFail, playMilestone, playSuccess, setSoundEnabled, soundAsked, soundEnabled } from '../sound'
 import { gradeMilestones, STEP_SIZE } from './milestones'
 import { FillQuestion, OrderQuestion } from './PickQuestions'
+import type { GradeOrigin } from '../gradeOrigin'
 
 // `백틱`은 코드 모양으로, **별표 두 개**는 굵게 보여 준다 (명령어·파일 경로·값과 강조를 본문과 구분하기 위해).
 function RichText({ text }: { text: string }) {
@@ -71,7 +72,8 @@ interface Props {
     onNext: () => void
     onFinish: () => void
     onReset: () => void
-    onComplete: (index: number, record: QuestRecord) => void
+    // origin: 채점을 요청한 세트·세션. 응답이 늦게 와도 받는 쪽이 지금 세트·세션과 대조한다 (gradeOrigin.ts)
+    onComplete: (index: number, record: QuestRecord, origin: GradeOrigin) => void
     // 시간 제한 세트(시험형): 서버가 알려 준 제한과 마감 시각. 없으면 일반 세트. 마감되면 onExpire 를 부른다.
     run?: { limitSec: number; deadlineMs: number } | null
     onExpire?: () => void
@@ -166,6 +168,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     const steps = Math.ceil(total / STEP_SIZE) // 문제가 많은 세트는 10문제씩 단계로 나눠 보여 준다 (진행 막대의 간격, 단계 표시)
 
     const grade = async () => {
+        const origin: GradeOrigin = { setId, sessionId }
         setLoading(true)
         setGradeError(null)
         try {
@@ -180,7 +183,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                     setExplanation(data.explanation ?? null)
                     const seconds = timer.finish()
                     setFinalSeconds(seconds)
-                    onComplete(index, { seconds, hintUsed, solutionUsed: false, attempts: failedAttempts + 1 })
+                    onComplete(index, { seconds, hintUsed, solutionUsed: false, attempts: failedAttempts + 1 }, origin)
                 } else {
                     if (isChoice) {
                         setWrongChoices((prev) => new Set(prev).add(selected!))
@@ -198,7 +201,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                 offerSoundOnce()
                 const seconds = timer.finish()
                 setFinalSeconds(seconds)
-                onComplete(index, { seconds, hintUsed, solutionUsed, attempts: failedAttempts + 1 })
+                onComplete(index, { seconds, hintUsed, solutionUsed, attempts: failedAttempts + 1 }, origin)
             } else {
                 setFailedAttempts((n) => n + 1)
             }
@@ -329,7 +332,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                             {quest.choices.map((choice, i) => {
                                 const isWrong = wrongChoices.has(i)
                                 const isPicked = selected === i
-                                const locked = result === true
+                                const locked = result === true || loading // 채점 중에는 답을 바꾸지 못하게 잠근다
                                 return (
                                     <button
                                         key={i}
@@ -357,10 +360,10 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                     )}
 
                     {isOrder && quest.choices && (
-                        <OrderQuestion cards={quest.choices} seed={quest.id} value={picks as number[]} onChange={changePicks} results={pickResults} locked={result === true} renderText={(t) => <RichText text={resolve(t)} />} />
+                        <OrderQuestion cards={quest.choices} seed={quest.id} value={picks as number[]} onChange={changePicks} results={pickResults} locked={result === true || loading} renderText={(t) => <RichText text={resolve(t)} />} />
                     )}
                     {isFill && quest.choices && quest.template && (
-                        <FillQuestion template={quest.template} chips={quest.choices} value={picks} onChange={changePicks} results={pickResults} locked={result === true} />
+                        <FillQuestion template={quest.template} chips={quest.choices} value={picks} onChange={changePicks} results={pickResults} locked={result === true || loading} />
                     )}
 
                     {allDone && result !== true && (

@@ -3,6 +3,7 @@ import { Terminal, type TerminalStatus } from './components/Terminal'
 import { useTerminalFontSize } from './components/useTerminalFontSize'
 import { FeedbackButton } from './components/FeedbackButton'
 import { QuestPanel } from './components/QuestPanel'
+import { isSameGradeOrigin, type GradeOrigin } from './gradeOrigin'
 import { SetComplete, type QuestRecord } from './components/SetComplete'
 import { SetSelect } from './pages/SetSelect'
 import { Progress } from './pages/Progress'
@@ -89,6 +90,9 @@ function App() {
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const [xpGain, setXpGain] = useState<CompletionXp | null>(null)
   const [sessionId, setSessionId] = useState('')
+  // 지금 보고 있는 세트·세션. 늦게 도착한 채점 응답이 이 값과 같을 때만 완료로 반영한다
+  const currentOrigin = useRef<GradeOrigin>({ setId: null, sessionId: '' })
+  currentOrigin.current = { setId: selectedSetId, sessionId }
   const [resetKey, setResetKey] = useState(0)
   const termFont = useTerminalFontSize()
   const [terminalStatus, setTerminalStatus] = useState<TerminalStatus>('connecting')
@@ -163,6 +167,8 @@ function App() {
   }, [])
   
   useEffect(() => {
+    // 세트를 새로 열면 새 세션이 정해질 때까지 세션을 비운다. 그 사이 이전 세션의 늦은 채점 응답이 반영되지 않게 한다 (gradeOrigin.ts)
+    setSessionId('')
     if (selectedSetId === null) return
     let cancelled = false
     fetchQuests(selectedSetId)
@@ -375,7 +381,9 @@ function App() {
               onExpire={handleExpire}
               combo={combo}
               onReset={() => setResetKey(k => k + 1)}
-              onComplete={(i, record) => {
+              onComplete={(i, record, origin) => {
+                // 응답을 기다리는 사이 다른 세트를 열거나 세트를 나갔다 다시 열어 세션이 바뀌었으면 늦게 온 결과를 반영하지 않는다
+                if (!isSameGradeOrigin(origin, currentOrigin.current)) return
                 setCompletedIndices(prev => new Set(prev).add(i))
                 setRecords(prev => ({ ...prev, [i]: record }))
                 setCombo(c => (record.attempts === 1 ? c + 1 : 0))
