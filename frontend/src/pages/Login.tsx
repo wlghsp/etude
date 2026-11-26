@@ -116,7 +116,7 @@ export function Login({ onLogin }: Props) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-lg bg-gradient-to-r from-info to-primary text-white font-sans text-body-md font-semibold shadow-[0_6px_20px_rgba(96,165,250,0.25)] flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50"
+              className="w-full py-3 rounded-lg bg-gradient-to-r from-blue-600 to-violet-600 text-white font-sans text-body-md font-semibold shadow-[0_6px_20px_rgba(96,165,250,0.25)] flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50"
             >
               <span>{loading ? '로그인 중...' : '로그인'}</span>
               {!loading && <span className="material-symbols-outlined text-[18px]">arrow_forward</span>}

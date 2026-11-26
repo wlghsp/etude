@@ -163,21 +163,20 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                         )}
                         {/* 세트 목록이 오기 전에는 nextSet 이 비어 "모두 끝냈어요"가 잠깐 보이므로, 목록이 온 뒤에만 그린다 */}
                         {stats && sets.length > 0 && (heroSet ? (
-                            <section aria-label="다음 세트" className="relative overflow-hidden rounded-3xl border border-info/30 bg-gradient-to-br from-info/25 via-primary/15 to-transparent px-6 py-6 md:px-8">
-                                <div className="flex flex-col md:flex-row md:items-center gap-5">
-                                    <Logo size={64} className="shrink-0 drop-shadow-[0_0_18px_rgba(129,140,248,0.5)]" />
+                            <section aria-label="다음 세트" className="relative overflow-hidden rounded-3xl border border-outline-variant bg-gradient-to-br from-info/15 via-primary/10 to-transparent px-5 py-5 md:px-8 md:py-6">
+                                {/* 강조색은 시작 버튼 하나로 모으고, 보상(첫 완료 XP)만 금색으로 남긴다. 버튼은 흰 글자 대비 4.5:1 이상인 진한 파랑→보라 */}
+                                <div className="flex flex-col md:flex-row md:items-center gap-4 md:gap-6">
+                                    <Logo size={48} className="shrink-0" />
                                     <div className="min-w-0 flex-1">
-                                        {stats.completed === 0 && <span className="mb-1 inline-block rounded-full border border-success/50 bg-success/10 px-3 py-0.5 font-sans text-label-caps text-success">처음이라면 여기서 시작해요 · 막히면 힌트를 열어도 괜찮아요</span>}
-                                        <p className="truncate font-sans text-label-caps text-on-surface-variant">{homeGreeting({ lastAt: stats.lastAt, streak: stats.streak, completed: stats.completed, lastSetTitle: sets.find((s) => s.id === stats.lastSetId)?.title ?? null, now: new Date() })}</p>
+                                        <p className="font-sans text-label-caps text-on-surface-variant">{homeGreeting({ lastAt: stats.lastAt, streak: stats.streak, completed: stats.completed, lastSetTitle: sets.find((s) => s.id === stats.lastSetId)?.title ?? null, now: new Date() })}{stats.completed === 0 && ' · 막히면 힌트를 열어도 괜찮아요'}</p>
                                         <h2 className="mt-1 font-sans text-headline-lg text-on-surface">{heroSet.title}</h2>
-                                        <p className="mt-1 font-sans text-label-caps text-on-surface-variant">{setKind(heroSet).icon} {setKind(heroSet).label} · {setKind(heroSet).hint}{setSizeLabel(heroSet) && ` · ⏱ ${setSizeLabel(heroSet)}`}</p>
-                                        {(completedCount[heroSet.id] ?? 0) === 0 && firstXpLabel(heroSet) && <span className="mt-2 inline-block rounded-full border border-gold/50 bg-gold/10 px-3 py-0.5 font-sans text-label-caps text-gold">첫 완료 {firstXpLabel(heroSet)}</span>}
+                                        <p className="mt-1 font-sans text-label-caps text-on-surface-variant">{setKind(heroSet).icon} {setKind(heroSet).label} · {setKind(heroSet).hint}{setSizeLabel(heroSet) && ` · ⏱ ${setSizeLabel(heroSet)}`}{(completedCount[heroSet.id] ?? 0) === 0 && firstXpLabel(heroSet) && <span className="text-gold"> · 첫 완료 {firstXpLabel(heroSet)}</span>}</p>
                                         <p className="mt-1 line-clamp-2 font-sans text-body-md text-on-surface-variant">{heroSet.description.split(/(?<=[.。])\s/)[0]}</p>
                                         {otherNext && <button onClick={() => chooseCategory(otherNext.category)} className="mt-2 font-sans text-label-caps text-info hover:underline">{otherNext.category}에서 하던 세트 이어서 하기: {otherNext.title} →</button>}
                                     </div>
                                     <button
                                         onClick={() => enterSet(heroSet.id, heroSet.sandbox_type)}
-                                        className="shrink-0 rounded-2xl bg-gradient-to-r from-info to-primary px-7 py-3.5 font-sans text-body-lg font-extrabold text-white shadow-[0_5px_0_0_rgba(0,0,0,0.3)] hover:brightness-110 active:translate-y-[3px] active:shadow-[0_2px_0_0_rgba(0,0,0,0.3)] transition-all"
+                                        className="w-full md:w-auto shrink-0 rounded-2xl bg-gradient-to-r from-blue-600 to-violet-600 px-7 py-3.5 font-sans text-body-lg font-extrabold text-white shadow-[0_5px_0_0_rgba(0,0,0,0.3)] hover:brightness-110 active:translate-y-[3px] active:shadow-[0_2px_0_0_rgba(0,0,0,0.3)] transition-all"
                                     >{categoryStarted ? '이어서 하기' : '시작하기'} →</button>
                                 </div>
                             </section>
