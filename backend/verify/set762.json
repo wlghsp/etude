@@ -1,0 +1,12 @@
+{
+  "setId": 762,
+  "answers": {
+    "1": "cp -a /srv/lab/site-src/. /srv/lab/www/\nrm -rf /srv/lab/www/site-src\nls -la /srv/lab/www\n\n# cp -a 원본/. 대상/ 는 폴더 안의 내용(숨김 파일 포함)을 덮어 얹는다. rsync 의 원본 뒤 슬래시(원본/)와 같은 뜻이다. 원본에 없는 uploads 는 건드리지 않는다",
+    "2": "printf '/uploads/\\n/.env.local\\n' > /srv/lab/protect.list\ncat /srv/lab/protect.list\n\n# 패턴 규칙: 앞의 / 는 전송 루트에 고정, 끝의 / 는 폴더만, 슬래시가 없으면 어느 깊이의 같은 이름에든 일치한다. 그래서 앞 / 가 없으면 blog/uploads, blog/.env.local 까지 남는다. 실제 실행은 rsync -a --delete --exclude-from=/srv/lab/protect.list 릴리스/ 서버:/var/www/site/",
+    "3": "grep -E '^[>.]f(c|.s)' /srv/lab/itemize.txt | grep -v '+++' | cut -c13- > /tmp/changed.txt\ncat /tmp/changed.txt\n\n# 3번째 칸 c = 체크섬이 다름, 4번째 칸 s = 크기가 다름(둘 중 하나면 내용이 다르다). t 는 시각만, p 는 권한만, o·g 는 소유자·그룹만 다르다. +++++++++ 는 새 파일, cL 은 새 링크, *deleting 은 삭제 예정",
+    "4": "tail -3 /srv/lab/trace/hang.strace\ngrep -n 'connect(9' /srv/lab/trace/hang.strace | tail -1\nsed -i 's/^db_main=192.0.2.47:5432$/db_main=192.0.2.48:5432/' /srv/lab/app/app.conf\ncat /srv/lab/app/app.conf\n\n# 마지막 줄 poll(fd=9 ...) 는 끝나지 않았다. fd 9 는 close 후 다시 쓰여서, 마지막 connect(9 ...) 인 192.0.2.47:5432 가 막힌 곳이다. 같은 IP 의 5433(report)은 앞에서 이미 정상 처리됐으므로 바꾸면 안 된다",
+    "5": "awk 'FNR>2 && $NF!=\"total\" && NF>=5 {print FILENAME, $2, $NF}' /srv/lab/trace/normal.txt /srv/lab/trace/slow.txt | sort -k3 | head -40\n# 짝지어 차이를 구한다\nawk 'FNR>2 && $NF!=\"total\" && $1 !~ /^-/ { if (FILENAME ~ /normal/) a[$NF]=$2; else d[$NF]=$2-a[$NF] } END { for (k in d) print d[k], k }' /srv/lab/trace/normal.txt /srv/lab/trace/slow.txt | sort -nr | head -3\necho fsync > /tmp/slow_syscall.txt\n\n# epoll_wait 는 평소에도 가장 크다(요청이 없을 때 기다리는 시간). 늘어난 양이 가장 큰 호출이 느려진 호출이다",
+    "6": "grep -w ERROR /srv/lab/logs/*.log | head\ndate -u -d '2026-11-26T10:13:40+09:00' +%T       # app: 01:13:40\ndate -u -d '2026-11-26 01:14:20 UTC' +%T         # db: 01:14:20\ndate -u -d 'Nov 26 10:14:52 +0900' +%T      # lb: 01:14:52\necho 'app 01:13:40' > /tmp/first_error.txt\n\n# 모두 UTC 로 맞추면 app 01:13:40 < db 01:14:20 < lb 01:14:52. 글자 순으로 정렬하면 db 가 앞서 보인다",
+    "7": "P=$(cat /srv/lab/svc/api.pid)\nmkdir -p /srv/lab/evidence\ncat /proc/$P/status > /srv/lab/evidence/status.txt\nls -l /proc/$P/fd > /srv/lab/evidence/fd.txt\nss -ltnp > /srv/lab/evidence/ss.txt\nkill $P\nsleep 1\nsh /srv/lab/svc/start.sh\nsleep 1\nss -ltnp | grep 18080\n\n# fd.txt 에는 이미 지워진 작업 파일이 (deleted) 로 보인다. 재시작하면 이 단서가 사라진다. 포트가 아직 잡혀 있으면 새 프로세스는 Address already in use 로 죽는다"
+  }
+}
