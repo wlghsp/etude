@@ -37,6 +37,7 @@ export default {
         'teal': '#2dd4bf',
         'lime': '#a3e635',
         'coral': '#fb923c',
+        'indigo': '#818cf8', // 시스템 설계 분야 색 (docs/specs/spec_system_design_category.md)
       },
       fontFamily: {
         sans: ['Pretendard Variable', 'Pretendard', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],

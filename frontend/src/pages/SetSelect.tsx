@@ -42,6 +42,7 @@ const CATEGORY_META: Record<string, { icon: string; text: string; border: string
     '스토리지': { icon: '💾', text: 'text-gold', border: 'border-gold/60', ring: 'text-gold', grad: 'from-gold/15', bar: 'from-gold/70', nodeRing: 'ring-gold/60' },
     '네트워크': { icon: '🌐', text: 'text-success', border: 'border-success/60', ring: 'text-success', grad: 'from-success/15', bar: 'from-success/70', nodeRing: 'ring-success/60' },
     'OpenStack': { icon: '☁️', text: 'text-info', border: 'border-info/60', ring: 'text-info', grad: 'from-info/15', bar: 'from-info/70', nodeRing: 'ring-info/60' },
+    '시스템 설계': { icon: '🏗️', text: 'text-indigo', border: 'border-indigo/60', ring: 'text-indigo', grad: 'from-indigo/15', bar: 'from-indigo/70', nodeRing: 'ring-indigo/60' },
 }
 const DEFAULT_META = { icon: '📁', text: 'text-info', border: 'border-info/60', ring: 'text-info', grad: 'from-info/15', bar: 'from-info/70', nodeRing: 'ring-info/60' }
 

@@ -9,7 +9,7 @@ import {
 import { AdminStats } from "./AdminStats"
 import { ConfirmModal } from "../components/ConfirmModal"
 
-const CATEGORY_ORDER = ['리눅스', '도커', 'k8s', 'Git', '미들웨어', '데이터베이스', '가상화', '스토리지', '네트워크', 'OpenStack']
+const CATEGORY_ORDER = ['리눅스', '도커', 'k8s', 'Git', '미들웨어', '데이터베이스', '가상화', '스토리지', '네트워크', 'OpenStack', '시스템 설계']
 
 interface Props {
     onHome: () => void

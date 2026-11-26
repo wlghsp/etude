@@ -143,7 +143,10 @@ Terraform이 관리하지 않는 것:
 6. 소스 복사                → git clone (private repo → SSH 키 설정)
 7. 환경변수 작성            → backend/.env.prod
 8. 프론트 빌드              → npm run build
-9. docker-compose up        → 서비스 기동
+9. 서비스 기동 (한 번에 docker-compose up 하지 않는다)
+   → docs/ops/guide_server_operations.md 의 "DB 를 새로 만든 뒤" 절차를 따른다:
+     DB 만 띄움 → 시드 복원 대기 → migrate.sh → 비공개 분야 행 → 그다음 backend·nginx 기동
+     (스냅샷에 공개 설정이 없어, 먼저 다 띄우면 비공개 분야가 잠깐 공개된다)
 10. 브라우저 접속 확인      → http://{공인IP}
 ```
 

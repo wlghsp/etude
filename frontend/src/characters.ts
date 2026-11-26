@@ -31,6 +31,7 @@ export const GEAR: Record<string, { icon: string; name: string }> = {
   '스토리지': { icon: '📦', name: '보관 상자' },
   '네트워크': { icon: '🧭', name: '나침반' },
   'OpenStack': { icon: '🪽', name: '구름 날개' },
+  '시스템 설계': { icon: '🗺️', name: '설계 지도' },
 }
 
 /** 모든 세트를 한 번 이상 끝낸 분야 이름들 */

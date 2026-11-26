@@ -56,6 +56,12 @@ scripts/dev-up.sh              # MariaDB(etude-db) + k3d 클러스터(etude). k8
 scripts/migrate.sh             # 스냅샷 뒤에 추가된 마이그레이션만 적용한다 (스냅샷 시점 그대로면 0개)
 ```
 
+스냅샷에는 분야 공개 설정(`category_setting`)이 없고, 설정 행이 없는 분야는 공개로 취급된다. 새 DB 를 처음 만든 뒤 앱을 띄우기 전에, 아직 공개하지 않은 분야를 비공개 행으로 넣는다(이미 행이 있으면 그대로 둔다) (지금 공개 전 분야: `시스템 설계`, `docs/specs/spec_system_design_category.md`).
+
+```bash
+docker exec etude-db sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "INSERT INTO category_setting (category, is_public) VALUES (\"시스템 설계\", FALSE) ON DUPLICATE KEY UPDATE category = category"'
+```
+
 `etude-db` 가 처음 만들어질 때 `backend/db/00_schema.sql`(스키마)과 `02_content_snapshot.sql`(운영 콘텐츠 덤프: 단원·세트·문제·샌드박스와 마이그레이션 적용 기록)이 자동 실행된다. `04_users.sql` 이 있으면 계정도 들어간다(민감 파일이라 저장소에 없다, `04_users.sql.example` 참고). 스냅샷에 적용 기록이 있으므로 `scripts/migrate.sh` 는 스냅샷 뒤에 추가된 마이그레이션만 적용한다 (`docs/specs/spec_seed_snapshot.md`).
 
 로컬 DB 데이터(덤프)를 따로 전달할 필요는 없다. 세트와 문제는 레포의 SQL 에서 그대로 만들어지고, DB 안의 나머지는 이 PC 에서만 의미 있는 테스트 데이터(테스트 계정, 학습 기록)다.
