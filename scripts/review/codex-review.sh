@@ -7,7 +7,8 @@
 #   --spec PATH    수용 조건이 있는 명세 파일 (리뷰어가 참조)
 #   --notes FILE   구현자가 쓴 증거 요약 (RED/GREEN 명령과 결과, 알려진 미해결 사항)
 #                  원시 로그를 통째로 넣지 않는다. 내용 전체가 프롬프트로 외부에 전송된다.
-#   --effort LEVEL reasoning effort: low | medium(기본) | high. 인증·인가·세션·인프라·삭제는 high.
+#   --effort LEVEL reasoning effort: low | medium(기본) | high | xhigh. 인증·인가·세션·인프라·삭제는 high.
+#   --model NAME   Codex 모델 (기본: Codex 설정의 기본 모델). 잡일은 가벼운 모델, 제품 평가·보안은 상위 모델.
 #   --dry-run      snapshot과 프롬프트만 만들어 보여 주고 Codex는 호출하지 않는다
 #
 # 격리 수준 (하드 격리가 아니다):
@@ -47,13 +48,14 @@ assert_no_symlink() {
   return 0
 }
 
-BASE=HEAD; SPEC=""; NOTES=""; DRY=false; EFFORT=medium; FILES=()
+BASE=HEAD; SPEC=""; NOTES=""; DRY=false; EFFORT=medium; MODEL=""; FILES=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) [ $# -ge 2 ] || die "--base 값이 필요합니다."; BASE="$2"; shift 2 ;;
     --spec) [ $# -ge 2 ] || die "--spec 값이 필요합니다."; SPEC="$2"; shift 2 ;;
     --notes) [ $# -ge 2 ] || die "--notes 값이 필요합니다."; NOTES="$2"; shift 2 ;;
     --effort) [ $# -ge 2 ] || die "--effort 값이 필요합니다."; EFFORT="$2"; shift 2 ;;
+    --model) [ $# -ge 2 ] || die "--model 값이 필요합니다."; MODEL="$2"; shift 2 ;;
     --dry-run) DRY=true; shift ;;
     --) shift; FILES=("$@"); break ;;
     -h|--help) sed -n '2,22p' "${BASH_SOURCE[0]}"; exit 0 ;;
@@ -61,7 +63,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ ${#FILES[@]} -gt 0 ] || die "리뷰할 파일을 '--' 뒤에 지정하세요."
-case "$EFFORT" in low|medium|high) ;; *) die "--effort는 low, medium, high 중 하나여야 합니다: $EFFORT" ;; esac
+case "$EFFORT" in low|medium|high|xhigh) ;; *) die "--effort는 low, medium, high, xhigh 중 하나여야 합니다: $EFFORT" ;; esac
+case "$MODEL" in ""|[a-z0-9]*) ;; *) die "--model 값이 올바르지 않습니다: $MODEL" ;; esac
+case "$MODEL" in *[!a-z0-9.-]*) die "--model 값이 올바르지 않습니다: $MODEL" ;; esac
 command -v codex >/dev/null || die "codex CLI가 필요합니다."
 
 # 저장소 안의 상대 경로만 허용한다. 존재하는 파일은 일반 파일(심볼릭 링크 아님)이어야 한다.
@@ -163,7 +167,7 @@ fi
 
 # 전체 실행 로그(Codex가 읽은 파일 내용 포함, 수십 KB)는 임시 파일로 돌리고 최종 메시지만 출력한다.
 LOG="$TMP/codex.log"; LAST="$TMP/last-message.md"
-if codex exec \
+if codex exec ${MODEL:+-m "$MODEL"} \
   --cd "$SNAP" \
   --sandbox read-only \
   --ephemeral \
