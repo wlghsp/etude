@@ -30,6 +30,13 @@
 
 - **모니터링·관측**: 무엇을 실습시킬지가 정해지지 않았다. 후보는 로그 집계·메트릭 읽기·경보 기준 정하기, Prometheus 를 컨테이너로 띄워 쿼리하기(자원이 든다). 문제 형식과 샌드박스를 먼저 검토한 뒤 결정한다.
 
+## 리눅스·k8s 에 아직 얇은 주제 (2026-11-26 로컬 DB 키워드 집계)
+
+괄호는 (문제 수 / 그중 터미널). 짝 실습 회차의 다음 후보로 쓴다.
+
+- 리눅스: chattr(0), yum(0)·rpm, 로그인 셸 시작 파일 .bash_profile(0), PAM(1/1), tmux(2/0), rsync(2/1), strace(10/1), selinux(4/2)·firewalld(4/2), LVM(4/2, 샘플 읽기). 패키지 관리는 dpkg·apt 쪽만 있고 dnf/yum 실습이 적다(Rocky systemd 샌드박스로 가능). sudoers 는 14/6 으로 실제 설정 실습이 더 필요하다.
+- k8s: cordon·drain(터미널 0~2), taint(13/1), HPA(7/3), Ingress TLS(4/3), PDB(5/3), topologySpread·affinity(단일 노드라 제한), port-forward(9/2). 노드 작업(cordon·drain·taint)은 학습자 권한이 네임스페이스뿐이라 공유 클러스터에서는 못 하고, 격리 실습(vcluster, `spec_k8s_isolated_labs.md`, 세트 636)이 필요하다. HPA·Ingress TLS·PDB 는 지금 샌드박스로도 가능하다.
+
 ## 보상 아이디어 (향후, 2026-11-26 사용자 제안)
 
 - 분야별 완료 배지: 지금은 분야를 가리지 않는 "분야 정복" 배지 하나뿐이다(`backend/src/services/gamification.ts` 의 `category`). 리눅스·k8s 처럼 큰 분야는 분야마다 다른 배지(예: 리눅스 마스터, k8s 마스터)를 준다.
