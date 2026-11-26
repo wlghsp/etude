@@ -1,0 +1,13 @@
+{
+  "setId": 741,
+  "answers": {
+    "1": "cd /tmp/rb\ngit status | head -5          # 3번째 커밋에서 멈춤, HEAD 는 앞 두 커밋 위\ngit branch feature-part1     # 지금 위치에 이름 붙이기\ngit rebase --abort           # rebase 끝내고 feature 로 복귀\ngit log --oneline feature-part1\n\n# --abort 만 하면 옮겨 둔 앞 두 커밋은 이름 없이 reflog 에만 남는다. 먼저 이름을 붙인 뒤 abort 한다(--quit 로 상태만 지우고 직접 정리해도 된다)",
+    "2": "cd /tmp/proj\ngit worktree list\nfor d in /tmp/wt-*; do echo \"== $d\"; git -C $d status --short; done   # 수정·새 파일이 있으면 출력된다\ngit worktree remove /tmp/wt-search\ngit worktree remove /tmp/wt-docs\ngit branch -d docs            # main 에 합쳐진 것만 지워진다(search 는 합쳐지지 않아 남긴다)\ngit worktree list; git branch\n\n# worktree remove 는 수정이나 새 파일이 있으면 거절하고(--force 로 우회하면 작업이 날아간다), branch -d 는 합쳐지지 않은 커밋이 있으면 거절한다. remove 가 브랜치까지 지우지는 않는다",
+    "3": "cd /tmp/work\ngit submodule update --init --depth 1 vendor/ui\ncat vendor/ui/VERSION\ngit -C vendor/ui rev-list --count HEAD    # 1\ngit submodule status\n\n# .gitmodules 의 주소가 file:// 형태이고 protocol.file.allow 는 setup 이 켜 두었다(얕은 받기는 file:// 주소에서만 동작). 경로를 주지 않으면 세 개가 모두 받아진다. 나머지는 status 에서 '-' 로 남는다(나중에 필요하면 경로를 주고 다시 update --init)",
+    "4": "cd /tmp/app\ngit submodule update --remote --rebase lib\ngit -C lib log --oneline\ngit add lib\ngit commit -m 'lib 갱신: 원격 개선 반영'\n\n# 기본(checkout) 은 내 로컬 커밋을 떼어 놓고 원격 최신으로 가 버리고, --merge 는 병합 커밋을 만든다. lib 안에서 git pull --rebase 를 해도 같은 결과다",
+    "5": "cd /tmp/cp\ngit switch release\ngit cherry-pick main~1         # error: is a merge but no -m option was given\ngit cherry-pick -m 1 main~1    # 첫 번째 부모(병합을 받은 main 쪽) 기준의 변경 = search 가 가져온 것\ngit log --stat -1\n\n# -m 2 는 search 쪽 기준이라 main 의 공통 설정을 '들어온 변경'으로 취급하고 검색 파일은 빠진다. git merge --squash search 도 같은 파일 내용을 만든다",
+    "6": "cd /tmp/cn\ngit switch release\ngit cherry-pick -n $(git log --reverse --format=%h --grep='^fix:' base..main)\ngit status --short\ngit commit -m 'hotfix: 안정화 3건'\ngit log --stat -1\n\n# -n(--no-commit) 은 변경만 가져오고 커밋은 하지 않는다. --reverse 로 오래된 것부터 가져와야 순서가 맞는다",
+    "7": "cd /tmp/app\ngit status --short                       # M lib\ngit config submodule.lib.ignore dirty    # 내 저장소만\ngit status --short                       # (비어 있음)\n\n# 팀과 공유하려면 git config -f .gitmodules submodule.lib.ignore dirty 후 add·commit. dirty 는 서브모듈 안의 수정·새 파일을 무시하고 가리키는 커밋 변경은 계속 보여 준다. all 은 그것까지 가린다",
+    "8": "cd /tmp/mv\nGIT_SEQUENCE_EDITOR=\"sed -i '1s/^pick/edit/'\" git rebase -i --root   # 첫 커밋에서 멈춤\nprintf 'timeout=30\\n' >> app.conf\ngit commit -a --amend --no-edit\ngit rebase --continue\ngit log --stat --format=%s\n\n# 뒤 커밋의 같은 줄 추가는 앞에서 이미 들어갔으므로 충돌 없이 합쳐지고, 그 커밋의 변경에서는 빠진다"
+  }
+}
