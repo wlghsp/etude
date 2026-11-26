@@ -1,0 +1,10 @@
+{
+  "setId": 749,
+  "answers": {
+    "1": "docker ps -a                 # 멈춘 컨테이너까지 전부 (예전 site 가 Exited 로 보인다)\ndocker rm site               # 멈춘 컨테이너를 지워 이름을 비운다\ndocker run -d --name site -p 8080:80 nginx:alpine\ndocker ps\n\n# docker rename site old-site 로 이름만 바꿔 둔 뒤 새로 띄워도 된다",
+    "2": "docker ps -a --filter name=notes\ndocker start notes\ndocker exec notes cat /root/notes.txt /root/boot.log\n\n# run 은 이미지에서 새 컨테이너를 만들어 시작하고, start 는 이미 만들어진 컨테이너를 그대로 다시 켠다.\n# start 는 같은 컨테이너라서 안에 쓴 파일이 남고 boot 줄이 하나 더 붙는다 (docker restart notes 도 된다)",
+    "3": "docker ps\n# 0.0.0.0:9003->80/tcp 처럼 화살표 왼쪽이 9003 인 줄의 NAMES 가 답이다 (8080->9003 은 컨테이너 쪽 포트)\ndocker stop $(docker ps -q --filter publish=9003)   # 찾은 이름을 직접 docker stop 이름 으로 써도 된다 (이름은 실행할 때마다 달라진다)",
+    "4": "docker exec team-a ls /srv        # 컨테이너마다 이렇게 열어 본다 (b, c, d, e 도 같은 식)\n# license.txt 가 보인 컨테이너의 이름을 찾았다면 docker stop 이름 으로 멈춘다. 이름은 실행마다 다르다\n# 아래는 같은 일을 한 번에 하는 반복문이다\nfor t in a b c d e; do docker exec team-$t ls /srv | grep -q license.txt && docker stop team-$t; done\ndocker ps -a",
+    "5": "docker ps                  # IMAGE 칸이 nginx:alpine 인 줄의 NAMES 를 읽는다\n# 읽은 이름을 docker rm -f 이름1 이름2 처럼 적어 지운다 (이름은 실행마다 다르다). stop 뒤 rm 도 같다\n# 아래는 같은 일을 한 번에 하는 필터 방식이다\ndocker rm -f $(docker ps -aq --filter ancestor=nginx:alpine)\ndocker ps\n\n# 이름이 nginx-proxy 여도 이미지가 alpine:3.19 이면 지우지 않는다"
+  }
+}
