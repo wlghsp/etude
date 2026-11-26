@@ -1,0 +1,12 @@
+{
+  "setId": 748,
+  "answers": {
+    "1": "docker run -d --name thumb --tmpfs /cache:size=16m alpine:3.19 sleep 3600\ndocker exec thumb df -k /cache\n\n# --tmpfs 경로:size=크기 — 메모리에 올린 폴더. 한도를 넘는 쓰기는 No space left on device 로 막히고, 컨테이너를 다시 시작하면 비워진다",
+    "2": "docker network disconnect shop api-2\ndocker network connect --alias api shop api-2\ndocker run --rm --network shop alpine:3.19 nslookup api\n\n# 같은 별칭(alias)을 가진 컨테이너가 둘이면 내장 DNS 가 두 주소를 모두 돌려준다. 이미 연결된 상태에서는 별칭을 더할 수 없어 연결을 끊고 --alias 와 함께 다시 연결한다",
+    "3": "docker rm -f ledger-db ledger-app\ndocker network rm ledger\ndocker network create --internal ledger\ndocker run -d --name ledger-db --network ledger nginx:alpine\ndocker run -d --name ledger-app --network ledger alpine:3.19 sleep 3600\ndocker exec ledger-app wget -qO- http://ledger-db | head -3\n\n# --internal 네트워크는 바깥으로 가는 기본 경로가 없다. 같은 네트워크 안의 컨테이너끼리는 이름으로 통신된다",
+    "4": "docker volume create --driver local --opt type=none --opt o=bind --opt device=/srv/reports reports\ndocker run -d --name viewer -v reports:/data alpine:3.19 sleep 3600\ndocker exec viewer ls /data\n\n# local 드라이버에 type=none, o=bind, device=<호스트 폴더> 를 주면 볼륨이 그 폴더를 가리키는 바인드가 된다",
+    "5": "docker run -d --name blog-web --mount type=volume,src=sites,dst=/usr/share/nginx/html,volume-subpath=blog nginx:alpine\ndocker exec blog-web ls /usr/share/nginx/html\ndocker exec blog-web wget -qO- http://localhost\n\n# --mount 의 volume-subpath 로 볼륨 안 하위 폴더만 마운트한다. 하위 폴더가 볼륨 안에 이미 있어야 한다",
+    "6": "docker rm -f proxy\ndocker run -d --name proxy -v /srv/app:/conf:ro alpine:3.19 sleep 3600\ndocker exec proxy cat /conf/app.conf\n\n# 파일 하나를 마운트하면 그 파일(inode)에 묶인다. sed -i 가 새 파일로 바꿔 치우면 컨테이너는 옛 파일을 계속 본다. 파일이 든 폴더를 마운트하면 경로로 찾으므로 새 파일이 보인다",
+    "7": "docker network create --opt com.docker.network.bridge.enable_icc=false guest\ndocker run -d --name guest-a --network guest nginx:alpine\ndocker run -d --name guest-b --network guest alpine:3.19 sleep 3600\ndocker exec guest-b wget -qO- -T3 http://guest-a   # 시간 초과\n\n# enable_icc=false 인 브리지 네트워크는 컨테이너 사이의 접속을 막는다. 이름은 풀리고 바깥으로 나가는 경로는 그대로다"
+  }
+}
