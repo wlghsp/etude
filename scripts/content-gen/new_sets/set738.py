@@ -1,18 +1,18 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); from gen_pilot_sets import *
-# 세트 738: 단원 52(명령어 한 줄씩 2: 로그·쉘·텍스트)의 짝 실습 — 이 단원에 이미 붙은 641·651·662·679·689·698·718 과 겹치지 않는 8개 과제.
+# 세트 738: 단원 52(명령어 한 줄씩 2: 로그·셸·텍스트)의 짝 실습 — 이 단원에 이미 붙은 641·651·662·679·689·698·718 과 겹치지 않는 8개 과제.
 # 비교한 것: DB 의 리눅스 터미널·퀴즈 전체(키워드로 훑음) + 형제 파일 set641~737 의 과제·퀴즈 제목과 본문(set739 는 병렬 작성 중이라 읽을 수 없음, 단원 55 쪽 주제는 피함).
 #  - 이미 있는 것(피함): 링크·신호·날짜 계산·wait(641), 구간 로그·curl·trap·ssh config(651), 컨텍스트 grep·시간대별 집계·gz·ex·epoch↔서울 시각·glob(662),
 #    known_hosts·포트 스캔·hosts·ip 출력·case·CSV 루프(679), cd 실패·숫자 비교·멱등 설정·"$@"·스택 트레이스(689), 서버별 최신 줄·getopts·짝짓기·ssh 실패 순위(698),
 #    따옴표 없는 find -name·-nt 빌드·break 2·로그 대기·sort -c·pipefail·두 줄 기록·sed 메타문자(718), 48(grep -w), 235(curl -w 상태 코드), 548(dmesg OOM 에서 죽은 프로세스 찾기),
 #    266(여러 파일 안전하게 지우기 순서 퀴즈 — 와일드카드 확인), 267(로그 파일 하나씩 gzip), 173·169·201(heredoc·xargs 빈 입력 퀴즈), 191(uniq -f), 691(grep -L).
-#  - 1 작은따옴표 안의 $1: awk 프로그램에 쉘 인자를 넘기는 법. 718 의 sed 는 점·& 메타문자라 다르고, awk -v 는 177(퀴즈)에서 "읽기"만 한다. 메시지 속 같은 단어·이름이 접두어인 레벨로 grep -c 도 막는다.
+#  - 1 작은따옴표 안의 $1: awk 프로그램에 셸 인자를 넘기는 법. 718 의 sed 는 점·& 메타문자라 다르고, awk -v 는 177(퀴즈)에서 "읽기"만 한다. 메시지 속 같은 단어·이름이 접두어인 레벨로 grep -c 도 막는다.
 #  - 2 syslog 날짜 `Nov  6`(한 자리 날짜 앞 공백 두 칸): 719 의 달 이름 정렬·651 의 ISO 시각 구간과 달리 date 의 %e 와 줄 머리 고정 일치(앵커, Nov 1 과 Nov 10·16 구분)를 본다.
 #  - 3 글자 그대로 찾기: grep '[WARN]' 이 W·A·R·N 한 글자에 맞는 정규식 함정, --force·-rf 가 옵션으로 읽히는 함정, 점·별·역슬래시. 648 의 grep -P·659 의 -Fwf 목록·718 의 -F 는 쓰임이 다르다.
 #  - 4 ANSI 색·커서 제어열 지우기: 669 의 BOM·CRLF, 700 의 탭과 달리 ESC[...m 류. ESC 없는 `[1m` 글자는 지우면 안 되고 m 이 아닌 K·G 로 끝나는 열도 지운다.
 #  - 5 dmesg 부팅 후 초 → UTC 시각: 548 은 죽은 프로세스 이름, 662 는 epoch 한 값 변환. 여기는 캡처 시각 − uptime 으로 부팅 시각을 구해 줄마다 더한다. "Kill process" 미끼 줄, 공백이 든 프로세스 이름.
 #  - 6 ms·s 단위가 섞인 응답 시간: 652 의 평균·698 의 소요 시간 계산은 단위가 하나다. took= 키로 읽고 timeout=·retry= 의 s 에 속지 않으며 1000ms 는 1초라서 느리지 않다.
 #  - 7 가짜 IPv4 가려내기: 698 의 ssh 실패 IP 순위는 모양만 맞으면 센다. 여기는 옥텟 범위(0~255), 길이 경계(192.0.2.1000, 1.2.3.4.5, 앞에 붙은 숫자)를 가린다.
-#  - 8 `-` 로 시작하는 파일 이름과 rm *: 쉘이 *을 펼친 뒤 rm 이 파일 이름을 옵션으로 읽는다. 폴더 안에 들어가 지우는 습관이 하위 폴더까지 날리는 사고(-rf). rm -- 는 677·739 에 코드로만 나오고 `-` 이름 파일 사고를 다루는 과제는 없다.
+#  - 8 `-` 로 시작하는 파일 이름과 rm *: 셸이 *을 펼친 뒤 rm 이 파일 이름을 옵션으로 읽는다. 폴더 안에 들어가 지우는 습관이 하위 폴더까지 날리는 사고(-rf). rm -- 는 677·739 에 코드로만 나오고 `-` 이름 파일 사고를 다루는 과제는 없다.
 # 퀴즈: 선택(grep 대괄호가 맞는 줄), 빈칸(옵션의 끝을 알리는 --), 순서(dmesg 초를 시각으로) — 같은 주제의 기존 퀴즈 없음.
 # 샌드박스(etude-linux, Ubuntu 22.04): bash 5.1, sh=dash, awk=mawk 1.3.4(strftime·mktime 은 있고 gensub 만 없음), perl·date·sed(GNU) 있음, python3·crontab·tzdata 없음. 학습자는 root.
 # 체크는 dash 로 돌므로 체크 안에서는 POSIX 문법만 쓰고, 학습자의 스크립트만 bash 로 실행한다. 입력 데이터는 체크가 실행 때마다 새로 만들어(토큰) 손으로 쓴 답이 통하지 않게 한다.
@@ -146,7 +146,7 @@ EOF
 chmod +x /srv/lab/purge.sh"""
 FX8 = (r"""t=$(date +%s%N); d=/tmp/.chk_up; rm -rf $d; mkdir -p $d/sub; cd $d; for n in -rf -i --force "a b.txt" "$t.txt"; do echo x > "./$n"; done; echo "$t" > sub/keep.txt; echo y > ./sub/-rf; cd /; """)
 
-b = SetBuilder(738, '로그·쉘·텍스트 손연습 8: 작은따옴표 속 변수, 두 칸 공백 날짜, 글자 그대로 찾기, 색 제어열, 부팅 후 초, 단위가 섞인 시간, 가짜 IP, - 로 시작하는 파일',
+b = SetBuilder(738, '로그·셸·텍스트 손연습 8: 작은따옴표 속 변수, 두 칸 공백 날짜, 글자 그대로 찾기, 색 제어열, 부팅 후 초, 단위가 섞인 시간, 가짜 IP, - 로 시작하는 파일',
                '앞에서 한 줄씩 읽어 본 따옴표·와일드카드·grep·awk·date 를 이번에는 사고가 나기 쉬운 자리에서 직접 고치고 만들어 봅니다. 작은따옴표 안의 $1 이 awk 에 그대로 넘어가는 문제, syslog 의 `Nov  6` 처럼 한 자리 날짜 앞에 공백이 두 칸인 줄 고르기, `[WARN]`·`--force` 를 글자 그대로 세기, CI 로그의 색 제어열 지우기, dmesg 의 부팅 후 초를 UTC 시각으로 바꾸기, ms 와 s 가 섞인 응답 시간, 999.1.1.1 같은 가짜 IP 가려내기, - 로 시작하는 파일이 든 폴더에서 rm * 하기를 다룹니다.',
                'linux', '리눅스', 52, 90, '🔎',
                [{"title": "Bash: Quoting", "url": "https://www.gnu.org/software/bash/manual/html_node/Quoting.html"},
@@ -157,8 +157,8 @@ b = SetBuilder(738, '로그·쉘·텍스트 손연습 8: 작은따옴표 속 변
 # 1
 b.nt('인자로 받은 레벨의 줄만 세려는데 늘 0 이 나온다',
      '`/srv/lab/count_level.sh 레벨 로그파일` 은 로그의 **세 번째 칸이 그 레벨인 줄**이 몇 줄인지 출력하는 스크립트입니다. 그런데 `/srv/lab/svc.log` 로 `bash /srv/lab/count_level.sh ERROR /srv/lab/svc.log` 를 해 보면 분명히 있는데도 늘 `0` 이 나옵니다.\n\n스크립트 파일을 직접 고쳐서, 어떤 레벨 이름을 주어도 그 레벨인 줄만 정확히 세게 하세요. 메시지 속에 다른 레벨 단어가 들어 있는 줄, 이름이 비슷한 레벨(예: `ERR` 와 `ERROR`)에 속지 않아야 합니다.',
-     '`bash -x` 로 스크립트를 실행하면 `awk` 가 실제로 받은 프로그램 글자를 볼 수 있습니다. 작은따옴표 안에 있는 `$1` 을 쉘이 어떻게 다루는지 생각해 보세요.',
-     "cat > /srv/lab/count_level.sh <<'EOF'\n#!/bin/bash\nawk -v lv=\"$1\" '$3 == lv { n++ } END { print n + 0 }' \"$2\"\nEOF\nbash /srv/lab/count_level.sh ERROR /srv/lab/svc.log\nbash /srv/lab/count_level.sh ERR /srv/lab/svc.log\n\n# 작은따옴표 안에서는 쉘이 $1 을 풀어 주지 않아서 awk 는 글자 그대로 \"$1\" 이라는 문자열과 비교한다(그래서 늘 0). awk 변수를 -v 로 넘기고 프로그램은 작은따옴표로 두는 것이 안전하다. 큰따옴표로 바꾸면 $3 까지 쉘이 먼저 풀어 버리니 \\$3 으로 막아야 한다. grep -c \"$1\" 로는 메시지 속 같은 단어와 ERR 가 ERROR 에 맞는 문제를 피할 수 없다",
+     '`bash -x` 로 스크립트를 실행하면 `awk` 가 실제로 받은 프로그램 글자를 볼 수 있습니다. 작은따옴표 안에 있는 `$1` 을 셸이 어떻게 다루는지 생각해 보세요.',
+     "cat > /srv/lab/count_level.sh <<'EOF'\n#!/bin/bash\nawk -v lv=\"$1\" '$3 == lv { n++ } END { print n + 0 }' \"$2\"\nEOF\nbash /srv/lab/count_level.sh ERROR /srv/lab/svc.log\nbash /srv/lab/count_level.sh ERR /srv/lab/svc.log\n\n# 작은따옴표 안에서는 셸이 $1 을 풀어 주지 않아서 awk 는 글자 그대로 \"$1\" 이라는 문자열과 비교한다(그래서 늘 0). awk 변수를 -v 로 넘기고 프로그램은 작은따옴표로 두는 것이 안전하다. 큰따옴표로 바꾸면 $3 까지 셸이 먼저 풀어 버리니 \\$3 으로 막아야 한다. grep -c \"$1\" 로는 메시지 속 같은 단어와 ERR 가 ERROR 에 맞는 문제를 피할 수 없다",
      LEVEL,
      [chk('인자로 준 레벨의 줄만 센다',
           FX1 + r"""[ "$(cnt ERROR $f)" = 3 ] && [ "$(cnt ERR $f)" = 1 ] && [ "$(cnt DEBUG $f)" = 1 ] && [ "$(cnt FATAL $f)" = 1 ]"""),
@@ -179,7 +179,7 @@ b.nt('날짜를 주면 그날의 시스템 로그만 골라 주기',
       chk('달이 다른 같은 일을 구분하고, 줄이 없는 날은 빈 출력이다',
           FX2 + r"""day 2025-12-06 C; grep -F -e "december $t" $f > /tmp/.chk_exp; cmp -s /tmp/.chk_o /tmp/.chk_exp && [ -s /tmp/.chk_o ] || exit 1; day 2025-11-07 C; [ ! -s /tmp/.chk_o ] && [ -f /srv/lab/day_lines.sh ]""")])
 # 3
-b.nt('[WARN] 와 --force 를 글자 그대로 세기',
+b.nt('[WARN]과 --force 를 글자 그대로 찾아 줄 수 세기',
      '`/srv/lab/count_lit.sh 찾을문자열 파일` 은 파일에서 그 문자열이 **글자 그대로** 들어 있는 줄이 몇 줄인지 출력하는 스크립트입니다. 그런데 `/srv/lab/audit.log` 로 `count_lit.sh \'[WARN]\' /srv/lab/audit.log`, `count_lit.sh --force /srv/lab/audit.log`, `count_lit.sh a.b /srv/lab/audit.log` 를 해 보면 세 번 모두 기대와 다릅니다.\n\n스크립트를 고쳐서 `[WARN]`, `--force`, `-rf`, `a.b`, `*.tmp` 처럼 기호가 든 문자열도 **정규식이나 옵션이 아니라 글자 그대로** 찾아 그 문자열이 든 줄 수를 세게 하세요. 한 줄에 여러 번 나와도 그 줄은 한 번만 셉니다. 채점은 새 파일과 새 문자열로 합니다.',
      '`bash -x` 로 `grep` 이 받은 인자를 보고, 세 번의 결과가 각각 왜 다른지 따로 생각해 보세요. `grep --help` 에서 패턴을 글자 그대로 취급하는 옵션과, 패턴이 옵션으로 읽히지 않게 하는 방법을 찾아 보세요.',
      "cat > /srv/lab/count_lit.sh <<'EOF'\n#!/bin/bash\ngrep -cF -e \"$1\" \"$2\"\nEOF\nbash /srv/lab/count_lit.sh '[WARN]' /srv/lab/audit.log\nbash /srv/lab/count_lit.sh --force /srv/lab/audit.log\nbash /srv/lab/count_lit.sh a.b /srv/lab/audit.log\nbash /srv/lab/count_lit.sh '*.tmp' /srv/lab/audit.log\n\n# '[WARN]' 은 정규식에서 W·A·R·N 중 한 글자라는 뜻이라 'note W alone' 같은 줄까지 센다. --force 는 grep 의 옵션으로 읽혀 오류가 나고, a.b 의 점은 아무 글자와 맞아서 axb 도 센다. -F 는 패턴을 글자 그대로 보고, -e 는 다음 인자를 무조건 패턴으로 읽게 해서 - 로 시작해도 옵션이 아니다(-- 를 앞에 둬도 같다)",
@@ -193,7 +193,7 @@ b.nt('[WARN] 와 --force 를 글자 그대로 세기',
 # 4
 b.nt('색 제어열이 박힌 CI 로그 깨끗이 만들기',
      'CI 도구가 터미널에 색을 입히려고 글자 앞뒤에 `ESC[` 로 시작해 영문자 하나로 끝나는 제어열(예: 색을 바꾸는 `ESC[1;31m`, 줄을 지우는 `ESC[2K`, 커서를 옮기는 `ESC[1G`)을 끼워 넣었습니다. 이 로그를 파일로 저장했더니 화면에서는 `FAILED` 로 시작하던 줄이 `grep \'^FAILED\' /srv/lab/ci.log` 에는 잡히지 않습니다.\n\n`/srv/lab/uncolor.sh` 를 만드세요. **표준 입력**으로 받은 글자에서 이런 제어열만 지워 **표준 출력**으로 내보냅니다. 나머지 글자(한글 포함)와 줄 수는 그대로여야 합니다. 평범한 글자로 적힌 `[1m` 같은 문자열은 ESC 가 없으니 제어열이 아닙니다. 채점은 새 입력을 `bash /srv/lab/uncolor.sh < 입력` 으로 넣어 봅니다.',
-     '`cat -v /srv/lab/ci.log` 로 보이지 않는 ESC 문자가 어디에 있는지 확인하세요. `sed` 에서 ESC 글자를 적는 방법이나, 쉘이 만들어 주는 방법이 있습니다. `[0-9;]` 만 지우면 어떤 제어열이 남는지도 확인해 보세요.',
+     '`cat -v /srv/lab/ci.log` 로 보이지 않는 ESC 문자가 어디에 있는지 확인하세요. `sed` 에서 ESC 글자를 적는 방법이나, 셸이 만들어 주는 방법이 있습니다. `[0-9;]` 만 지우면 어떤 제어열이 남는지도 확인해 보세요.',
      "cat > /srv/lab/uncolor.sh <<'EOF'\n#!/bin/bash\nsed 's/\\x1b\\[[0-9;]*[A-Za-z]//g'\nEOF\nbash /srv/lab/uncolor.sh < /srv/lab/ci.log > /tmp/ci.clean\ncat -v /tmp/ci.clean\ngrep -c '^FAILED' /tmp/ci.clean\n\n# ESC(\\x1b) 다음 [ 와 숫자·세미콜론, 그리고 마지막 영문자 하나(m, K, G 등)까지가 한 제어열이다. m 으로 끝나는 것만 지우면 ESC[2K 같은 열이 남고, ESC 없이 [0-9;]*m 만 지우면 글자로 적힌 [1m 까지 지워진다. tr -d '\\033' 은 ESC 만 지워서 [1;31m 이 글자로 남는다",
      COLOR,
      [chk('제어열만 지우고 나머지는 그대로 둔다 (한글 포함, LC_ALL=C 와 C.UTF-8 모두)',
@@ -236,9 +236,9 @@ b.nt('로그에서 유효한 IPv4 주소만 중복 없이 뽑기',
           FX7 + r"""grep -e 999 -e 'short' -e 'ver ' -e bogus -e big -e long -e glue $f > /tmp/.chk_ip2.log; bash /srv/lab/valid_ips.sh /tmp/.chk_ip2.log > /tmp/.chk_out 2>/dev/null </dev/null; [ -f /srv/lab/valid_ips.sh ] && [ ! -s /tmp/.chk_out ] && [ "$(wc -l < /tmp/.chk_ip2.log)" = 7 ]""")])
 # 8
 b.nt('- 로 시작하는 파일이 든 업로드 폴더를 rm * 로 비우면',
-     '`/srv/lab/purge.sh 폴더` 는 폴더 안으로 들어가 **바로 아래의 파일을 모두 지우고 하위 폴더는 그대로 두려는** 스크립트입니다. 그런데 사용자가 올린 파일 중에 `-rf`, `-i`, `--force` 처럼 이름이 `-` 로 시작하는 것이 섞여 있어서 `/srv/lab/upload` 에 써 보니 기대와 다르게 동작했습니다(이 폴더의 `sub` 안에는 지우면 안 되는 `keep.txt` 가 있습니다). 먼저 `ls -A /srv/lab/upload` 로 폴더 상태를 적어 두고 시도하세요.\n\n스크립트를 고쳐서, 어떤 폴더를 주어도 **그 폴더 바로 아래의 파일은 이름이 어떻든 모두 지우고, 하위 폴더와 그 안은 건드리지 않게** 하세요. 채점은 새 폴더로 합니다. 잘못 지워졌으면 환경 초기화로 되돌릴 수 있습니다.',
-     '`cd` 한 뒤 `echo *` 로 쉘이 `*` 를 무엇으로 펼치는지 보고, `rm` 에는 그 목록이 어떻게 보일지 생각해 보세요. 이름을 옵션으로 읽지 못하게 하는 방법이 둘 이상 있습니다.',
-     "cat > /srv/lab/purge.sh <<'EOF'\n#!/bin/bash\ncd \"$1\" || exit 1\nrm -- *\nEOF\nbash /srv/lab/purge.sh /srv/lab/upload\nls -A /srv/lab/upload\nls /srv/lab/upload/sub\n\n# 쉘은 *를 먼저 --force -i -rf 'a b.txt' notes.md sub 로 펼쳐서 rm 에 넘기고, rm 은 앞의 세 이름을 옵션(-r -f)으로 읽는다. 그래서 파일 이름이 옵션 노릇을 하는 -rf 파일은 남고, 오히려 sub 폴더가 통째로 지워진다. rm -- * (옵션 끝 표시) 나 rm ./* (경로를 붙임)나 find . -maxdepth 1 -type f -delete 로 고친다. -- 로 고친 rm 은 폴더 sub 를 지우지 못한다는 메시지만 낸다",
+     '`/srv/lab/purge.sh 폴더` 는 폴더 안으로 들어가 **바로 아래에 보이는 파일을 모두 지우고 하위 폴더는 그대로 두려는** 스크립트입니다. 그런데 사용자가 올린 파일 중에 `-rf`, `-i`, `--force` 처럼 이름이 `-` 로 시작하는 것이 섞여 있어서 `/srv/lab/upload` 에 써 보니 기대와 다르게 동작했습니다(이 폴더의 `sub` 안에는 지우면 안 되는 `keep.txt` 가 있습니다). 먼저 `ls -A /srv/lab/upload` 로 폴더 상태를 적어 두고 시도하세요.\n\n스크립트를 고쳐서, 어떤 폴더를 주어도 **그 폴더 바로 아래에 보이는 파일은 이름이 어떻든 모두 지우고, 하위 폴더와 그 안은 건드리지 않게** 하세요. 채점은 새 폴더로 합니다. 잘못 지워졌으면 환경 초기화로 되돌릴 수 있습니다.',
+     '`cd` 한 뒤 `echo *` 로 셸이 `*` 를 무엇으로 펼치는지 보고, `rm` 에는 그 목록이 어떻게 보일지 생각해 보세요. 이름을 옵션으로 읽지 못하게 하는 방법이 둘 이상 있습니다.',
+     "cat > /srv/lab/purge.sh <<'EOF'\n#!/bin/bash\ncd \"$1\" || exit 1\nfind . -maxdepth 1 -type f -delete\nEOF\nbash /srv/lab/purge.sh /srv/lab/upload\nls -A /srv/lab/upload\nls /srv/lab/upload/sub\n\n# 셸은 *를 먼저 --force -i -rf 'a b.txt' notes.md sub 로 펼쳐서 rm 에 넘기고, rm 은 앞의 세 이름을 옵션(-r -f)으로 읽는다. 그래서 파일 이름이 옵션 노릇을 하는 -rf 파일은 남고, 오히려 sub 폴더가 통째로 지워진다. find . -maxdepth 1 -type f -delete 는 이름이 어떻든 바로 아래의 파일만 골라 지우고 .upload 같은 숨김 파일도 지운다. rm -- * (옵션 끝 표시) 나 rm ./* (경로를 붙임)로도 -rf 같은 이름은 해결되지만, 이 둘은 * 가 점으로 시작하는 숨김 파일을 펼치지 않아 숨김 파일은 남고, 폴더 sub 를 지우지 못한다는 메시지도 낸다",
      UPLOAD,
      [chk('폴더 바로 아래의 파일이 이름과 상관없이 모두 지워진다',
           FX8 + r"""bash /srv/lab/purge.sh $d > /dev/null 2>&1 </dev/null; [ -z "$(find $d -maxdepth 1 -type f)" ]; r=$?; rm -rf $d; exit $r"""),

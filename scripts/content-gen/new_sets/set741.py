@@ -152,7 +152,7 @@ git clone -q /srv/lab/lib.git /tmp/seed 2>/dev/null; cd /tmp/seed && ci cache.co
 git init -q /tmp/app && cd /tmp/app && ci README.md app init && git submodule -q add /srv/lab/lib.git lib && git commit -qm 'lib 추가'
 printf 'size=99\\n' > lib/cache.conf && printf 'build ok\\n' > lib/build.log
 """
-b.nt('서브모듈 안 잔여물 때문에 늘 더러운 status',
+b.nt('서브모듈 안의 파일 때문에 수정 상태로 표시되는 문제 해결하기',
      '`/tmp/app` 의 서브모듈 `lib` 안에는 빌드가 만드는 `build.log`(새 파일)와 로컬 설정으로 고쳐 둔 `cache.conf`(추적 파일)가 늘 남아 있어서, 부모 저장소에서 `git status` 를 하면 `lib` 가 항상 수정된 것으로 보입니다. 이 파일들은 지우거나 되돌리지 않고, 부모의 `git status` 가 **깨끗하게 나오도록** 설정하세요. 단, 나중에 `lib` 가 **다른 커밋을 가리키게 되면 status 에 계속 보여야** 합니다. (설정을 팀과 공유하든 나만 쓰든 상관없습니다)',
      '서브모듈마다 "어떤 종류의 변경을 부모의 status 에서 무시할지" 고르는 설정이 있습니다. 가장 넓게 무시하면 가리키는 커밋이 바뀌는 것도 안 보이니 알맞은 단계를 고르세요. 팀 공유 파일(.gitmodules)에 적었다면 그 변경도 커밋해야 status 가 깨끗해집니다.',
      "cd /tmp/app\ngit status --short                       # M lib\ngit config submodule.lib.ignore dirty    # 내 저장소만\ngit status --short                       # (비어 있음)\n\n# 팀과 공유하려면 git config -f .gitmodules submodule.lib.ignore dirty 후 add·commit. dirty 는 서브모듈 안의 수정·새 파일을 무시하고 가리키는 커밋 변경은 계속 보여 준다. all 은 그것까지 가린다",
@@ -192,7 +192,7 @@ b.fill('서브모듈을 커밋 하나만 얕게', '서브모듈 `vendor/ui` 하�
        'git submodule update --init --{0} 1 vendor/ui', ['depth', 'jobs', 'reference', 'single-branch', 'recommend-shallow'], [0],
        '`--depth 1` 은 서브모듈을 받을 때 가장 최근 커밋 하나만 가져옵니다(주소가 file:// 이거나 원격 서버일 때). `--jobs` 는 여러 서브모듈을 동시에 받는 개수, `--reference` 는 이미 있는 저장소에서 객체를 빌려 쓰는 옵션, `--single-branch` 는 브랜치 하나만 받는 옵션이라 이력 깊이와는 다릅니다.')
 # 12
-b.order('멈춘 rebase 에서 앞부분만 살리는 순서', '`git rebase main` 이 세 번째 커밋 충돌에서 멈췄고, 앞의 두 커밋만 `feature-part1` 브랜치로 살린 채 rebase 를 끝내려 합니다. 먼저 멈춘 위치부터 확인한 다음, 위치를 잃지 않도록 이름은 rebase 를 끝내기 전에 붙이고, 결과를 확인하는 것은 저장소가 정리된 뒤입니다. 올바른 순서로 놓으세요.', '무엇이 일어났는지 아는 것에서 시작해, 정리는 이름을 붙인 다음입니다.',
+b.order('멈춘 rebase 에서 앞부분만 살리는 순서', '`git rebase main` 이 세 번째 커밋 충돌에서 멈췄고, 앞의 두 커밋만 `feature-part1` 브랜치로 살린 채 rebase 를 끝내려 합니다. 네 단계를 올바른 순서로 놓으세요.', '각 단계가 앞 단계의 결과를 필요로 하는지, 한 번 하면 되돌리기 어려운 단계가 무엇인지 생각해 보세요.',
         ['git rebase --abort 로 rebase 를 끝내고 원래 브랜치로 돌아온다', 'git branch feature-part1 로 지금 위치에 이름을 붙인다', 'git log --oneline feature-part1 로 옮겨진 커밋을 확인한다', 'git status 로 어느 커밋에서 멈췄는지 확인한다'], [3, 1, 0, 2],
         '먼저 `git status` 로 멈춘 위치를 확인하고, HEAD 가 가리키는 위치(이미 옮겨진 앞 두 커밋)에 `git branch` 로 이름을 붙입니다. 그다음 `git rebase --abort` 로 rebase 상태를 정리하면 원래 `feature` 로 돌아오고, 이름 붙인 `feature-part1` 은 남습니다. 이름을 붙이기 전에 abort 하면 앞 두 커밋은 reflog 에만 남아 찾기 어렵습니다.')
 

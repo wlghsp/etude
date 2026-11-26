@@ -245,10 +245,10 @@ b.nt('명령줄에 비밀번호가 그대로 보이는 백업 스크립트',
      '`/srv/backup/weekly.sh` 는 매주 `shop` 을 백업 전용 계정 `bkp` 로 덤프합니다(`cat` 으로 열어 보세요). 그런데 비밀번호가 스크립트 안의 **명령줄에 그대로** 적혀 있어서, 스크립트를 공유하거나 버전 관리에 올리면 비밀번호가 함께 퍼지고, 실행 중에는 같은 서버의 다른 사용자가 `ps` 로도 볼 수 있습니다.\n\n'
      '스크립트를 고치세요. 접속 계정은 계속 `bkp` 이고 비밀번호도 그대로 써야 합니다(바꾸지 마세요). 고친 뒤에도 스크립트는 같은 경로로 실행되어 같은 덤프를 만들어야 합니다. 비밀번호가 **스크립트 안에도, 실행하는 명령의 인자에도** 나타나면 안 되고, 비밀번호가 적힌 파일이 있다면 **소유자만 읽을 수 있어야** 합니다. 비밀번호는 `Wk-5520` 입니다.',
      '클라이언트는 `-p` 로 받지 않아도 접속 정보를 읽어 오는 곳이 있습니다. 어디서, 어떤 형식으로 읽는지 `mariadb-dump --help` 첫머리의 안내를 보세요. 읽는 파일에 아무나 접근하면 소용이 없습니다.',
-     "umask 077\ncat > /root/.bkp.cnf <<'EOF'\n[client]\nuser=bkp\npassword=Wk-5520\nEOF\n"
+     "touch /root/.bkp.cnf; chmod 600 /root/.bkp.cnf\ncat > /root/.bkp.cnf <<'EOF'\n[client]\nuser=bkp\npassword=Wk-5520\nEOF\n"
      "cat > /srv/backup/weekly.sh <<'EOF'\n#!/bin/sh\n# 매주 shop 을 덤프한다 (접속 정보는 옵션 파일에서 읽는다)\nmariadb-dump --defaults-extra-file=/root/.bkp.cnf --single-transaction shop > /srv/backup/shop-weekly.sql\nEOF\n"
      "/srv/backup/weekly.sh; ls -l /root/.bkp.cnf; grep -c Wk-5520 /srv/backup/weekly.sh\n\n"
-     "# 옵션 파일([client] 의 user, password)에 접속 정보를 두고 chmod 600 으로 막는다. --defaults-extra-file 은 다른 옵션보다 앞에 와야 한다. ~/.my.cnf 에 두면 옵션 없이도 읽힌다. 스크립트·명령줄에는 비밀번호가 없다",
+     "# 옵션 파일([client] 의 user, password)에 접속 정보를 두되, 비밀번호를 쓰기 전에 chmod 600 으로 먼저 막는다(umask 는 이미 있는 파일의 권한을 바꾸지 못한다). --defaults-extra-file 은 다른 옵션보다 앞에 와야 한다. ~/.my.cnf 에 두면 옵션 없이도 읽힌다. 스크립트·명령줄에는 비밀번호가 없다",
      T8_SETUP,
      [chk('스크립트에 비밀번호가 적혀 있지 않다', "! grep -q 'Wk-5520' /srv/backup/weekly.sh"),
       chk('스크립트를 실행하면 새 덤프가 만들어진다', t8_run() + "[ $r = 0 ] && grep -q \"$t\" /srv/backup/shop-weekly.sql && grep -q 'Dump completed' /srv/backup/shop-weekly.sql"),

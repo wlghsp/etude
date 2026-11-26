@@ -108,7 +108,7 @@ b = SetBuilder(739, '쉘 스크립트 손연습 6: 제한 시간 확인 질문, 
 b.nt('5초 안에 답이 없으면 취소하는 확인 질문',
      '`/srv/lab/confirm.sh` 를 만드세요. 배포 스크립트가 "계속할까요?" 를 물을 때 쓰는 확인 도구입니다. **표준 입력에서 한 줄**을 읽어서:\n\n- `y` 또는 `yes` (대소문자 무관) 가 **5초 안에** 오면 표준 출력에 `proceed` 한 줄을 쓰고 종료 코드 `0`\n- 그 밖의 모든 경우(다른 답, 빈 줄, 입력이 끊김, **5초가 지나도록 아무 입력이 없음**)는 `cancel` 한 줄을 쓰고 종료 코드 `1`\n\n질문 문구를 보이고 싶다면 표준 오류로 내보내세요(표준 출력에는 결과 한 줄만 있어야 합니다). 채점은 입력을 여러 방식으로 넣어 돌려 보며, 입력선이 열린 채 조용한 경우와 1초 뒤에 `y` 가 오는 경우도 봅니다.',
      '`read` 에는 기다리는 시간을 정하는 옵션이 있고, 시간이 지나면 성공이 아닌 종료 코드를 돌려줍니다. 입력선이 끊긴 경우도 같은 갈래로 처리할 수 있는지 생각해 보세요.',
-     "cat > /srv/lab/confirm.sh <<'EOF'\n#!/bin/bash\nprintf 'continue? [y/N] ' >&2\nif read -t 5 -r ans; then\n  case \"${ans,,}\" in\n    y|yes) echo proceed; exit 0 ;;\n  esac\nfi\necho cancel\nexit 1\nEOF\nprintf 'y\\n' | bash /srv/lab/confirm.sh; echo \"rc=$?\"\nbash /srv/lab/confirm.sh </dev/null; echo \"rc=$?\"\n\n# read -t 5 는 5초 안에 한 줄이 끝나지 않으면 128 을 넘는 코드(142)로 실패하고, 입력이 끊겨도(EOF) 실패한다. 둘 다 if 의 else 갈래로 가므로 cancel 한 가지로 처리된다. ${ans,,} 는 소문자로 바꾸는 bash 확장이다",
+     "cat > /srv/lab/confirm.sh <<'EOF'\n#!/bin/bash\nprintf 'continue? [y/N] ' >&2\nif read -t 5 -r ans; then\n  case \"${ans,,}\" in\n    y|yes) echo proceed; exit 0 ;;\n  esac\nfi\necho cancel\nexit 1\nEOF\nprintf 'y\\n' | bash /srv/lab/confirm.sh; echo \"rc=$?\"\nbash /srv/lab/confirm.sh </dev/null; echo \"rc=$?\"\n\n# read -t 5 는 5초 안에 한 줄이 끝나지 않으면 128 을 넘는 코드(142)로 실패하고, 입력이 끊겨도(EOF) 실패한다. 둘 다 if 조건이 거짓이 되어 fi 다음의 echo cancel 로 내려가므로 cancel 한 가지로 처리된다. ${ans,,} 는 소문자로 바꾸는 bash 확장이다",
      CLEAN,
      [chk('y·yes 는 대소문자와 상관없이 바로 받아들인다', r"""f=/tmp/.c739o
 for a in y Y yes YES Yes; do
@@ -136,9 +136,9 @@ kill $w 2>/dev/null; rm -f $q
 
 # 2
 b.nt('종료 코드를 신호 이름으로 풀어 주는 보고기',
-     '`/srv/lab/describe.sh` 를 만드세요. 인자로 받은 **명령을 그대로 실행**하고(예: `bash /srv/lab/describe.sh sh -c \'exit 7\'`), 끝난 뒤 표준 출력의 **마지막 줄**에 결과를 한 줄로 보고합니다.\n\n- 보통 종료면 `exit 코드` (예: `exit 0`, `exit 7`)\n- 신호로 죽어서 종료 코드가 128 보다 크고 그 값에서 128 을 뺀 번호가 **실제 신호 번호**라면 `signal 이름` (예: `signal INT`, 이름에 `SIG` 는 붙이지 않는다)\n- 128 보다 크지만 신호 번호가 아닌 값(예: 직접 `exit 200`)은 그대로 `exit 코드`\n\n보고 뒤 스크립트 자신의 종료 코드는 `0` 입니다. 신호 번호를 손으로 만든 표(15→TERM …)에 넣지 말고, 쉘이 알려 주는 것을 쓰세요. 채점은 여러 신호로 끝나는 명령을 돌려 봅니다.',
+     '`/srv/lab/describe.sh` 를 만드세요. 인자로 받은 **명령을 그대로 실행**하고(예: `bash /srv/lab/describe.sh sh -c \'exit 7\'`), 끝난 뒤 표준 출력의 **마지막 줄**에 결과를 한 줄로 보고합니다.\n\n- 보통 종료면 `exit 코드` (예: `exit 0`, `exit 7`)\n- 신호로 죽어서 종료 코드가 128 보다 크고 그 값에서 128 을 뺀 번호가 **실제 신호 번호**라면(종료 코드만으로는 정말 신호로 죽었는지 알 수 없고, 그렇게 **해석할 수 있다**는 뜻입니다. 손으로 `exit 130` 해도 같아 보입니다) `signal 이름` (예: `signal INT`, 이름에 `SIG` 는 붙이지 않는다)\n- 128 보다 크지만 신호 번호가 아닌 값(예: 직접 `exit 200`)은 그대로 `exit 코드`\n\n보고 뒤 스크립트 자신의 종료 코드는 `0` 입니다. 신호 번호를 손으로 만든 표(15→TERM …)에 넣지 말고, 쉘이 알려 주는 것을 쓰세요. 채점은 여러 신호로 끝나는 명령을 돌려 봅니다.',
      '쉘에는 신호 번호를 이름으로(또는 반대로) 바꿔 주는 내장 명령이 있고, 잘못된 번호를 주면 실패로 알려 줍니다. 명령에 넘기는 인자를 쪼개지 않는 방법도 챙기세요.',
-     "cat > /srv/lab/describe.sh <<'EOF'\n#!/bin/bash\n\"$@\"\nrc=$?\nif [ \"$rc\" -gt 128 ] && sig=$(kill -l $((rc - 128)) 2>/dev/null); then\n  echo \"signal $sig\"\nelse\n  echo \"exit $rc\"\nfi\nEOF\nbash /srv/lab/describe.sh sh -c 'kill -USR2 $$'\nbash /srv/lab/describe.sh sh -c 'exit 200'\n\n# \"$@\" 로 인자를 그대로 실행하고 $? 를 바로 저장한다. kill -l 숫자 는 번호를 이름으로 바꾸며 범위 밖(72 등)이면 실패하므로 if 로 신호가 아닌 큰 코드를 걸러 낸다",
+     "cat > /srv/lab/describe.sh <<'EOF'\n#!/bin/bash\n\"$@\"\nrc=$?\nif [ \"$rc\" -gt 128 ] && sig=$(kill -l $((rc - 128)) 2>/dev/null); then\n  echo \"signal $sig\"\nelse\n  echo \"exit $rc\"\nfi\nEOF\nbash /srv/lab/describe.sh sh -c 'kill -USR2 $$'\nbash /srv/lab/describe.sh sh -c 'exit 200'\n\n# \"$@\" 로 인자를 그대로 실행하고 $? 를 바로 저장한다. kill -l 숫자 는 번호를 이름으로 바꾸며 범위 밖(72 등)이면 실패하므로 if 로 신호가 아닌 큰 코드를 걸러 낸다. 128 보다 큰 종료 코드는 신호로 죽었다는 해석일 뿐이다. sh -c 'exit 130' 처럼 직접 낸 코드도 똑같이 signal INT 로 보이고 셸은 둘을 구별해 주지 않는다",
      CLEAN,
      [chk('정상 종료와 일반 실패는 종료 코드로 보고하고 인자를 쪼개지 않는다', r"""t=/tmp/.c739o
 run() { bash /srv/lab/describe.sh "$@" > $t 2>/dev/null < /dev/null; }
@@ -230,7 +230,7 @@ cp /tmp/.c739keep /srv/lab/app.log; rm -f /tmp/.c739keep /tmp/.c739o /tmp/.c739x
 b.nt('내용이 바뀐 설정만 반영하고 reload 는 한 번만',
      '`/srv/lab/deploy_conf.sh 원본폴더 대상폴더` 를 만드세요. 원본 폴더의 `*.conf` 파일을 대상 폴더에 배포합니다(연습용 폴더는 `/srv/lab/new` 와 `/srv/lab/live` 에 있습니다).\n\n- **내용이 같은** 파일은 건드리지 않습니다(복사하지 않으므로 수정 시각도 그대로).\n- 내용이 다르거나 대상에 없는 파일만 복사합니다. `.conf` 가 아닌 파일은 복사하지 않고, 대상에만 있는 파일은 그대로 둡니다.\n- 하나라도 복사했다면 마지막에 `/srv/lab/reload.sh` 를 **딱 한 번**(파일마다가 아니라) 실행하고, 아무것도 안 바뀌었으면 실행하지 않습니다.\n- 스크립트 종료 코드는 항상 `0` 입니다.\n\n채점은 새 폴더 두 개로, 파일의 수정 시각이 내용과 반대로 되어 있는 경우까지 돌려 봅니다.',
      '"바뀌었나?" 는 수정 시각이 아니라 내용으로 판단해야 합니다. 두 파일이 같은지 조용히 알려 주는 명령이 있고, 한쪽 파일이 없을 때 그 명령이 어떤 값을 돌려주는지도 확인해 보세요.',
-     "cat > /srv/lab/deploy_conf.sh <<'EOF'\n#!/bin/bash\nsrc=$1; dest=$2\nchanged=0\nfor f in \"$src\"/*.conf; do\n  name=$(basename \"$f\")\n  if ! cmp -s \"$f\" \"$dest/$name\"; then\n    cp \"$f\" \"$dest/$name\"\n    changed=$((changed + 1))\n  fi\ndone\nif [ \"$changed\" -gt 0 ]; then /srv/lab/reload.sh; fi\nexit 0\nEOF\nbash /srv/lab/deploy_conf.sh /srv/lab/new /srv/lab/live\ncat /srv/lab/reload.log\nbash /srv/lab/deploy_conf.sh /srv/lab/new /srv/lab/live\ncat /srv/lab/reload.log\n\n# cmp -s 는 같으면 0, 다르면 1, 파일을 못 열면(대상에 없음) 2 를 돌려준다. if ! cmp -s 는 1 과 2 를 모두 \"복사 필요\"로 본다. cp -u 처럼 시간으로 판단하면 내용이 같은데 시간만 새로우면 불필요하게 복사하고, 내용이 달라도 원본이 더 오래되면 놓친다",
+     "cat > /srv/lab/deploy_conf.sh <<'EOF'\n#!/bin/bash\nsrc=$1; dest=$2\nchanged=0\nfor f in \"$src\"/*.conf; do\n  [ -f \"$f\" ] || continue\n  name=$(basename \"$f\")\n  if ! cmp -s \"$f\" \"$dest/$name\"; then\n    cp \"$f\" \"$dest/$name\" && changed=$((changed + 1))\n  fi\ndone\nif [ \"$changed\" -gt 0 ]; then /srv/lab/reload.sh; fi\nexit 0\nEOF\nbash /srv/lab/deploy_conf.sh /srv/lab/new /srv/lab/live\ncat /srv/lab/reload.log\nbash /srv/lab/deploy_conf.sh /srv/lab/new /srv/lab/live\ncat /srv/lab/reload.log\n\n# cmp -s 는 같으면 0, 다르면 1, 파일을 못 열면(대상에 없음) 2 를 돌려준다. if ! cmp -s 는 1 과 2 를 모두 \"복사 필요\"로 본다. [ -f ] || continue 는 .conf 가 하나도 없을 때 글롭이 글자 그대로 남는 경우를 건너뛰고, cp 가 성공했을 때만 세므로 실패한 복사로는 reload 하지 않는다. cp -u 처럼 시간으로 판단하면 내용이 같은데 시간만 새로우면 불필요하게 복사하고, 내용이 달라도 원본이 더 오래되면 놓친다",
      DEPLOY,
      [chk('바뀐 것과 새 파일만 복사하고 reload 는 한 번, 두 번째 실행에서는 하지 않는다', r"""S=/tmp/.c739s; D=/tmp/.c739d; L=/srv/lab/reload.log
 cnt() { if [ -f $L ]; then wc -l < $L; else echo 0; fi; }
@@ -333,7 +333,7 @@ b.choice('음수를 나눈 몫과 나머지', '시차를 계산하는 스크립�
 
 # 10 fill
 b.fill('신호 이름으로 종료 코드 계산하기', '쉘에서는 신호로 죽은 프로세스의 종료 코드가 **128 + 신호 번호**입니다. 번호를 손으로 외우지 않고, 신호 `USR1` 로 죽었을 때의 종료 코드를 쉘이 계산하게 하려고 합니다. 빈칸을 채우세요.\n\n`echo $(( 128 + $(kill -l {0}) ))`',
-       '`kill -l` 에 신호 이름을 주면 그 신호의 번호만 출력합니다. 이름 자리에 무엇을 넣어야 산술에 쓸 숫자가 나올지 생각해 보세요.',
+       '`kill -l` 은 신호의 번호와 이름을 서로 바꿔 줍니다. 직접 실행해서 무엇을 넣으면 무엇이 나오는지 확인해 보세요.',
        'echo $(( 128 + $(kill -l {0}) ))', ['USR1', '10', '$?', 'SIG'], [0],
        '`kill -l USR1` 은 번호 `10` 을 출력하므로 `128 + 10` 으로 138 이 됩니다. 반대로 `kill -l 10` 은 이름(`USR1`)을 출력해서 `128 + USR1` 이 되고, 산술 안의 글자는 값이 없는 변수로 읽혀 0 이 되므로 결과가 128 로 틀립니다. `$?` 도 `10` 과 같은 계열의 오답입니다. 직전 종료 코드(예: 0)를 `kill -l` 이 이름(`EXIT`)으로 바꿔 `128 + EXIT` 가 되고 역시 128 로 틀립니다. `SIG` 는 없는 신호 이름이라 `kill -l` 이 오류를 냅니다. bash 의 `kill -l` 은 번호 → 이름, 이름 → 번호를 모두 풀어 줍니다.')
 

@@ -201,7 +201,7 @@ b.nt('URL 열에 인덱스를 걸되 키가 너무 커지지 않게',
 # ---------------------------------------------------------------- 7 생성 열 + 인덱스
 T7_SQL = ("DROP DATABASE IF EXISTS crm; CREATE DATABASE crm; USE crm; CREATE TABLE users (id INT AUTO_INCREMENT PRIMARY KEY, email VARCHAR(100) NOT NULL, name VARCHAR(40) NOT NULL) ENGINE=InnoDB; "
           "INSERT INTO users (email, name) " + seq(20000) +
-          "SELECT CONCAT('u',n,'@',IF(n%200=0,'Corp.Example.com',IF(n%200=1,'corp.example.com',ELT(1+n%3,'example.com','Example.ORG','example.net')))), CONCAT('name',n) FROM s; ANALYZE TABLE users;")
+          "SELECT CONCAT('u',n,'@',IF(n%200=0,'Corp.Example.com',IF(n%200=1,'corp.example.com',ELT(1+n%3,'example.com','Mail.Example.com','shop.example.com')))), CONCAT('name',n) FROM s; ANALYZE TABLE users;")
 T7_SETUP = SETUP(T7_SQL)
 b.nt('도메인별 가입자 조회: LIKE 로는 인덱스를 못 탄다',
      '`crm.users` 에서 회사 도메인 `corp.example.com`(대소문자 구분 없이) 으로 가입한 사용자를 자주 조회합니다. 지금은 `WHERE email LIKE \'%@corp.example.com\'` 처럼 찾아서 2만 행을 모두 훑습니다. 앞쪽이 와일드카드라 `email` 인덱스로도 풀 수 없습니다.\n\n'
@@ -218,8 +218,8 @@ b.nt('도메인별 가입자 조회: LIKE 로는 인덱스를 못 탄다',
       chk('도메인 조회가 인덱스를 타고 기존 사용자도 맞게 잡힌다',
           "k=$(" + explain_col('crm', "SELECT id FROM users WHERE email_domain='corp.example.com'", '6') + "); [ -n \"$k\" ] && [ \"$k\" != NULL ] && [ " + val("SELECT COUNT(*) FROM crm.users WHERE email_domain='corp.example.com'") + " = 200 ]"),
       chk('새로 가입한 사용자의 도메인도 자동으로 맞는다',
-          "t=$(date +%s | tail -c 7)$$; timeout 8 mariadb -e \"SET SESSION lock_wait_timeout=3; INSERT INTO crm.users (email,name) VALUES ('p$t@Sub.Example.NET','probe$t')\" >/dev/null 2>&1; "
-          "v=$(mariadb -N -e \"SELECT email_domain FROM crm.users WHERE name='probe$t'\" 2>/dev/null); mariadb -e \"DELETE FROM crm.users WHERE name='probe$t'\" >/dev/null 2>&1; [ \"$(echo \"$v\" | tr A-Z a-z)\" = sub.example.net ]")])
+          "t=$(date +%s | tail -c 7)$$; timeout 8 mariadb -e \"SET SESSION lock_wait_timeout=3; INSERT INTO crm.users (email,name) VALUES ('p$t@Sub.Example.COM','probe$t')\" >/dev/null 2>&1; "
+          "v=$(mariadb -N -e \"SELECT email_domain FROM crm.users WHERE name='probe$t'\" 2>/dev/null); mariadb -e \"DELETE FROM crm.users WHERE name='probe$t'\" >/dev/null 2>&1; [ \"$(echo \"$v\" | tr A-Z a-z)\" = sub.example.com ]")])
 
 # ---------------------------------------------------------------- 8 JOIN 열 자료형
 CUST8 = 1000
