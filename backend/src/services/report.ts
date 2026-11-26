@@ -1,4 +1,5 @@
 import { db } from '../db.js'
+import { publicSet } from './visibility.js'
 import { DAY_MS, streakFromDays, toDay, toUtc } from './streak.js'
 
 export { streakFromDays }
@@ -135,9 +136,11 @@ export async function getReport(): Promise<Report> {
             SELECT user_id FROM quest_attempt GROUP BY user_id, quest_id, session_id
             HAVING SUM(passed = 0) >= 3 AND SUM(passed) >= 1
         ) t GROUP BY user_id`) as any[]
+    // 분야별 박사 상은 모든 회원이 보므로 공개 세트·공개 분야만 센다 (비공개 분야 이름이 상 이름으로 새지 않게)
     const [fieldSets] = await db.query(`
         SELECT c.user_id, s.category, COUNT(DISTINCT c.quest_set_id) AS n
         FROM set_completion c JOIN quest_set s ON s.id = c.quest_set_id
+        WHERE ${publicSet('s')}
         GROUP BY c.user_id, s.category`) as any[]
     const [cheer] = await db.query(`
         SELECT user_id, SUM(n) AS n FROM (

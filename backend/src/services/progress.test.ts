@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('../db.js', () => ({ db: { query: vi.fn() } }))
 import { db } from '../db.js'
 import { getSetProgress, getLeaderboard, retryHint } from './progress.js'
+import { publicSet } from './visibility.js'
 
 describe('getSetProgress', () => {
     beforeEach(() => vi.clearAllMocks())
@@ -79,7 +80,7 @@ describe('getLeaderboard', () => {
 
     it('완료한 세트 수로 순위를 매기고, 같은 세트를 여러 번 완료해도 한 번으로 센다', async () => {
         vi.mocked(db.query)
-            .mockResolvedValueOnce([[{ id: 1, title: 'A', category: '리눅스' }, { id: 2, title: 'B', category: 'k8s' }, { id: 3, title: 'C', category: 'k8s' }]] as any)
+            .mockResolvedValueOnce([[{ id: 1, title: 'A', category: '리눅스', shown: 1 }, { id: 2, title: 'B', category: 'k8s', shown: 1 }, { id: 3, title: 'C', category: 'k8s', shown: 1 }]] as any)
             .mockResolvedValueOnce([[{ id: 10, name: '나' }, { id: 11, name: '가' }, { id: 12, name: '다' }]] as any)
             .mockResolvedValueOnce([[
                 { user_id: 11, quest_set_id: 1 }, { user_id: 11, quest_set_id: 2 },
@@ -90,5 +91,19 @@ describe('getLeaderboard', () => {
 
         expect(r.map((u) => [u.userName, u.completed, u.total])).toEqual([['가', 2, 3], ['다', 1, 3], ['나', 0, 3]])
         expect(r[0]!.sets.map((s) => s.completed)).toEqual([1, 1, 0])
+    })
+
+    it('비공개 세트·비공개 분야의 세트는 세트별 목록(제목·분야)에 넣지 않고, 완료 수·순위는 그대로 센다', async () => {
+        vi.mocked(db.query)
+            .mockResolvedValueOnce([[{ id: 1, title: '공개', category: '리눅스', shown: 1 }, { id: 2, title: '숨김', category: '가상화', shown: 0 }]] as any)
+            .mockResolvedValueOnce([[{ id: 10, name: '가' }]] as any)
+            .mockResolvedValueOnce([[{ user_id: 10, quest_set_id: 2 }]] as any)
+
+        const r = await getLeaderboard()
+
+        expect(vi.mocked(db.query).mock.calls[0]![0]).toContain(publicSet('s'))
+        expect(r[0]!.sets.map((s) => s.questSetTitle)).toEqual(['공개'])
+        expect(JSON.stringify(r)).not.toContain('가상화')
+        expect(r[0]).toMatchObject({ completed: 1, total: 2 })
     })
 })

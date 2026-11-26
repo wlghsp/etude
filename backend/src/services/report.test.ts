@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('../db.js', () => ({ db: { query: vi.fn() } }))
 import { db } from '../db.js'
 import { buildReport, getReport, streakFromDays } from './report.js'
+import { publicSet } from './visibility.js'
 
 const members = [{ id: 1, name: '가' }, { id: 2, name: '나' }, { id: 3, name: '다' }, { id: 4, name: '라' }]
 const empty = { members, days: [], weekCounts: [], firstTry: [], perfect: [], review: [], prevWeekCounts: [], timeSlots: [], grit: [], fieldSets: [], cheer: [] }
@@ -158,5 +159,14 @@ describe('getReport', () => {
         expect(r.mvp).toMatchObject({ userName: '가', weekCount: 2 })
         expect(minor(r, 'dawn').entries[0]).toMatchObject({ userName: '가', value: 1 })
         expect(minor(r, 'field:리눅스').entries[0]).toMatchObject({ value: 2 })
+    })
+
+    it('분야별 박사 상은 공개 세트·공개 분야만 센다 (비공개 분야 이름이 상 이름으로 새지 않게)', async () => {
+        for (let k = 0; k < 12; k++) vi.mocked(db.query).mockResolvedValueOnce((k === 2 ? [[{ today: '2026-10-30' }]] : [[]]) as any)
+
+        await getReport()
+
+        const fieldSql = (vi.mocked(db.query).mock.calls.map((c) => c[0] as string)).find((q) => q.includes('s.category'))!
+        expect(fieldSql).toContain(publicSet('s'))
     })
 })
