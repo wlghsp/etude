@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Quest } from '../types'
 import { gradeQuest, answerChoice, GradeRequestError } from '../api/quest'
 import { useQuestTimer, formatClock, formatDuration } from './useQuestTimer'
@@ -134,6 +134,8 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     const [typeTipSeen, setTypeTipSeen] = useState(() => { try { return localStorage.getItem(tipKey) === '1' } catch { return true } })
     const typeTip = typeTipSeen ? null : TYPE_TIPS[quest.kind] ?? null
     const dismissTypeTip = () => { setTypeTipSeen(true); try { localStorage.setItem(tipKey, '1') } catch { /* 다음에 한 번 더 보일 수 있다 */ } }
+    // 처음 보인 순간 본 것으로 적는다 (이번에는 그대로 보이고, 닫지 않아도 다음 문제부터는 안 보인다)
+    useEffect(() => { if (typeTip) { try { localStorage.setItem(tipKey, '1') } catch { /* 다음에 한 번 더 보일 수 있다 */ } } }, [typeTip, tipKey])
     const isPick = quest.kind !== 'terminal' // 컨테이너 없이 보기에서 답을 고르는 형식 (객관식·순서 맞추기·빈칸 채우기)
     const blankCount = isFill ? new Set(quest.template?.match(/\{\d+\}/g) ?? []).size : 0
     // 순서 맞추기: 놓은 카드 번호(놓은 순서), 빈칸 채우기: 빈칸마다 고른 칩 번호. 바꾸면 이전 채점 결과는 지운다.
@@ -160,6 +162,12 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     const [gradeError, setGradeError] = useState<string | null>(null)
     // 조건별 채점 결과 (조건 목록이 있는 문제만). 아직 채점하지 않았으면 null, 있으면 조건 순서대로 통과 여부
     const [checkResults, setCheckResults] = useState<boolean[] | null>(null)
+    // 채점 결과가 나오면 결과 칸을 화면 안으로 가져온다 (고정 줄에서 채점하면 결과가 스크롤 아래에 있을 수 있다)
+    const resultRef = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+        if (result === null && !gradeError) return
+        resultRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+    }, [result, gradeError, failedAttempts])
     const checkLabels = !isPick ? quest.check_labels : null
     const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
     const ns = containerId ? `quest-${containerId.slice(0, 8)}` : '$NS'
@@ -169,6 +177,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
 
     const grade = async () => {
         const origin: GradeOrigin = { setId, sessionId }
+        setTab('task') // 힌트·풀이 탭에서 채점해도 결과가 보이게 문제 탭으로 돌아온다
         setLoading(true)
         setGradeError(null)
         try {
@@ -211,6 +220,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
             setGradeError(gradeErrorMessage(err))
         } finally {
             setLoading(false)
+            setTab('task') // 채점 중에 탭을 바꿨어도 결과가 보이게
         }
     }
 
@@ -223,6 +233,61 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
         onNext()
         setResult(null)
     }
+
+    const gradeDisabled = loading || result === true || (isChoice && selected === null) || (!isChoice && isPick && !pickReady)
+    const gradeButton = (
+        <button
+            data-tour="grade"
+            onClick={grade}
+            disabled={gradeDisabled}
+            className="w-full py-3 rounded-lg bg-info text-white font-sans text-label-caps hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+        >
+            <span className="material-symbols-outlined text-[16px]">check_circle</span>
+            {loading ? '채점 중...' : isOrder && !pickReady ? `카드를 모두 놓아 주세요 (${picks.length}/${quest.choices?.length ?? 0})` : isFill && !pickReady ? `빈칸을 모두 채워 주세요 (${picks.filter((p) => p !== null).length}/${picks.length})` : isChoice && selected === null ? '보기를 골라 주세요' : isPick ? '정답 확인' : '채점하기'}
+        </button>
+    )
+    const prevButton = (
+        <button onClick={onPrev} disabled={index === 0} className="flex items-center gap-1 font-sans text-label-caps text-info hover:underline disabled:opacity-30 disabled:no-underline disabled:cursor-default whitespace-nowrap">
+            <span className="material-symbols-outlined text-[18px]">arrow_back</span>이전
+        </button>
+    )
+    const nextButton = (
+        <button
+            onClick={handleNext}
+            disabled={index === total - 1}
+            className={`flex items-center gap-1 font-sans text-label-caps transition-colors whitespace-nowrap disabled:opacity-30 disabled:cursor-default ${completedIndices.has(index) ? 'rounded-lg bg-success px-4 py-1.5 font-bold text-on-primary hover:brightness-110' : 'text-info hover:underline'}`}
+        >
+            {completedIndices.has(index) ? '다음' : '건너뛰기'}<span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+        </button>
+    )
+    // 문제 이동: 풀기 전에는 "건너뛰기", 푼 뒤에는 초록 "다음"
+    const navRow = <nav aria-label="문제 이동" className="flex items-center justify-between pt-1">{prevButton}{nextButton}</nav>
+
+    // 퀴즈 키보드 조작: 1~9·A~H 로 보기 고르기, Enter 로 확인(맞힌 뒤에는 다음 문제). 입력 칸이나 열린 창이 있으면 손대지 않는다
+    useEffect(() => {
+        if (!isPick || tab !== 'task') return
+        const onKey = (e: KeyboardEvent) => {
+            if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+            const t = e.target as HTMLElement | null
+            if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+            if (document.querySelector('[role="dialog"]')) return
+            if (e.key === 'Enter') {
+                // 버튼·탭·링크에 초점이 있으면 그 버튼의 Enter 를 그대로 둔다
+                if (t && t.closest('button, a, [role="tab"], [role="radio"]') && !(t.getAttribute('role') === 'radio')) return
+                // 초점을 둔 보기가 아직 고른 보기가 아니면 Enter 는 그 보기를 고른다(다른 답이 채점되지 않게)
+                const focusedChoice = t?.getAttribute('role') === 'radio' ? Number(t.dataset.choice) : NaN
+                if (!Number.isNaN(focusedChoice) && focusedChoice !== selected && result !== true) { e.preventDefault(); if (!wrongChoices.has(focusedChoice)) setSelected(focusedChoice); return }
+                if (result === true) { if (index < total - 1) { e.preventDefault(); handleNext() } return }
+                if (!gradeDisabled) { e.preventDefault(); void grade() }
+                return
+            }
+            if (!isChoice || result === true || loading || !quest.choices) return
+            const n = /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : /^[a-h]$/i.test(e.key) ? e.key.toLowerCase().charCodeAt(0) - 97 : -1
+            if (n >= 0 && n < quest.choices.length && !wrongChoices.has(n)) { e.preventDefault(); setSelected(n); document.querySelector<HTMLElement>(`[data-choice="${n}"]`)?.focus() }
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    })
 
     return (
         <div className="dark h-full flex flex-col bg-surface border-r border-outline-variant">
@@ -242,8 +307,6 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                     <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 mb-1 whitespace-nowrap">
                             <span className="rounded-full border border-sky/40 bg-sky/10 px-2.5 py-0.5 font-sans text-label-caps text-sky tabular-nums">문제 {index + 1} / {total}</span>
-                            {steps > 1 && <span className="rounded-full border border-outline-variant px-2.5 py-0.5 font-sans text-label-caps text-on-surface-variant tabular-nums">{Math.floor(index / STEP_SIZE) + 1}단계 / {steps}단계</span>}
-                            {completedIndices.size > 0 && <span className="rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 font-sans text-label-caps text-success tabular-nums">✅ {completedIndices.size}개 해결</span>}
                         </div>
                         <h1 className="font-sans text-headline-lg text-on-surface sm:truncate">{quest.title}</h1>
                     </div>
@@ -263,24 +326,21 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         })() : (
                         <div
                             title="이 문제를 푸는 데 쓴 시간 (탭이 보일 때만 셉니다)"
-                            className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 ${finalSeconds !== null ? 'border-success/50 bg-success/10 text-success' : 'border-sky/40 bg-sky/10 text-on-surface'}`}
+                            className={isPick
+                                ? `flex items-center gap-1 px-1 ${finalSeconds !== null ? 'text-success' : 'text-on-surface-variant'}` /* 퀴즈는 시간에 쫓기지 않게 작게 */
+                                : `flex items-center gap-2 rounded-lg border px-3 py-1.5 ${finalSeconds !== null ? 'border-success/50 bg-success/10 text-success' : 'border-sky/40 bg-sky/10 text-on-surface'}`}
                         >
-                            {finalSeconds === null && <span className="w-2 h-2 rounded-full bg-sky animate-pulse" aria-hidden="true" />}
-                            <span className={`material-symbols-outlined text-[20px] ${finalSeconds !== null ? 'text-success' : 'text-sky'}`}>{finalSeconds !== null ? 'timer_off' : 'timer'}</span>
-                            <span className="font-mono text-body-lg font-semibold tabular-nums">{formatClock(finalSeconds ?? timer.seconds)}</span>
+                            {finalSeconds === null && !isPick && <span className="w-2 h-2 rounded-full bg-sky animate-pulse" aria-hidden="true" />}
+                            <span className={`material-symbols-outlined ${isPick ? 'text-[16px]' : 'text-[20px]'} ${finalSeconds !== null ? 'text-success' : isPick ? '' : 'text-sky'}`}>{finalSeconds !== null ? 'timer_off' : 'timer'}</span>
+                            <span className={`font-mono tabular-nums ${isPick ? 'text-code-sm' : 'text-body-lg font-semibold'}`}>{formatClock(finalSeconds ?? timer.seconds)}</span>
                         </div>
-                        )}
-                        {!isPick && (
-                            <button onClick={() => setResetConfirmOpen(true)} title="환경 초기화 (터미널을 처음 상태로)" className="rounded-lg border border-outline-variant hover:border-warning/60 hover:bg-warning/10 hover:text-warning text-on-surface-variant px-3 py-1.5 flex items-center gap-1 font-sans text-label-caps transition-colors">
-                                <span className="material-symbols-outlined text-[18px]">restart_alt</span>초기화
-                            </button>
                         )}
                     </div>
                 </div>
             </div>
 
             {/* 탭: 문제 / 힌트 / 풀이 (한 번에 하나만 보여 각 내용이 길어져도 깔끔하다) */}
-            <div role="tablist" data-tour="tabs" className="flex gap-1 px-6 border-b border-outline-variant shrink-0">
+            <div role="tablist" data-tour="tabs" className="flex flex-wrap gap-1 px-6 border-b border-outline-variant shrink-0">
                 {([
                     { id: 'task', label: '문제', icon: 'assignment', show: true },
                     { id: 'hint', label: '힌트', icon: 'lightbulb', show: !exam },
@@ -299,7 +359,13 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         {t.id === 'solution' && solutionUsed && <span className="w-1.5 h-1.5 rounded-full bg-warning" aria-label="풀이 사용함" />}
                     </button>
                 ))}
-                {onTour && <button onClick={onTour} title="화면 둘러보기" aria-label="화면 둘러보기" className="ml-auto self-center rounded-full p-1 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"><span className="material-symbols-outlined text-[18px]">help</span></button>}
+                {/* 환경 초기화는 시간 표시와 떨어진 곳에 둔다 (잘못 누르면 터미널이 재시작된다) */}
+                {!isPick && (
+                    <button onClick={() => setResetConfirmOpen(true)} title="환경 초기화 (터미널을 처음 상태로)" className="ml-auto self-center rounded-lg px-2 py-1 flex items-center gap-1 font-sans text-label-caps text-on-surface-variant hover:bg-warning/10 hover:text-warning transition-colors">
+                        <span className="material-symbols-outlined text-[16px]">restart_alt</span>초기화
+                    </button>
+                )}
+                {onTour && <button onClick={onTour} title="화면 둘러보기" aria-label="화면 둘러보기" className={`${isPick ? 'ml-auto' : ''} self-center rounded-full p-1 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface`}><span className="material-symbols-outlined text-[18px]">help</span></button>}
             </div>
 
             {/* Scrollable Content */}
@@ -313,16 +379,6 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                 )}
                 <div className="space-y-4">
                     {tab === 'task' && <>
-                    {quest.docs && (
-                        <div className="flex flex-wrap items-center gap-2" aria-label="참고 문서">
-                            <span className="font-sans text-label-caps text-on-surface-variant">📖 참고 문서</span>
-                            {quest.docs.map((d) => (
-                                <a key={d.url} href={d.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-info/40 bg-info/10 px-3 py-1 font-sans text-label-caps text-info hover:bg-info/20 transition-colors">
-                                    {d.title}<span className="material-symbols-outlined text-[14px]" aria-hidden="true">open_in_new</span><span className="sr-only"> (새 탭에서 열림)</span>
-                                </a>
-                            ))}
-                        </div>
-                    )}
                     <div className="rounded-xl border border-outline-variant bg-surface-container p-4">
                         <Description text={resolve(quest.description)} />
                     </div>
@@ -337,10 +393,11 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                                     <button
                                         key={i}
                                         role="radio"
+                                        data-choice={i}
                                         aria-checked={isPicked}
                                         disabled={isWrong || locked}
                                         onClick={() => setSelected(i)}
-                                        className={`w-full flex items-start gap-3 text-left rounded-lg border px-4 py-3 transition-colors ${
+                                        className={`w-full flex items-start gap-3 text-left rounded-lg border px-4 py-3.5 transition-colors ${
                                             isPicked ? 'border-primary bg-primary/10'
                                             : isWrong ? 'border-error/40 bg-error/5 opacity-60'
                                             : 'border-outline-variant bg-surface-container hover:border-primary/60 hover:bg-surface-container-high'
@@ -349,7 +406,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                                         <span className={`shrink-0 w-6 h-6 flex items-center justify-center font-sans text-label-caps border ${isPicked ? 'border-primary text-primary' : isWrong ? 'border-error/50 text-error' : 'border-outline-variant text-on-surface-variant'}`}>
                                             {'ABCDEFGH'[i]}
                                         </span>
-                                        <span className={`flex-1 font-sans text-body-md leading-6 break-words whitespace-pre-wrap ${isWrong ? 'line-through text-on-surface-variant' : 'text-on-surface'}`}>
+                                        <span className={`flex-1 font-sans text-body-lg leading-7 break-words whitespace-pre-wrap ${isWrong ? 'line-through text-on-surface-variant' : 'text-on-surface'}`}>
                                             <RichText text={resolve(choice)} />
                                         </span>
                                         {isWrong && <span className="material-symbols-outlined text-[18px] text-error shrink-0">close</span>}
@@ -397,18 +454,27 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         </div>
                     )}
 
-                    {/* Grade Button */}
-                    <button
-                        data-tour="grade"
-                        onClick={grade}
-                        disabled={loading || result === true || (isChoice && selected === null) || (!isChoice && isPick && !pickReady)}
-                        className="w-full py-3 rounded-lg bg-info text-white font-sans text-label-caps hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-                    >
-                        <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                        {loading ? '채점 중...' : isOrder && !pickReady ? `카드를 모두 놓아 주세요 (${picks.length}/${quest.choices?.length ?? 0})` : isFill && !pickReady ? `빈칸을 모두 채워 주세요 (${picks.filter((p) => p !== null).length}/${picks.length})` : isChoice && selected === null ? '보기를 골라 주세요' : isPick ? '정답 확인' : '채점하기'}
-                    </button>
+                    {/* 참고 문서는 문제와 완료 조건을 읽은 뒤에 보이게 둔다 */}
+                    {quest.docs && (
+                        <div className="flex flex-wrap items-center gap-2" aria-label="참고 문서">
+                            <span className="font-sans text-label-caps text-on-surface-variant">📖 참고 문서</span>
+                            {quest.docs.map((d) => (
+                                <a key={d.url} href={d.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full border border-info/40 bg-info/10 px-3 py-1 font-sans text-label-caps text-info hover:bg-info/20 transition-colors">
+                                    {d.title}<span className="material-symbols-outlined text-[14px]" aria-hidden="true">open_in_new</span><span className="sr-only"> (새 탭에서 열림)</span>
+                                </a>
+                            ))}
+                        </div>
+                    )}
+
+                    {/* 퀴즈는 답 바로 아래에서 확인하고 이동한다 (터미널 문제는 아래 고정 줄에 둔다) */}
+                    {isPick && <>
+                        {gradeButton}
+                        {navRow}
+                        {isChoice && result !== true && <p className="font-sans text-label-caps text-on-surface-variant text-center">키보드로도 풀 수 있어요: 1~{quest.choices?.length ?? 4} 로 고르고 Enter 로 확인</p>}
+                    </>}
 
                     {/* Result */}
+                    <div ref={resultRef} className="space-y-4">
                     {gradeError && (
                         <div className="border border-error/30 bg-error/5 p-4 flex items-center gap-3">
                             <span className="material-symbols-outlined text-error text-[20px]">error</span>
@@ -477,6 +543,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                             }
                         </div>
                     )}
+                    </div>
                     </>}
 
                     {tab === 'hint' && (
@@ -488,6 +555,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                             <button onClick={() => setTab('task')} className="mt-4 border border-outline-variant hover:bg-surface-container-high px-3 py-1.5 font-sans text-label-caps text-on-surface transition-colors">문제로 돌아가기</button>
                         </div>
                     )}
+                    {tab === 'hint' && isPick && navRow}
 
                     {tab === 'solution' && !isPick && (
                         <div className="border border-warning/40 bg-surface-container p-4">
@@ -498,19 +566,14 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                     )}
                 </div>
             </div>
-            {/* 문제 이동: 풀기 전에는 "건너뛰기", 푼 뒤에는 초록 "다음" */}
-            <nav aria-label="문제 이동" className="flex shrink-0 items-center justify-between border-t border-outline-variant px-6 py-3">
-                <button onClick={onPrev} disabled={index === 0} className="flex items-center gap-1 font-sans text-label-caps text-info hover:underline disabled:opacity-30 disabled:no-underline disabled:cursor-default">
-                    <span className="material-symbols-outlined text-[18px]">arrow_back</span>이전
-                </button>
-                <button
-                    onClick={handleNext}
-                    disabled={index === total - 1}
-                    className={`flex items-center gap-1 font-sans text-label-caps transition-colors disabled:opacity-30 disabled:cursor-default ${completedIndices.has(index) ? 'rounded-lg bg-success px-4 py-1.5 font-bold text-on-primary hover:brightness-110' : 'text-info hover:underline'}`}
-                >
-                    {completedIndices.has(index) ? '다음' : '건너뛰기'}<span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-                </button>
-            </nav>
+            {/* 터미널 문제: 이전 · 채점하기 · 건너뛰기를 아래 고정 줄에 모은다 (터미널에서 작업하다 바로 누를 수 있게) */}
+            {!isPick && (
+                <nav aria-label="문제 이동" className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-outline-variant px-4 py-3">
+                    <div className="basis-full">{gradeButton}</div>
+                    {prevButton}
+                    <div className="ml-auto">{nextButton}</div>
+                </nav>
+            )}
             <ConfirmModal
                 open={solutionConfirmOpen}
                 title="풀이를 볼까요?"

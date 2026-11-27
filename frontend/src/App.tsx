@@ -364,7 +364,7 @@ function App() {
       <main ref={panesRef} className={!showTerminal ? 'flex flex-1 overflow-hidden' : `flex flex-1 flex-col gap-3 md:flex-row md:gap-0 overflow-hidden bg-surface-container-lowest ${maximized ? 'p-0' : 'p-3'}`}>
         <section
           className={!showTerminal
-            ? 'w-full max-w-5xl mx-auto flex flex-col bg-gradient-to-b from-accent/10 via-transparent to-transparent'
+            ? 'w-full max-w-3xl mx-auto flex flex-col bg-gradient-to-b from-accent/10 via-transparent to-transparent'
             : `flex flex-col overflow-hidden border border-outline-variant bg-surface w-full md:w-[var(--task-w)] ${maximized === 'task' ? 'flex-1' : 'h-[45%] shrink-0 md:h-auto md:shrink'} ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'terminal' ? 'hidden' : ''}`}
           style={!showTerminal ? undefined : { '--task-w': maximized === 'task' ? '100%' : `calc(${splitPct}% - 6px)` } as CSSProperties}
         >
