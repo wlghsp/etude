@@ -211,6 +211,25 @@ UNIT_ORDER.update({
     52: [144, 264, 146, 265, 150, 266, 152, 267, 156, 268, 641, 651, 662, 679, 689, 698, 718, 738, 795],
 })
 
+# 커리큘럼 감사 2 (2026-11-27, docs/specs/spec_units.md "단원·세트 순서 조정") + 21회차 실습(796~798·800)을 단원 끝에
+UNIT_MOVE.update({12: 7, 22: 7, 26: 65, 366: 44, 706: 44, 561: 46, 109: 20})
+UNIT_ORDER.update({
+    1: [42, 1, 2, 43, 45, 3, 85, 34, 65, 21],
+    7: [22, 12, 132, 289, 134, 290, 136, 291, 145, 292, 147, 293, 487, 645, 666, 682, 694, 712, 735, 791],
+    65: [223, 314, 236, 351, 375, 420, 421, 26, 499],
+    8: [108, 37, 25, 348, 422, 80, 489, 13, 122, 512, 764],
+    30: [125, 126, 139, 329, 140, 330, 509, 657, 675, 752],
+    44: [141, 331, 366, 510, 522, 372, 706, 523, 374, 722, 737],
+    45: [159, 333, 367, 687, 717, 732],
+    46: [164, 334, 371, 561, 560, 525, 526, 369, 505, 506, 747, 773],
+    20: [158, 332, 507, 524, 559, 402, 403, 109, 665, 707, 727, 768, 793],
+    74: [508, 634, 59, 414, 415, 91, 562, 514, 742, 772, 800],
+    47: [379, 567, 590, 568, 573, 378, 408, 409, 396, 405, 570, 397, 404, 571, 572, 588, 569, 566, 589, 591],
+    51: [127, 259, 129, 260, 131, 261, 133, 262, 135, 263, 644, 650, 661, 678, 688, 708, 733, 796],
+    54: [181, 274, 185, 275, 189, 276, 193, 277, 197, 278, 480, 648, 659, 676, 691, 699, 719, 734, 797],
+    6: [128, 287, 130, 288, 41, 78, 46, 79, 798],
+})
+
 def q(sql):
     r = subprocess.run(['docker', 'exec', 'etude-db', 'mariadb', '-h127.0.0.1', '-uroot', '-proot', '-N', '--raw', '-e', sql, 'etude'],
                        capture_output=True, text=True)
@@ -221,7 +240,20 @@ def q(sql):
 
 rows = q("SELECT q.id, q.category, IFNULL(q.unit_id,0), IFNULL(u.display_order,999999), q.display_order FROM quest_set q LEFT JOIN unit u ON u.id=q.unit_id")
 # 로컬 DB 에 미리보기로만 들어가 있고 커밋하지 않은 세트는 재배치에서 뺀다 (운영에 없는 세트가 순서 계산을 흔들지 않게)
-LOCAL_ONLY = {765}  # 중단한 Git 세트 미리보기 (2026-11-26)
+LOCAL_ONLY = {765, 799}  # 765: 중단한 Git 세트 미리보기 (2026-11-26), 799: 점검 반영 중이라 아직 커밋 전(2026-11-27)
+# 배포 대상 = 콘텐츠 스냅샷에 있는 세트 + git 에 커밋된 세트 마이그레이션(…_setNNN.sql)의 세트. 나머지(로컬 미리보기)는 계산에서 뺀다 (2026-11-27)
+def deployable_ids():
+    ids = set()
+    snap = open(os.path.join(ROOT, 'backend/db/02_content_snapshot.sql'), encoding='utf-8').read()
+    # 스냅샷의 quest_set INSERT 는 한 행이 '(id,' 로 시작한다. 설명 안의 '(숫자,' 를 읽지 않게 행 머리만 본다
+    for m in re.finditer(r"INSERT INTO `quest_set` [^;]*?VALUES (.*?);\n", snap, re.S):
+        ids.update(int(x) for x in re.findall(r"(?:^|\),)\((\d+),", m.group(1)))
+    # 커밋된 것만(HEAD 트리). 스테이징만 된 새 마이그레이션은 배포 대상이 아니다
+    tracked = subprocess.run(['git', '-C', ROOT, 'ls-tree', '-r', '--name-only', 'HEAD', 'backend/db/migrations'], capture_output=True, text=True, check=True).stdout.split()
+    ids.update(int(m.group(1)) for f in tracked for m in [re.search(r'_set(\d+)\.sql$', f)] if m)
+    return ids
+DEPLOYABLE = deployable_ids()
+LOCAL_ONLY = LOCAL_ONLY | {int(r[0]) for r in rows if int(r[0]) not in DEPLOYABLE}
 sets = {int(i): dict(cat=c, unit=int(un), uord=int(uo), order=int(o)) for i, c, un, uo, o in rows if int(i) not in LOCAL_ONLY}
 for sid, un in UNIT_MOVE.items():
     sets[sid]['unit'] = un
@@ -234,7 +266,7 @@ for sid, s in sets.items():
 final_unit = {}
 for un, ids in by_unit.items():
     if un in UNIT_ORDER:
-        want = UNIT_ORDER[un]
+        want = [i for i in UNIT_ORDER[un] if i in DEPLOYABLE and i not in LOCAL_ONLY]   # 로컬 DB 에 없어도 미배포 세트는 뺀다
         missing = set(ids) - set(want)
         extra = set(want) - set(ids)
         if missing or extra:
@@ -256,14 +288,17 @@ for cat, lst in cats.items():
         new_order[i] = start + n
 
 changed_order = {i: o for i, o in new_order.items() if o != sets[i]['order']}
+final_unit_of = {i: un for un, ids in final_unit.items() for i in ids if un}
 changed_unit = {i: u for i, u in UNIT_MOVE.items() if int(q(f"SELECT IFNULL(unit_id,0) FROM quest_set WHERE id={i}")[0][0]) != u}
 
-lines = ['-- 빈틈 보강 새 세트(502~541)를 선행 관계에 맞는 자리로 재배치한다 (2026-11-19, scripts/content-gen/reorder_gap_sets.py).',
-         '-- 분야별 display_order 를 단원 순서 → 단원 안 순서대로 다시 매기고, 선행 세트가 다른 단원에 있던 상황집 4개의 단원을 옮긴다.',
+lines = ['-- 세트 재배치 (scripts/content-gen/reorder_gap_sets.py). 이번 변경의 목적은 생성 뒤 이 머리말에 적는다.',
+         '-- 분야별 display_order 를 단원 순서 → 단원 안 순서대로 다시 매기고, UNIT_MOVE 에 있는 세트의 단원을 옮긴다. 기존 재배치 파일보다 이름순으로 뒤에 오게 이름을 정한다.',
          '-- 세트 id 는 그대로라 완료 기록은 영향이 없다. 같은 SQL 을 다시 실행해도 결과가 같다.']
-for i, u in sorted(changed_unit.items()):
-    lines.append(f'UPDATE quest_set SET unit_id = {u} WHERE id = {i};')
-for i, o in sorted(changed_order.items(), key=lambda x: x[1]):
+# 모든 세트의 단원을 못박는다: 새 설치에서 세트 마이그레이션이 단원 생성 마이그레이션보다 먼저 돌아 unit_id 가 NULL 로 남는 경우를 막는다 (2026-11-27)
+for i in sorted(sets):
+    if final_unit_of.get(i):
+        lines.append(f'UPDATE quest_set SET unit_id = {final_unit_of[i]} WHERE id = {i};')
+for i, o in sorted(new_order.items(), key=lambda x: x[1]):   # 바뀐 것만이 아니라 전부 쓴다: 새 설치·기존 DB 어디서든 같은 결과 (2026-11-27)
     lines.append(f'UPDATE quest_set SET display_order = {o} WHERE id = {i};')
 sql = '\n'.join(lines) + '\n'
 print(f'display_order 변경 {len(changed_order)}개, 단원 이동 {len(changed_unit)}개')
