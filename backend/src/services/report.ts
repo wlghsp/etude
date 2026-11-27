@@ -106,11 +106,14 @@ export function buildReport(input: ReportInput): Report {
 
 export async function getReport(): Promise<Report> {
     const [members] = await db.query("SELECT id, name FROM user WHERE role = 'member'") as any[]
-    // 학습한 날 = 세트를 끝냈거나 문제를 하나라도 맞힌 날 (docs/specs/spec_daily_streak.md)
+    // 학습한 날 = 세트를 끝냈거나 문제를 하나라도 맞힌 날 (docs/specs/spec_daily_streak.md).
+    // 맞힌 문제는 공개 세트 것만 센다: 명예의 전당은 모두가 보므로 비공개 세트의 활동이 드러나지 않게 한다
     const [days] = await db.query(`
         SELECT user_id, DATE_FORMAT(completed_at, '%Y-%m-%d') AS d FROM set_completion
         UNION
-        SELECT user_id, DATE_FORMAT(attempted_at, '%Y-%m-%d') AS d FROM quest_attempt WHERE passed = 1`) as any[]
+        SELECT a.user_id, DATE_FORMAT(a.attempted_at, '%Y-%m-%d') AS d
+        FROM quest_attempt a JOIN quest_set s ON s.id = a.quest_set_id
+        WHERE a.passed = 1 AND ${publicSet('s')}`) as any[]
     const [today] = await db.query("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today") as any[]
     const [week] = await db.query('SELECT user_id, COUNT(*) AS n FROM set_completion WHERE completed_at >= (NOW() - INTERVAL 7 DAY) GROUP BY user_id') as any[]
     // 문제·세션마다 가장 처음 시도(가장 작은 id)가 통과였는지

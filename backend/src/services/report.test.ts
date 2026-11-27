@@ -150,7 +150,8 @@ describe('getReport', () => {
 
         const daysSql = vi.mocked(db.query).mock.calls[1]![0] as string
         expect(daysSql).toContain('FROM set_completion')
-        expect(daysSql).toMatch(/FROM quest_attempt WHERE passed = 1/)
+        expect(daysSql).toMatch(/FROM quest_attempt a JOIN quest_set s ON s.id = a.quest_set_id/)
+        expect(daysSql).toMatch(/a.passed = 1 AND /) // 공개 세트에서 맞힌 문제만 (비공개 활동이 명예의 전당에 드러나지 않게)
         expect(r.awards.find((a) => a.key === 'streak')!.entries[0]).toMatchObject({ userName: '가', value: 3 })
     })
 
