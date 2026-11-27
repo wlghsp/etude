@@ -72,6 +72,7 @@ export interface SetProgress {
     unitTitle: string | null
     unitOrder: number | null
     isReview: boolean
+    isAdvanced: boolean // 심화 세트 (docs/specs/spec_advanced_sets.md)
     completions: CompletionRecord[] // 최근 완료가 먼저
     retry: { assistedPct: number } | null // 다시 풀기 추천: 가장 최근 완료에서 힌트·풀이를 쓴 문제 비율 (추천이 아니면 null)
     inProgress: { passed: number; total: number } | null // 끝내지 않은 가장 최근 세션에서 푼 문제 수 (docs/specs/spec_set_partial_progress.md)
@@ -121,7 +122,7 @@ function parseDetail(raw: unknown): CompletionRecord['detail'] {
 export async function getSetProgress(userId: number, role: string): Promise<SetProgress[]> {
     const v = visibleSet('qs', userId, role)
     const [setRows] = await db.query(`
-        SELECT qs.id, qs.title, qs.category, qs.is_review, qs.unit_id, u.title AS unit_title, u.display_order AS unit_order,
+        SELECT qs.id, qs.title, qs.category, qs.is_review, qs.is_advanced, qs.unit_id, u.title AS unit_title, u.display_order AS unit_order,
           qs.sandbox_type, qs.time_limit_sec, (SELECT COUNT(*) FROM quest q WHERE q.quest_set_id = qs.id) AS quest_total
         FROM quest_set qs
         LEFT JOIN unit u ON u.id = qs.unit_id
@@ -169,6 +170,7 @@ export async function getSetProgress(userId: number, role: string): Promise<SetP
             unitTitle: s.unit_title ?? null,
             unitOrder: s.unit_order ?? null,
             isReview: Boolean(s.is_review),
+            isAdvanced: Boolean(s.is_advanced),
             completions,
             retry: retryHint(completions),
             inProgress: inProgress.get(s.id) ?? null,

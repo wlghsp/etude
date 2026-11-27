@@ -5,7 +5,7 @@ import { TITLES, isPerfect, levelOf, xpOf, type CompletionRec } from './xp.js'
 
 // 경험치(XP)·레벨·배지 규칙의 기준(서버). 진행현황 화면과 소식 축하가 모두 이 규칙을 쓴다. docs/specs/spec_progress_dashboard.md
 
-export interface SetInfo { id: number; category: string; unitId: number | null }
+export interface SetInfo { id: number; category: string; unitId: number | null; advanced?: boolean }
 
 export interface Badge { id: string; icon: string; title: string; desc: string; unlocked: boolean }
 export const BADGES: Array<Omit<Badge, 'unlocked'>> = [
@@ -16,7 +16,7 @@ export const BADGES: Array<Omit<Badge, 'unlocked'>> = [
     { id: 'streak3', icon: '🔥', title: '3일 연속', desc: '3일 연속으로 학습했어요' },
     { id: 'streak7', icon: '☄️', title: '7일 연속', desc: '7일 연속으로 학습했어요' },
     { id: 'perfect', icon: '💯', title: '퍼펙트', desc: '힌트와 풀이 없이 세트를 끝냈어요' },
-    { id: 'unit', icon: '🎖️', title: '단원 정복', desc: '한 단원의 모든 세트를 끝냈어요' },
+    { id: 'unit', icon: '🎖️', title: '단원 정복', desc: '한 단원을 끝냈어요 (⛰️ 심화 세트는 빼고 세요)' },
     { id: 'category', icon: '🏆', title: '분야 정복', desc: '한 분야의 모든 세트를 끝냈어요' },
     { id: 'review', icon: '🔁', title: '복습왕', desc: '같은 세트를 3번 끝냈어요' },
     { id: 'launch', icon: '🎉', title: '첫 주 개척자', desc: '공개 첫 주(11/30~12/6)에 세트를 3번 끝냈어요' },
@@ -50,7 +50,9 @@ export function snapshot(recs: CompletionRec[], sets: SetInfo[], today: string, 
     const doneIn = (list: SetInfo[]) => list.length > 0 && list.every((s) => doneSets.has(s.id))
     const units = new Set<number>()
     const categories = new Set<string>()
-    for (const u of new Set(sets.map((s) => s.unitId))) if (u !== null && doneIn(sets.filter((s) => s.unitId === u))) units.add(u)
+    // 단원 정복은 심화가 아닌 세트만 본다. 심화만 있는 단원은 모두 끝내야 한다 (docs/specs/spec_advanced_sets.md)
+    const coreOf = (list: SetInfo[]) => { const core = list.filter((s) => !s.advanced); return core.length > 0 ? core : list }
+    for (const u of new Set(sets.map((s) => s.unitId))) if (u !== null && doneIn(coreOf(sets.filter((s) => s.unitId === u)))) units.add(u)
     for (const c of new Set(sets.map((s) => s.category))) if (doneIn(sets.filter((s) => s.category === c))) categories.add(c)
 
     const badges = new Set<string>()
@@ -75,10 +77,10 @@ export async function getGamification(userId: number): Promise<Gamification> {
     const [rows] = await db.query(`
         SELECT id, quest_set_id, DATE_FORMAT(completed_at, '%Y-%m-%d') AS day, quest_count, hint_free_count, solution_free_count
         FROM set_completion WHERE user_id = ? ORDER BY id`, [userId]) as any[]
-    const [setRows] = await db.query(`SELECT s.id, s.category, s.unit_id FROM quest_set s WHERE ${publicSet('s')}`) as any[]
+    const [setRows] = await db.query(`SELECT s.id, s.category, s.unit_id, s.is_advanced FROM quest_set s WHERE ${publicSet('s')}`) as any[]
     const [passDays] = await db.query("SELECT DISTINCT DATE_FORMAT(attempted_at, '%Y-%m-%d') AS day FROM quest_attempt WHERE user_id = ? AND passed = 1", [userId]) as any[]
     const recs: CompletionRec[] = (rows as any[]).map((r) => ({ id: r.id, questSetId: r.quest_set_id, day: r.day, questCount: Number(r.quest_count), hintFree: Number(r.hint_free_count), solutionFree: Number(r.solution_free_count) }))
-    const sets: SetInfo[] = (setRows as any[]).map((s) => ({ id: s.id, category: s.category, unitId: s.unit_id ?? null }))
+    const sets: SetInfo[] = (setRows as any[]).map((s) => ({ id: s.id, category: s.category, unitId: s.unit_id ?? null, advanced: Boolean(s.is_advanced) }))
     const snap = snapshot(recs, sets, (todayRows as any[])[0].today, (passDays as any[]).map((r) => r.day))
     return { xp: snap.xp, level: levelInfo(snap.xp), streak: snap.streak, badges: BADGES.map((b) => ({ ...b, unlocked: snap.badges.has(b.id) })) }
 }

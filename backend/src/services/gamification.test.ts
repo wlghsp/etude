@@ -50,6 +50,11 @@ describe('badges', () => {
         expect(unit.badges.has('unit')).toBe(true)
         expect(unit.badges.has('category')).toBe(true) // 리눅스(세트 1·2)를 모두 끝냄
         expect(snapshot([rec(1, '2026-10-30')], sets, '2026-10-30').badges.has('unit')).toBe(false)
+        // 심화 세트는 단원 정복에 넣지 않는다. 단원이 심화만이면 모두 끝내야 한다 (docs/specs/spec_advanced_sets.md)
+        const withAdv: SetInfo[] = [{ id: 1, category: '리눅스', unitId: 1 }, { id: 2, category: '리눅스', unitId: 1, advanced: true }, { id: 9, category: '도커', unitId: 9, advanced: true }]
+        expect(snapshot([rec(1, '2026-10-30')], withAdv, '2026-10-30').badges.has('unit')).toBe(true)
+        expect(snapshot([rec(9, '2026-10-30')], [withAdv[2]!], '2026-10-30').badges.has('unit')).toBe(true)
+        expect(snapshot([rec(2, '2026-10-30')], withAdv, '2026-10-30').badges.has('unit')).toBe(false)
     })
 })
 

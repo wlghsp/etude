@@ -4,6 +4,7 @@ import { setKind, firstXpLabel, setSizeLabel } from '../setKind'
 import { Logo } from '../components/Logo'
 import { MAX_WIDTH, OFFSETS, pathLayout } from './pathLayout'
 import { partialProgress, type InProgress } from '../partialProgress'
+import { unitComplete } from '../nextSet'
 
 // 한 단원의 세트를 구불구불한 길 위의 노드로 보여 준다 (듀오링고식 + 마스코트 + 보물상자).
 // 끝낸 노드는 초록색으로 채워지고 길도 초록으로 이어지며, 다음 노드에는 마스코트가 서서 기다린다.
@@ -13,6 +14,7 @@ const ROW = 118 // 노드 한 줄의 높이(px)
 
 interface Props {
     items: QuestSet[]
+    unitItems?: QuestSet[] // 단원의 모든 세트 (접어서 숨긴 세트 포함). 단원 상자 판정은 이 목록으로 한다
     hiddenDone?: number // 접어서 그리지 않은 끝낸 세트 수 (단원 상자의 진행도에만 반영)
     completedCount: Record<number, number>
     inProgress?: Record<number, InProgress> // 끝내지 않은 세션에서 푼 문제 수 (docs/specs/spec_set_partial_progress.md)
@@ -28,7 +30,7 @@ const cardLeftOf = (x: number, width: number) => Math.max(width >= MAX_WIDTH ? 8
 
 const fallbackIcon = (s: QuestSet) => (s.is_review ? '🏆' : setKind(s).icon)
 
-export function SetPath({ items, hiddenDone = 0, completedCount, inProgress = {}, perfectIds, nextId, firstTime, tone, onSelect }: Props) {
+export function SetPath({ items, unitItems, hiddenDone = 0, completedCount, inProgress = {}, perfectIds, nextId, firstTime, tone, onSelect }: Props) {
     const [openId, setOpenId] = useState<number | 'chest' | null>(null)
     // 컨테이너 폭에 맞춰 길 배치를 정한다 (휴대폰에서는 좁은 배치)
     const boxRef = useRef<HTMLDivElement>(null)
@@ -57,7 +59,13 @@ export function SetPath({ items, hiddenDone = 0, completedCount, inProgress = {}
     // 길의 점들: 세트마다 하나, 맨 끝에 보물상자 하나
     const n = items.length
     const pts = Array.from({ length: n + 1 }, (_, i) => ({ x: L.baseX + OFFSETS[i % OFFSETS.length]! * L.swing, y: i * ROW + ROW / 2 }))
-    const allDone = n + hiddenDone > 0 && items.every((s) => (completedCount[s.id] ?? 0) > 0)
+    // 단원 상자는 심화가 아닌 세트만 센다. 심화만 있는 단원은 모두 끝내야 열린다 (docs/specs/spec_advanced_sets.md)
+    const isDone = (id: number) => (completedCount[id] ?? 0) > 0
+    // 접힌 세트까지 포함한 단원 전체로 판정한다 (접힘 상태에 따라 상자가 바뀌지 않게)
+    const all = unitItems ?? items
+    const hidden = unitItems ? 0 : hiddenDone
+    const core = all.some((s) => !s.is_advanced) ? all.filter((s) => !s.is_advanced) : all
+    const allDone = all.length + hidden > 0 && (all.length === 0 || unitComplete(all, isDone))
     const lastDone = items.reduce((m, s, i) => ((completedCount[s.id] ?? 0) > 0 ? i : m), -1)
     const curve = (upTo: number) => {
         let d = `M ${pts[0]!.x} ${pts[0]!.y}`
@@ -102,7 +110,7 @@ export function SetPath({ items, hiddenDone = 0, completedCount, inProgress = {}
                             data-setpath-node=""
                             onClick={() => setOpenId(open ? null : s.id)}
                             aria-expanded={open}
-                            aria-label={`${s.title}, ${done ? `${count}번 끝냈어요` : partial ? partial.label : '아직 안 했어요'}${perfect ? ', 퍼펙트' : ''}${isNext ? ', 다음 추천' : ''}`}
+                            aria-label={`${s.title}${s.is_advanced ? ', 심화' : ''}, ${done ? `${count}번 끝냈어요` : partial ? partial.label : '아직 안 했어요'}${perfect ? ', 퍼펙트' : ''}${isNext ? ', 다음 추천' : ''}`}
                             className={`fx-wiggle absolute z-10 flex items-center justify-center rounded-full border-b-[7px] transition-transform active:translate-y-[3px] active:border-b-[3px] ${isNext ? 'border-[#3b1fa8] bg-gradient-to-br from-info to-accent shadow-[0_0_30px_rgba(129,140,248,0.6)] ring-4 ring-white/70' : done ? 'border-[#15803d] bg-gradient-to-br from-success to-[#4ade80]' : `border-black/50 bg-gradient-to-br from-surface-container-highest to-surface-container-high ring-2 ${tone.nodeRing}`}`}
                             style={{ left: x - size / 2, top: y - size / 2, width: size, height: size }}
                         >
@@ -127,8 +135,8 @@ export function SetPath({ items, hiddenDone = 0, completedCount, inProgress = {}
                             <span className={`block ${L.compact ? 'line-clamp-2 text-code-sm leading-4' : 'truncate text-body-md'} font-sans font-semibold ${done ? 'text-on-surface' : 'text-on-surface-variant'}`}>{s.title}</span>
                             {partial
                                 // 좁은 화면에서도 "N/M 진행 중" 이 잘리지 않게 아이콘·복습 표시 없이 진행 문구만 둔다
-                                ? <span className="block whitespace-nowrap font-sans text-code-sm font-semibold text-on-surface">{partial.label}</span>
-                                : <span className="block truncate font-sans text-code-sm text-on-surface-variant/80">{setKind(s).icon} {s.is_review ? '복습 · ' : ''}{done ? (perfect ? '퍼펙트 ★' : '끝냈어요') : isNext ? '다음 추천' : '도전해 봐요'}</span>}
+                                ? <span className="block whitespace-nowrap font-sans text-code-sm font-semibold text-on-surface">{s.is_advanced ? '⛰️ 심화 · ' : ''}{partial.label}</span>
+                                : <span className="block truncate font-sans text-code-sm text-on-surface-variant/80">{setKind(s).icon} {s.is_advanced ? '⛰️ 심화 · ' : ''}{s.is_review ? '복습 · ' : ''}{done ? (perfect ? '퍼펙트 ★' : '끝냈어요') : isNext ? '다음 추천' : '도전해 봐요'}</span>}
                         </button>
 
                         {open && (
@@ -139,7 +147,7 @@ export function SetPath({ items, hiddenDone = 0, completedCount, inProgress = {}
                             >
                                 <p className="line-clamp-2 font-sans text-body-md font-semibold text-on-surface"><span className="mr-1.5 font-normal text-on-surface-variant">#{s.id}</span>{s.icon} {s.title}</p>
                                 <p className="mt-1 line-clamp-2 font-sans text-code-sm leading-5 text-on-surface-variant">{s.description}</p>
-                                <p className="mt-2 font-sans text-label-caps text-on-surface-variant">{setKind(s).icon} {setKind(s).label} · {setKind(s).hint}{setSizeLabel(s) ? ` · ⏱ ${setSizeLabel(s)}` : ''}{!done && firstXpLabel(s) ? ` · 첫 완료 ${firstXpLabel(s)}` : ''}</p>
+                                <p className="mt-2 font-sans text-label-caps text-on-surface-variant">{setKind(s).icon} {setKind(s).label} · {setKind(s).hint}{s.is_advanced ? ' · ⛰️ 심화: 어려운 실습이에요. 막히면 힌트와 풀이를 보며 해도 돼요' : ''}{setSizeLabel(s) ? ` · ⏱ ${setSizeLabel(s)}` : ''}{!done && firstXpLabel(s) ? ` · 첫 완료 ${firstXpLabel(s)}` : ''}</p>
                                 <div className="mt-3 flex items-center gap-3">
                                     <button
                                         onClick={() => onSelect(s.id, s.sandbox_type)}
@@ -156,8 +164,8 @@ export function SetPath({ items, hiddenDone = 0, completedCount, inProgress = {}
             {/* 길 끝의 보물상자: 이 단원의 세트를 모두 끝내면 열린다. 누르면 무슨 상자인지 알려 준다. */}
             {n + hiddenDone > 0 && (() => {
                 const { x, y } = pts[n]!
-                const doneCount = items.filter((s) => (completedCount[s.id] ?? 0) > 0).length + hiddenDone
-                const total = n + hiddenDone
+                const doneCount = core.filter((s) => isDone(s.id)).length + hidden
+                const total = core.length + hidden
                 const open = openId === 'chest'
                 return (
                     <>
@@ -178,7 +186,7 @@ export function SetPath({ items, hiddenDone = 0, completedCount, inProgress = {}
                             <div data-setpath-card="" className="fx-pop absolute z-30 w-[300px] max-w-[calc(100vw-4rem)] rounded-2xl border border-outline-variant bg-surface-container-low p-4 shadow-xl" style={{ left: cardLeftOf(x, L.width), top: y + 44 }}>
                                 <p className="font-sans text-body-md font-semibold text-on-surface">{allDone ? '🏆 단원 정복!' : '🎁 단원 상자'}</p>
                                 <p className="mt-1 font-sans text-code-sm leading-5 text-on-surface-variant">
-                                    {allDone ? '이 단원의 모든 세트를 끝냈어요. 단원 정복 배지를 받았고, 소식에도 축하가 올라가요.' : `이 단원의 세트를 모두 끝내면 열리는 상자예요. 지금 ${doneCount}/${total}개 끝냈어요. 순서는 상관없어요.`}
+                                    {allDone ? '이 단원을 끝냈어요. 단원 정복 배지를 받았고, 소식에도 축하가 올라가요.' : `이 단원의 세트를 모두 끝내면 열리는 상자예요. 지금 ${doneCount}/${total}개 끝냈어요. 순서는 상관없어요.${core.length < all.length ? ' ⛰️ 심화 세트는 빼고 세요.' : ''}`}
                                 </p>
                             </div>
                         )}

@@ -240,11 +240,14 @@ function App() {
 
   function handleExpire() { setExpired(true); setSummaryOpen(true) }
 
-  function handleSetSelect(id: number, sandboxType: string) {
+  // replace: 결과 화면에서 다음 세트로 넘어갈 때는 지금 세트의 방문 기록을 바꿔 끼운다 (뒤로 가면 처음 들어온 화면으로 돌아가게)
+  function handleSetSelect(id: number, sandboxType: string, replace = false) {
     setCombo(0)
-    history.pushState({ page: 'home', setId: id }, '')
+    if (replace) history.replaceState({ page: 'home', setId: id }, '')
+    else history.pushState({ page: 'home', setId: id }, '')
     setPage('home') // 복습 같은 다른 화면에서 세트를 고를 때도 문제 화면으로 넘어가도록 (page 가 남아 있으면 그 화면이 계속 그려진다)
     setSelectedSetId(id)
+    setSummaryOpen(false) // 결과 화면에서 다음 세트로 넘어갈 때 이전 결과 화면을 닫는다 (docs/specs/spec_advanced_sets.md)
     // 이전 세트의 퀘스트로 터미널이 마운트되면 서버가 잘못된 세트로 세션을 만든다. 새 목록이 올 때까지 비운다.
     setQuests([])
     setQuestIndex(0)
@@ -257,7 +260,10 @@ function App() {
     if (saveState !== 'idle' || selectedSetId === null || !sessionId) return
     if (quests.length === 0 || completedIndices.size < quests.length) return
     setSaveState('saving')
-    completeSet(selectedSetId, sessionId).then((xp) => { setXpGain(xp); setSaveState('saved') }).catch(() => setSaveState('failed'))
+    // 응답이 늦게 와도 저장을 요청한 세트·세션이 지금 화면일 때만 반영한다 (다른 세트로 넘어간 뒤 그 세트의 저장 상태를 덮어쓰지 않게)
+    const origin = { setId: selectedSetId, sessionId }
+    const sameOrigin = () => isSameGradeOrigin(origin, currentOrigin.current)
+    completeSet(selectedSetId, sessionId).then((xp) => { if (sameOrigin()) { setXpGain(xp); setSaveState('saved') } }).catch(() => { if (sameOrigin()) setSaveState('failed') })
   }, [saveState, selectedSetId, sessionId, quests.length, completedIndices])
 
   // 토큰 검증 전 - 빈 화면 (깜박임 방지)
@@ -394,6 +400,7 @@ function App() {
                 xpGain={xpGain}
                 onRetrySave={() => setSaveState('idle')}
                 onHome={() => navigate('home')}
+                onNext={(id, sandbox) => handleSetSelect(id, sandbox, true)}
                 onReview={(i) => { setQuestIndex(i); setSummaryOpen(false) }}
               />
             : quest && (

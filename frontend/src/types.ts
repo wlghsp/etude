@@ -22,6 +22,7 @@ export interface QuestSet {
   sandbox_type: string
   category: string
   is_review: boolean
+  is_advanced: boolean // 심화 세트: 추천에서 뒤로, 단원 완료 판정에서 제외 (docs/specs/spec_advanced_sets.md)
   time_limit_sec: number | null
   icon: string | null // 홈의 세트 길에 보이는 이모지
   unit_id: number | null

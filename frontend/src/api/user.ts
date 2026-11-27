@@ -29,6 +29,7 @@ export interface SetProgress {
   unitTitle: string | null
   unitOrder: number | null
   isReview: boolean
+  isAdvanced: boolean
   completions: CompletionRecord[] // 최근 완료가 먼저
   retry: { assistedPct: number } | null // 다시 풀기 추천 (가장 최근 완료에서 힌트·풀이를 많이 쓴 세트)
   inProgress: { passed: number; total: number } | null // 끝내지 않은 가장 최근 세션에서 푼 문제 수 (docs/specs/spec_set_partial_progress.md)

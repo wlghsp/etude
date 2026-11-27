@@ -24,6 +24,7 @@ CREATE TABLE quest_set (
   is_review    BOOLEAN NOT NULL DEFAULT FALSE,
   icon         VARCHAR(16) NULL, -- 홈의 세트 길에 보이는 이모지 (마이그레이션으로 정한다)
   time_limit_sec INT NULL, -- 시험형 세트의 제한 시간(초). NULL 이면 제한 없음
+  is_advanced  BOOLEAN NOT NULL DEFAULT FALSE, -- 심화 세트: 추천에서 뒤로, 단원 완료 판정에서 제외 (docs/specs/spec_advanced_sets.md)
   FOREIGN KEY (sandbox_type) REFERENCES sandbox(type),
   FOREIGN KEY (unit_id) REFERENCES unit(id)
 );

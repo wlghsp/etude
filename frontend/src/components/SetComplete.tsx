@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { Quest } from '../types'
+import type { Quest, QuestSet } from '../types'
 import { formatDuration } from './useQuestTimer'
 import { Celebration } from './Celebration'
 import { fetchGoals, fetchProgress, type Goals } from '../api/user'
 import { playFanfare } from '../sound'
-import type { CompletionXp } from '../api/quest'
+import { fetchQuestSets, type CompletionXp } from '../api/quest'
+import { pickNext, unitComplete } from '../nextSet'
 import { stageOf } from '../characters'
 
 /** 한 문제를 푼 기록 (이번에 세트에 들어와서 푼 동안의 값) */
@@ -23,6 +24,7 @@ interface Props {
     xpGain: CompletionXp | null
     onRetrySave: () => void
     onHome: () => void
+    onNext: (setId: number, sandboxType: string) => void // 다음 추천 세트를 바로 시작한다 (docs/specs/spec_advanced_sets.md)
     onReview: (index: number) => void
 }
 
@@ -38,7 +40,7 @@ function StatCard({ icon, label, value, sub }: { icon: string; label: string; va
     )
 }
 
-export function SetComplete({ setId, quests, records, saveState, xpGain, onRetrySave, onHome, onReview }: Props) {
+export function SetComplete({ setId, quests, records, saveState, xpGain, onRetrySave, onHome, onNext, onReview }: Props) {
     const total = quests.length
     // 이 세트를 처음 끝냈고 단원의 모든 세트가 완료되면 단원 완료를 축하한다
     const [unitDone, setUnitDone] = useState<{ title: string; category: string } | null>(null)
@@ -65,7 +67,12 @@ export function SetComplete({ setId, quests, records, saveState, xpGain, onRetry
             const me = rows.find((r) => r.questSetId === setId)
             if (cancelled || !me || me.unitId === null || me.completions.length !== 1) return
             const unitSets = rows.filter((r) => r.unitId === me.unitId)
-            if (!unitSets.every((r) => r.completions.length > 0)) return
+            // 단원 완료는 심화가 아닌 세트만 본다 (docs/specs/spec_advanced_sets.md)
+            const doneIds = new Set(rows.filter((r) => r.completions.length > 0).map((r) => r.questSetId))
+            const unitList = unitSets.map((r) => ({ id: r.questSetId, is_advanced: r.isAdvanced }))
+            // 이번 완료로 단원이 미완료에서 완료로 바뀐 때만 축하한다 (일반 세트를 다 끝낸 뒤 심화 세트를 끝낼 때는 다시 축하하지 않는다)
+            if (!unitComplete(unitList, (id) => doneIds.has(id))) return
+            if (unitComplete(unitList, (id) => id !== setId && doneIds.has(id))) return
             setUnitDone({ title: me.unitTitle ?? '', category: me.category })
             playFanfare()
         }).catch(() => { /* 단원 축하가 없어도 세트 완료는 그대로다 */ })
@@ -78,6 +85,22 @@ export function SetComplete({ setId, quests, records, saveState, xpGain, onRetry
         fetchGoals().then((g) => { if (!cancelled) setGoals(g) }).catch(() => { /* 목표가 없어도 세트 완료는 그대로다 */ })
         return () => { cancelled = true }
     }, [allDone, saveState])
+
+    // 다음 추천 세트: 홈과 같은 규칙(pickNext)으로 이 세트와 같은 분야에서 고른다. 저장이 끝나면 다시 고른다(방금 끝낸 세트를 완료로 센다)
+    const [nextSet, setNextSet] = useState<QuestSet | null>(null)
+    useEffect(() => {
+        if (setId === null || !allDone || saveState !== 'saved') return // 모든 문제를 풀고 완료 기록 저장이 끝난 뒤에만 다음 세트를 고른다 (다 못 푼 세트는 홈에서 이탈 확인을 거친다)
+        let cancelled = false
+        Promise.all([fetchQuestSets() as Promise<QuestSet[]>, fetchProgress()]).then(([sets, rows]) => {
+            const category = sets.find((s) => s.id === setId)?.category
+            if (cancelled || !category) return
+            const doneIds = new Set(rows.filter((r) => r.completions.length > 0).map((r) => r.questSetId))
+            const list = sets.filter((s) => s.category === category)
+            // 지금 세트는 후보에서 뺀다
+            setNextSet(pickNext(list, (id) => id === setId || doneIds.has(id), setId) ?? null)
+        }).catch(() => { /* 다음 세트를 못 골라도 홈으로는 갈 수 있다 */ })
+        return () => { cancelled = true }
+    }, [setId, saveState, allDone])
 
     const review = quests
         .map((q, i) => ({ q, i, r: records[i] }))
@@ -140,7 +163,7 @@ export function SetComplete({ setId, quests, records, saveState, xpGain, onRetry
                     <div className="fx-pop mt-5 w-full max-w-[420px] rounded-md border-2 border-accent bg-accent/10 px-5 py-4" style={{ animationDelay: '0.3s' }}>
                         <p className="font-sans text-label-caps text-accent flex items-center justify-center gap-1.5"><span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>military_tech</span>단원 완료!</p>
                         <p className="font-sans text-headline-md text-on-surface mt-1">{unitDone.category} · {unitDone.title}</p>
-                        <p className="font-sans text-body-md text-on-surface-variant mt-1">이 단원의 모든 세트를 끝냈어요. 홈에서 다음 단원을 만나 보세요.</p>
+                        <p className="font-sans text-body-md text-on-surface-variant mt-1">이 단원을 끝냈어요. 홈에서 다음 단원을 만나 보세요.</p>
                     </div>
                 )}
                 {goals && (
@@ -220,9 +243,20 @@ export function SetComplete({ setId, quests, records, saveState, xpGain, onRetry
                     </section>
                 )}
 
-                <button onClick={onHome} className="w-full bg-success text-on-primary py-3 font-sans font-bold hover:brightness-110 transition-all flex items-center justify-center gap-2">
-                    홈으로 <span className="material-symbols-outlined">home</span>
-                </button>
+                {nextSet && allDone && saveState === 'saved' ? (
+                    <div className="space-y-2">
+                        <button onClick={() => onNext(nextSet.id, nextSet.sandbox_type)} className="w-full bg-success text-on-primary py-3 px-4 font-sans font-bold hover:brightness-110 transition-all flex items-center justify-center gap-2">
+                            <span className="truncate">다음 세트: {nextSet.is_advanced ? '⛰️ ' : ''}{nextSet.title}</span> <span className="material-symbols-outlined shrink-0">arrow_forward</span>
+                        </button>
+                        <button onClick={onHome} className="w-full border border-outline-variant text-on-surface-variant py-2 font-sans text-body-md hover:text-on-surface hover:border-on-surface-variant transition-colors flex items-center justify-center gap-2">
+                            홈으로 <span className="material-symbols-outlined text-[18px]">home</span>
+                        </button>
+                    </div>
+                ) : (
+                    <button onClick={onHome} className="w-full bg-success text-on-primary py-3 font-sans font-bold hover:brightness-110 transition-all flex items-center justify-center gap-2">
+                        홈으로 <span className="material-symbols-outlined">home</span>
+                    </button>
+                )}
             </div>
         </div>
     )

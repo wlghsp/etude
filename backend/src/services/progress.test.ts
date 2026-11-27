@@ -32,14 +32,14 @@ describe('getSetProgress', () => {
 
     it('세트가 속한 단원과 복습 여부를 함께 돌려주고, 단원이 없으면 null 이다', async () => {
         vi.mocked(db.query)
-            .mockResolvedValueOnce([[{ id: 1, title: 'A', category: '리눅스', unit_id: 3, unit_title: '기초', unit_order: 10, is_review: 1 }, { id: 2, title: 'B', category: 'k8s', unit_id: null, unit_title: null, unit_order: null, is_review: 0 }]] as any)
+            .mockResolvedValueOnce([[{ id: 1, title: 'A', category: '리눅스', unit_id: 3, unit_title: '기초', unit_order: 10, is_review: 1, is_advanced: 1 }, { id: 2, title: 'B', category: 'k8s', unit_id: null, unit_title: null, unit_order: null, is_review: 0 }]] as any)
             .mockResolvedValueOnce([[]] as any)
 
         const r = await getSetProgress(7, 'member')
 
         expect(vi.mocked(db.query).mock.calls[0]![0]).toContain('LEFT JOIN unit')
-        expect(r[0]).toMatchObject({ unitId: 3, unitTitle: '기초', unitOrder: 10, isReview: true })
-        expect(r[1]).toMatchObject({ unitId: null, unitTitle: null, unitOrder: null, isReview: false })
+        expect(r[0]).toMatchObject({ unitId: 3, unitTitle: '기초', unitOrder: 10, isReview: true, isAdvanced: true })
+        expect(r[1]).toMatchObject({ unitId: null, unitTitle: null, unitOrder: null, isReview: false, isAdvanced: false })
     })
 
     it('문제별 내역 JSON 이 깨져 있어도 목록은 돌려준다', async () => {

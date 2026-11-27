@@ -22,10 +22,18 @@ def joined(path, checks):
     return [dict(c, cmd=join + re.sub(pat, path + '.j', c['cmd'])) if re.search(pat, c['cmd']) else c for c in checks]
 
 
+# 심화 세트 표시. 열을 추가하는 마이그레이션(2026-11-28_advanced_sets)보다 세트 마이그레이션이 먼저 돌 수 있어 열을 함께 보장한다
+def ADV_SQL(b, sid):
+    if not getattr(b, 'advanced', False):
+        return ''
+    return f"\nALTER TABLE quest_set ADD COLUMN IF NOT EXISTS is_advanced BOOLEAN NOT NULL DEFAULT FALSE;\nUPDATE quest_set SET is_advanced = TRUE WHERE id = {sid};"
+
+
 class SetBuilder:
     def __init__(self, sid, title, desc, sandbox, category, unit_id, display_order, icon, docs, pos_seed):
         self.sid, self.title, self.desc, self.sandbox, self.category = sid, title, desc, sandbox, category
         self.unit_id, self.display_order, self.icon, self.docs, self.pos_seed = unit_id, display_order, icon, docs, pos_seed
+        self.advanced = False  # 심화 세트면 세트 원본에서 b.advanced = True (docs/specs/spec_advanced_sets.md)
         self.Q = []
 
     def nt(self, title, desc, hint, sol, setup, checks):
@@ -75,7 +83,7 @@ def mig_sql(b, rows):
 INSERT INTO quest_set (id, title, description, sandbox_type, category)
 SELECT {sid}, {lit(b.title)}, {lit(b.desc)}, '{b.sandbox}', '{b.category}'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest_set WHERE id = {sid});
-UPDATE quest_set SET display_order = {b.display_order}, unit_id = (SELECT id FROM unit WHERE id = {b.unit_id}), icon = '{b.icon}' WHERE id = {sid};
+UPDATE quest_set SET display_order = {b.display_order}, unit_id = (SELECT id FROM unit WHERE id = {b.unit_id}), icon = '{b.icon}' WHERE id = {sid};{ADV_SQL(b, sid)}
 """
     for q, r in zip(b.Q, rows):
         mig += f"\nINSERT INTO quest ({COLS})\nSELECT {r[1:-1]}\nFROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = {sid} AND order_index = {q['n']});\n"

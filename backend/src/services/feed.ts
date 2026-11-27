@@ -86,8 +86,8 @@ export async function getFeed(userId: number, role: string, opts: { before?: num
     const [historyRows] = await db.query(`
         SELECT id, user_id, quest_set_id, DATE_FORMAT(completed_at, '%Y-%m-%d') AS day, quest_count, hint_free_count, solution_free_count
         FROM set_completion WHERE user_id IN (?) ORDER BY id`, [userIds]) as any[]
-    const [setRows] = await db.query(`SELECT s.id, s.category, s.unit_id FROM quest_set s WHERE ${publicSet('s')}`) as any[]
-    const sets: SetInfo[] = (setRows as any[]).map((s) => ({ id: s.id, category: s.category, unitId: s.unit_id ?? null }))
+    const [setRows] = await db.query(`SELECT s.id, s.category, s.unit_id, s.is_advanced FROM quest_set s WHERE ${publicSet('s')}`) as any[]
+    const sets: SetInfo[] = (setRows as any[]).map((s) => ({ id: s.id, category: s.category, unitId: s.unit_id ?? null, advanced: Boolean(s.is_advanced) }))
     const history = new Map<number, CompletionRec[]>()
     for (const h of historyRows as any[]) {
         const list = history.get(h.user_id) ?? []

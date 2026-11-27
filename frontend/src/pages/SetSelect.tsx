@@ -3,6 +3,7 @@ import { stageOf } from '../characters'
 import { useEffect, useState } from "react";
 import type { QuestSet } from "../types";
 import { fetchQuestSets } from "../api/quest";
+import { pickNext, unitComplete } from '../nextSet'
 import { fetchGamification, fetchGoals, fetchProgress, fetchReport, type Gamification, type Goals, type LevelInfo, type Report } from "../api/user";
 import { MvpCelebration } from "../components/MvpCelebration";
 import { MVP_SEEN_KEY, shouldCelebrateMvp, weekKey } from "../mvpCelebration";
@@ -136,12 +137,9 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
     const categoryOrder = Object.keys(grouped)
     const startCategory = stats?.lastCategory && grouped[stats.lastCategory] ? stats.lastCategory : categoryOrder[0]
     // 추천은 "방금 끝낸 세트 다음"으로 이어진다. 앞쪽에 건너뛴 세트가 있어도 거기로 되돌리지 않는다 (세트는 잠기지 않는다). 뒤에 안 한 세트가 없으면 처음부터 찾는다.
-    const nextIn = (category: string) => {
-        const list = grouped[category] ?? []
-        const notDone = (s: QuestSet) => (completedCount[s.id] ?? 0) === 0
-        const afterLast = stats?.lastSetId != null ? list.findIndex((s) => s.id === stats.lastSetId) : -1
-        return list.slice(afterLast + 1).find(notDone) ?? list.find(notDone)
-    }
+    // 심화 세트는 일반 세트를 다 끝낸 뒤에 추천한다 (docs/specs/spec_advanced_sets.md)
+    const isDoneId = (id: number) => (completedCount[id] ?? 0) > 0
+    const nextIn = (category: string) => pickNext(grouped[category] ?? [], isDoneId, stats?.lastSetId ?? null)
     const recommendedCategory = startCategory && nextIn(startCategory) ? startCategory : categoryOrder.find((c) => nextIn(c))
     const nextSet = recommendedCategory ? nextIn(recommendedCategory) : undefined
     // 분야 카드로 고른 분야 (고른 적이 없으면 이어서 학습할 분야). 마지막으로 고른 분야는 기억해 둔다.
@@ -187,7 +185,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                     <div className="min-w-0 flex-1">
                                         <p className="font-sans text-label-caps text-on-surface-variant">{homeGreeting({ lastAt: stats.lastAt, streak: stats.streak, completed: stats.completed, lastSetTitle: sets.find((s) => s.id === stats.lastSetId)?.title ?? null, now: new Date() })}{stats.completed === 0 && ' · 막히면 힌트를 열어도 괜찮아요'}</p>
                                         <h2 className="mt-1 font-sans text-headline-lg text-on-surface">{heroSet.title}</h2>
-                                        <p className="mt-1 font-sans text-label-caps text-on-surface-variant">{setKind(heroSet).icon} {setKind(heroSet).label} · {setKind(heroSet).hint}{setSizeLabel(heroSet) && ` · ⏱ ${setSizeLabel(heroSet)}`}{partialProgress((completedCount[heroSet.id] ?? 0) > 0, inProgress[heroSet.id]) && <span className="text-on-surface"> · {partialProgress(false, inProgress[heroSet.id])!.label}</span>}{(completedCount[heroSet.id] ?? 0) === 0 && firstXpLabel(heroSet) && <span className="text-gold"> · 첫 완료 {firstXpLabel(heroSet)}</span>}</p>
+                                        <p className="mt-1 font-sans text-label-caps text-on-surface-variant">{setKind(heroSet).icon} {setKind(heroSet).label} · {setKind(heroSet).hint}{heroSet.is_advanced ? ' · ⛰️ 심화' : ''}{setSizeLabel(heroSet) && ` · ⏱ ${setSizeLabel(heroSet)}`}{partialProgress((completedCount[heroSet.id] ?? 0) > 0, inProgress[heroSet.id]) && <span className="text-on-surface"> · {partialProgress(false, inProgress[heroSet.id])!.label}</span>}{(completedCount[heroSet.id] ?? 0) === 0 && firstXpLabel(heroSet) && <span className="text-gold"> · 첫 완료 {firstXpLabel(heroSet)}</span>}</p>
                                         <p className="mt-1 line-clamp-2 font-sans text-body-md text-on-surface-variant">{heroSet.description.split(/(?<=[.。])\s/)[0]}</p>
                                         {otherNext && <button onClick={() => chooseCategory(otherNext.category)} className="mt-2 font-sans text-label-caps text-info hover:underline">{otherNext.category}에서 하던 세트 이어서 하기: {otherNext.title} →</button>}
                                     </div>
@@ -216,7 +214,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                 const catPct = items.length > 0 ? Math.round((catDone / items.length) * 100) : 0
                                 // 탭에는 세트 수(예: 4/135) 대신 단원 진행을 보여 준다. 분모가 크면 끝이 안 보여 의욕이 꺾인다
                                 const units = groupByUnit(items, (s) => ({ unitId: s.unit_id, unitTitle: s.unit_title, unitOrder: s.unit_order }))
-                                const unitsDone = units.filter((u) => u.items.every((s) => (completedCount[s.id] ?? 0) > 0)).length
+                                const unitsDone = units.filter((u) => unitComplete(u.items, isDoneId)).length
                                 const nextHere = nextIn(category)
                                 const selected = category === selectedCategory
                                 return (
@@ -249,6 +247,10 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                               const openIdx = defaultOpenGroupIndex(groups, heroSet?.id ?? null, (s) => (completedCount[s.id] ?? 0) > 0)
                                               return groups.map((g, gi) => {
                                                 const done = g.items.filter((s) => (completedCount[s.id] ?? 0) > 0).length
+                                                // 단원 진행·완료 표시는 심화가 아닌 세트만 센다 (docs/specs/spec_advanced_sets.md)
+                                                const coreItems = g.items.some((s) => !s.is_advanced) ? g.items.filter((s) => !s.is_advanced) : g.items
+                                                const coreDone = coreItems.filter((s) => isDoneId(s.id)).length
+                                                const unitDone = unitComplete(g.items, isDoneId)
                                                 // 끝낸 세트가 3개 이상이면 접어서 다음에 할 세트가 먼저 보이게 한다 (펼치면 전부 보인다)
                                                 const unitKey = `${category}-${g.unitId ?? 'none'}`
                                                 const collapsible = done >= COLLAPSE_DONE_FROM
@@ -264,13 +266,13 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                                                 aria-expanded={unitOpen}
                                                                 className={`flex w-full items-center gap-3 ${unitOpen ? 'mb-4' : ''} rounded-2xl border border-outline-variant bg-surface-container-low px-4 py-3 text-left transition-colors hover:border-outline`}
                                                             >
-                                                                <ProgressRing value={Math.round((done / g.items.length) * 100)} size={36} stroke={4} className={done === g.items.length ? 'text-success' : 'text-primary'}>
-                                                                    {done === g.items.length
+                                                                <ProgressRing value={Math.round((coreDone / coreItems.length) * 100)} size={36} stroke={4} className={unitDone ? 'text-success' : 'text-primary'}>
+                                                                    {unitDone
                                                                         ? <span className="material-symbols-outlined text-[18px] text-success" style={{ fontVariationSettings: "'FILL' 1" }}>check</span>
-                                                                        : <span className="font-sans text-[10px] font-bold text-on-surface-variant tabular-nums">{done}/{g.items.length}</span>}
+                                                                        : <span className="font-sans text-[10px] font-bold text-on-surface-variant tabular-nums">{coreDone}/{coreItems.length}</span>}
                                                                 </ProgressRing>
                                                                 <h3 className="font-sans text-body-lg font-semibold text-on-surface">{g.title ?? '기타 세트'}</h3>
-                                                                {done === g.items.length && <span className="px-2 py-0.5 rounded-full border border-success/50 bg-success/10 font-sans text-label-caps text-success">완료</span>}
+                                                                {unitDone && <span className="px-2 py-0.5 rounded-full border border-success/50 bg-success/10 font-sans text-label-caps text-success">완료</span>}
                                                                 <span className="material-symbols-outlined ml-auto text-[22px] text-on-surface-variant" aria-hidden="true">{unitOpen ? 'expand_less' : 'expand_more'}</span>
                                                             </button>
                                                         )}
@@ -280,7 +282,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                                                 className="mb-3 font-sans text-label-caps text-info hover:underline"
                                                             >{collapsed ? `✅ 끝낸 ${done}개 펼치기` : '끝낸 세트 접기'}</button>
                                                         )}
-                                                        {unitOpen && <SetPath items={shown} hiddenDone={g.items.length - shown.length} completedCount={completedCount} inProgress={inProgress} perfectIds={perfectIds} nextId={heroSet?.id ?? null} firstTime={(stats?.completed ?? 0) === 0} tone={meta} onSelect={enterSet} />}
+                                                        {unitOpen && <SetPath items={shown} unitItems={g.items} hiddenDone={g.items.length - shown.length} completedCount={completedCount} inProgress={inProgress} perfectIds={perfectIds} nextId={heroSet?.id ?? null} firstTime={(stats?.completed ?? 0) === 0} tone={meta} onSelect={enterSet} />}
                                                     </div>
                                                 )
                                               })
