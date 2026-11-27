@@ -80,7 +80,7 @@ export function dockerSandboxFactory(docker: Docker, config: { image: string; bi
             const startedAt = Date.now()
             while (true) {
                 const info = await exec.inspect()
-                if (!info.Running) return info.ExitCode ?? TIMEOUT_EXIT_CODE
+                if (!info.Running && info.ExitCode !== null) return info.ExitCode // 실행 전(ExitCode=null)이면 계속 기다린다. 채점(execCheck)과 같게
                 if (Date.now() - startedAt > timeoutMs) return TIMEOUT_EXIT_CODE
                 await new Promise((r) => setTimeout(r, 100))
             }

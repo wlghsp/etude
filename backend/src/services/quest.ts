@@ -4,13 +4,14 @@ import { db } from '../db.js'
 import type { Quest, QuestSet } from '../types.js'
 import { visibleSet } from './visibility.js'
 
-async function execCheck(container: Docker.Container, cmd: string[], timeoutMs = 15000): Promise<boolean> {
+export async function execCheck(container: Docker.Container, cmd: string[], timeoutMs = 15000): Promise<boolean> {
   const exec = await container.exec({ Cmd: cmd })
   await exec.start({})
   const start = Date.now()
   while (true) {
     const info = await exec.inspect()
-    if (!info.Running) return info.ExitCode === 0
+    // 시작 직후에는 아직 실행 전(Running=false, ExitCode=null)으로 보일 수 있다. 종료 코드가 생겨야 끝난 것이다
+    if (!info.Running && info.ExitCode !== null) return info.ExitCode === 0
     if (Date.now() - start > timeoutMs) return false
     await new Promise((r) => setTimeout(r, 100))
   }
