@@ -29,14 +29,14 @@ describe('badges', () => {
         expect(new Set(BADGES.map((b) => b.id)).size).toBe(11)
     })
 
-    it('공개 첫 주(11/23~11/29)에 세트를 3번 끝내면 첫 주 개척자 배지가 열린다', () => {
+    it('공개 첫 주(11/30~12/6)에 세트를 3번 끝내면 첫 주 개척자 배지가 열린다', () => {
         nid = 1
-        const inWeek = snapshot([rec(1, '2026-11-23'), rec(2, '2026-11-25'), rec(1, '2026-11-29')], sets, '2026-11-29')
+        const inWeek = snapshot([rec(1, '2026-11-30'), rec(2, '2026-12-02'), rec(1, '2026-12-06')], sets, '2026-12-06')
         expect(inWeek.badges.has('launch')).toBe(true)
-        const two = snapshot([rec(1, '2026-11-23'), rec(2, '2026-11-25')], sets, '2026-11-29')
+        const two = snapshot([rec(1, '2026-11-30'), rec(2, '2026-12-02')], sets, '2026-12-06')
         expect(two.badges.has('launch')).toBe(false)
-        // 기간 밖의 완료는 세지 않는다 (이벤트가 끝난 뒤에는 새로 열리지 않는다)
-        const outside = snapshot([rec(1, '2026-11-22'), rec(2, '2026-11-30'), rec(1, '2026-12-01')], sets, '2026-12-01')
+        // 기간 밖의 완료는 세지 않는다 (공개 전 11/29, 기간이 끝난 12/7 이후)
+        const outside = snapshot([rec(1, '2026-11-29'), rec(2, '2026-12-07'), rec(1, '2026-12-08')], sets, '2026-12-08')
         expect(outside.badges.has('launch')).toBe(false)
     })
 

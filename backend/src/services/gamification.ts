@@ -19,11 +19,12 @@ export const BADGES: Array<Omit<Badge, 'unlocked'>> = [
     { id: 'unit', icon: '🎖️', title: '단원 정복', desc: '한 단원의 모든 세트를 끝냈어요' },
     { id: 'category', icon: '🏆', title: '분야 정복', desc: '한 분야의 모든 세트를 끝냈어요' },
     { id: 'review', icon: '🔁', title: '복습왕', desc: '같은 세트를 3번 끝냈어요' },
-    { id: 'launch', icon: '🎉', title: '첫 주 개척자', desc: '공개 첫 주(11/23~11/29)에 세트를 3번 끝냈어요' },
+    { id: 'launch', icon: '🎉', title: '첫 주 개척자', desc: '공개 첫 주(11/30~12/6)에 세트를 3번 끝냈어요' },
 ]
 
 // 기간 한정 배지: 공개 첫 주에 세트를 3번 끝낸 사람. 기간이 끝나면 새로 열리지 않는다 (이미 받은 사람은 계속 가진다)
-const LAUNCH_WEEK = { from: '2026-11-23', to: '2026-11-29', count: 3 }
+// 공개일이 2026-11-30(월)로 정해져 그 주로 옮겼다(2026-11-27). 특정 날짜에 묶인 배지는 이번 한 번만 두고 새로 만들지 않는다
+const LAUNCH_WEEK = { from: '2026-11-30', to: '2026-12-06', count: 3 }
 
 export interface LevelInfo { level: number; title: string; xp: number; into: number; need: number; pct: number }
 
