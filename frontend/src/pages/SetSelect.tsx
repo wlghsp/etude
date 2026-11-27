@@ -14,6 +14,8 @@ import { Logo } from "../components/Logo";
 import { ProgressRing } from "../components/ProgressRing";
 import { homeGreeting } from "../greeting";
 import { partialProgress, type InProgress } from "../partialProgress";
+import { greetingDayKey, homeGreetingToast, localDay, markDay, readDay } from "../dailyGreeting";
+import { DailyToast } from "../components/DailyToast";
 
 interface Props {
     onSelect: (setId: number, sandboxType: string) => void
@@ -72,6 +74,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
     const [toggledUnits, setToggledUnits] = useState<Set<string>>(new Set()) // 기본 펼침/접힘을 뒤집은 단원
     const [perfectIds, setPerfectIds] = useState<Set<number>>(new Set()) // 힌트·풀이 없이 끝낸 적이 있는 세트
     const [inProgress, setInProgress] = useState<Record<number, InProgress>>({}) // 끝내지 않은 세션에서 푼 문제 수
+    const [greeting, setGreeting] = useState<string | null>(null) // 하루 한 번 홈 인사 (docs/specs/spec_daily_streak.md)
     const [mvp, setMvp] = useState<Report['mvp']>(null) // 내가 이번 주 MVP 면 축하 창을 한 번 띄운다
 
     useEffect(() => {
@@ -87,17 +90,27 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
     }
 
     useEffect(() => {
+        let left = false // 응답 전에 홈을 떠났으면 인사를 보이지도, 보인 것으로 적지도 않는다
         fetchQuestSets().then(setSets)
         fetchGoals().then(setGoals).catch(() => { /* 목표가 없어도 세트는 고를 수 있다 */ })
         const noLevel: Gamification = { xp: 0, level: { level: 1, title: '새싹', xp: 0, into: 0, need: 100, pct: 0 }, streak: 0, badges: [] }
-        Promise.all([fetchProgress(), fetchGamification().catch(() => noLevel)]).then(([rows, gami]) => {
+        const gamiReq = fetchGamification()
+        // 하루 한 번 홈 인사는 연속 일수·XP 만 있으면 된다. 진행 현황 조회와 따로 판단한다
+        gamiReq.then((gami) => {
+            if (left) return
+            const today = localDay(new Date())
+            const lastShown = readDay(greetingDayKey(userId))
+            const hello = homeGreetingToast({ today, lastShown, everShown: lastShown !== null, completed: gami.xp, streak: gami.streak })
+            if (hello) { markDay(greetingDayKey(userId), today); setGreeting(hello) }
+        }).catch(() => { /* 연속 일수를 못 받으면 인사를 생략한다 */ })
+        Promise.all([fetchProgress(), gamiReq.catch(() => noLevel)]).then(([rows, gami]) => {
             const map: Record<number, number> = {}
             rows.forEach(r => { map[r.questSetId] = r.completions.length })
             setCompletedCount(map)
             setInProgress(Object.fromEntries(rows.filter((r) => r.inProgress).map((r) => [r.questSetId, r.inProgress!])))
             setPerfectIds(new Set(rows.filter((r) => r.completions.some((c) => c.questCount > 0 && c.hintFreeCount === c.questCount && c.solutionFreeCount === c.questCount)).map((r) => r.questSetId)))
 
-            // 이번 주 완료·마지막 분야는 완료 기록에서 계산하고, 연속 학습일·레벨은 서버 값을 쓴다 (세트 완료만 센다)
+            // 이번 주 완료·마지막 분야는 완료 기록에서 계산하고, 연속 학습일·레벨은 서버 값을 쓴다 (연속 학습일은 문제를 맞힌 날도 센다)
             const all = rows.flatMap((r) => r.completions.map((c) => ({ at: new Date(c.completedAt), category: r.category, setId: r.questSetId })))
             const latest = all.reduce<{ at: Date; category: string; setId: number } | null>((best, c) => (!best || c.at > best.at ? c : best), null)
             setStats({
@@ -110,7 +123,8 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                 level: gami.level,
             })
         }).catch(() => { /* 완료 표시가 없어도 세트는 고를 수 있다 */ })
-    }, [])
+        return () => { left = true }
+    }, [userId])
 
     const grouped = sets.reduce<Record<string, QuestSet[]>>((acc, s) => {
         if (!acc[s.category]) acc[s.category] = []
@@ -279,6 +293,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                     </div>
                 </main>
             </div>
+            <DailyToast message={greeting} onClose={() => setGreeting(null)} />
             <MvpCelebration open={mvp !== null} userName={userName} weekCount={mvp?.weekCount ?? 0} streak={mvp?.streak ?? 0} onClose={closeMvp} onHall={onHall} />
         </div>
     )

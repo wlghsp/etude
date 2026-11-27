@@ -54,7 +54,7 @@ describe('badges', () => {
 })
 
 describe('getGamification', () => {
-    beforeEach(() => vi.clearAllMocks())
+    beforeEach(() => { vi.clearAllMocks(); vi.mocked(db.query).mockResolvedValue([[]] as any) })
 
     it('본인의 완료 기록으로 XP·레벨·배지·연속일을 만든다', async () => {
         vi.mocked(db.query)
@@ -75,5 +75,22 @@ describe('getGamification', () => {
         expect(g.badges.find((b) => b.id === 'perfect')!.unlocked).toBe(true)
         expect(g.badges.find((b) => b.id === 'ten')!.unlocked).toBe(false)
         expect(g.badges).toHaveLength(11)
+    })
+
+    it('문제를 하나라도 맞힌 날도 연속 학습일에 넣는다 (docs/specs/spec_daily_streak.md)', async () => {
+        vi.mocked(db.query)
+            .mockResolvedValueOnce([[{ today: '2026-10-30' }]] as any)
+            .mockResolvedValueOnce([[{ id: 1, quest_set_id: 1, day: '2026-10-27', quest_count: 10, hint_free_count: 0, solution_free_count: 0 }]] as any)
+            .mockResolvedValueOnce([[{ id: 1, category: '리눅스', unit_id: 1 }]] as any)
+            .mockResolvedValueOnce([[{ day: '2026-10-28' }, { day: '2026-10-29' }, { day: '2026-10-30' }]] as any)
+
+        const g = await getGamification(7)
+
+        const daySql = vi.mocked(db.query).mock.calls[3]![0] as string
+        expect(daySql).toContain('quest_attempt')
+        expect(daySql).toMatch(/passed = 1/)
+        expect(vi.mocked(db.query).mock.calls[3]![1]).toEqual([7])
+        expect(g.streak).toBe(4) // 27(세트 완료) + 28·29·30(문제만 맞힘)
+        expect(g.badges.find((b) => b.id === 'streak3')!.unlocked).toBe(true)
     })
 })

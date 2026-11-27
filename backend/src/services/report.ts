@@ -27,7 +27,7 @@ export interface Report {
 export interface ReportInput {
     today: string // 'YYYY-MM-DD' (DB 기준 오늘)
     members: Array<{ id: number; name: string }>
-    days: Array<{ userId: number; day: string }> // 세트를 완료한 날 (사람·날짜마다 한 줄)
+    days: Array<{ userId: number; day: string }> // 학습한 날: 세트를 끝냈거나 문제를 맞힌 날 (사람·날짜마다 한 줄)
     weekCounts: Array<{ userId: number; n: number }> // 최근 7일 완료 횟수
     firstTry: Array<{ userId: number; total: number; passed: number }> // 문제·세션마다 첫 시도의 정답 여부
     perfect: Array<{ userId: number; n: number }> // 힌트·풀이 없이 끝낸 완료 횟수
@@ -64,7 +64,7 @@ export function buildReport(input: ReportInput): Report {
 
     const streaks = input.members.map((m) => ({ userId: m.id, value: streakOf(m.id), display: `${streakOf(m.id)}일 연속` }))
     const awards: ReportAward[] = [
-        { key: 'streak', icon: '🔥', title: '연속 학습왕', desc: '지금 가장 오래 연속으로 세트를 끝내고 있어요', entries: rank(streaks) },
+        { key: 'streak', icon: '🔥', title: '연속 학습왕', desc: '지금 가장 오래 연속으로 학습하고 있어요', entries: rank(streaks) },
         { key: 'week', icon: '💪', title: '이번 주 열공상', desc: '최근 7일에 세트를 가장 많이 끝냈어요', entries: rank(input.members.map((m) => ({ userId: m.id, value: weekOf.get(m.id) ?? 0, display: `${weekOf.get(m.id) ?? 0}세트` }))) },
         {
             key: 'firstTry', icon: '🎯', title: '정답률 왕', desc: `문제를 한 번에 가장 많이 맞혔어요 (시도 ${FIRST_TRY_MIN_ATTEMPTS}개 이상)`,
@@ -106,7 +106,11 @@ export function buildReport(input: ReportInput): Report {
 
 export async function getReport(): Promise<Report> {
     const [members] = await db.query("SELECT id, name FROM user WHERE role = 'member'") as any[]
-    const [days] = await db.query("SELECT DISTINCT user_id, DATE_FORMAT(completed_at, '%Y-%m-%d') AS d FROM set_completion") as any[]
+    // 학습한 날 = 세트를 끝냈거나 문제를 하나라도 맞힌 날 (docs/specs/spec_daily_streak.md)
+    const [days] = await db.query(`
+        SELECT user_id, DATE_FORMAT(completed_at, '%Y-%m-%d') AS d FROM set_completion
+        UNION
+        SELECT user_id, DATE_FORMAT(attempted_at, '%Y-%m-%d') AS d FROM quest_attempt WHERE passed = 1`) as any[]
     const [today] = await db.query("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today") as any[]
     const [week] = await db.query('SELECT user_id, COUNT(*) AS n FROM set_completion WHERE completed_at >= (NOW() - INTERVAL 7 DAY) GROUP BY user_id') as any[]
     // 문제·세션마다 가장 처음 시도(가장 작은 id)가 통과였는지

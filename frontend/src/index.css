@@ -73,8 +73,12 @@ html[data-modal] .fx-bob, html[data-modal] .fx-bounce, html[data-modal] .fx-spar
 .fx-blink { animation: fx-blink 1s step-end infinite }
 @keyframes fx-page { 0% { opacity: 0; transform: translateY(10px) } 100% { opacity: 1; transform: none } }
 .fx-page { animation: fx-page 0.4s ease-out backwards }
+/* 하루 한 번 알림: 위에서 내려왔다가 잠시 뒤 사라진다 (닫힘은 DailyToast 가 2.8초 뒤에 한다) */
+@keyframes fx-toast { 0% { opacity: 0; transform: translateY(-16px) scale(0.95) } 12%, 85% { opacity: 1; transform: none } 100% { opacity: 0; transform: translateY(-8px) } }
+.fx-toast { animation: fx-toast 2.8s ease-out both }
 @media (prefers-reduced-motion: reduce) {
   .fx-page { animation: none }
+  .fx-toast { animation: none }
   .fx-blink { animation: none }
   .fx-pop, .fx-shake, .fx-glow-success, .fx-glow-error { animation: none }
   .fx-confetti-piece, .fx-fall-piece { display: none }

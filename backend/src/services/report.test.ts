@@ -137,6 +137,23 @@ describe('buildReport — 소박한 상', () => {
 describe('getReport', () => {
     beforeEach(() => vi.clearAllMocks())
 
+    it('연속 학습왕의 학습한 날은 세트를 끝낸 날과 문제를 맞힌 날을 함께 센다 (docs/specs/spec_daily_streak.md)', async () => {
+        const rows: any[] = [
+            [[{ id: 1, name: '가' }]],
+            // DB 가 합쳐 준 학습한 날: 28일은 세트 완료, 29·30일은 문제만 맞힘
+            [[{ user_id: 1, d: '2026-10-28' }, { user_id: 1, d: '2026-10-29' }, { user_id: 1, d: '2026-10-30' }]],
+            [[{ today: '2026-10-30' }]],
+        ]
+        for (let k = 0; k < 12; k++) vi.mocked(db.query).mockResolvedValueOnce((rows[k] ?? [[]]) as any)
+
+        const r = await getReport()
+
+        const daysSql = vi.mocked(db.query).mock.calls[1]![0] as string
+        expect(daysSql).toContain('FROM set_completion')
+        expect(daysSql).toMatch(/FROM quest_attempt WHERE passed = 1/)
+        expect(r.awards.find((a) => a.key === 'streak')!.entries[0]).toMatchObject({ userName: '가', value: 3 })
+    })
+
     it('회원 기록만 조회해 보고서를 만든다', async () => {
         vi.mocked(db.query)
             .mockResolvedValueOnce([[{ id: 1, name: '가' }]] as any)          // 회원

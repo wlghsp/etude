@@ -13,8 +13,8 @@ export const BADGES: Array<Omit<Badge, 'unlocked'>> = [
     { id: 'five', icon: '⚡', title: '다섯 세트', desc: '세트 5개를 끝냈어요' },
     { id: 'ten', icon: '🚀', title: '열 세트', desc: '세트 10개를 끝냈어요' },
     { id: 'twenty', icon: '🌟', title: '스무 세트', desc: '세트 20개를 끝냈어요' },
-    { id: 'streak3', icon: '🔥', title: '3일 연속', desc: '3일 연속으로 세트를 끝냈어요' },
-    { id: 'streak7', icon: '☄️', title: '7일 연속', desc: '7일 연속으로 세트를 끝냈어요' },
+    { id: 'streak3', icon: '🔥', title: '3일 연속', desc: '3일 연속으로 학습했어요' },
+    { id: 'streak7', icon: '☄️', title: '7일 연속', desc: '7일 연속으로 학습했어요' },
     { id: 'perfect', icon: '💯', title: '퍼펙트', desc: '힌트와 풀이 없이 세트를 끝냈어요' },
     { id: 'unit', icon: '🎖️', title: '단원 정복', desc: '한 단원의 모든 세트를 끝냈어요' },
     { id: 'category', icon: '🏆', title: '분야 정복', desc: '한 분야의 모든 세트를 끝냈어요' },
@@ -38,11 +38,12 @@ export function levelInfo(xp: number): LevelInfo {
     return { level, title: TITLES[Math.min(level - 1, TITLES.length - 1)]!, xp, into, need, pct: Math.round((into / need) * 100) }
 }
 
-/** 한 사람의 완료 기록(recs, id 오름차순)을 `today` 기준으로 본 상태: XP, 연속 학습일, 얻은 배지, 끝낸 단원·분야, 이번 달 완료 수 */
-export function snapshot(recs: CompletionRec[], sets: SetInfo[], today: string) {
+/** 한 사람의 완료 기록(recs, id 오름차순)을 `today` 기준으로 본 상태: XP, 연속 학습일, 얻은 배지, 끝낸 단원·분야, 이번 달 완료 수.
+ *  studyDays: 세트 완료 말고도 학습한 날(문제를 하나라도 맞힌 날). 연속 학습일에 함께 센다 (docs/specs/spec_daily_streak.md) */
+export function snapshot(recs: CompletionRec[], sets: SetInfo[], today: string, studyDays: string[] = []) {
     const monthCount = recs.filter((r) => r.day.slice(0, 7) === today.slice(0, 7)).length
     const doneSets = new Set(recs.map((r) => r.questSetId))
-    const streak = streakFromDays(new Set(recs.map((r) => r.day)), today)
+    const streak = streakFromDays(new Set([...recs.map((r) => r.day), ...studyDays]), today)
     const counts = new Map<number, number>()
     for (const r of recs) counts.set(r.questSetId, (counts.get(r.questSetId) ?? 0) + 1)
     const doneIn = (list: SetInfo[]) => list.length > 0 && list.every((s) => doneSets.has(s.id))
@@ -74,8 +75,9 @@ export async function getGamification(userId: number): Promise<Gamification> {
         SELECT id, quest_set_id, DATE_FORMAT(completed_at, '%Y-%m-%d') AS day, quest_count, hint_free_count, solution_free_count
         FROM set_completion WHERE user_id = ? ORDER BY id`, [userId]) as any[]
     const [setRows] = await db.query(`SELECT s.id, s.category, s.unit_id FROM quest_set s WHERE ${publicSet('s')}`) as any[]
+    const [passDays] = await db.query("SELECT DISTINCT DATE_FORMAT(attempted_at, '%Y-%m-%d') AS day FROM quest_attempt WHERE user_id = ? AND passed = 1", [userId]) as any[]
     const recs: CompletionRec[] = (rows as any[]).map((r) => ({ id: r.id, questSetId: r.quest_set_id, day: r.day, questCount: Number(r.quest_count), hintFree: Number(r.hint_free_count), solutionFree: Number(r.solution_free_count) }))
     const sets: SetInfo[] = (setRows as any[]).map((s) => ({ id: s.id, category: s.category, unitId: s.unit_id ?? null }))
-    const snap = snapshot(recs, sets, (todayRows as any[])[0].today)
+    const snap = snapshot(recs, sets, (todayRows as any[])[0].today, (passDays as any[]).map((r) => r.day))
     return { xp: snap.xp, level: levelInfo(snap.xp), streak: snap.streak, badges: BADGES.map((b) => ({ ...b, unlocked: snap.badges.has(b.id) })) }
 }

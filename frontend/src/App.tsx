@@ -23,6 +23,9 @@ import { LoadingScreen } from './components/LoadingScreen'
 import { SoundToggle } from './components/SoundToggle'
 import { Logo } from './components/Logo'
 import { SplitHandle, SPLIT_DEFAULT } from './components/SplitHandle'
+import { DailyToast } from './components/DailyToast'
+import { fetchGamification } from './api/user'
+import { firstPassDayKey, firstPassToast, localDay, markDay, readDay } from './dailyGreeting'
 
 
 
@@ -60,6 +63,26 @@ function App() {
   const [tourOpen, setTourOpen] = useState(false) // 문제 화면 둘러보기 (처음 한 번 자동, 그 뒤로는 ? 버튼으로만)
   // 문제를 연속으로 한 번에 맞힌 횟수 (틀렸다가 맞히면 끊긴다)
   const [combo, setCombo] = useState(0)
+  // 오늘 첫 정답 축하 (docs/specs/spec_daily_streak.md). 문제를 넘겨도 사라지지 않게 문제 화면 바깥에 둔다.
+  // 요청은 "이번 세트 화면 진입"에 묶는다. 응답이 왔을 때 화면을 떠났거나(같은 세트로 다시 들어온 것도 다른 진입) 자정을 넘겼으면 보이지도 적지도 않는다.
+  const [dailyToast, setDailyToast] = useState<{ message: string; entry: string; userId: number; day: string } | null>(null)
+  const pendingCheer = useRef<string | null>(null) // 같은 진입·같은 날의 중복 요청만 막는다
+  const cheerEntry = useRef('')
+  // entry: 채점을 시작한 화면 진입. 늦게 온 채점 응답이 다른 진입에서 축하를 띄우지 않게 한다
+  const cheerFirstPassToday = (userId: number, entry: string) => {
+    const today = localDay(new Date())
+    const key = `${entry}|${today}`
+    if (!entry || entry !== cheerEntry.current || pendingCheer.current === key || readDay(firstPassDayKey(userId)) === today) return
+    pendingCheer.current = key
+    fetchGamification()
+      .then((g) => {
+        if (cheerEntry.current !== entry || localDay(new Date()) !== today) return
+        const msg = firstPassToast({ today, lastShown: readDay(firstPassDayKey(userId)), streak: g.streak })
+        if (msg) setDailyToast({ message: msg, entry, userId, day: today }) // 보인 날짜는 화면에 그려진 뒤에 적는다
+      })
+      .catch(() => { /* 연속 일수를 못 받으면 보이지 않고, 다음 정답에서 다시 시도한다 */ })
+      .finally(() => { if (pendingCheer.current === key) pendingCheer.current = null })
+  }
   const [summaryOpen, setSummaryOpen] = useState(false)
   // 시간 제한 세트(시험형): 서버가 기록한 시작 시각 기준의 마감. 없으면 일반 세트. 마감되면 결과 화면으로 넘어간다.
   const [run, setRun] = useState<{ limitSec: number; deadlineMs: number } | null>(null)
@@ -93,6 +116,13 @@ function App() {
   // 지금 보고 있는 세트·세션. 늦게 도착한 채점 응답이 이 값과 같을 때만 완료로 반영한다
   const currentOrigin = useRef<GradeOrigin>({ setId: null, sessionId: '' })
   currentOrigin.current = { setId: selectedSetId, sessionId }
+  // 세트 화면 진입마다 새 번호를 준다 (계정·세트·세션이 바뀌거나 화면을 떠났다 오면 새 진입). 진입이 바뀌면 떠 있던 축하도 닫는다
+  const questScope = user && selectedSetId !== null && page === 'home' ? `${user.id}|${selectedSetId}|${sessionId}` : ''
+  const [scopeSeen, setScopeSeen] = useState(questScope)
+  const [entrySeq, setEntrySeq] = useState(0)
+  if (questScope !== scopeSeen) { setScopeSeen(questScope); setEntrySeq((n) => n + 1); setDailyToast(null) }
+  const questEntry = questScope ? `${questScope}#${entrySeq}` : ''
+  useEffect(() => { cheerEntry.current = questEntry }, [questEntry])
   const [resetKey, setResetKey] = useState(0)
   const termFont = useTerminalFontSize()
   const [terminalStatus, setTerminalStatus] = useState<TerminalStatus>('connecting')
@@ -125,6 +155,9 @@ function App() {
   }, [selectedSetId, quests.length, completedIndices, run, sandboxType])
   const leaveBypassRef = useRef(false)
   const [leaveMessage, setLeaveMessage] = useState<string | null>(null)
+  // 세트에서 나갈지 묻는 창이 열려 있는 동안에는 알림을 보이지 않는다(창의 클릭·Esc 와 겹치지 않게). 계속 풀기로 돌아오면 다시 보인다
+  const shownToast = dailyToast && dailyToast.entry === questEntry && leaveMessage === null ? dailyToast : null
+  useEffect(() => { if (shownToast) markDay(firstPassDayKey(shownToast.userId), shownToast.day) }, [shownToast])
   useEffect(() => {
     history.replaceState({ page: 'home', setId: null }, '')
     const onPop = (e: PopStateEvent) => {
@@ -387,6 +420,7 @@ function App() {
                 setCompletedIndices(prev => new Set(prev).add(i))
                 setRecords(prev => ({ ...prev, [i]: record }))
                 setCombo(c => (record.attempts === 1 ? c + 1 : 0))
+                if (user) cheerFirstPassToday(user.id, questEntry)
               }}
             />
           )}
@@ -442,6 +476,7 @@ function App() {
         )}
       </main>
       <QuestTour open={tourOpen} onClose={() => setTourOpen(false)} />
+      <DailyToast message={shownToast?.message ?? null} onClose={() => setDailyToast(null)} />
       <ConfirmModal
         open={leaveMessage !== null}
         title="세트에서 나갈까요?"
