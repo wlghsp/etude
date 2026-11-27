@@ -3,7 +3,6 @@ import type { Quest } from '../types'
 import { formatDuration } from './useQuestTimer'
 import { Celebration } from './Celebration'
 import { fetchGoals, fetchProgress, type Goals } from '../api/user'
-import { groupByUnit } from '../units'
 import { playFanfare } from '../sound'
 import type { CompletionXp } from '../api/quest'
 import { stageOf } from '../characters'
@@ -42,7 +41,7 @@ function StatCard({ icon, label, value, sub }: { icon: string; label: string; va
 export function SetComplete({ setId, quests, records, saveState, xpGain, onRetrySave, onHome, onReview }: Props) {
     const total = quests.length
     // 이 세트를 처음 끝냈고 단원의 모든 세트가 완료되면 단원 완료를 축하한다
-    const [unitDone, setUnitDone] = useState<{ number: number | null; title: string; category: string } | null>(null)
+    const [unitDone, setUnitDone] = useState<{ title: string; category: string } | null>(null)
     // 이 세트를 끝낸 뒤의 오늘의 목표·이달의 도전 진행 (저장이 끝난 뒤 불러온다)
     const [goals, setGoals] = useState<Goals | null>(null)
     const done = quests.map((_, i) => records[i]).filter(Boolean)
@@ -67,9 +66,7 @@ export function SetComplete({ setId, quests, records, saveState, xpGain, onRetry
             if (cancelled || !me || me.unitId === null || me.completions.length !== 1) return
             const unitSets = rows.filter((r) => r.unitId === me.unitId)
             if (!unitSets.every((r) => r.completions.length > 0)) return
-            const groups = groupByUnit(rows.filter((r) => r.category === me.category), (r) => ({ unitId: r.unitId, unitTitle: r.unitTitle, unitOrder: r.unitOrder }))
-            const g = groups.find((x) => x.unitId === me.unitId)
-            setUnitDone({ number: g?.number ?? null, title: me.unitTitle ?? '', category: me.category })
+            setUnitDone({ title: me.unitTitle ?? '', category: me.category })
             playFanfare()
         }).catch(() => { /* 단원 축하가 없어도 세트 완료는 그대로다 */ })
         return () => { cancelled = true }
@@ -142,7 +139,7 @@ export function SetComplete({ setId, quests, records, saveState, xpGain, onRetry
                 {unitDone && (
                     <div className="fx-pop mt-5 w-full max-w-[420px] rounded-md border-2 border-accent bg-accent/10 px-5 py-4" style={{ animationDelay: '0.3s' }}>
                         <p className="font-sans text-label-caps text-accent flex items-center justify-center gap-1.5"><span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>military_tech</span>단원 완료!</p>
-                        <p className="font-sans text-headline-md text-on-surface mt-1">{unitDone.category} {unitDone.number !== null ? `${unitDone.number}단원 · ` : ''}{unitDone.title}</p>
+                        <p className="font-sans text-headline-md text-on-surface mt-1">{unitDone.category} · {unitDone.title}</p>
                         <p className="font-sans text-body-md text-on-surface-variant mt-1">이 단원의 모든 세트를 끝냈어요. 홈에서 다음 단원을 만나 보세요.</p>
                     </div>
                 )}

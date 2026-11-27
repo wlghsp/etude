@@ -216,7 +216,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                     >
                                         <span className="text-[20px] leading-none">{meta.icon}</span>
                                         <h2 className={`font-sans text-body-md font-bold ${selected ? meta.text : 'text-on-surface'}`}>{category}</h2>
-                                        <span className="font-sans text-code-sm text-on-surface-variant tabular-nums" title={`세트 ${catDone}/${items.length}`}>단원 {unitsDone}/{units.length}</span>
+                                        <span className="font-sans text-code-sm text-on-surface-variant tabular-nums" title={`끝낸 단원 ${unitsDone}/${units.length} · 세트 ${catDone}/${items.length}`}>{unitsDone}/{units.length}</span>
                                         <span aria-hidden className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10"><span className={`block h-full bg-current ${selected ? meta.ring : 'text-outline'}`} style={{ width: `${catPct}%` }} /></span>
                                     </button>
                                 )
@@ -255,8 +255,8 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                                                         ? <span className="material-symbols-outlined text-[18px] text-success" style={{ fontVariationSettings: "'FILL' 1" }}>check</span>
                                                                         : <span className="font-sans text-[10px] font-bold text-on-surface-variant tabular-nums">{done}/{g.items.length}</span>}
                                                                 </ProgressRing>
-                                                                <h3 className="font-sans text-body-lg font-semibold text-on-surface">{g.title ? `${g.number}단원 · ${g.title}` : '기타 세트'}</h3>
-                                                                {done === g.items.length && <span className="px-2 py-0.5 rounded-full border border-success/50 bg-success/10 font-sans text-label-caps text-success">단원 완료</span>}
+                                                                <h3 className="font-sans text-body-lg font-semibold text-on-surface">{g.title ?? '기타 세트'}</h3>
+                                                                {done === g.items.length && <span className="px-2 py-0.5 rounded-full border border-success/50 bg-success/10 font-sans text-label-caps text-success">완료</span>}
                                                                 <span className="material-symbols-outlined ml-auto text-[22px] text-on-surface-variant" aria-hidden="true">{unitOpen ? 'expand_less' : 'expand_more'}</span>
                                                             </button>
                                                         )}

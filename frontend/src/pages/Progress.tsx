@@ -211,7 +211,7 @@ export function Progress({ onBack, onLeaderboard, onHall, onReview, onFeed, onAd
                                             return (
                                                 <div key={g.unitId ?? 'none'} className="flex flex-col gap-1.5">
                                                     <div className="flex items-baseline justify-between gap-3">
-                                                        <span className="font-sans text-body-md text-on-surface">{g.title ? `${g.number}단원 · ${g.title}` : '기타'}</span>
+                                                        <span className="font-sans text-body-md text-on-surface">{g.title ?? '기타'}</span>
                                                         <span className="font-sans text-code-sm text-on-surface-variant tabular-nums">{done}/{g.items.length} 세트</span>
                                                     </div>
                                                     <div className="h-1.5 bg-surface-container-highest" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
