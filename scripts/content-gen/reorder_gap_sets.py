@@ -239,6 +239,11 @@ UNIT_ORDER.update({
     29: [119, 120, 121, 424, 511, 631, 632, 636, 714, 750, 805],
 })
 
+# 22회차 801 을 단원 73 끝에 (2026-11-27)
+UNIT_ORDER.update({
+    73: [502, 557, 558, 637, 638, 503, 513, 87, 758, 784, 801],
+})
+
 def q(sql):
     r = subprocess.run(['docker', 'exec', 'etude-db', 'mariadb', '-h127.0.0.1', '-uroot', '-proot', '-N', '--raw', '-e', sql, 'etude'],
                        capture_output=True, text=True)
