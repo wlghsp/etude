@@ -217,6 +217,7 @@
 | 806 | 리눅스 실습: 성능·스케줄 진단 (cgroup cpu.stat·memory.stat·D 상태·cron 줄·겹치는 스케줄·pidstat·컨테이너 CPU 수) | [review_806.md](review_806.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set806.py` 직접 수정 | 단원 53 짝 실습 |
 | 807 | 리눅스 실습: 셸 스크립트 운영 함정 (잠금 fd 상속·병렬 실행·wait -n·NUL 구분·죽은 PID 정리·재시도·stdin 소비·pipefail 정리) | [review_807.md](review_807.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set807.py` 직접 수정 | 단원 짝 실습 |
 | 810 | DB 실습: GTID 복제 운영 (이을 위치·errant 거래·읽기 전용 replica·지연 측정·전환·slave_exec_mode) | [review_810.md](review_810.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set810.py` 직접 수정 | 단원 74 짝 실습, 800 다음 |
+| 809 | k8s 실습: 스케줄링과 워크로드 (안 뜨는 사유 가르기·실사용량 맞춘 requests·DaemonSet affinity·Job 쿼터·StatefulSet 볼륨 템플릿·서버 dry-run 점검) | [review_809.md](review_809.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set809.py` 직접 수정 | 단원 65 짝 실습 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
