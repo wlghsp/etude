@@ -6,7 +6,7 @@ interface Props {
   onLogin: (user: { id: number; name: string; email: string; role: string }) => void
 }
 
-// 아이디(이메일) 저장은 이 브라우저에만 남기는 편의 기능이다. 비밀번호는 저장하지 않는다.
+// 이메일 기억하기는 이 브라우저에만 남기는 편의 기능이다. 비밀번호는 저장하지 않는다.
 const readStorage = (key: string) => { try { return localStorage.getItem(key) } catch { return null } }
 const writeStorage = (key: string, value: string | null) => {
   try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value) } catch { /* 저장 실패는 무시 */ }
@@ -18,6 +18,7 @@ export function Login({ onLogin }: Props) {
   const [email, setEmail] = useState(() => (readStorage('rememberEmail') !== 'off' ? readStorage('lastEmail') ?? '' : ''))
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [capsLock, setCapsLock] = useState(false) // 비밀번호 칸에서 Caps Lock 이 켜져 있으면 알려 준다
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -47,12 +48,10 @@ export function Login({ onLogin }: Props) {
       <main className="fx-page relative w-full max-w-[400px]">
         <header className="text-center mb-10 space-y-2">
           <div className="flex justify-center mb-3"><Logo size={56} className="drop-shadow-[0_0_18px_rgba(129,140,248,0.5)]" /></div>
-          <h2 className="text-label-caps font-sans uppercase tracking-[0.3em] text-on-surface-variant opacity-60">
-            etude
-          </h2>
           <h1 className="font-sans text-[40px] font-extrabold tracking-tighter bg-gradient-to-r from-info to-primary bg-clip-text text-transparent">
             Etude
           </h1>
+          <p className="font-sans text-body-md text-on-surface-variant">현장 작업과 장애 대응을 브라우저 터미널에서 직접 연습해요</p>
           <p className="font-mono text-code-sm text-success" aria-hidden="true">$ etude start<span className="fx-blink ml-0.5">▍</span></p>
         </header>
 
@@ -86,6 +85,10 @@ export function Login({ onLogin }: Props) {
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={e => setPassword(e.target.value)}
+                  onKeyDown={e => setCapsLock(e.getModifierState('CapsLock'))}
+                  onKeyUp={e => setCapsLock(e.getModifierState('CapsLock'))}
+                  onBlur={() => setCapsLock(false)}
+                  aria-describedby={capsLock ? 'caps-lock-hint' : undefined}
                   autoComplete="current-password"
                   autoFocus={email !== ''}
                   required
@@ -101,6 +104,7 @@ export function Login({ onLogin }: Props) {
                   <span className="material-symbols-outlined text-[20px]">{showPassword ? 'visibility_off' : 'visibility'}</span>
                 </button>
               </div>
+              {capsLock && <p id="caps-lock-hint" role="status" className="font-sans text-code-sm text-warning">Caps Lock 이 켜져 있어요</p>}
             </div>
 
             <label className="flex items-center gap-2 cursor-pointer select-none font-sans text-body-md text-on-surface-variant hover:text-on-surface transition-colors">
@@ -110,7 +114,7 @@ export function Login({ onLogin }: Props) {
                 onChange={e => setRemember(e.target.checked)}
                 className="w-4 h-4 rounded accent-primary"
               />
-              아이디 저장
+              이메일 기억하기
             </label>
 
             <button
@@ -135,12 +139,8 @@ export function Login({ onLogin }: Props) {
           )}
         </div>
 
-        <footer className="mt-8 flex justify-between items-center px-2">
-          <div className="flex items-center gap-4">
-            <span className="w-[1px] h-3 bg-outline-variant/30"></span>
-            <span className="font-sans text-on-surface-variant/40 text-[10px]">ETUDE</span>
-          </div>
-          <span className="material-symbols-outlined text-on-surface-variant/40 text-[16px]">terminal</span>
+        <footer className="mt-6 text-center">
+          <p className="font-sans text-code-sm text-on-surface-variant">비밀번호를 잊었다면 관리자에게 문의해 주세요</p>
         </footer>
       </main>
     </div>
