@@ -1,13 +1,12 @@
-import { publicSet, visibleSet } from './visibility.js'
+import { visibleSet } from './visibility.js'
 import { db } from '../db.js'
 import { RESUME_RETENTION_DAYS, isResumableSet } from './set-resume.js'
 
 // 리더보드는 "완료한 세트 수"로 순위를 매긴다 (세트 완료가 기록의 단위). 시간은 넣지 않는다.
 export async function getLeaderboard() {
-    // 모든 회원이 함께 보는 화면이라 세트별 목록(제목·분야)에는 공개 세트·공개 분야만 담는다 (비공개 분야가 새지 않게).
+    // 회원마다 완료 수만 돌려준다. 세트별 완료 목록은 담지 않는다 (다른 사람이 무엇을 안 풀었는지까지 보일 필요가 없다, docs/specs/spec_progress_dashboard.md).
     // 완료 수·순위는 지금처럼 모든 세트로 센다 (비공개 분야 활동을 공동 점수·순위에 넣을지는 사용자 결정 대기라 이번에는 바꾸지 않는다).
-    const [sets] = await db.query(`SELECT s.id, s.title, s.category, ${publicSet('s')} AS shown FROM quest_set s ORDER BY s.display_order, s.id`) as any[]
-    const shownSets = (sets as any[]).filter((s) => Boolean(Number(s.shown)))
+    const [sets] = await db.query('SELECT s.id FROM quest_set s') as any[]
     const [members] = await db.query("SELECT id, name FROM user WHERE role = 'member'") as any[]
     const [done] = await db.query(
         'SELECT DISTINCT user_id, quest_set_id FROM set_completion') as any[]
@@ -28,13 +27,6 @@ export async function getLeaderboard() {
                 userName: u.name,
                 total,
                 completed: (sets as any[]).filter((s) => completedSets.has(s.id)).length,
-                sets: shownSets.map((s) => ({
-                    questSetId: s.id,
-                    questSetTitle: s.title,
-                    category: s.category,
-                    total: 1,
-                    completed: completedSets.has(s.id) ? 1 : 0,
-                })),
             }
         })
         .sort((a, b) => b.completed - a.completed || a.userName.localeCompare(b.userName))

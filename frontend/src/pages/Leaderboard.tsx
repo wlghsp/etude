@@ -12,14 +12,15 @@ interface Props {
     onAdmin?: () => void
     onLogout: () => void
     onChangePassword: () => void
+    userId: number
     userName: string
     userEmail: string
     userRole?: string
 }
 
-export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAdmin, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
-    const [rows, setRows] = useState<MemberProgress[]>([])
-    const [openUsers, setOpenUsers] = useState<Set<number>>(new Set())
+export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAdmin, onLogout, onChangePassword, userId, userName, userEmail, userRole }: Props) {
+    const [rows, setRows] = useState<MemberProgress[] | null>(null) // null = 불러오는 중
+    const [rowsError, setRowsError] = useState(false)
     const [weekly, setWeekly] = useState<WeeklyLeaderboard | null>(null)
     const [weeklyError, setWeeklyError] = useState(false)
 
@@ -31,29 +32,24 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
     useEffect(() => {
         fetchLeaderboard().then((data) =>
             setRows(data.map(u => ({ ...u, total: Number(u.total), completed: Number(u.completed) })))
-        )
+        ).catch(() => setRowsError(true))
     }, [])
 
-    // 내 줄은 이름으로 찾는다 (랭킹 응답에는 이름만 있다)
-    const meIndex = rows.findIndex((u) => u.userName === userName)
-    const pctOf = (u: MemberProgress) => (u.total > 0 ? Math.round((u.completed / u.total) * 100) : 0)
+    // 세트를 하나라도 끝낸 사람만 순위에 올린다. 시작 전인 사람은 이름 없이 수만 보인다 (docs/specs/spec_progress_dashboard.md)
+    const ranked = (rows ?? []).filter((u) => u.completed > 0)
+    const notStarted = (rows ?? []).length - ranked.length
+    // 내 줄은 회원 번호로 찾는다 (이름은 겹칠 수 있다)
+    const meIndex = ranked.findIndex((u) => u.userId === userId)
+    const meKnown = (rows ?? []).some((u) => u.userId === userId)
+    const topCompleted = ranked[0]?.completed ?? 0 // 막대는 1등 기준 상대 길이 (전체 세트 수 기준이면 거의 움직이지 않는다)
     const MEDALS = ['🥇', '🥈', '🥉']
     // 시상대는 2등 · 1등 · 3등 순서로 놓고, 1등을 가장 높게 세운다
-    const podium = [1, 0, 2].map((i) => ({ u: rows[i], rank: i })).filter((p) => p.u && p.u.completed > 0) // 기록이 있는 사람만 시상대에 오른다
+    const podium = [1, 0, 2].map((i) => ({ u: ranked[i], rank: i })).filter((p) => p.u) // 기록이 있는 사람만 시상대에 오른다
     const podiumStyle = [
         { h: 'h-28', text: 'text-gold', ring: 'border-gold/60', bg: 'from-gold/25 to-gold/5' },
         { h: 'h-20', text: 'text-on-surface', ring: 'border-outline', bg: 'from-on-surface/15 to-on-surface/5' },
         { h: 'h-16', text: 'text-warning', ring: 'border-warning/60', bg: 'from-warning/25 to-warning/5' },
     ]
-
-    function toggleUser(userId: number) {
-        setOpenUsers(prev => {
-            const next = new Set(prev)
-            if (next.has(userId)) next.delete(userId)
-            else next.add(userId)
-            return next
-        })
-    }
 
     return (
         <div className="dark min-h-screen bg-surface flex flex-col">
@@ -63,24 +59,18 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
 
                 <main className="fx-page flex-1 md:ml-60 p-margin-page bg-surface overflow-y-auto">
                     <div className="flex flex-col gap-2 mb-8">
-                        <div className="flex items-center gap-2 text-on-surface-variant font-sans text-label-caps">
-                            <span className="text-primary">root</span>
-                            <span>/</span>
-                            <span>workspace</span>
-                            <span>/</span>
-                            <span className="text-on-surface">랭킹</span>
-                        </div>
                         <h1 className="font-sans text-headline-lg text-on-surface">랭킹</h1>
                     </div>
 
-                    {meIndex >= 0 && (
-                        <div className="mb-6 flex items-center gap-4 rounded-xl border border-info/40 bg-gradient-to-r from-info/15 via-accent/10 to-transparent px-6 py-4">
-                            <span className="text-[34px] leading-none">{rows[meIndex]!.completed > 0 ? (MEDALS[meIndex] ?? '🏃') : '🌱'}</span>
+                    {meKnown && (
+                        <div className="mb-6 flex flex-wrap items-center gap-4 rounded-xl border border-info/40 bg-gradient-to-r from-info/15 via-accent/10 to-transparent px-6 py-4">
+                            <span className="text-[34px] leading-none">{meIndex >= 0 ? (MEDALS[meIndex] ?? '🏃') : '🌱'}</span>
                             <div className="min-w-0">
                                 <p className="font-sans text-label-caps text-on-surface-variant">내 순위</p>
-                                <p className="font-sans text-headline-md text-on-surface">{rows[meIndex]!.completed > 0 ? `${rows.length}명 중 ${meIndex + 1}위 · 완료 ${rows[meIndex]!.completed}/${rows[meIndex]!.total} 세트` : '아직 시작 전이에요'}</p>
+                                <p className="font-sans text-headline-md text-on-surface">{meIndex >= 0 ? `${ranked.length}명 중 ${meIndex + 1}위 · 완료 ${ranked[meIndex]!.completed}세트` : '아직 시작 전이에요'}</p>
                             </div>
-                            <p className="ml-auto hidden md:block font-sans text-body-md text-on-surface-variant">{rows[meIndex]!.completed === 0 ? '첫 세트를 끝내면 순위에 이름이 올라가요' : meIndex === 0 ? '1등이에요! 👑' : '한 세트만 더 끝내면 순위가 올라가요'}</p>
+                            {/* 시작 전이면 첫 세트 안내는 좁은 화면에서도 보인다 */}
+                            <p className={`font-sans text-body-md text-on-surface-variant ${meIndex < 0 ? 'basis-full md:basis-auto md:ml-auto' : 'ml-auto hidden md:block'}`}>{meIndex < 0 ? '첫 세트를 끝내면 순위에 이름이 올라가요' : meIndex === 0 ? '1등이에요! 👑' : '한 세트만 더 끝내면 순위가 올라가요'}</p>
                         </div>
                     )}
 
@@ -90,7 +80,7 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                                 <div key={u!.userId} className="flex flex-col items-center w-40">
                                     <span className={`fx-pop text-[34px] leading-none mb-1 ${rank === 0 ? 'fx-bounce' : ''}`}>{MEDALS[rank]}</span>
                                     <span className={`font-sans text-body-md font-bold truncate max-w-full ${podiumStyle[rank]!.text}`}>{u!.userName}</span>
-                                    <span className="font-sans text-code-sm text-on-surface-variant mb-2">{u!.completed}세트 · {pctOf(u!)}%</span>
+                                    <span className="font-sans text-code-sm text-on-surface-variant mb-2">{u!.completed}세트</span>
                                     <div className={`w-full ${podiumStyle[rank]!.h} rounded-t-lg border border-b-0 ${podiumStyle[rank]!.ring} bg-gradient-to-b ${podiumStyle[rank]!.bg} flex items-start justify-center pt-2`}>
                                         <span className={`font-sans text-headline-lg font-extrabold ${podiumStyle[rank]!.text}`}>{rank + 1}</span>
                                     </div>
@@ -106,63 +96,30 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                                 <h3 className="font-sans text-label-caps uppercase tracking-widest text-on-surface">누적 세트 · 팀원 랭킹</h3>
                             </div>
 
-                            {rows.map((u, idx) => {
-                                const pct = u.total > 0 ? Math.round((u.completed / u.total) * 100) : 0
-                                const isOpen = openUsers.has(u.userId)
+                            {rowsError && <p className="px-4 py-6 font-sans text-body-md text-error">순위를 불러오지 못했어요. 잠시 후 다시 열어 주세요.</p>}
+                            {!rows && !rowsError && <div className="h-32 bg-surface-container animate-pulse" aria-label="불러오는 중" />}
+                            {rows && ranked.length === 0 && (
+                                <p className="px-4 py-6 font-sans text-body-md text-on-surface-variant">아직 세트를 끝낸 사람이 없어요. 첫 주인공이 되어 보세요! 🌱</p>
+                            )}
+                            {ranked.map((u, idx) => {
+                                const width = topCompleted > 0 ? (u.completed / topCompleted) * 100 : 0 // 완료 수 비율 그대로
                                 return (
-                                    <div key={u.userId} className={`border-b border-outline-variant last:border-0 ${idx === meIndex ? 'bg-info/10 border-l-4 border-l-info' : ''}`}>
-                                        <button
-                                            onClick={() => toggleUser(u.userId)}
-                                            className="w-full flex items-center gap-4 px-4 py-4 hover:bg-surface-container-high transition-colors text-left"
-                                        >
-                                            <span className="font-sans text-headline-md text-on-surface-variant w-8 shrink-0">
-                                                {u.completed > 0 ? (MEDALS[idx] ?? idx + 1) : '–'}
-                                            </span>
-                                            <span className="font-sans text-body-md font-semibold text-on-surface w-32 shrink-0">
-                                                {u.userName}{idx === meIndex && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-info/20 text-info font-sans text-[11px]">나</span>}
-                                            </span>
-                                            <div className="flex-1 h-2 bg-surface-container-highest">
-                                                <div
-                                                    className={`h-full bg-gradient-to-r ${pct === 100 ? 'from-success to-gold' : 'from-info to-accent'} transition-all duration-700`}
-                                                    style={{ width: `${pct}%` }}
-                                                />
-                                            </div>
-                                            <span className="font-sans text-code-sm text-on-surface-variant w-20 text-right shrink-0">
-                                                {u.completed}/{u.total} 세트
-                                            </span>
-                                            <span className={`font-sans text-body-md font-bold w-12 text-right shrink-0 ${pct === 100 ? 'text-success' : 'text-primary'}`}>
-                                                {pct}%
-                                            </span>
-                                            <span
-                                                className="material-symbols-outlined text-on-surface-variant text-[20px] shrink-0 transition-transform"
-                                                style={{ transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
-                                            >
-                                                expand_more
-                                            </span>
-                                        </button>
-
-                                        {isOpen && (
-                                            <div className="border-t border-outline-variant bg-surface-container-lowest">
-                                                {u.sets.map(s => {
-                                                    const sComplete = s.completed > 0
-                                                    return (
-                                                        <div key={s.questSetId} className="flex items-center gap-4 px-4 py-3 border-b border-outline-variant/50 last:border-0">
-                                                            <span className="w-8 shrink-0" />
-                                                            <span className="font-sans text-code-sm text-on-surface-variant w-32 shrink-0">{s.category}</span>
-                                                            <span className="font-sans text-code-sm text-on-surface flex-1">{s.questSetTitle}</span>
-                                                            <span className={`font-sans text-code-sm w-24 text-right shrink-0 flex items-center justify-end gap-1 ${sComplete ? 'text-success font-bold' : 'text-on-surface-variant'}`}>
-                                                                {sComplete && <span className="material-symbols-outlined text-[16px]" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>}
-                                                                {sComplete ? '완료' : '미완료'}
-                                                            </span>
-                                                            <span className="w-[20px] shrink-0" />
-                                                        </div>
-                                                    )
-                                                })}
-                                            </div>
-                                        )}
+                                    <div key={u.userId} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 border-b border-outline-variant last:border-0 ${idx === meIndex ? 'bg-info/10 ring-1 ring-inset ring-info/50' : ''}`}>
+                                        <span className="font-sans text-headline-md text-on-surface-variant w-8 shrink-0">{MEDALS[idx] ?? idx + 1}</span>
+                                        <span className="font-sans text-body-md font-semibold text-on-surface w-32 shrink-0 truncate">
+                                            {u.userName}{idx === meIndex && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-info/20 text-info font-sans text-[11px]">나</span>}
+                                        </span>
+                                        {/* 좁은 화면에서는 막대가 다음 줄을 통째로 쓴다 (폭이 0 이 되지 않게) */}
+                                        <div className="order-last basis-full h-2 bg-surface-container-highest sm:order-none sm:basis-0 sm:flex-1">
+                                            <div className="h-full bg-gradient-to-r from-info to-accent transition-all duration-500" style={{ width: `${width}%` }} />
+                                        </div>
+                                        <span className="ml-auto font-sans text-body-md font-bold text-primary w-24 text-right shrink-0 tabular-nums sm:ml-0">완료 {u.completed}세트</span>
                                     </div>
                                 )
                             })}
+                            {notStarted > 0 && (
+                                <p className="border-t border-outline-variant px-4 py-3 font-sans text-body-md text-on-surface-variant">🌱 아직 시작 전 {notStarted}명 · 첫 세트를 끝내면 순위에 올라가요</p>
+                            )}
                         </div>
                         </section>
                         <section aria-label="이번 주 XP" className="space-y-4">
@@ -176,15 +133,15 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                             {weekly && weekly.entries.length > 0 && (
                                 <ol className="space-y-2">
                                     {weekly.entries.map((e, i) => (
-                                        <li key={e.userId} className={`flex items-center gap-3 rounded-xl px-4 py-3 ${e.userName === userName ? 'bg-info/15 ring-1 ring-info/40' : 'bg-surface-container-low border border-outline-variant'}`}>
+                                        <li key={e.userId} className={`flex items-center gap-3 rounded-xl px-4 py-3 ${e.userId === userId ? 'bg-info/15 ring-1 ring-info/40' : 'bg-surface-container-low border border-outline-variant'}`}>
                                             <span className="w-8 text-center text-[22px] leading-none">{MEDALS[i] ?? <span className="font-sans text-body-md text-on-surface-variant tabular-nums">{i + 1}</span>}</span>
-                                            <span className="flex-1 min-w-0 truncate font-sans text-body-md font-semibold text-on-surface">{e.userName}{e.userName === userName && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-info/20 text-info font-sans text-[11px]">나</span>}</span>
+                                            <span className="flex-1 min-w-0 truncate font-sans text-body-md font-semibold text-on-surface">{e.userName}{e.userId === userId && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-info/20 text-info font-sans text-[11px]">나</span>}</span>
                                             <span className="font-sans text-body-md font-bold text-gold tabular-nums">{e.xp} XP</span>
                                         </li>
                                     ))}
                                 </ol>
                             )}
-                            {weekly && weekly.me.rank === null && (
+                            {weekly && weekly.entries.length > 0 && weekly.me.rank === null && (
                                 <p className="rounded-xl bg-info/10 px-4 py-3 font-sans text-body-md text-on-surface">
                                     {weekly.me.xp > 0 ? `나는 이번 주 ${weekly.me.xp} XP를 얻었어요. 조금만 더 하면 상위권이에요! 💪` : '이번 주에는 아직 XP가 없어요. 세트 하나로 시작해 볼까요?'}
                                 </p>

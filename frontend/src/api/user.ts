@@ -34,20 +34,12 @@ export interface SetProgress {
   inProgress: { passed: number; total: number } | null // 끝내지 않은 가장 최근 세션에서 푼 문제 수 (docs/specs/spec_set_partial_progress.md)
 }
 
-export interface QuestSetProgressDetail {
-  questSetId: number
-  questSetTitle: string
-  category: string
-  total: number
-  completed: number
-}
-
+// 리더보드 한 줄: 완료 수만 담는다 (세트별 목록은 2026-11-27 뺐다, docs/specs/spec_progress_dashboard.md)
 export interface MemberProgress {
   userId: number
   userName: string
   total: number
   completed: number
-  sets: QuestSetProgressDetail[]
 }
 
 export async function fetchProgress(): Promise<SetProgress[]> {
@@ -58,6 +50,7 @@ export async function fetchProgress(): Promise<SetProgress[]> {
 
 export async function fetchLeaderboard(): Promise<MemberProgress[]> {
   const res = await fetch(`${BASE}/leaderboard`, { headers: authHeaders() })
+  if (!res.ok) throw new Error('순위를 불러오지 못했습니다.')
   return res.json()
 }
 
