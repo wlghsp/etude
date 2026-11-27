@@ -3,6 +3,7 @@ import type { QuestSet } from '../types'
 import { setKind, firstXpLabel, setSizeLabel } from '../setKind'
 import { Logo } from '../components/Logo'
 import { MAX_WIDTH, OFFSETS, pathLayout } from './pathLayout'
+import { partialProgress, type InProgress } from '../partialProgress'
 
 // 한 단원의 세트를 구불구불한 길 위의 노드로 보여 준다 (듀오링고식 + 마스코트 + 보물상자).
 // 끝낸 노드는 초록색으로 채워지고 길도 초록으로 이어지며, 다음 노드에는 마스코트가 서서 기다린다.
@@ -14,10 +15,11 @@ interface Props {
     items: QuestSet[]
     hiddenDone?: number // 접어서 그리지 않은 끝낸 세트 수 (단원 상자의 진행도에만 반영)
     completedCount: Record<number, number>
+    inProgress?: Record<number, InProgress> // 끝내지 않은 세션에서 푼 문제 수 (docs/specs/spec_set_partial_progress.md)
     perfectIds: Set<number> // 힌트·풀이 없이 끝낸 적이 있는 세트
     nextId: number | null // 이어서 할 세트 (마스코트가 서 있는 노드)
     firstTime: boolean // 아직 한 세트도 안 끝냈으면 "여기서 시작!", 진행 중이면 "다음은 여기!"
-    tone: { nodeRing: string } // 분야 색
+    tone: { nodeRing: string; ring?: string } // 분야 색 (ring 은 글자색 클래스, 진행 고리에 쓴다)
     onSelect: (id: number, sandboxType: string) => void
 }
 
@@ -26,7 +28,7 @@ const cardLeftOf = (x: number, width: number) => Math.max(width >= MAX_WIDTH ? 8
 
 const fallbackIcon = (s: QuestSet) => (s.is_review ? '🏆' : setKind(s).icon)
 
-export function SetPath({ items, hiddenDone = 0, completedCount, perfectIds, nextId, firstTime, tone, onSelect }: Props) {
+export function SetPath({ items, hiddenDone = 0, completedCount, inProgress = {}, perfectIds, nextId, firstTime, tone, onSelect }: Props) {
     const [openId, setOpenId] = useState<number | 'chest' | null>(null)
     // 컨테이너 폭에 맞춰 길 배치를 정한다 (휴대폰에서는 좁은 배치)
     const boxRef = useRef<HTMLDivElement>(null)
@@ -79,6 +81,7 @@ export function SetPath({ items, hiddenDone = 0, completedCount, perfectIds, nex
                 const count = completedCount[s.id] ?? 0
                 const done = count > 0
                 const perfect = perfectIds.has(s.id)
+                const partial = partialProgress(done, inProgress[s.id])
                 const isNext = i === nextIndex
                 const open = openId === s.id
                 const { x, y } = pts[i]!
@@ -99,13 +102,20 @@ export function SetPath({ items, hiddenDone = 0, completedCount, perfectIds, nex
                             data-setpath-node=""
                             onClick={() => setOpenId(open ? null : s.id)}
                             aria-expanded={open}
-                            aria-label={`${s.title}, ${done ? `${count}번 끝냈어요` : '아직 안 했어요'}${perfect ? ', 퍼펙트' : ''}${isNext ? ', 다음 추천' : ''}`}
+                            aria-label={`${s.title}, ${done ? `${count}번 끝냈어요` : partial ? partial.label : '아직 안 했어요'}${perfect ? ', 퍼펙트' : ''}${isNext ? ', 다음 추천' : ''}`}
                             className={`fx-wiggle absolute z-10 flex items-center justify-center rounded-full border-b-[7px] transition-transform active:translate-y-[3px] active:border-b-[3px] ${isNext ? 'border-[#3b1fa8] bg-gradient-to-br from-info to-accent shadow-[0_0_30px_rgba(129,140,248,0.6)] ring-4 ring-white/70' : done ? 'border-[#15803d] bg-gradient-to-br from-success to-[#4ade80]' : `border-black/50 bg-gradient-to-br from-surface-container-highest to-surface-container-high ring-2 ${tone.nodeRing}`}`}
                             style={{ left: x - size / 2, top: y - size / 2, width: size, height: size }}
                         >
                             <span className={`leading-none ${isNext ? 'text-[38px]' : 'text-[30px]'} ${done || isNext ? '' : 'opacity-90'}`}>{s.icon ?? fallbackIcon(s)}</span>
                             {done && <span className={`absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full px-1 font-sans text-[12px] font-extrabold shadow ${perfect ? 'bg-gold text-black' : 'bg-white text-[#15803d]'}`}>{perfect ? '★' : '✓'}{count > 1 ? <span className="ml-0.5 tabular-nums">{count}</span> : null}</span>}
                         </button>
+                        {partial && (
+                            // 푼 비율만큼 동그라미 둘레를 채운다 (끝낸 세트에는 그리지 않는다)
+                            <svg aria-hidden="true" viewBox="0 0 100 100" className={`pointer-events-none absolute z-20 -rotate-90 ${tone.ring ?? 'text-info'}`} style={{ left: x - size / 2 - 6, top: y - size / 2 - 6, width: size + 12, height: size + 12 }}>
+                                <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="5" />
+                                <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeDasharray={2 * Math.PI * 46} strokeDashoffset={2 * Math.PI * 46 * (1 - partial.ratio)} />
+                            </svg>
+                        )}
                         <button
                             data-setpath-node=""
                             tabIndex={-1}
@@ -115,7 +125,10 @@ export function SetPath({ items, hiddenDone = 0, completedCount, perfectIds, nex
                             style={{ left: x + size / 2 + 14, top: y - 18, width: L.width - 10 - (x + size / 2 + 14) }}
                         >
                             <span className={`block ${L.compact ? 'line-clamp-2 text-code-sm leading-4' : 'truncate text-body-md'} font-sans font-semibold ${done ? 'text-on-surface' : 'text-on-surface-variant'}`}>{s.title}</span>
-                            <span className="block truncate font-sans text-code-sm text-on-surface-variant/80">{setKind(s).icon} {s.is_review ? '복습 · ' : ''}{done ? (perfect ? '퍼펙트 ★' : '끝냈어요') : isNext ? '다음 추천' : '도전해 봐요'}</span>
+                            {partial
+                                // 좁은 화면에서도 "N/M 진행 중" 이 잘리지 않게 아이콘·복습 표시 없이 진행 문구만 둔다
+                                ? <span className="block whitespace-nowrap font-sans text-code-sm font-semibold text-on-surface">{partial.label}</span>
+                                : <span className="block truncate font-sans text-code-sm text-on-surface-variant/80">{setKind(s).icon} {s.is_review ? '복습 · ' : ''}{done ? (perfect ? '퍼펙트 ★' : '끝냈어요') : isNext ? '다음 추천' : '도전해 봐요'}</span>}
                         </button>
 
                         {open && (

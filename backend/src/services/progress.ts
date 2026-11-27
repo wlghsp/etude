@@ -1,5 +1,6 @@
 import { publicSet, visibleSet } from './visibility.js'
 import { db } from '../db.js'
+import { RESUME_RETENTION_DAYS, isResumableSet } from './set-resume.js'
 
 // 리더보드는 "완료한 세트 수"로 순위를 매긴다 (세트 완료가 기록의 단위). 시간은 넣지 않는다.
 export async function getLeaderboard() {
@@ -81,6 +82,30 @@ export interface SetProgress {
     isReview: boolean
     completions: CompletionRecord[] // 최근 완료가 먼저
     retry: { assistedPct: number } | null // 다시 풀기 추천: 가장 최근 완료에서 힌트·풀이를 쓴 문제 비율 (추천이 아니면 null)
+    inProgress: { passed: number; total: number } | null // 끝내지 않은 가장 최근 세션에서 푼 문제 수 (docs/specs/spec_set_partial_progress.md)
+}
+
+/**
+ * 세트별 진행 정도. sessions 는 세트·세션별 통과 수이고 최근 세션이 먼저다(세트마다 첫 행만 쓴다).
+ * 이어 풀기와 같은 규칙으로, 이어 풀기 대상이 아닌 세트와 통과가 없는 세션은 빼고, 통과 수는 문제 수를 넘지 않게 자른다.
+ */
+export function inProgressBySet(
+    sets: Array<{ id: number; total: number; sandboxType: string; timeLimitSec: number | null }>,
+    sessions: Array<{ quest_set_id: number; passed: number }>,
+): Map<number, { passed: number; total: number }> {
+    const meta = new Map(sets.map((s) => [s.id, s]))
+    const out = new Map<number, { passed: number; total: number }>()
+    const seen = new Set<number>()
+    for (const row of sessions) {
+        const id = Number(row.quest_set_id)
+        if (seen.has(id)) continue
+        seen.add(id)
+        const s = meta.get(id)
+        const passed = Number(row.passed)
+        if (!s || s.total <= 0 || passed <= 0 || !isResumableSet(s.sandboxType, s.timeLimitSec)) continue
+        out.set(id, { passed: Math.min(passed, s.total), total: s.total })
+    }
+    return out
 }
 
 const RETRY_MIN_PCT = 40
@@ -104,7 +129,8 @@ function parseDetail(raw: unknown): CompletionRecord['detail'] {
 export async function getSetProgress(userId: number, role: string): Promise<SetProgress[]> {
     const v = visibleSet('qs', userId, role)
     const [setRows] = await db.query(`
-        SELECT qs.id, qs.title, qs.category, qs.is_review, qs.unit_id, u.title AS unit_title, u.display_order AS unit_order
+        SELECT qs.id, qs.title, qs.category, qs.is_review, qs.unit_id, u.title AS unit_title, u.display_order AS unit_order,
+          qs.sandbox_type, qs.time_limit_sec, (SELECT COUNT(*) FROM quest q WHERE q.quest_set_id = qs.id) AS quest_total
         FROM quest_set qs
         LEFT JOIN unit u ON u.id = qs.unit_id
         WHERE ${v.sql}
@@ -114,6 +140,22 @@ export async function getSetProgress(userId: number, role: string): Promise<SetP
         SELECT id, quest_set_id, completed_at, total_seconds, quest_count, hint_free_count, solution_free_count, detail
         FROM set_completion WHERE user_id = ? ORDER BY completed_at DESC, id DESC
     `, [userId]) as any[]
+    // 끝내지 않은 세션별 통과한 문제 수 (이어 풀기와 같은 조건: 통과가 있고 마지막 시도가 보관 기간 안). 최근 세션이 먼저다.
+    // 마지막 시도 시각이 같은 초면 시도 id 가 큰 세션을 먼저 둔다 (이어 풀기 set-resume.ts 와 같은 순서)
+    const [sessionRows] = await db.query(`
+        SELECT a.quest_set_id, COUNT(DISTINCT CASE WHEN a.passed THEN a.quest_id END) AS passed
+        FROM quest_attempt a JOIN quest q ON q.id = a.quest_id
+        WHERE a.user_id = ? AND a.session_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM set_completion c
+                          WHERE c.user_id = a.user_id AND c.quest_set_id = a.quest_set_id AND c.session_id = a.session_id)
+        GROUP BY a.quest_set_id, a.session_id
+        HAVING SUM(a.passed) > 0 AND MAX(a.attempted_at) >= NOW() - INTERVAL ? DAY
+        ORDER BY MAX(a.attempted_at) DESC, MAX(a.id) DESC
+    `, [userId, RESUME_RETENTION_DAYS]) as any[]
+    const inProgress = inProgressBySet(
+        (setRows as any[]).map((s) => ({ id: s.id, total: Number(s.quest_total ?? 0), sandboxType: s.sandbox_type, timeLimitSec: s.time_limit_sec ?? null })),
+        sessionRows as any[],
+    )
 
     return (setRows as any[]).map((s) => {
         const completions: CompletionRecord[] = (doneRows as any[])
@@ -137,6 +179,7 @@ export async function getSetProgress(userId: number, role: string): Promise<SetP
             isReview: Boolean(s.is_review),
             completions,
             retry: retryHint(completions),
+            inProgress: inProgress.get(s.id) ?? null,
         }
     })
 }

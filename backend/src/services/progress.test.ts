@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('../db.js', () => ({ db: { query: vi.fn() } }))
 import { db } from '../db.js'
-import { getSetProgress, getLeaderboard, retryHint } from './progress.js'
+import { getSetProgress, getLeaderboard, retryHint, inProgressBySet } from './progress.js'
 import { publicSet } from './visibility.js'
 
 describe('getSetProgress', () => {
-    beforeEach(() => vi.clearAllMocks())
+    beforeEach(() => { vi.clearAllMocks(); vi.mocked(db.query).mockResolvedValue([[]] as any) })
 
     it('볼 수 있는 세트 규칙(공개/관리자/접근 권한)으로 세트를 조회하고, 세트별 완료 기록을 최근 순으로 붙인다', async () => {
         vi.mocked(db.query)
@@ -51,6 +51,52 @@ describe('getSetProgress', () => {
         const r = await getSetProgress(7, 'member')
 
         expect(r[0]!.completions[0]!.detail).toBeNull()
+    })
+})
+
+describe('세트 안 진행 정도 (docs/specs/spec_set_partial_progress.md)', () => {
+    beforeEach(() => { vi.clearAllMocks(); vi.mocked(db.query).mockResolvedValue([[]] as any) })
+
+    it('끝내지 않은 가장 최근 세션의 통과 수와 세트 문제 수를 inProgress 로 붙인다', async () => {
+        vi.mocked(db.query)
+            .mockResolvedValueOnce([[
+                { id: 1, title: 'A', category: '리눅스', quest_total: 10, sandbox_type: 'linux', time_limit_sec: null },
+                { id: 2, title: 'B', category: '리눅스', quest_total: 5, sandbox_type: 'linux', time_limit_sec: null },
+            ]] as any)
+            .mockResolvedValueOnce([[]] as any)
+            .mockResolvedValueOnce([[{ quest_set_id: 1, passed: 7 }, { quest_set_id: 1, passed: 2 }]] as any)
+
+        const r = await getSetProgress(7, 'member')
+
+        const sessSql = vi.mocked(db.query).mock.calls[2]![0] as string
+        expect(sessSql).toContain('NOT EXISTS')
+        expect(sessSql).toContain('set_completion')
+        expect(sessSql).toContain('MAX(a.id) DESC') // 같은 초면 이어 풀기와 같은 세션을 고른다
+        expect(vi.mocked(db.query).mock.calls[2]![1]).toEqual([7, 30])
+        expect(r[0]!.inProgress).toEqual({ passed: 7, total: 10 })
+        expect(r[1]!.inProgress).toBeNull()
+    })
+})
+
+describe('inProgressBySet', () => {
+    const set = (id: number, total: number, sandbox = 'linux', limit: number | null = null) => ({ id, total, sandboxType: sandbox, timeLimitSec: limit })
+
+    it('세트마다 첫 행(가장 최근 세션)만 쓴다', () => {
+        const m = inProgressBySet([set(1, 10)], [{ quest_set_id: 1, passed: 3 }, { quest_set_id: 1, passed: 9 }])
+        expect(m.get(1)).toEqual({ passed: 3, total: 10 })
+    })
+
+    it('이어 풀기 대상이 아닌 세트(시험형, docker-persistent)는 표시하지 않는다', () => {
+        const m = inProgressBySet([set(1, 10, 'docker-persistent'), set(2, 10, 'linux', 600)], [{ quest_set_id: 1, passed: 3 }, { quest_set_id: 2, passed: 3 }])
+        expect(m.get(1)).toBeUndefined()
+        expect(m.get(2)).toBeUndefined()
+    })
+
+    it('통과 수가 문제 수를 넘으면 문제 수로 자르고, 문제가 없거나 통과가 0이면 표시하지 않는다', () => {
+        const m = inProgressBySet([set(1, 4), set(2, 0), set(3, 5)], [{ quest_set_id: 1, passed: 6 }, { quest_set_id: 2, passed: 1 }, { quest_set_id: 3, passed: 0 }])
+        expect(m.get(1)).toEqual({ passed: 4, total: 4 })
+        expect(m.get(2)).toBeUndefined()
+        expect(m.get(3)).toBeUndefined()
     })
 })
 

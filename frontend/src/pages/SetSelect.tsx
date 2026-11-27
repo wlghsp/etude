@@ -13,6 +13,7 @@ import { SetPath } from "./SetPath";
 import { Logo } from "../components/Logo";
 import { ProgressRing } from "../components/ProgressRing";
 import { homeGreeting } from "../greeting";
+import { partialProgress, type InProgress } from "../partialProgress";
 
 interface Props {
     onSelect: (setId: number, sandboxType: string) => void
@@ -70,6 +71,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
     const [expandedUnits, setExpandedUnits] = useState<Set<string>>(new Set()) // 완료 세트를 펼쳐 둔 단원
     const [toggledUnits, setToggledUnits] = useState<Set<string>>(new Set()) // 기본 펼침/접힘을 뒤집은 단원
     const [perfectIds, setPerfectIds] = useState<Set<number>>(new Set()) // 힌트·풀이 없이 끝낸 적이 있는 세트
+    const [inProgress, setInProgress] = useState<Record<number, InProgress>>({}) // 끝내지 않은 세션에서 푼 문제 수
     const [mvp, setMvp] = useState<Report['mvp']>(null) // 내가 이번 주 MVP 면 축하 창을 한 번 띄운다
 
     useEffect(() => {
@@ -92,6 +94,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
             const map: Record<number, number> = {}
             rows.forEach(r => { map[r.questSetId] = r.completions.length })
             setCompletedCount(map)
+            setInProgress(Object.fromEntries(rows.filter((r) => r.inProgress).map((r) => [r.questSetId, r.inProgress!])))
             setPerfectIds(new Set(rows.filter((r) => r.completions.some((c) => c.questCount > 0 && c.hintFreeCount === c.questCount && c.solutionFreeCount === c.questCount)).map((r) => r.questSetId)))
 
             // 이번 주 완료·마지막 분야는 완료 기록에서 계산하고, 연속 학습일·레벨은 서버 값을 쓴다 (세트 완료만 센다)
@@ -170,7 +173,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                     <div className="min-w-0 flex-1">
                                         <p className="font-sans text-label-caps text-on-surface-variant">{homeGreeting({ lastAt: stats.lastAt, streak: stats.streak, completed: stats.completed, lastSetTitle: sets.find((s) => s.id === stats.lastSetId)?.title ?? null, now: new Date() })}{stats.completed === 0 && ' · 막히면 힌트를 열어도 괜찮아요'}</p>
                                         <h2 className="mt-1 font-sans text-headline-lg text-on-surface">{heroSet.title}</h2>
-                                        <p className="mt-1 font-sans text-label-caps text-on-surface-variant">{setKind(heroSet).icon} {setKind(heroSet).label} · {setKind(heroSet).hint}{setSizeLabel(heroSet) && ` · ⏱ ${setSizeLabel(heroSet)}`}{(completedCount[heroSet.id] ?? 0) === 0 && firstXpLabel(heroSet) && <span className="text-gold"> · 첫 완료 {firstXpLabel(heroSet)}</span>}</p>
+                                        <p className="mt-1 font-sans text-label-caps text-on-surface-variant">{setKind(heroSet).icon} {setKind(heroSet).label} · {setKind(heroSet).hint}{setSizeLabel(heroSet) && ` · ⏱ ${setSizeLabel(heroSet)}`}{partialProgress((completedCount[heroSet.id] ?? 0) > 0, inProgress[heroSet.id]) && <span className="text-on-surface"> · {partialProgress(false, inProgress[heroSet.id])!.label}</span>}{(completedCount[heroSet.id] ?? 0) === 0 && firstXpLabel(heroSet) && <span className="text-gold"> · 첫 완료 {firstXpLabel(heroSet)}</span>}</p>
                                         <p className="mt-1 line-clamp-2 font-sans text-body-md text-on-surface-variant">{heroSet.description.split(/(?<=[.。])\s/)[0]}</p>
                                         {otherNext && <button onClick={() => chooseCategory(otherNext.category)} className="mt-2 font-sans text-label-caps text-info hover:underline">{otherNext.category}에서 하던 세트 이어서 하기: {otherNext.title} →</button>}
                                     </div>
@@ -263,7 +266,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                                                 className="mb-3 font-sans text-label-caps text-info hover:underline"
                                                             >{collapsed ? `✅ 끝낸 ${done}개 펼치기` : '끝낸 세트 접기'}</button>
                                                         )}
-                                                        {unitOpen && <SetPath items={shown} hiddenDone={g.items.length - shown.length} completedCount={completedCount} perfectIds={perfectIds} nextId={heroSet?.id ?? null} firstTime={(stats?.completed ?? 0) === 0} tone={meta} onSelect={enterSet} />}
+                                                        {unitOpen && <SetPath items={shown} hiddenDone={g.items.length - shown.length} completedCount={completedCount} inProgress={inProgress} perfectIds={perfectIds} nextId={heroSet?.id ?? null} firstTime={(stats?.completed ?? 0) === 0} tone={meta} onSelect={enterSet} />}
                                                     </div>
                                                 )
                                               })
