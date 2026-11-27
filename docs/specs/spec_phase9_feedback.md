@@ -12,7 +12,7 @@
 ```sql
 CREATE TABLE feedback (
   id           INT AUTO_INCREMENT PRIMARY KEY,
-  user_id      INT,                          -- 로그인 상태면 기록, 아니면 NULL
+  user_id      INT,                          -- 로그인 상태면 기록, 아니면 NULL. 익명으로 보내면 로그인했어도 NULL
   page         VARCHAR(100),                 -- 제출 시점 화면 (예: 'quest', 'home', 'progress')
   quest_id     INT,                          -- 퀘스트 화면이면 기록, 아니면 NULL
   quest_set_id INT,                          -- 퀘스트 화면이면 기록, 아니면 NULL
@@ -28,6 +28,8 @@ CREATE TABLE feedback (
 
 ### POST /feedback
 인증 불필요 (비로그인 피드백도 수용).
+
+**익명으로 보내기 (2026-11-27, 동료 의견 반영).** 요청에 `"anonymous": true`(multipart 는 `anonymous=true`)를 넣으면 로그인 상태여도 피드백에 계정을 연결하지 않는다(`user_id` 를 저장하지 않음). 그래서 관리자 목록(`GET /admin/feedback`)의 작성자 칸이 비어 보인다. 보장하는 범위는 여기까지다: 본문과 첨부 이미지는 그대로 저장되므로 그 안에 쓴 이름·보이는 이름은 전해지고, 서버 접근 로그 같은 앱 밖 기록은 이 기능이 다루지 않는다. JSON 은 boolean `true`, multipart 는 문자열 `'true'` 만 익명으로 본다(JSON 의 문자열 "true" 는 익명이 아니다). 이미지 첨부는 지금처럼 로그인한 사람만 할 수 있고(악용 방지), 익명이어도 된다. 화면에는 로그인한 사람에게만 "익명으로 보내기" 선택지를 보이고 기본값은 꺼짐이다. 창을 닫았다가 다시 열면 다시 꺼진 상태다. 첨부한 화면 캡처에 이름이 보이면 그 이름은 함께 전해진다는 점을 선택지 옆에 알린다.
 
 ```json
 // 요청

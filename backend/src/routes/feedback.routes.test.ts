@@ -198,6 +198,34 @@ describe('피드백 이미지 첨부', () => {
         expect(mem.feedback[0]).toMatchObject({ user_id: 7, body: '안녕' })
     })
 
+    it('12. 익명으로 보내면 로그인했어도 user_id 를 저장하지 않는다 (JSON)', async () => {
+        const res = await app.inject({ method: 'POST', url: '/feedback', headers: auth(), payload: { page: '/x', body: '익명 의견', anonymous: true } })
+
+        expect(res.statusCode).toBe(200)
+        expect(mem.feedback[0]).toMatchObject({ user_id: null, body: '익명 의견' })
+    })
+
+    it('12-1. 익명으로 보내도 로그인했으면 이미지를 첨부할 수 있고, 작성자는 저장하지 않는다 (multipart)', async () => {
+        const res = await send([...fields(), { name: 'anonymous', value: 'true' }, file(png())])
+
+        expect(res.statusCode).toBe(200)
+        expect(mem.feedback[0]).toMatchObject({ user_id: null })
+        expect(mem.attachments).toHaveLength(1)
+    })
+
+    it('12-2. anonymous 가 거짓이면 지금처럼 작성자를 저장한다', async () => {
+        await app.inject({ method: 'POST', url: '/feedback', headers: auth(), payload: { page: '/x', body: '이름 남김', anonymous: false } })
+        await send([...fields(), { name: 'anonymous', value: 'false' }])
+
+        expect(mem.feedback.map((f: any) => f.user_id)).toEqual([7, 7])
+    })
+
+    it('12-3. JSON 에서 문자열 "true" 는 익명이 아니다 (형식별로 명세에 적은 값만 익명)', async () => {
+        await app.inject({ method: 'POST', url: '/feedback', headers: auth(), payload: { page: '/x', body: '문자열', anonymous: 'true' } })
+
+        expect(mem.feedback[0]).toMatchObject({ user_id: 7 })
+    })
+
     it('5-1. multipart 에서도 글이 비어 있으면 400 이고 파일은 남지 않는다', async () => {
         const res = await send([...fields('   '), file(png())])
         expect(res.statusCode).toBe(400)

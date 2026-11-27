@@ -3,7 +3,7 @@ import { createFeedback, deleteFeedback } from "../services/feedback.js";
 import { verifyToken } from "../services/auth.js";
 import { AttachmentError, saveAttachments, validateAttachments, type UploadedFile } from "../services/feedback-attachments.js";
 
-type FeedbackInput = { page?: string; questId?: number; questSetId?: number; body?: string }
+type FeedbackInput = { page?: string; questId?: number; questSetId?: number; body?: string; anonymous?: boolean | string }
 
 const optionalNumber = (v: unknown) => (v === undefined || v === '' || v === null || Number.isNaN(Number(v)) ? null : Number(v))
 
@@ -52,7 +52,10 @@ export const feedbackRoutes: FastifyPluginAsync = async (app) => {
                 throw err
             }
 
-            const id = await createFeedback(userId, input.page ?? null, optionalNumber(input.questId), optionalNumber(input.questSetId), body)
+            // 익명으로 보내면 로그인했어도 작성자를 저장하지 않는다 (docs/specs/spec_phase9_feedback.md). 첨부 권한은 위에서 로그인으로 이미 확인했다
+            // JSON 은 boolean true, multipart 는 문자열 'true' 만 익명으로 본다 (명세)
+            const anonymous = req.isMultipart() ? input.anonymous === 'true' : input.anonymous === true
+            const id = await createFeedback(anonymous ? null : userId, input.page ?? null, optionalNumber(input.questId), optionalNumber(input.questSetId), body)
             if (images.length > 0) {
                 try {
                     await saveAttachments(id, images)

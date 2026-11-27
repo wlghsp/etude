@@ -18,6 +18,7 @@ export function FeedbackButton({ page, questId, questSetId, inline = false }: Pr
     const [toast, setToast] = useState(false)
     const [images, setImages] = useState<{ file: File; url: string }[]>([])
     const [error, setError] = useState('')
+    const [anonymous, setAnonymous] = useState(false) // 익명으로 보내기: 로그인했어도 작성자를 남기지 않는다
     const loggedIn = !!token.get() // 이미지 첨부는 로그인한 사용자만 (글만 보내는 것은 누구나)
     useModalLock(open)
 
@@ -37,7 +38,7 @@ export function FeedbackButton({ page, questId, questSetId, inline = false }: Pr
     }
 
     // 닫으면 쓰던 내용도 비운다. 긴 글을 실수로 날리지 않도록 바깥을 눌러서는 글이 없을 때만 닫는다.
-    function close() { setOpen(false); setBody(''); setError(''); clearImages() }
+    function close() { setOpen(false); setBody(''); setError(''); setAnonymous(false); clearImages() }
 
     useEffect(() => {
         if (!open) return
@@ -51,7 +52,7 @@ export function FeedbackButton({ page, questId, questSetId, inline = false }: Pr
         setLoading(true)
         setError('')
         try {
-            await submitFeedback({ page, questId, questSetId, body, images: images.map((i) => i.file) })
+            await submitFeedback({ page, questId, questSetId, body, anonymous: loggedIn && anonymous, images: images.map((i) => i.file) })
             close()
             setToast(true)
             setTimeout(() => setToast(false), 2000)
@@ -129,6 +130,15 @@ export function FeedbackButton({ page, questId, questSetId, inline = false }: Pr
                             </div>
                         ) : (
                             <p className="font-sans text-code-sm text-on-surface-variant">로그인하면 이미지를 첨부할 수 있어요.</p>
+                        )}
+                        {loggedIn && (
+                            <label className="flex items-start gap-2 cursor-pointer select-none">
+                                <input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} className="mt-0.5 w-4 h-4 rounded accent-primary" />
+                                <span className="font-sans text-body-md text-on-surface">
+                                    익명으로 보내기
+                                    <span className="block font-sans text-code-sm text-on-surface-variant">피드백에 계정을 연결하지 않아 관리자 목록의 작성자 칸이 비어요. 글이나 첨부한 화면에 이름이 들어 있으면 그 이름은 함께 전해져요.</span>
+                                </span>
+                            </label>
                         )}
                         {error && <p role="alert" className="font-sans text-code-sm text-rose">{error}</p>}
                         <div className="flex justify-end gap-2">

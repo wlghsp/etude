@@ -7,6 +7,7 @@ export async function submitFeedback(data: {
     questId?: number | null
     questSetId?: number | null
     body: string
+    anonymous?: boolean // 로그인했어도 작성자를 남기지 않는다
     images?: File[]
 }) {
     const { images = [], ...fields } = data
@@ -20,6 +21,7 @@ export async function submitFeedback(data: {
         if (fields.questId != null) form.append('questId', String(fields.questId))
         if (fields.questSetId != null) form.append('questSetId', String(fields.questSetId))
         form.append('body', fields.body)
+        if (fields.anonymous) form.append('anonymous', 'true')
         for (const image of images) form.append('files', image, image.name)
         init = { headers: { ...authHeaders() }, body: form }
     }
