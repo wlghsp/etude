@@ -5,6 +5,7 @@ import { recordAttempt } from "../services/progress.js";
 import { recordSetCompletion } from "../services/set-completion.js";
 import { checkRun, startRun, type RunCheck } from "../services/set-run.js";
 import { findResumableRun } from "../services/set-resume.js";
+import { failedAttempts, isTimedSet, sessionCompleted } from "../services/answer-reveal.js";
 import { docker } from '../plugins/docker.js'
 import { authMiddleware } from "../plugins/auth-guard.js";
 
@@ -21,7 +22,10 @@ export const questRoutes: FastifyPluginAsync = async (app) => {
         const questSetId = Number(req.params.id)
         const allowed = await canAccessQuestSet(req.user.userId, req.user.role, questSetId)
         if (!allowed) return reply.code(403).send({ error: '이 세트에 접근할 권한이 없습니다.'})
-        return getQuests(questSetId)
+        const quests = await getQuests(questSetId)
+        // 시험형 세트는 풀이를 보내지 않는다 (화면이 시험형인지 알기 전에도 풀이가 새지 않게)
+        // timed: 화면이 시작 응답을 받기 전에도 시험형임을 알게 해 정답 보기·풀이 권유를 숨긴다
+        return (await isTimedSet(questSetId)) ? quests.map((q) => ({ ...q, solution: null, timed: true })) : quests
     })
 
     // 세트 이어 풀기 (docs/specs/spec_resume_set.md): 이 사람이 이어 풀 수 있는 세션과 푼 문제. 정답·해설은 담지 않는다.
@@ -75,6 +79,30 @@ export const questRoutes: FastifyPluginAsync = async (app) => {
 
         // 정답일 때만 해설을 준다. 순서·빈칸은 오답에도 자리별 결과를 준다 (어디가 틀렸는지 알려 주기 위해)
         return { passed, ...(results ? { results } : {}), ...(passed ? { explanation: quest.explanation } : {}) }
+    })
+
+    // 순서·빈칸 정답 보기 (docs/specs/spec_question_types.md "정답 보기"). 막혀도 결국 풀 수 있게, 이 세션에서 2번 이상 틀린 문제만.
+    // 정답 보기만으로는 통과가 아니다. 화면이 정답을 칸에 채우고 학습자가 "정답 확인"을 눌러야 통과한다(힌트 사용으로 기록).
+    app.post<{ Params: { id: string }, Body: { questId?: number; sessionId?: string } }>(
+        '/quest-sets/:id/reveal', { preHandler: authMiddleware }, async (req: any, reply) => {
+        const questSetId = Number(req.params.id)
+        const { questId, sessionId } = req.body ?? {}
+        if (!Number.isInteger(questSetId) || !Number.isInteger(questId) || typeof sessionId !== 'string' || sessionId.length === 0 || sessionId.length > 36) {
+            return reply.code(400).send({ error: '요청이 올바르지 않습니다.' })
+        }
+        if (!(await canAccessQuestSet(req.user.userId, req.user.role, questSetId))) return reply.code(403).send({ error: '이 세트에 접근할 권한이 없습니다.' })
+        const run = await checkRun(req.user.userId, questSetId, sessionId)
+        if (!run.ok) return reply.code(403).send(runRejection(run))
+        const quest = await getChoiceQuest(questId as number)
+        if (!quest || quest.questSetId !== questSetId || !['order', 'fill'].includes(quest.kind) || !quest.answerSpec) {
+            return reply.code(404).send({ error: '정답을 볼 수 있는 문제가 아닙니다.' })
+        }
+        if (await isTimedSet(questSetId)) return reply.code(403).send({ error: '시험형 세트에서는 정답을 볼 수 없어요.' })
+        if (await sessionCompleted(req.user.userId, questSetId, sessionId)) return reply.code(403).send({ error: '이미 끝낸 세트예요. 새로 시작하면 다시 풀 수 있어요.' })
+        if ((await failedAttempts(req.user.userId, questId as number, sessionId)) < 2) {
+            return reply.code(403).send({ error: '두 번 이상 시도한 뒤에 정답을 볼 수 있어요.' })
+        }
+        return { answer: quest.answerSpec, explanation: quest.explanation }
     })
 
     // 세트 완료 기록. 이 세션에서 세트의 모든 퀘스트를 통과했는지 서버가 quest_attempt 로 직접 확인한 뒤에만 저장한다.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Quest } from '../types'
-import { gradeQuest, answerChoice, GradeRequestError } from '../api/quest'
+import { gradeQuest, answerChoice, revealAnswer, GradeRequestError } from '../api/quest'
+import { solutionSteps } from '../solutionSteps'
 import { useQuestTimer, formatClock, formatDuration } from './useQuestTimer'
 import { useCountdown } from './useCountdown'
 import type { QuestRecord } from './SetComplete'
@@ -103,12 +104,17 @@ const FAIL_LINES = ['아깝네요, 거의 다 왔어요', '괜찮아요, 여기�
 export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour }: Props) {
     const timer = useQuestTimer(sessionId, quest.id)
     const left = useCountdown(run ? run.deadlineMs : null)
-    const exam = run !== null
+    const exam = run !== null || quest.timed === true // 시작 응답 전에도 서버가 붙인 표시로 시험형을 안다
     useEffect(() => { if (exam && left === 0) onExpire?.() }, [exam, left, onExpire])
     const [finalSeconds, setFinalSeconds] = useState<number | null>(null)
-    const [failedAttempts, setFailedAttempts] = useState(0)
-    const [hintUsed, setHintUsed] = useState(false)
-    const [solutionUsed, setSolutionUsed] = useState(false)
+    // 틀린 횟수는 이 세션·문제로 기억한다 (문제를 떠났다 와도 단계별 권유가 이어지게)
+    const failKey = `etude.failed.${sessionId}.${quest.id}`
+    const [failedAttempts, setFailedAttemptsState] = useState(() => { try { return Number(sessionStorage.getItem(failKey) ?? 0) || 0 } catch { return 0 } })
+    const setFailedAttempts = (f: (n: number) => number) => setFailedAttemptsState((n) => { const v = f(n); try { sessionStorage.setItem(failKey, String(v)) } catch { /* 이번 화면에서만 센다 */ } return v })
+    const [hintUsed, setHintUsed] = useState(() => { try { return sessionStorage.getItem(`etude.revealed.${sessionId}.${quest.id}`) !== null } catch { return false } })
+    // 풀이를 본 사실은 이 세션·문제로 브라우저에 기억한다 (문제를 떠났다 와도 풀이 사용으로 기록)
+    const solutionKey = `etude.solutionUsed.${sessionId}.${quest.id}`
+    const [solutionUsed, setSolutionUsed] = useState(() => { try { return sessionStorage.getItem(solutionKey) === '1' } catch { return false } })
     // 문제 / 힌트 / 풀이를 탭으로 나눈다. 힌트·풀이는 탭을 여는 순간 사용으로 기록한다 (풀이는 처음 열 때 한 번 확인).
     const [tab, setTab] = useState<'task' | 'hint' | 'solution'>('task')
     const [solutionConfirmOpen, setSolutionConfirmOpen] = useState(false)
@@ -121,6 +127,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     }
     const confirmSolution = () => {
         setSolutionUsed(true)
+        try { sessionStorage.setItem(solutionKey, '1') } catch { /* 기억하지 못해도 이번 채점에는 반영된다 */ }
         setSolutionConfirmOpen(false)
         setTab('solution')
     }
@@ -139,13 +146,42 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     const isPick = quest.kind !== 'terminal' // 컨테이너 없이 보기에서 답을 고르는 형식 (객관식·순서 맞추기·빈칸 채우기)
     const blankCount = isFill ? new Set(quest.template?.match(/\{\d+\}/g) ?? []).size : 0
     // 순서 맞추기: 놓은 카드 번호(놓은 순서), 빈칸 채우기: 빈칸마다 고른 칩 번호. 바꾸면 이전 채점 결과는 지운다.
-    const [picks, setPicks] = useState<Array<number | null>>(() => (isFill ? Array(blankCount).fill(null) : []))
+    const [picks, setPicks] = useState<Array<number | null>>(() => {
+        try { const v = sessionStorage.getItem(`etude.revealed.${sessionId}.${quest.id}`); if (v) return JSON.parse(v).answer } catch { /* 처음부터 */ }
+        return isFill ? Array(blankCount).fill(null) : []
+    })
     const [pickResults, setPickResults] = useState<boolean[] | null>(null)
     const changePicks = (next: Array<number | null>) => { setPicks(next); setPickResults(null); if (result === false) setResult(null) }
     const pickReady = isOrder ? picks.length === (quest.choices?.length ?? 0) : isFill ? picks.length > 0 && picks.every((p) => p !== null) : false
     const [selected, setSelected] = useState<number | null>(null)
     const [wrongChoices, setWrongChoices] = useState<Set<number>>(new Set())
     const [explanation, setExplanation] = useState<string | null>(null)
+    // 순서·빈칸 정답 보기: 2번 틀리면 정답을 칸에 채우고 해설을 보여 준다 (docs/specs/spec_question_types.md)
+    // 정답을 본 사실은 이 세션·문제로 브라우저에 기억한다 (문제를 떠났다 와도 힌트 사용으로 보내고 정답·해설을 다시 보여 준다)
+    const revealKey = `etude.revealed.${sessionId}.${quest.id}`
+    const [revealed, setRevealed] = useState<{ answer: number[]; explanation: string | null } | null>(() => {
+        try { const v = sessionStorage.getItem(revealKey); return v ? JSON.parse(v) : null } catch { return null }
+    })
+    const [revealError, setRevealError] = useState<string | null>(null)
+    const [revealing, setRevealing] = useState(false)
+    const showAnswer = async () => {
+        if (setId === null || loading || revealing) return // 채점과 정답 보기를 동시에 하지 않는다
+        setRevealError(null)
+        setRevealing(true)
+        try {
+            const data = await revealAnswer(setId, { questId: quest.id, sessionId })
+            try { sessionStorage.setItem(revealKey, JSON.stringify(data)) } catch { /* 기억하지 못해도 이번에는 보인다 */ }
+            setHintUsed(true) // 정답을 보고 맞히면 힌트를 쓴 것으로 기록한다 (완벽 보너스만 빠진다)
+            changePicks(data.answer)
+            setRevealed(data)
+        } catch (err) {
+            setRevealError(err instanceof Error ? err.message : '정답을 불러오지 못했어요.')
+        } finally {
+            setRevealing(false)
+        }
+    }
+    // 실습을 맞힌 뒤 모범 풀이 펼쳐 보기 (이미 맞혀서 기록에는 영향이 없다)
+    const [modelOpen, setModelOpen] = useState(false)
     // 처음 정답을 맞혔을 때 효과음을 켜 볼지 한 번만 묻는다 (기본은 꺼짐)
     const [soundOffer, setSoundOffer] = useState(false)
     const offerSoundOnce = () => { if (!soundEnabled() && !soundAsked()) setSoundOffer(true) }
@@ -234,7 +270,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
         setResult(null)
     }
 
-    const gradeDisabled = loading || result === true || (isChoice && selected === null) || (!isChoice && isPick && !pickReady)
+    const gradeDisabled = loading || revealing || result === true || (isChoice && selected === null) || (!isChoice && isPick && !pickReady)
     const gradeButton = (
         <button
             data-tour="grade"
@@ -344,7 +380,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                 {([
                     { id: 'task', label: '문제', icon: 'assignment', show: true },
                     { id: 'hint', label: '힌트', icon: 'lightbulb', show: !exam },
-                    { id: 'solution', label: '풀이', icon: 'task_alt', show: !isPick && !exam },
+                    { id: 'solution', label: '풀이', icon: 'task_alt', show: !isPick && !exam && Boolean(quest.solution?.trim()) },
                 ] as const).filter((t) => t.show).map((t) => (
                     <button
                         key={t.id}
@@ -469,10 +505,25 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                     {/* 퀴즈는 답 바로 아래에서 확인하고 이동한다 (터미널 문제는 아래 고정 줄에 둔다) */}
                     {isPick && <>
                         {gradeButton}
+                        {(isOrder || isFill) && !exam && result !== true && !revealed && (
+                            <div className="text-center">
+                                <button onClick={() => { void showAnswer() }} disabled={loading || revealing} className="font-sans text-label-caps text-warning hover:underline disabled:opacity-40">{revealing ? '불러오는 중...' : '막혔다면 정답 보기 (두 번 시도한 뒤)'}</button>
+                                {revealError && <p role="alert" className="mt-1 font-sans text-code-sm text-error">{revealError}</p>}
+                            </div>
+                        )}
                         {navRow}
                         {isChoice && result !== true && <p className="font-sans text-label-caps text-on-surface-variant text-center">키보드로도 풀 수 있어요: 1~{quest.choices?.length ?? 4} 로 고르고 Enter 로 확인</p>}
                     </>}
 
+                    {revealed && result !== true && (
+                        <div className="rounded-xl border border-info/40 bg-info/10 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="font-sans text-body-md font-bold text-on-surface">정답을 칸에 채워 두었어요. 해설을 읽고 "정답 확인"을 눌러 보세요.</p>
+                                <button onClick={() => changePicks(revealed.answer)} disabled={loading} className="rounded-md border border-info/50 px-2 py-0.5 font-sans text-label-caps text-info hover:bg-info/10 disabled:opacity-40">정답 다시 채우기</button>
+                            </div>
+                            {revealed.explanation && <p className="mt-2 font-sans text-body-md text-on-surface leading-7 break-words whitespace-pre-wrap"><RichText text={resolve(revealed.explanation)} /></p>}
+                        </div>
+                    )}
                     {/* Result */}
                     <div ref={resultRef} className="space-y-4">
                     {gradeError && (
@@ -488,8 +539,18 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                                 <p className="font-sans text-body-lg font-bold text-warning">{FAIL_LINES[(Math.max(failedAttempts, 1) - 1) % FAIL_LINES.length]}</p>
                                 <p className="font-sans text-body-md text-on-surface-variant">
                                     {isChoice ? '틀린 선택지는 지워졌어요. 다른 선택지를 골라 보세요.' : isPick ? '빨간 칸을 눌러 바꾸고 다시 확인해 보세요. 초록 칸은 맞았어요.' : checkLabels ? '빨간 표시가 된 조건을 확인하고 다시 시도해 보세요.' : '문제에 적힌 결과가 만들어졌는지 확인하고 한 번 더 시도해 보세요.'}
-                                    {failedAttempts >= 2 && !hintUsed && ' 막히면 힌트를 열어 볼 수 있어요.'}
+                                    {failedAttempts >= 2 && !hintUsed && !(isPick && !isChoice) && ' 막히면 힌트를 열어 볼 수 있어요.'}
                                 </p>
+                                {/* 막혀도 결국 풀 수 있게: 실습은 4번 틀리면 풀이를, 순서·빈칸은 2번 틀리면 정답 보기를 권한다 */}
+                                {!isPick && !exam && failedAttempts >= 4 && !solutionUsed && Boolean(quest.solution?.trim()) && (
+                                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                                        <p className="font-sans text-body-md text-on-surface">막혀도 괜찮아요. 풀이를 보고 따라 쳐도 완료로 인정돼요.</p>
+                                        <button onClick={() => openTab('solution')} className="rounded-md bg-warning/20 px-3 py-1 font-sans text-label-caps font-bold text-warning hover:bg-warning/30">풀이 보기</button>
+                                    </div>
+                                )}
+                                {(isOrder || isFill) && !exam && failedAttempts >= 2 && !revealed && (
+                                    <p className="mt-2 font-sans text-body-md text-on-surface">어려우면 아래 "정답 보기"로 정답을 보고 따라 맞혀도 돼요.</p>
+                                )}
                             </div>
                         </div>
                     )}
@@ -533,6 +594,14 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                                     <p className="font-sans text-body-md text-on-surface leading-7 break-words whitespace-pre-wrap"><RichText text={resolve(explanation)} /></p>
                                 </div>
                             )}
+                            {!isPick && !solutionUsed && quest.solution?.trim() && (
+                                <div className="relative mb-4">
+                                    <button onClick={() => setModelOpen((v) => !v)} aria-expanded={modelOpen} className="flex items-center gap-1 font-sans text-label-caps text-success hover:underline">
+                                        <span className="material-symbols-outlined text-[18px]">{modelOpen ? 'expand_less' : 'expand_more'}</span>모범 풀이 보기 (다른 방법과 비교해 보세요)
+                                    </button>
+                                    {modelOpen && <div className="mt-2"><SolutionSteps text={resolve(quest.solution)} /></div>}
+                                </div>
+                            )}
                             {index < total - 1 && !allDone
                                 ? <button onClick={handleNext} className="w-full rounded-lg bg-success text-on-primary py-3 font-sans font-bold hover:brightness-110 transition-all flex items-center justify-center gap-2">
                                     다음 퀘스트 <span className="material-symbols-outlined">arrow_forward</span>
@@ -559,8 +628,9 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
 
                     {tab === 'solution' && !isPick && (
                         <div className="border border-warning/40 bg-surface-container p-4">
-                            <div className="font-sans text-label-caps text-warning mb-3 flex items-center gap-1.5"><span className="material-symbols-outlined text-[16px]">task_alt</span>풀이 (풀이 사용으로 기록됐어요)</div>
-                            <pre className="font-mono text-code-sm text-on-surface-variant break-words whitespace-pre-wrap">{resolve(quest.solution ?? '')}</pre>
+                            <div className="font-sans text-label-caps text-warning mb-1 flex items-center gap-1.5"><span className="material-symbols-outlined text-[16px]">task_alt</span>풀이: 한 단계씩 따라 쳐 보세요</div>
+                            <p className="mb-3 font-sans text-code-sm text-on-surface-variant">따라 해서 맞혀도 완료로 인정돼요. 명령 옆 복사 버튼으로 터미널에 붙여 넣을 수 있어요.</p>
+                            <SolutionSteps text={resolve(quest.solution ?? '')} />
                             <button onClick={() => setTab('task')} className="mt-4 border border-outline-variant hover:bg-surface-container-high px-3 py-1.5 font-sans text-label-caps text-on-surface transition-colors">문제로 돌아가기</button>
                         </div>
                     )}
@@ -577,9 +647,9 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
             <ConfirmModal
                 open={solutionConfirmOpen}
                 title="풀이를 볼까요?"
-                message="풀이를 열면 이 문제가 '풀이 사용'으로 기록돼요. 막혔다면 먼저 힌트를 보는 것도 좋아요."
+                message="풀이를 보고 따라 해도 완료로 인정돼요. 완벽 보너스만 빠져요. 힌트를 먼저 봐도 좋아요."
                 confirmLabel="풀이 보기"
-                cancelLabel="더 풀어 볼게요"
+                cancelLabel="조금 더 해 볼게요"
                 onConfirm={confirmSolution}
                 onCancel={() => setSolutionConfirmOpen(false)}
             />
@@ -592,6 +662,35 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                 onConfirm={handleReset}
                 onCancel={() => setResetConfirmOpen(false)}
             />
+        </div>
+    )
+}
+
+// 풀이를 단계별로 보여 준다: 설명 한 줄 + 명령 + 복사 버튼 (여러 줄을 한꺼번에 붙여 넣지 않게 단계마다)
+function SolutionSteps({ text }: { text: string }) {
+    const [copied, setCopied] = useState<number | null>(null)
+    const copy = (i: number, command: string) => {
+        void navigator.clipboard?.writeText(command).then(() => { setCopied(i); window.setTimeout(() => setCopied((c) => (c === i ? null : c)), 1500) }).catch(() => {})
+    }
+    return (
+        <div className="space-y-3">
+        <button onClick={() => copy(-1, text)} className="rounded-md border border-outline-variant px-2 py-0.5 font-sans text-label-caps text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface">{copied === -1 ? '전체 복사됨' : '풀이 전체 복사'}</button>
+        <ol className="space-y-3">
+            {solutionSteps(text).map((step, i) => (
+                <li key={i} className="space-y-1">
+                    {step.note && <p className="font-sans text-body-md text-on-surface"><span className="mr-1.5 font-bold text-warning tabular-nums">{i + 1}.</span>{step.note}</p>}
+                    {step.command && (
+                        <div className="flex items-start gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2">
+                            {!step.note && <span className="font-sans text-label-caps font-bold text-warning tabular-nums">{i + 1}.</span>}
+                            <pre className="flex-1 min-w-0 font-mono text-code-sm text-on-surface break-words whitespace-pre-wrap">{step.command}</pre>
+                            <button onClick={() => copy(i, step.command)} aria-label={`${i + 1}단계 명령 복사`} className="shrink-0 rounded-md px-2 py-0.5 font-sans text-label-caps text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface">
+                                {copied === i ? '복사됨' : '복사'}
+                            </button>
+                        </div>
+                    )}
+                </li>
+            ))}
+        </ol>
         </div>
     )
 }

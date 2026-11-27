@@ -8,7 +8,7 @@ export const EXPIRY_GRACE_SEC = 5 // 마감 직전에 보낸 요청이 네트워
 export const remainingSec = (limitSec: number, elapsedSec: number) => Math.max(0, limitSec - elapsedSec)
 export const isExpired = (limitSec: number, elapsedSec: number) => elapsedSec > limitSec + EXPIRY_GRACE_SEC
 
-async function limitOf(questSetId: number): Promise<number | null> {
+export async function limitOf(questSetId: number): Promise<number | null> {
     const [rows] = await db.query('SELECT time_limit_sec FROM quest_set WHERE id = ?', [questSetId]) as any[]
     const limit = (rows as any[])[0]?.time_limit_sec
     return limit === null || limit === undefined ? null : Number(limit)

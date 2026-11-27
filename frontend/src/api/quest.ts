@@ -74,6 +74,21 @@ export async function answerChoice(
   return r.json()
 }
 
+// 순서·빈칸 정답 보기: 이 세션에서 2번 이상 틀린 문제만 (docs/specs/spec_question_types.md "정답 보기")
+export async function revealAnswer(setId: number, body: { questId: number; sessionId: string }): Promise<{ answer: number[]; explanation: string | null }> {
+  const r = await fetch(`${BASE}/quest-sets/${setId}/reveal`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) {
+    // 서버가 알려 주는 이유(두 번 시도 전, 시험형, 끝낸 세트)를 그대로 보여 준다
+    const j = await r.json().catch(() => ({}))
+    throw new Error(j.error ?? '정답을 불러오지 못했어요. 잠시 후 다시 해 보세요.')
+  }
+  return r.json()
+}
+
 // 시간 제한 세트(시험형)를 시작한다. 시작 시각은 서버가 기록하고, 제한이 없는 세트는 null 을 돌려준다.
 // 이어 풀 세션 (docs/specs/spec_resume_set.md). 없으면 sessionId 가 null 이다.
 export interface ResumePassed { questId: number; seconds: number; hintUsed: boolean; solutionUsed: boolean; attempts: number }

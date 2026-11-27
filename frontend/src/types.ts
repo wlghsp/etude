@@ -1,4 +1,5 @@
 export interface Quest {
+  timed?: boolean // 시험형 세트의 문제면 true (서버가 붙인다, 풀이도 오지 않는다)
   id: number
   title: string
   description: string

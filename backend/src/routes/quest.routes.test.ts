@@ -10,12 +10,18 @@ vi.mock('../services/quest.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../services/quest.js')>()),
     getQuestContext: vi.fn(),
     gradeQuest: vi.fn(),
+    canAccessQuestSet: vi.fn(async () => true),
+    getChoiceQuest: vi.fn(),
+    getQuests: vi.fn(async () => [{ id: 1, kind: 'terminal', solution: 'ls' }]),
 }))
+vi.mock('../services/answer-reveal.js', () => ({ failedAttempts: vi.fn(async () => 2), isTimedSet: vi.fn(async () => false), sessionCompleted: vi.fn(async () => false) }))
 vi.mock('../services/set-run.js', () => ({ checkRun: vi.fn(async () => ({ ok: true })), startRun: vi.fn() }))
 vi.mock('../services/progress.js', () => ({ recordAttempt: vi.fn(async () => {}) }))
 
 import { buildApp } from '../app.js'
-import { getQuestContext, gradeQuest } from '../services/quest.js'
+import { canAccessQuestSet, getChoiceQuest, getQuestContext, gradeQuest } from '../services/quest.js'
+import { failedAttempts, isTimedSet, sessionCompleted } from '../services/answer-reveal.js'
+import { checkRun } from '../services/set-run.js'
 import { recordAttempt } from '../services/progress.js'
 import { registerSession, removeSession } from '../services/session-registry.js'
 
@@ -121,5 +127,98 @@ describe('POST /session/end', () => {
         await app.close()
 
         expect(res.statusCode).toBe(404)
+    })
+})
+
+// 순서·빈칸 정답 보기 (docs/specs/spec_question_types.md "정답 보기")
+describe('POST /quest-sets/:id/reveal', () => {
+    let app: FastifyInstance
+    beforeAll(async () => { app = await buildApp() })
+    afterAll(async () => { await app.close() })
+
+    const orderQuest = { id: 201, questSetId: 11, kind: 'order', choiceCount: 4, answerIndex: null, answerSpec: [2, 0, 3, 1], explanation: '해설' }
+    beforeEach(() => {
+        vi.clearAllMocks()
+        vi.mocked(canAccessQuestSet).mockResolvedValue(true)
+        vi.mocked(getChoiceQuest).mockResolvedValue(orderQuest as any)
+        vi.mocked(failedAttempts).mockResolvedValue(2)
+        vi.mocked(isTimedSet).mockResolvedValue(false)
+        vi.mocked(sessionCompleted).mockResolvedValue(false)
+        vi.mocked(checkRun).mockResolvedValue({ ok: true } as any)
+    })
+    const reveal = (body: object, token: string | null = tokenFor(7), setId = 11) =>
+        app.inject({ method: 'POST', url: `/quest-sets/${setId}/reveal`, payload: body, headers: token ? { authorization: `Bearer ${token}` } : {} })
+    const body = { questId: 201, sessionId: 's-1' }
+
+    it('2번 이상 틀린 순서 문제는 정답 배열과 해설을 돌려주고, 이 사람·문제·세션으로 틀린 횟수를 센다', async () => {
+        const res = await reveal(body)
+
+        expect(res.statusCode).toBe(200)
+        expect(res.json()).toEqual({ answer: [2, 0, 3, 1], explanation: '해설' })
+        expect(vi.mocked(failedAttempts)).toHaveBeenCalledWith(7, 201, 's-1')
+    })
+
+    it('빈칸 문제도 같은 조건으로 칩 번호 배열을 돌려준다', async () => {
+        vi.mocked(getChoiceQuest).mockResolvedValue({ ...orderQuest, kind: 'fill', answerSpec: [4, 1] } as any)
+        const res = await reveal(body)
+
+        expect(res.statusCode).toBe(200)
+        expect(res.json().answer).toEqual([4, 1])
+    })
+
+    it('이미 끝낸 세션에는 정답을 주지 않는다 (403)', async () => {
+        vi.mocked(sessionCompleted).mockResolvedValue(true)
+        expect((await reveal(body)).statusCode).toBe(403)
+    })
+
+    it('틀린 횟수가 2번 미만이면 403 이고 정답을 주지 않는다', async () => {
+        vi.mocked(failedAttempts).mockResolvedValue(1)
+        const res = await reveal(body)
+
+        expect(res.statusCode).toBe(403)
+        expect(res.body).not.toContain('[2,0,3,1]')
+    })
+
+    it('객관식·터미널 문제, 다른 세트의 문제는 404', async () => {
+        vi.mocked(getChoiceQuest).mockResolvedValue({ ...orderQuest, kind: 'choice' } as any)
+        expect((await reveal(body)).statusCode).toBe(404)
+        vi.mocked(getChoiceQuest).mockResolvedValue({ ...orderQuest, kind: 'terminal', answerSpec: null } as any)
+        expect((await reveal(body)).statusCode).toBe(404)
+        vi.mocked(getChoiceQuest).mockResolvedValue({ ...orderQuest, questSetId: 99 } as any)
+        expect((await reveal(body)).statusCode).toBe(404)
+        vi.mocked(getChoiceQuest).mockResolvedValue(null)
+        expect((await reveal(body)).statusCode).toBe(404)
+    })
+
+    it('시간 제한 세트(시험형)는 403', async () => {
+        vi.mocked(isTimedSet).mockResolvedValue(true)
+        expect((await reveal(body)).statusCode).toBe(403)
+    })
+
+    it('토큰이 없으면 401, 세트 권한이 없으면 403, 세션이 끝났으면 403, 요청이 잘못되면 400', async () => {
+        expect((await reveal(body, null)).statusCode).toBe(401)
+        vi.mocked(canAccessQuestSet).mockResolvedValueOnce(false)
+        expect((await reveal(body)).statusCode).toBe(403)
+        vi.mocked(checkRun).mockResolvedValueOnce({ ok: false, reason: 'expired' } as any)
+        expect((await reveal(body)).statusCode).toBe(403)
+        expect((await reveal({ questId: 'x', sessionId: '' })).statusCode).toBe(400)
+    })
+})
+
+describe('GET /quest-sets/:id/quests 의 풀이', () => {
+    let app: FastifyInstance
+    beforeAll(async () => { app = await buildApp() })
+    afterAll(async () => { await app.close() })
+    beforeEach(() => { vi.mocked(canAccessQuestSet).mockResolvedValue(true) })
+
+    it('일반 세트는 풀이를 그대로, 시험형 세트는 풀이를 빼고 보낸다', async () => {
+        vi.mocked(isTimedSet).mockResolvedValueOnce(false)
+        const normal = await app.inject({ method: 'GET', url: '/quest-sets/11/quests', headers: { authorization: `Bearer ${tokenFor(7)}` } })
+        expect(normal.json()[0].solution).toBe('ls')
+
+        vi.mocked(isTimedSet).mockResolvedValueOnce(true)
+        const timed = await app.inject({ method: 'GET', url: '/quest-sets/11/quests', headers: { authorization: `Bearer ${tokenFor(7)}` } })
+        expect(timed.json()[0].solution).toBeNull()
+        expect(timed.json()[0].timed).toBe(true)
     })
 })
