@@ -1,0 +1,11 @@
+{
+  "setId": 822,
+  "answers": {
+    "1": "grep -L timeout /srv/lab/conf/* > /tmp/answer1.txt\ncat /tmp/answer1.txt\n\n# -L 은 글자가 없는 파일 이름, 소문자 -l 은 글자가 있는 파일 이름이다",
+    "2": "sort /srv/lab/signup.txt | uniq -d > /tmp/answer2.txt\ncat /tmp/answer2.txt\n\n# uniq -d 는 이웃한 같은 줄이 둘 이상일 때 한 번만 보여 준다. 그래서 먼저 sort 한다",
+    "3": "wc -w < /srv/lab/note.txt > /tmp/answer3.txt\ncat /tmp/answer3.txt\n\n# wc -l 은 줄, wc -w 는 단어, wc -c 는 바이트 수다. 파일 이름 없이 숫자만 나오게 < 로 입력을 넘겼다",
+    "4": "dirname \"$(head -n 1 /srv/lab/paths.txt)\" > /tmp/answer4.txt\ncat /tmp/answer4.txt\n\n# dirname 은 폴더 부분, basename 은 파일 이름 부분만 돌려준다",
+    "5": "cut -c1-10 /srv/lab/stamps.log > /tmp/answer5.txt\ncat /tmp/answer5.txt\n\n# -c1-10 은 1번째부터 10번째 글자까지다. 날짜 모양이 항상 10글자라 잘 맞는다",
+    "6": "find /srv/lab/photos -type f -iname '*.jpg' > /tmp/answer6.txt\ncat /tmp/answer6.txt\n\n# -iname 은 -name 과 같지만 대소문자를 구분하지 않는다. 따옴표로 묶어야 *.jpg 를 find 가 직접 받는다"
+  }
+}
