@@ -231,6 +231,7 @@
 | 819 | k8s 실습: 배치 작업과 가용성 (겹친 PDB·Job 과 비율 PDB·쌓인 CronJob 과 쿼터·Job 전체 마감·점검에 쫓겨난 Job·수동 실행 겹침), 심화 | [review_819.md](review_819.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set819.py` 직접 수정 | 단원 7 짝 실습 |
 | 822 | 리눅스 실습: 도구 다루기 입문 (grep -L·uniq -d·wc -w·dirname·cut -c·find -iname), 쉬운 라운드 | [review_822.md](review_822.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set822.py` 직접 수정 | 단원 2 짝 실습 |
 | 821 | 리눅스 실습: 첫날의 터미널 (cp -r·mv·cat 이어 붙이기·ls -R·ls -t·홈 폴더 메모), 쉬운 라운드 | [review_821.md](review_821.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set821.py` 직접 수정 | 단원 1 짝 실습 |
+| 825 | 리눅스 실습: 네트워크 첫 실습 (ss -ltnp·curl -H·curl -O·ip addr·nc -z·getent hosts), 쉬운 라운드 | [review_825.md](review_825.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set825.py` 직접 수정 | 단원 3 짝 실습 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.

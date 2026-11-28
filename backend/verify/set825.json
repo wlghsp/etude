@@ -1,0 +1,11 @@
+{
+  "setId": 825,
+  "answers": {
+    "1": "ss -ltnp\nss -ltnp | grep report-api | sed 's/.*:\\([0-9]*\\) .*/\\1/' > /tmp/port.txt\ncat /tmp/port.txt\n\n# -l 열린 것만, -t TCP, -n 숫자로, -p 프로세스 이름. 위 명령은 포트 번호만 뽑아 파일에 적는다",
+    "2": "curl -s -H 'X-Course: etude' http://127.0.0.1:8081/hello > /tmp/welcome.txt\ncat /tmp/welcome.txt\n\n# -H 로 요청 헤더를 한 줄 더한다. 헤더가 없으면 서버가 403 forbidden 을 돌려준다",
+    "3": "cd /srv/downloads\ncurl -O http://127.0.0.1:8081/files/sales-2026.csv\nls -l /srv/downloads\n\n# -O 는 주소 끝 이름으로 저장, 소문자 -o 는 이름을 직접 정한다. 위 방법 대신 curl -o /srv/downloads/sales-2026.csv 주소 도 된다",
+    "4": "ip addr show eth0\nip -4 -o addr show eth0 | sed 's/.* inet \\([0-9.]*\\)\\/.*/\\1/' > /tmp/myip.txt\ncat /tmp/myip.txt\n\n# inet 뒤가 IPv4 주소다. /16 은 같은 네트워크의 범위(넷마스크)라서 주소에는 넣지 않는다",
+    "5": "for p in 9201 9202 9203; do nc -z 127.0.0.1 $p && echo $p; done > /tmp/open.txt\ncat /tmp/open.txt\n\n# nc -z 는 연결만 해 보고 닫는다. 성공하면 종료 코드 0(&& 뒤가 실행됨), 닫혀 있으면 1. 포트 하나씩 직접 해 보려면 nc -z 127.0.0.1 9201; echo $?",
+    "6": "getent hosts 192.0.2.57\ngetent hosts 192.0.2.57 | sed 's/^[^ ]* *\\([^ ]*\\).*/\\1/' > /tmp/name.txt\ncat /tmp/name.txt\n\n# 출력은 \"IP 이름 별칭...\" 순서다. grep 192.0.2.57 /etc/hosts 로 파일에서 바로 읽어도 된다"
+  }
+}
