@@ -14,7 +14,7 @@ describe('streakFromDays', () => {
     it('오늘(없으면 어제)부터 하루도 빠지지 않은 날 수를 센다', () => {
         expect(streakFromDays(new Set(['2026-10-30', '2026-10-29', '2026-10-28']), '2026-10-30')).toBe(3)
         expect(streakFromDays(new Set(['2026-10-29', '2026-10-28']), '2026-10-30')).toBe(2) // 오늘 아직 안 했어도 어제까지 이어졌으면 유지
-        expect(streakFromDays(new Set(['2026-10-30', '2026-10-28']), '2026-10-30')).toBe(1) // 하루 빠지면 끊긴다
+        expect(streakFromDays(new Set(['2026-10-30', '2026-10-28']), '2026-10-30')).toBe(2) // 하루 빠진 날은 쉬는 날로 넘어가 이어진다 (빠진 날은 세지 않음, spec_motivation_round1)
         expect(streakFromDays(new Set(['2026-10-27']), '2026-10-30')).toBe(0)
         expect(streakFromDays(new Set(['2026-10-01', '2026-09-30', '2026-09-29']), '2026-10-01')).toBe(3) // 달이 바뀌어도 이어진다
     })

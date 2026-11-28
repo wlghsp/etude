@@ -5,7 +5,7 @@ import type { QuestSet } from "../types";
 import { fetchQuestSets } from "../api/quest";
 import { pickNext, unitComplete } from '../nextSet'
 import { shortTitle } from '../setTitle'
-import { fetchGamification, fetchGoals, fetchProgress, fetchReport, type Gamification, type Goals, type LevelInfo, type Report } from "../api/user";
+import { fetchGamification, fetchGoals, fetchProgress, fetchReport, fetchTeamGoal, type Gamification, type Goals, type LevelInfo, type Report, type TeamGoal } from "../api/user";
 import { MvpCelebration } from "../components/MvpCelebration";
 import { MVP_SEEN_KEY, shouldCelebrateMvp, weekKey } from "../mvpCelebration";
 import { SideNav } from "../components/SideNav";
@@ -72,6 +72,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
     const [chosen, setChosen] = useState<string | null>(() => { try { return localStorage.getItem('etude.category') } catch { return null } })
     const [stats, setStats] = useState<Stats | null>(null)
     const [goals, setGoals] = useState<Goals | null>(null)
+    const [team, setTeam] = useState<TeamGoal | null>(null)
     const [expandedUnits, setExpandedUnits] = useState<Set<string>>(new Set()) // 완료 세트를 펼쳐 둔 단원
     const [toggledUnits, setToggledUnits] = useState<Set<string>>(new Set()) // 기본 펼침/접힘을 뒤집은 단원
     const [perfectIds, setPerfectIds] = useState<Set<number>>(new Set()) // 힌트·풀이 없이 끝낸 적이 있는 세트
@@ -95,6 +96,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
         let left = false // 응답 전에 홈을 떠났으면 인사를 보이지도, 보인 것으로 적지도 않는다
         fetchQuestSets().then(setSets)
         fetchGoals().then(setGoals).catch(() => { /* 목표가 없어도 세트는 고를 수 있다 */ })
+        fetchTeamGoal().then(setTeam).catch(() => { /* 팀 목표가 없어도 세트는 고를 수 있다 */ })
         const noLevel: Gamification = { xp: 0, level: { level: 1, title: '새싹', xp: 0, into: 0, need: 100, pct: 0 }, streak: 0, badges: [] }
         const gamiReq = fetchGamification()
         // 하루 한 번 홈 인사는 연속 일수·XP 만 있으면 된다. 진행 현황 조회와 따로 판단한다
@@ -167,14 +169,24 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
 
                 <main className="fx-page flex-1 min-w-0 md:ml-60 p-4 sm:p-8 bg-surface bg-[radial-gradient(ellipse_at_top_right,rgba(167,139,250,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(56,189,248,0.08),transparent_50%)]">
                     <div className="max-w-[1000px] mx-auto space-y-8">
-                        {stats && (
+                        {(stats || team) && (
                             <section aria-label="내 상태" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-outline-variant bg-gradient-to-r from-accent/15 via-info/10 to-transparent px-4 py-3">
-                                <button onClick={onProgress} title="내 진행현황 보기" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-left min-w-0">
-                                    <span className="font-sans text-body-md font-semibold text-on-surface truncate">안녕하세요, {userName}님 👋</span>
-                                    <span className="rounded-full border border-gold/40 bg-gold/10 px-2.5 py-0.5 font-sans text-label-caps text-gold">{stageOf(stats.level.level).body} Lv.{stats.level.level} {stats.level.title}</span>
-                                    {stats.streak > 0 && <span className="font-sans text-label-caps text-gold">🔥 {stats.streak}일 연속</span>}
-                                    {goals && <span className="font-sans text-label-caps text-on-surface-variant tabular-nums">🎁 오늘 목표 {goals.today.goals.filter((g) => g.done).length}/{goals.today.goals.length} · {goals.month.label} 목표 {goals.month.current}/{goals.month.target}</span>}
-                                </button>
+                                {stats && (
+                                    <button onClick={onProgress} title="내 진행현황 보기" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-left min-w-0">
+                                        <span className="font-sans text-body-md font-semibold text-on-surface truncate">안녕하세요, {userName}님 👋</span>
+                                        <span className="rounded-full border border-gold/40 bg-gold/10 px-2.5 py-0.5 font-sans text-label-caps text-gold">{stageOf(stats.level.level).body} Lv.{stats.level.level} {stats.level.title}</span>
+                                        {stats.streak > 0 && <span title="하루쯤 쉬어도 이어져요 (7일에 한 번)" className="font-sans text-label-caps text-gold">🔥 {stats.streak}일 연속</span>}
+                                        {goals && <span className="font-sans text-label-caps text-on-surface-variant tabular-nums">🎁 오늘 목표 {goals.today.goals.filter((g) => g.done).length}/{goals.today.goals.length} · {goals.month.label} 목표 {goals.month.current}/{goals.month.target}</span>}
+                                    </button>
+                                )}
+                                {/* 팀 공동 목표: 경쟁이 아니라 함께 채우는 목표 (docs/specs/spec_motivation_round1.md) */}
+                                {team && (
+                                    <span className="font-sans text-label-caps text-on-surface-variant tabular-nums" title={`이번 주 ${team.contributors}명이 함께했어요`}>
+                                        {team.current >= team.target
+                                            ? `🎉 팀 목표 달성! 이번 주 ${team.current}세트 · 내가 ${team.mine}개`
+                                            : `🤝 팀 이번 주 ${team.current}/${team.target} 세트 · 내가 ${team.mine}개`}
+                                    </span>
+                                )}
                             </section>
                         )}
                         {/* 세트 목록이 오기 전에는 nextSet 이 비어 "모두 끝냈어요"가 잠깐 보이므로, 목록이 온 뒤에만 그린다 */}

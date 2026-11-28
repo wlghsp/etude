@@ -13,6 +13,10 @@ export const BADGES: Array<Omit<Badge, 'unlocked'>> = [
     { id: 'five', icon: '⚡', title: '다섯 세트', desc: '세트 5개를 끝냈어요' },
     { id: 'ten', icon: '🚀', title: '열 세트', desc: '세트 10개를 끝냈어요' },
     { id: 'twenty', icon: '🌟', title: '스무 세트', desc: '세트 20개를 끝냈어요' },
+    { id: 'fifty', icon: '🏅', title: '쉰 세트', desc: '세트 50개를 끝냈어요' },
+    { id: 'hundred', icon: '👑', title: '백 세트', desc: '세트 100개를 끝냈어요' },
+    { id: 'summit', icon: '⛰️', title: '첫 정상', desc: '심화 세트를 하나 끝냈어요' },
+    { id: 'halfway', icon: '🧭', title: '반환점', desc: '한 분야의 세트 절반을 끝냈어요 (심화는 빼고 세요)' },
     { id: 'streak3', icon: '🔥', title: '3일 연속', desc: '3일 연속으로 학습했어요' },
     { id: 'streak7', icon: '☄️', title: '7일 연속', desc: '7일 연속으로 학습했어요' },
     { id: 'perfect', icon: '💯', title: '퍼펙트', desc: '힌트와 풀이 없이 세트를 끝냈어요' },
@@ -60,6 +64,14 @@ export function snapshot(recs: CompletionRec[], sets: SetInfo[], today: string, 
     if (doneSets.size >= 5) badges.add('five')
     if (doneSets.size >= 10) badges.add('ten')
     if (doneSets.size >= 20) badges.add('twenty')
+    // 긴 목표 배지 (docs/specs/spec_motivation_round1.md)
+    if (doneSets.size >= 50) badges.add('fifty')
+    if (doneSets.size >= 100) badges.add('hundred')
+    if (sets.some((s) => s.advanced && doneSets.has(s.id))) badges.add('summit')
+    for (const c of new Set(sets.map((s) => s.category))) {
+        const core = sets.filter((s) => s.category === c && !s.advanced)
+        if (core.length > 0 && core.filter((s) => doneSets.has(s.id)).length * 2 >= core.length) { badges.add('halfway'); break }
+    }
     if (streak >= 3) badges.add('streak3')
     if (streak >= 7) badges.add('streak7')
     if (recs.some(isPerfect)) badges.add('perfect')

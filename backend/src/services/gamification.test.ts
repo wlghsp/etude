@@ -24,9 +24,9 @@ describe('levelInfo', () => {
 })
 
 describe('badges', () => {
-    it('배지 11종이 정의돼 있고 id 가 겹치지 않는다', () => {
-        expect(BADGES).toHaveLength(11)
-        expect(new Set(BADGES.map((b) => b.id)).size).toBe(11)
+    it('배지 15종이 정의돼 있고 id 가 겹치지 않는다', () => {
+        expect(BADGES).toHaveLength(15)
+        expect(new Set(BADGES.map((b) => b.id)).size).toBe(15)
     })
 
     it('공개 첫 주(11/30~12/6)에 세트를 3번 끝내면 첫 주 개척자 배지가 열린다', () => {
@@ -56,6 +56,31 @@ describe('badges', () => {
         expect(snapshot([rec(9, '2026-10-30')], [withAdv[2]!], '2026-10-30').badges.has('unit')).toBe(true)
         expect(snapshot([rec(2, '2026-10-30')], withAdv, '2026-10-30').badges.has('unit')).toBe(false)
     })
+
+    // 긴 목표 배지 (docs/specs/spec_motivation_round1.md)
+    it('세트 50·100개를 끝내면 쉰 세트·백 세트 배지가 열린다', () => {
+        nid = 1
+        const many: SetInfo[] = Array.from({ length: 120 }, (_, i) => ({ id: 1000 + i, category: '리눅스', unitId: 1 }))
+        const done = (n: number) => many.slice(0, n).map((s) => rec(s.id, '2026-10-30'))
+        expect(snapshot(done(49), many, '2026-10-30').badges.has('fifty')).toBe(false)
+        expect(snapshot(done(50), many, '2026-10-30').badges.has('fifty')).toBe(true)
+        expect(snapshot(done(99), many, '2026-10-30').badges.has('hundred')).toBe(false)
+        expect(snapshot(done(100), many, '2026-10-30').badges.has('hundred')).toBe(true)
+    })
+
+    it('심화 세트를 하나 끝내면 첫 정상, 한 분야 일반 세트 절반을 끝내면 반환점 배지가 열린다', () => {
+        nid = 1
+        const list: SetInfo[] = [
+            { id: 1, category: '리눅스', unitId: 1 }, { id: 2, category: '리눅스', unitId: 1 },
+            { id: 3, category: '리눅스', unitId: 2 }, { id: 4, category: '리눅스', unitId: 2 },
+            { id: 5, category: '리눅스', unitId: 2, advanced: true },
+        ]
+        expect(snapshot([rec(5, '2026-10-30')], list, '2026-10-30').badges.has('summit')).toBe(true)
+        expect(snapshot([rec(1, '2026-10-30')], list, '2026-10-30').badges.has('summit')).toBe(false)
+        expect(snapshot([rec(1, '2026-10-30')], list, '2026-10-30').badges.has('halfway')).toBe(false)
+        expect(snapshot([rec(1, '2026-10-30'), rec(3, '2026-10-30')], list, '2026-10-30').badges.has('halfway')).toBe(true) // 일반 4개 중 2개
+        expect(snapshot([rec(1, '2026-10-30'), rec(5, '2026-10-30')], list, '2026-10-30').badges.has('halfway')).toBe(false) // 심화는 세지 않는다
+    })
 })
 
 describe('getGamification', () => {
@@ -79,7 +104,7 @@ describe('getGamification', () => {
         expect(g.badges.find((b) => b.id === 'first')).toMatchObject({ unlocked: true, title: '첫 걸음' })
         expect(g.badges.find((b) => b.id === 'perfect')!.unlocked).toBe(true)
         expect(g.badges.find((b) => b.id === 'ten')!.unlocked).toBe(false)
-        expect(g.badges).toHaveLength(11)
+        expect(g.badges).toHaveLength(15)
     })
 
     it('문제를 하나라도 맞힌 날도 연속 학습일에 넣는다 (docs/specs/spec_daily_streak.md)', async () => {

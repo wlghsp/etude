@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
+import { getTeamGoal } from '../services/teamGoal.js'
 import { authMiddleware } from "../plugins/auth-guard.js";
 import { getLeaderboard, getSetProgress } from "../services/progress.js";
 import { getReport } from "../services/report.js";
@@ -26,6 +27,9 @@ export const progressRoutes: FastifyPluginAsync = async (app) => {
 
     // XP·레벨·배지·연속 학습일 (규칙의 기준은 서버)
     app.get('/gamification', { preHandler: authMiddleware }, async (request: any) => getGamification(request.user.userId))
+
+    // 팀 공동 목표 (docs/specs/spec_motivation_round1.md)
+    app.get('/team-goal', { preHandler: authMiddleware }, async (request: any) => getTeamGoal(request.user.userId))
 
     app.get('/leaderboard', { preHandler: authMiddleware }, async (request: any) => {
         return getLeaderboard()

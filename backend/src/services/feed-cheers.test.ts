@@ -45,6 +45,14 @@ describe('cheersFor', () => {
         expect(cheersFor(recs, sets, recs[3]!.id).some((c) => c.text.includes('3일 연속'))).toBe(false)
     })
 
+    it('하루 쉬고 세 번째 학습일에 닿아도 3일 연속을 축하하고, 같은 날 또 끝내면 반복하지 않는다 (spec_motivation_round1)', () => {
+        nextId = 1
+        const recs = [rec(1, '2026-10-27'), rec(2, '2026-10-28'), rec(3, '2026-10-30'), rec(4, '2026-10-30')] // 29일은 쉬는 날
+
+        expect(cheersFor(recs, sets, recs[2]!.id).some((c) => c.text.includes('3일 연속'))).toBe(true)
+        expect(cheersFor(recs, sets, recs[3]!.id).some((c) => c.text.includes('3일 연속'))).toBe(false)
+    })
+
     it('14일 연속에 닿으면 연속 학습을 축하한다', () => {
         nextId = 1
         const recs = Array.from({ length: 14 }, (_, i) => rec(1, `2026-10-${String(i + 1).padStart(2, '0')}`))
@@ -108,6 +116,8 @@ describe('cheersFor', () => {
         nextId = 1
         const recs = [rec(1, '2026-10-20'), rec(4, '2026-10-22')]
 
-        expect(cheersFor(recs, sets, recs[1]!.id)).toEqual([])
+        // 도커 세트가 넷이면 하나만 끝내도 반환점(절반)이 아니다 (spec_motivation_round1)
+        const more: SetInfo[] = [...sets, { id: 6, category: '도커', unitId: 9 }, { id: 7, category: '도커', unitId: 9 }]
+        expect(cheersFor(recs, more, recs[1]!.id)).toEqual([])
     })
 })

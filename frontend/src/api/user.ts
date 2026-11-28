@@ -82,6 +82,15 @@ export async function fetchGoals(): Promise<Goals> {
   return res.json()
 }
 
+// 팀 공동 목표 (docs/specs/spec_motivation_round1.md)
+export interface TeamGoal { current: number; target: number; contributors: number; mine: number }
+
+export async function fetchTeamGoal(): Promise<TeamGoal> {
+  const res = await fetch(`${BASE}/team-goal`, { headers: authHeaders() })
+  if (!res.ok) throw new Error('팀 목표를 불러오지 못했어요.')
+  return res.json()
+}
+
 export interface ReviewItem { questSetId: number; title: string; category: string; reason: string; gainXp: number | null }
 export interface Review { pick: ReviewItem | null; retry: ReviewItem[]; reviewSets: ReviewItem[]; stale: ReviewItem[] }
 
