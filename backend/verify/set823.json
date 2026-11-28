@@ -1,0 +1,11 @@
+{
+  "setId": 823,
+  "answers": {
+    "1": "kubectl get pods\nkubectl get pods --no-headers | grep -v Running | cut -d' ' -f1 > /tmp/notrunning.txt\ncat /tmp/notrunning.txt\n\n# 첫 줄은 목록을 눈으로 보는 것이다. 둘째 줄은 STATUS 에 Running 이 없는 줄에서 NAME 열만 잘라 저장한다",
+    "2": "kubectl describe pod frontend | grep Image:\nkubectl get pod frontend -o jsonpath='{.spec.containers[0].image}' > /tmp/image.txt\ncat /tmp/image.txt\n\n# describe 는 사람이 읽기 좋게, jsonpath 는 값만 뽑아 파일로 저장하기 좋다",
+    "3": "kubectl logs deploy/billing\nkubectl logs deploy/billing | sed -n 's/^code=//p' > /tmp/code.txt\ncat /tmp/code.txt\n\n# 로그에 code=1a2b3c4d 가 있으면 1a2b3c4d 만 남긴다",
+    "4": "kubectl run hello --image=nginx:1.27-alpine\nkubectl get pods\n\n# STATUS 가 ContainerCreating 이면 잠시 뒤 다시 get pods 로 확인한다",
+    "5": "kubectl scale deployment shop --replicas=3\nkubectl get pods\n\n# 새 Pod 둘이 ContainerCreating 에서 Running 으로 바뀔 때까지 get pods 를 다시 실행해 본다",
+    "6": "kubectl delete deployment temp-api\nkubectl get deploy\nkubectl get pods\n\n# Pod 는 몇 초 뒤 Terminating 을 거쳐 사라지고, keep 은 그대로 남는다"
+  }
+}
