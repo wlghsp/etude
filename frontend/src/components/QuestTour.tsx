@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { tourBox } from '../tourBox'
 
 // 문제 화면 둘러보기: 처음 문제 화면에 들어온 사람에게 한 번만 보여 준다(자주 뜨면 피곤하다). 다시 보려면 문제 패널의 "둘러보기" 버튼을 누른다.
 // 화면에서 data-tour="이름" 이 붙은 요소를 차례로 밝게 비추고, 옆에 한 줄 설명을 띄운다. 그 요소가 없는 단계(예: 퀴즈 세트의 터미널)는 건너뛴다.
@@ -46,17 +47,15 @@ export function QuestTour({ open, onClose }: { open: boolean; onClose: () => voi
 
     if (!open || !step || !rect) return null
     const last = i >= steps.length - 1
-    // 설명 상자는 대상 아래에 두고, 아래 공간이 모자라면 위에 둔다
-    const below = rect.bottom + 180 < window.innerHeight
-    const boxTop = below ? rect.bottom + PAD + 10 : Math.max(8, rect.top - PAD - 10 - 160)
-    const boxLeft = Math.min(Math.max(8, rect.left), window.innerWidth - 328)
+    // 설명 상자는 대상 아래(모자라면 위)에 두고, 좁은 화면에서는 폭을 줄여 화면 안에 넣는다
+    const box = tourBox(rect, window.innerWidth, window.innerHeight)
 
     return (
         <div className="fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="문제 화면 둘러보기">
             {/* 대상만 밝게 남기고 나머지를 어둡게 덮는다 */}
             <div className="pointer-events-none fixed rounded-xl ring-2 ring-info transition-all duration-200"
                 style={{ top: rect.top - PAD, left: rect.left - PAD, width: rect.width + PAD * 2, height: rect.height + PAD * 2, boxShadow: '0 0 0 9999px rgba(0,0,0,0.65)' }} />
-            <div className="fixed w-[320px] rounded-2xl border border-outline-variant bg-surface-container-low p-4 shadow-2xl" style={{ top: boxTop, left: boxLeft }}>
+            <div className="fixed rounded-2xl border border-outline-variant bg-surface-container-low p-4 shadow-2xl" style={{ top: box.top, left: box.left, width: box.width }}>
                 <p className="font-sans text-label-caps text-info">{i + 1} / {steps.length} · {step.title}</p>
                 <p className="mt-1 font-sans text-body-md text-on-surface leading-6">{step.text}</p>
                 <div className="mt-3 flex items-center justify-between">
