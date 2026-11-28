@@ -1,0 +1,11 @@
+{
+  "setId": 824,
+  "answers": {
+    "1": "kubectl create configmap shop-settings --from-literal=color=green --from-literal=size=large\nkubectl get configmap shop-settings -o jsonpath='{.data.size}' > /tmp/size.txt\ncat /tmp/size.txt",
+    "2": "kubectl set env deployment/app DEBUG-\nkubectl rollout status deployment/app\nkubectl exec deploy/app -- printenv",
+    "3": "kubectl run tmp --rm -i --restart=Never --image=busybox:1.36 -- wget -qO- http://site > /tmp/page.txt\ncat /tmp/page.txt",
+    "4": "kubectl cp /tmp/report.txt box:/data/report.txt\nkubectl exec box -- cat /data/report.txt",
+    "5": "kubectl set image deployment/web nginx=nginx:1.27-alpine\nkubectl rollout status deployment/web > /tmp/rollout.txt\ncat /tmp/rollout.txt",
+    "6": "kubectl get svc inventory\nkubectl get svc inventory -o jsonpath='{.spec.clusterIP}:{.spec.ports[0].port}' > /tmp/svc.txt\ncat /tmp/svc.txt"
+  }
+}

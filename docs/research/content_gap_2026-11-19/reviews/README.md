@@ -233,6 +233,7 @@
 | 821 | 리눅스 실습: 첫날의 터미널 (cp -r·mv·cat 이어 붙이기·ls -R·ls -t·홈 폴더 메모), 쉬운 라운드 | [review_821.md](review_821.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set821.py` 직접 수정 | 단원 1 짝 실습 |
 | 825 | 리눅스 실습: 네트워크 첫 실습 (ss -ltnp·curl -H·curl -O·ip addr·nc -z·getent hosts), 쉬운 라운드 | [review_825.md](review_825.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set825.py` 직접 수정 | 단원 3 짝 실습 |
 | 823 | k8s 실습: kubectl 첫걸음 (Running 아닌 Pod·이미지 읽기·logs deploy·run·scale·Deployment 지우기), 쉬운 라운드 | [review_823.md](review_823.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set823.py` 직접 수정 | 단원 6 짝 실습 |
+| 824 | k8s 실습: kubectl 손풀기 (ConfigMap 값 읽기·환경 변수 지우기·임시 Pod 로 접속·kubectl cp·롤아웃 기다리기·Service 주소), 쉬운 라운드 | [review_824.md](review_824.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set824.py` 직접 수정 | 단원 60 짝 실습 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
