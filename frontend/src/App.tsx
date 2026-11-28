@@ -18,6 +18,7 @@ import { fetchMe, token } from './api/auth'
 import { Login } from './pages/Login'
 import { ChangePasswordModal } from './components/ChangePasswordModal'
 import { ConfirmModal } from './components/ConfirmModal'
+import { waitHint } from './waitHint'
 import { QuestTour, TOUR_DONE_KEY } from './components/QuestTour'
 import { LoadingScreen } from './components/LoadingScreen'
 import { SoundToggle } from './components/SoundToggle'
@@ -467,6 +468,8 @@ function App() {
                   questId={quest.id}
                   fontSize={termFont.fontSize}
                   onConnected={(id) => setConn({ key: termKey, id })}
+                  waitHint={waitHint(sandboxType)}
+                  onRetry={() => setResetKey(k => k + 1)}
                   onStatus={(status) => {
                     setTerminalStatus(status)
                     if (status === 'ended') setConn({ key: termKey, id: '' })
@@ -476,7 +479,7 @@ function App() {
             }
             {preparing && (
               <div className="absolute inset-0 flex items-center justify-center bg-surface/90 z-50">
-                <LoadingScreen message="실습 환경을 준비하고 있어요" />
+                <LoadingScreen message="실습 환경을 준비하고 있어요" sub={[waitHint(sandboxType)]} />
               </div>
             )}
           </section>

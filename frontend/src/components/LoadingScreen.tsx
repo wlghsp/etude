@@ -28,7 +28,8 @@ function Tip({ text }: { text: string }) {
     )
 }
 
-export function LoadingScreen({ message = '환경을 준비하고 있어요' }: { message?: string }) {
+// sub: 메시지 아래의 작은 안내 (예상 시간, 지난 시간). 기다리는 사람이 멈춘 줄 알고 떠나지 않게 한다
+export function LoadingScreen({ message = '환경을 준비하고 있어요', sub = [] }: { message?: string; sub?: string[] }) {
     const [tip, setTip] = useState(0)
     useEffect(() => {
         const t = setInterval(() => setTip((n) => (n + 1) % TIPS.length), 5000)
@@ -43,7 +44,10 @@ export function LoadingScreen({ message = '환경을 준비하고 있어요' }: 
                     <span className="material-symbols-outlined text-[40px] text-sky">terminal</span>
                 </div>
             </div>
-            <p className="font-sans text-headline-md text-on-surface">{message}</p>
+            <div>
+                <p className="font-sans text-headline-md text-on-surface">{message}</p>
+                {sub.filter(Boolean).map((line) => <p key={line} className="mt-1 font-sans text-body-md text-on-surface-variant">{line}</p>)}
+            </div>
             <div className="min-h-[56px] max-w-[420px]">
                 <p key={tip} className="fx-tip font-sans text-body-md text-on-surface-variant leading-7">
                     <span className="text-gold mr-1.5">💡 TIP</span><Tip text={TIPS[tip]!} />

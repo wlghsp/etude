@@ -5,6 +5,7 @@ import '@xterm/xterm/css/xterm.css'
 import { issueTerminalTicket, terminalSocketUrl } from '../api/terminal'
 import { ETUDE_BANNER } from '../banner'
 import { LoadingScreen } from './LoadingScreen'
+import { elapsedLabel } from '../waitHint'
 
 export type TerminalStatus = 'connecting' | 'connected' | 'ended'
 
@@ -14,11 +15,20 @@ interface Props {
     onConnected: (containerId: string) => void
     // 연결 상태가 바뀔 때 (상위의 로딩·상태 표시용). 연결을 만들지 못했거나 끊기면 'ended'
     onStatus: (status: TerminalStatus) => void
+    waitHint?: string // 기다리는 동안 보여 줄 예상 시간 (실습 종류마다 다르다)
+    onRetry?: () => void // 연결이 끊기거나 실패했을 때 "다시 연결" 버튼이 부른다 (환경을 새로 준비한다)
 }
 
-export function Terminal({ questId, fontSize, onConnected, onStatus }: Props) {
+export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, onRetry }: Props) {
     const containerRef = useRef<HTMLDivElement>(null)
     const [loading, setLoading] = useState(true)
+    const [failed, setFailed] = useState(false) // 연결이 끊겼거나 준비에 실패했다 → 다시 연결 버튼을 띄운다
+    const [waited, setWaited] = useState(0)
+    useEffect(() => {
+        if (!loading) return
+        const t = setInterval(() => setWaited((n) => n + 1), 1000)
+        return () => clearInterval(t)
+    }, [loading])
     // 연결 effect는 한 번만 실행되므로, 글꼴 크기 변경은 ref로 살아 있는 터미널에 전달한다
     const termRef = useRef<XTerm | null>(null)
     const resizeRef = useRef<() => void>(() => {})
@@ -94,8 +104,9 @@ export function Terminal({ questId, fontSize, onConnected, onStatus }: Props) {
             socket.onclose = () => {
                 if (cancelled) return
                 setLoading(false)
+                setFailed(true)
                 onStatus('ended')
-                term.write('\r\n\x1b[31m연결이 종료되었습니다. 환경 초기화로 다시 시작하세요.\x1b[0m\r\n')
+                term.write('\r\n\x1b[33m연결이 끊겼어요. 아래 "다시 연결" 을 누르면 실습 환경을 새로 준비해요.\x1b[0m\r\n')
             }
         }
 
@@ -104,8 +115,9 @@ export function Terminal({ questId, fontSize, onConnected, onStatus }: Props) {
             .catch(() => {
                 if (cancelled) return
                 setLoading(false)
+                setFailed(true)
                 onStatus('ended')
-                term.write('\r\n\x1b[31m터미널 연결 준비에 실패했습니다. 다시 로그인하거나 환경 초기화를 시도하세요.\x1b[0m\r\n')
+                term.write('\r\n\x1b[33m터미널을 준비하지 못했어요. 아래 "다시 연결" 을 눌러 보세요. 계속 안 되면 다시 로그인해 주세요.\x1b[0m\r\n')
             })
 
         term.onData((data) => {
@@ -156,7 +168,14 @@ export function Terminal({ questId, fontSize, onConnected, onStatus }: Props) {
             <div ref={containerRef} style={{ height: '100%', padding: '4px' }} />
             {loading && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/90">
-                    <LoadingScreen message="터미널을 연결하고 있어요" />
+                    <LoadingScreen message="터미널을 연결하고 있어요" sub={[waitHint ?? '', elapsedLabel(waited)]} />
+                </div>
+            )}
+            {failed && onRetry && (
+                <div className="absolute inset-x-0 bottom-6 flex justify-center">
+                    <button onClick={onRetry} className="flex items-center gap-2 rounded-xl bg-info px-5 py-3 font-sans text-body-md font-bold text-white shadow-2xl hover:brightness-110">
+                        <span className="material-symbols-outlined text-[20px]">refresh</span>다시 연결
+                    </button>
                 </div>
             )}
         </div>
