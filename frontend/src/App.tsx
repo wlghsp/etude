@@ -85,6 +85,9 @@ function App() {
       .finally(() => { if (pendingCheer.current === key) pendingCheer.current = null })
   }
   const [summaryOpen, setSummaryOpen] = useState(false)
+  // 문제 목록을 못 불러왔을 때 안내와 다시 불러오기 (loadTry 를 올리면 다시 요청한다)
+  const [questsError, setQuestsError] = useState(false)
+  const [loadTry, setLoadTry] = useState(0)
   // 시간 제한 세트(시험형): 서버가 기록한 시작 시각 기준의 마감. 없으면 일반 세트. 마감되면 결과 화면으로 넘어간다.
   const [run, setRun] = useState<{ limitSec: number; deadlineMs: number } | null>(null)
   const [expired, setExpired] = useState(false)
@@ -207,6 +210,7 @@ function App() {
     let cancelled = false
     fetchQuests(selectedSetId)
       .then(async (data: Quest[]) => {
+        if (!Array.isArray(data)) throw new Error('문제 목록이 아니다')
         // 지난번에 다 끝내지 못한 세션이 있으면 이어 푼다 (docs/specs/spec_resume_set.md). 조회에 실패하면 새로 시작한다.
         const resume = await fetchResume(selectedSetId).catch(() => null)
         if (cancelled) return
@@ -236,8 +240,9 @@ function App() {
           .then((r) => { if (!cancelled && r.limitSec !== null && r.remainingSec !== null) setRun({ limitSec: r.limitSec, deadlineMs: Date.now() + r.remainingSec * 1000 }) })
           .catch(() => { /* 시작 기록에 실패하면 일반 세트처럼 둔다 (시험형이면 서버가 제출을 거부한다) */ })
       })
+      .catch(() => { if (!cancelled) setQuestsError(true) })
     return () => { cancelled = true }
-  }, [selectedSetId])
+  }, [selectedSetId, loadTry])
 
   function handleExpire() { setExpired(true); setSummaryOpen(true) }
 
@@ -249,6 +254,7 @@ function App() {
     setPage('home') // 복습 같은 다른 화면에서 세트를 고를 때도 문제 화면으로 넘어가도록 (page 가 남아 있으면 그 화면이 계속 그려진다)
     setSelectedSetId(id)
     setSummaryOpen(false) // 결과 화면에서 다음 세트로 넘어갈 때 이전 결과 화면을 닫는다 (docs/specs/spec_advanced_sets.md)
+    setQuestsError(false)
     // 이전 세트의 퀘스트로 터미널이 마운트되면 서버가 잘못된 세트로 세션을 만든다. 새 목록이 올 때까지 비운다.
     setQuests([])
     setQuestIndex(0)
@@ -367,6 +373,18 @@ function App() {
           <SoundToggle />
         </div>
       </header>
+      {questsError && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-surface/90 px-6" role="alert">
+          <div className="max-w-sm rounded-2xl border border-outline-variant bg-surface-container-low p-6 text-center">
+            <p className="font-sans text-body-lg font-semibold text-on-surface">문제를 불러오지 못했어요</p>
+            <p className="mt-2 font-sans text-body-md text-on-surface-variant">잠깐 연결이 흔들린 것 같아요. 다시 불러와 볼까요? 푼 기록은 그대로 있어요.</p>
+            <div className="mt-5 flex justify-center gap-2">
+              <button onClick={() => { setQuestsError(false); setLoadTry((n) => n + 1) }} className="rounded-lg bg-info px-4 py-2 font-sans text-body-md font-bold text-white hover:brightness-110">다시 불러오기</button>
+              <button onClick={() => { setQuestsError(false); navigate('home') }} className="rounded-lg border border-outline-variant px-4 py-2 font-sans text-body-md text-on-surface-variant hover:text-on-surface">홈으로</button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* 휴대폰 폭(md 미만)에서는 문제를 위, 터미널을 아래로 쌓는다. 폭 조절 손잡이는 md 이상에서만 쓴다 */}
       <main ref={panesRef} className={!showTerminal ? 'flex flex-1 overflow-hidden' : `flex flex-1 flex-col gap-3 md:flex-row md:gap-0 overflow-hidden bg-surface-container-lowest ${maximized ? 'p-0' : 'p-3'}`}>
         <section

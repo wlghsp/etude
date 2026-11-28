@@ -82,12 +82,15 @@ interface Props {
     onTour?: () => void // 문제 화면 둘러보기를 다시 연다
 }
 
-function gradeErrorMessage(err: unknown): string {
+// terminal: 실습 채점인지(터미널이 있는지). 퀴즈에는 터미널·환경 초기화가 없어 안내가 다르다
+function gradeErrorMessage(err: unknown, terminal: boolean): string {
     const status = err instanceof GradeRequestError ? err.status : null
-    if (status === 401) return '로그인이 만료되었습니다. 다시 로그인해 주세요.'
-    if (status === 403) return '이 환경에서는 채점할 수 없습니다. 환경 초기화 후 다시 시도해 주세요.'
-    if (status === 404) return '퀘스트를 찾을 수 없습니다.'
-    return '채점 요청에 실패했습니다. 잠시 후 다시 시도해 주세요.'
+    if (status === 401) return '로그인 시간이 지났어요. 다시 로그인한 뒤 이 세트를 열면 저장된 문제 다음부터 이어 갈 수 있어요.'
+    if (status === 403) return terminal
+        ? '터미널 연결이 끊긴 것 같아요. 터미널 아래 "다시 연결" 을 누른 뒤 다시 확인해 볼까요?'
+        : '이 세트를 지금은 풀 수 없어요. 홈에서 세트를 다시 열어 주세요.'
+    if (status === 404) return '이 문제를 찾지 못했어요. 세트를 다시 열어 주세요.'
+    return '확인하는 중에 문제가 생겼어요. 잠시 뒤 다시 눌러 주세요. 답은 그대로 남아 있어요.'
 }
 
 // 문제 형식별 조작 도움말 (처음 만날 때 한 번). 실제 조작 방법과 같게 쓴다 (PickQuestions.tsx)
@@ -100,6 +103,12 @@ const TYPE_TIPS: Record<string, string> = {
 
 // 틀렸을 때의 첫 줄. 탓하지 않고 다시 해 볼 마음이 들게 공감하는 말로 쓰고, 틀린 횟수에 따라 돌아가며 보여 준다.
 const FAIL_LINES = ['아깝네요, 거의 다 왔어요', '괜찮아요, 여기서 많이들 헷갈려요', '한 번만 더 해 볼까요?', '천천히 다시 살펴봐요']
+// 맞혔을 때의 한마디. 한 번에 맞혔는지, 여러 번 끝에 맞혔는지, 힌트·풀이의 도움을 받았는지에 맞춰 다르게 칭찬한다
+function successLine(attempts: number, helped: boolean, questIndex: number): string {
+    if (helped) return ['힌트를 활용해서 끝까지 풀었어요', '풀이를 따라 하며 끝까지 해냈어요. 이렇게 익히는 거예요'][questIndex % 2]!
+    if (attempts > 1) return ['포기하지 않고 해냈어요!', '여러 번 해 본 만큼 오래 기억에 남아요'][questIndex % 2]!
+    return ['한 번에 해냈어요! 멋져요', '깔끔해요! 이제 손에 익었어요', '바로 맞혔네요, 감이 좋아요'][questIndex % 3]!
+}
 
 export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour }: Props) {
     const timer = useQuestTimer(sessionId, quest.id)
@@ -253,7 +262,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
         } catch (err) {
             setResult(null)
             if (err instanceof GradeRequestError && err.expired) { onExpire?.(); return }
-            setGradeError(gradeErrorMessage(err))
+            setGradeError(gradeErrorMessage(err, quest.kind === 'terminal'))
         } finally {
             setLoading(false)
             setTab('task') // 채점 중에 탭을 바꿨어도 결과가 보이게
@@ -270,7 +279,9 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
         setResult(null)
     }
 
-    const gradeDisabled = loading || revealing || result === true || (isChoice && selected === null) || (!isChoice && isPick && !pickReady)
+    // 실습은 터미널이 연결되기 전에는 채점할 수 없다 (누르면 오류만 난다)
+    const waitingTerminal = quest.kind === 'terminal' && !containerId
+    const gradeDisabled = loading || revealing || result === true || waitingTerminal || (isChoice && selected === null) || (!isChoice && isPick && !pickReady)
     const gradeButton = (
         <button
             data-tour="grade"
@@ -279,7 +290,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
             className="w-full py-3 rounded-lg bg-info text-white font-sans text-label-caps hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
         >
             <span className="material-symbols-outlined text-[16px]">check_circle</span>
-            {loading ? '채점 중...' : isOrder && !pickReady ? `카드를 모두 놓아 주세요 (${picks.length}/${quest.choices?.length ?? 0})` : isFill && !pickReady ? `빈칸을 모두 채워 주세요 (${picks.filter((p) => p !== null).length}/${picks.length})` : isChoice && selected === null ? '보기를 골라 주세요' : isPick ? '정답 확인' : '채점하기'}
+            {loading ? '채점 중...' : waitingTerminal ? '터미널이 연결되면 채점할 수 있어요' : isOrder && !pickReady ? `카드를 모두 놓아 주세요 (${picks.length}/${quest.choices?.length ?? 0})` : isFill && !pickReady ? `빈칸을 모두 채워 주세요 (${picks.filter((p) => p !== null).length}/${picks.length})` : isChoice && selected === null ? '보기를 골라 주세요' : isPick ? '정답 확인' : '채점하기'}
         </button>
     )
     const prevButton = (
@@ -549,7 +560,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                                     </div>
                                 )}
                                 {(isOrder || isFill) && !exam && failedAttempts >= 2 && !revealed && (
-                                    <p className="mt-2 font-sans text-body-md text-on-surface">어려우면 아래 "정답 보기"로 정답을 보고 따라 맞혀도 돼요.</p>
+                                    <div className="mt-2 flex flex-wrap items-center gap-2"><p className="font-sans text-body-md text-on-surface">어려우면 정답을 채워 보고, 해설을 함께 읽어 봐요.</p><button onClick={() => { void showAnswer() }} disabled={loading || revealing} className="rounded-md bg-warning/20 px-3 py-1 font-sans text-label-caps font-bold text-warning hover:bg-warning/30 disabled:opacity-40">{revealing ? '불러오는 중...' : '정답 보기'}</button></div>
                                 )}
                             </div>
                         </div>
@@ -560,7 +571,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                             <div className="relative flex items-center gap-3 mb-3">
                                 <span className="fx-pop material-symbols-outlined text-success text-[36px]" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
                                 <div>
-                                    <h4 className="font-sans text-body-md font-bold text-success">퀘스트 완료!</h4>
+                                    <h4 className="font-sans text-body-md font-bold text-success">{successLine(failedAttempts + 1, hintUsed || solutionUsed, index)}</h4>
                                     <p className="font-sans text-label-caps text-success/80">
                                         정답입니다{finalSeconds !== null && ` · 걸린 시간 ${formatDuration(finalSeconds)}`}{hintUsed && ' · 힌트로 해결'}{solutionUsed && ' · 풀이를 보고 해결'}
                                     </p>

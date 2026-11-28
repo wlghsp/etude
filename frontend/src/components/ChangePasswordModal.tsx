@@ -31,11 +31,11 @@ export function ChangePasswordModal({ open, onClose }: Props) {
     async function handleSubmit() {
         setError('')
         if (!currentPassword || !newPassword || !confirmPassword) {
-            setError('모든 항목을 입력하세요.')
+            setError('빈 칸을 모두 채워 주세요.')
             return
         }
         if (newPassword !== confirmPassword) {
-            setError('새 비밀번호가 서로 일치하지 않습니다.')
+            setError('새 비밀번호 두 칸이 서로 달라요. 한 번 더 확인해 주세요.')
             return
         }
 
@@ -61,7 +61,13 @@ export function ChangePasswordModal({ open, onClose }: Props) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open])
 
-    if (!open) return null
+    // 변경에 성공하면 창은 닫히고 알림만 남는다. 그래서 알림은 창이 닫혀 있어도 그린다
+    const toastView = toast ? (
+                <div className="fx-pop fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-lg px-4 py-2.5 bg-surface-container border border-success/40 font-sans text-label-caps text-on-surface shadow-lg" role="status">
+            <span className="material-symbols-outlined text-[18px] text-success" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 써 주세요.
+        </div>
+    ) : null
+    if (!open) return toastView
 
     return (
         <>
@@ -119,11 +125,7 @@ export function ChangePasswordModal({ open, onClose }: Props) {
                 </form>
             </div>
 
-            {toast && (
-                <div className="fx-pop fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-lg px-4 py-2.5 bg-surface-container border border-success/40 font-sans text-label-caps text-on-surface shadow-lg" role="status">
-                    <span className="material-symbols-outlined text-[18px] text-success" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>비밀번호가 변경됐습니다.
-                </div>
-            )}
+            {toastView}
         </>
     )
 }

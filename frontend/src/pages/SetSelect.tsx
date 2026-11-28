@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { QuestSet } from "../types";
 import { fetchQuestSets } from "../api/quest";
 import { pickNext, unitComplete } from '../nextSet'
+import { shortTitle } from '../setTitle'
 import { fetchGamification, fetchGoals, fetchProgress, fetchReport, type Gamification, type Goals, type LevelInfo, type Report } from "../api/user";
 import { MvpCelebration } from "../components/MvpCelebration";
 import { MVP_SEEN_KEY, shouldCelebrateMvp, weekKey } from "../mvpCelebration";
@@ -183,7 +184,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                 <div className="flex flex-col md:flex-row md:items-center gap-4 md:gap-6">
                                     <Logo size={48} className="shrink-0" />
                                     <div className="min-w-0 flex-1">
-                                        <p className="font-sans text-label-caps text-on-surface-variant">{homeGreeting({ lastAt: stats.lastAt, streak: stats.streak, completed: stats.completed, lastSetTitle: sets.find((s) => s.id === stats.lastSetId)?.title ?? null, now: new Date() })}{stats.completed === 0 && ' · 막히면 힌트를 열어도 괜찮아요'}</p>
+                                        <p className="font-sans text-label-caps text-on-surface-variant">{homeGreeting({ lastAt: stats.lastAt, streak: stats.streak, completed: stats.completed, lastSetTitle: (() => { const t = sets.find((s) => s.id === stats.lastSetId)?.title; return t ? shortTitle(t) : null })(), now: new Date() })}{stats.completed === 0 && ' · 막히면 힌트를 열어도 괜찮아요'}</p>
                                         <h2 className="mt-1 font-sans text-headline-lg text-on-surface">{heroSet.title}</h2>
                                         <p className="mt-1 font-sans text-label-caps text-on-surface-variant">{setKind(heroSet).icon} {setKind(heroSet).label} · {setKind(heroSet).hint}{heroSet.is_advanced ? ' · ⛰️ 심화' : ''}{setSizeLabel(heroSet) && ` · ⏱ ${setSizeLabel(heroSet)}`}{partialProgress((completedCount[heroSet.id] ?? 0) > 0, inProgress[heroSet.id]) && <span className="text-on-surface"> · {partialProgress(false, inProgress[heroSet.id])!.label}</span>}{(completedCount[heroSet.id] ?? 0) === 0 && firstXpLabel(heroSet) && <span className="text-gold"> · 첫 완료 {firstXpLabel(heroSet)}</span>}</p>
                                         <p className="mt-1 line-clamp-2 font-sans text-body-md text-on-surface-variant">{heroSet.description.split(/(?<=[.。])\s/)[0]}</p>
