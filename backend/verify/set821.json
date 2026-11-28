@@ -1,0 +1,11 @@
+{
+  "setId": 821,
+  "answers": {
+    "1": "cp -r /srv/lab/site /srv/lab/site-backup\nls -R /srv/lab/site-backup\n\n# -r 이 없으면 cp 는 폴더를 복사하지 않고 omitting directory 라고 알려 준다",
+    "2": "mv /srv/lab/inbox/report.txt /srv/lab/archive/\nls /srv/lab/inbox /srv/lab/archive\n\n# 같은 파일시스템 안에서 mv 는 내용을 복사하지 않고 이름(위치)만 바꾼다",
+    "3": "cat /srv/lab/parts/part1.txt /srv/lab/parts/part2.txt /srv/lab/parts/part3.txt > /srv/lab/full.txt\ncat /srv/lab/full.txt\n\n# cat 은 \"이어 붙이다(concatenate)\" 에서 온 이름이다",
+    "4": "ls -R /srv/lab/project > /tmp/tree.txt\ncat /tmp/tree.txt\n\n# -R 은 Recursive. 폴더마다 \"경로:\" 제목줄이 붙고 그 아래에 안의 이름이 나온다",
+    "5": "ls -t /srv/lab/notes\nls -t /srv/lab/notes | head -n 1 > /tmp/latest.txt\ncat /tmp/latest.txt\n\n# -t 는 수정 시각이 최근인 것부터 보여 준다. 이름순이나 크기순과 결과가 다를 수 있다",
+    "6": "echo 'first day' > ~/todo.txt\ncat ~/todo.txt\n\n# ~ 는 쉘이 홈 디렉터리 경로(여기서는 $HOME)로 바꿔 준다"
+  }
+}
