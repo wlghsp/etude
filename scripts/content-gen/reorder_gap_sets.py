@@ -280,6 +280,11 @@ UNIT_ORDER.update({
     60: [6, 20, 107, 33, 19, 224, 336, 342, 824],
 })
 
+# 네트워크 분야 첫 실습 826 을 첫 퀴즈 379 바로 뒤, 서브넷 계산 567 앞에 (2026-11-29)
+UNIT_ORDER.update({
+    47: [379, 826, 567, 590, 568, 573, 378, 408, 409, 396, 405, 570, 397, 404, 571, 572, 588, 569, 566, 589, 591],
+})
+
 def q(sql):
     r = subprocess.run(['docker', 'exec', 'etude-db', 'mariadb', '-h127.0.0.1', '-uroot', '-proot', '-N', '--raw', '-e', sql, 'etude'],
                        capture_output=True, text=True)
