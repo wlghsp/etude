@@ -63,7 +63,7 @@ b.nt('메모의 단어 수 세기',
 # 4
 b.nt('경로에서 폴더 부분만 뽑기',
      '/srv/lab/paths.txt 의 첫 줄에 적힌 파일 경로에서 파일 이름은 빼고 폴더 경로만 /tmp/answer4.txt 에 적으세요.',
-     '경로를 폴더 부분과 파일 이름 부분으로 나눠 주는 명령이 둘 있습니다. 폴더 쪽을 돌려주는 것을 찾아보세요. 첫 줄은 head -n 1 로 꺼낼 수 있습니다.',
+     '경로를 나눠 주는 명령이 둘 있어요. dirname 은 폴더 부분을, basename 은 파일 이름 부분을 돌려줍니다(예: dirname /a/b/c.txt → /a/b). 첫 줄은 head -n 1 로 꺼낼 수 있습니다.',
      "dirname \"$(head -n 1 /srv/lab/paths.txt)\" > /tmp/answer4.txt\ncat /tmp/answer4.txt\n\n# dirname 은 폴더 부분, basename 은 파일 이름 부분만 돌려준다",
      PATHS, [chk('결과 파일이 있다', '[ -s /tmp/answer4.txt ]'),
              chk('폴더 경로만 정확히 적혀 있다', '[ "$(cat /tmp/answer4.txt)" = "$(dirname "$(head -n 1 /srv/lab/paths.txt)")" ]')])
