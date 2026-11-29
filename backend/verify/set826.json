@@ -1,0 +1,11 @@
+{
+  "setId": 826,
+  "answers": {
+    "1": "ip -br a\nhostname -I > /tmp/myip.txt\ncat /tmp/myip.txt\n\n# ip -br a 는 인터페이스별 상태와 주소를 한 줄씩 보여 준다. eth0 가 이 컨테이너의 외부용 주소, lo 는 자기 자신(127.0.0.1)이다",
+    "2": "ip route\nip route | grep default | cut -d' ' -f3 > /tmp/gw.txt\ncat /tmp/gw.txt\n\n# 눈으로 읽은 주소를 echo 172.17.0.1 > /tmp/gw.txt 처럼 적어도 같다 (주소는 컨테이너마다 다를 수 있다)\n# default via 172.17.0.1 dev eth0 에서 세 번째 칸이 게이트웨이다. cut -d' ' 는 구분자를 공백으로, -f3 은 3번째 칸",
+    "3": "getent hosts db.lab\ngetent hosts db.lab | cut -d' ' -f1 > /tmp/dbip.txt\ncat /tmp/dbip.txt\n\n# DNS 서버에 묻기 전에 /etc/hosts 를 먼저 본다. 그래서 이 파일에 적으면 어떤 이름이든 원하는 주소로 보낼 수 있다",
+    "4": "ping -c 3 127.0.0.1 > /tmp/ping.txt\ncat /tmp/ping.txt\n\n# -c 는 count. 마지막 줄 부근의 \"0% packet loss\" 는 유실 없이 모두 응답했다는 뜻이다",
+    "5": "ss -ltn\nss -ltn | grep :93 > /tmp/port.txt\ncat /tmp/port.txt\n\n# -l 기다리는 것만, -t TCP, -n 숫자로. 주소:포트 칸에서 127.0.0.1:9355 의 뒷부분이 포트 번호다",
+    "6": "curl -s http://127.0.0.1:8082 > /tmp/reply.txt\ncat /tmp/reply.txt\n\n# 서버를 직접 띄운 게 아니라 이미 떠 있는 서버(포트 8082)에 접속하는 것이다. 응답 내용은 매번 달라진다"
+  }
+}
