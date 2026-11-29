@@ -12,7 +12,7 @@ vi.mock('../services/quest.js', async (importOriginal) => ({
     gradeQuest: vi.fn(),
     canAccessQuestSet: vi.fn(async () => true),
     getChoiceQuest: vi.fn(),
-    getQuests: vi.fn(async () => [{ id: 1, kind: 'terminal', solution: 'ls' }]),
+    getQuests: vi.fn(async () => [{ id: 1, kind: 'terminal', solution: 'ls', first_seen: [{ term: 'ls', text: '목록을 보여 줘요' }] }]),
 }))
 vi.mock('../services/answer-reveal.js', () => ({ failedAttempts: vi.fn(async () => 2), isTimedSet: vi.fn(async () => false), sessionCompleted: vi.fn(async () => false) }))
 vi.mock('../services/set-run.js', () => ({ checkRun: vi.fn(async () => ({ ok: true })), startRun: vi.fn() }))
@@ -220,5 +220,15 @@ describe('GET /quest-sets/:id/quests 의 풀이', () => {
         const timed = await app.inject({ method: 'GET', url: '/quest-sets/11/quests', headers: { authorization: `Bearer ${tokenFor(7)}` } })
         expect(timed.json()[0].solution).toBeNull()
         expect(timed.json()[0].timed).toBe(true)
+    })
+
+    it('처음 나오는 명령 안내는 일반 세트에만 보내고 시험형 세트에는 빈 배열로 보낸다', async () => {
+        vi.mocked(isTimedSet).mockResolvedValueOnce(false)
+        const normal = await app.inject({ method: 'GET', url: '/quest-sets/11/quests', headers: { authorization: `Bearer ${tokenFor(7)}` } })
+        expect(normal.json()[0].first_seen).toEqual([{ term: 'ls', text: '목록을 보여 줘요' }])
+
+        vi.mocked(isTimedSet).mockResolvedValueOnce(true)
+        const timed = await app.inject({ method: 'GET', url: '/quest-sets/11/quests', headers: { authorization: `Bearer ${tokenFor(7)}` } })
+        expect(timed.json()[0].first_seen).toEqual([])
     })
 })

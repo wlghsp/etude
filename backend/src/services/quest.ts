@@ -3,6 +3,7 @@ import { XP_PER_QUEST } from './xp.js'
 import { db } from '../db.js'
 import type { Quest, QuestSet } from '../types.js'
 import { visibleSet } from './visibility.js'
+import { firstSeenFor } from './first-seen.js'
 
 export async function execCheck(container: Docker.Container, cmd: string[], timeoutMs = 15000): Promise<boolean> {
   const exec = await container.exec({ Cmd: cmd })
@@ -99,6 +100,7 @@ export async function getQuests(questSetId: number): Promise<Quest[]> {
     'SELECT id, title, description, hint, solution, setup_cmd, kind, choices, template, docs, checks FROM quest WHERE quest_set_id = ? ORDER BY order_index',
     [questSetId]
   )
+  const firstSeen = await firstSeenFor(questSetId) // 처음 나오는 명령 안내 (docs/specs/spec_first_seen_terms.md)
   return (rows as any[]).map(({ checks, docs, ...r }) => ({
     ...r,
     setup_cmd: r.setup_cmd ? JSON.parse(r.setup_cmd) : null,
@@ -107,6 +109,7 @@ export async function getQuests(questSetId: number): Promise<Quest[]> {
     choices: r.choices ? (typeof r.choices === 'string' ? JSON.parse(r.choices) : r.choices) : null,
     // 조건의 이름만 내보낸다. 채점 명령(cmd)은 학습자에게 보내지 않는다.
     check_labels: parseChecks(checks)?.map((c) => c.label) ?? null,
+    first_seen: firstSeen.get(r.id) ?? [],
   })) as Quest[]
 }
 

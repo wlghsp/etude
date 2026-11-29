@@ -430,6 +430,20 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         <Description text={resolve(quest.description)} />
                     </div>
 
+                    {!exam && quest.first_seen && quest.first_seen.length > 0 && (
+                        <div className="rounded-xl border border-info/30 bg-info/5 px-4 py-3" aria-label="이번에 처음 나오는 것">
+                            <p className="font-sans text-label-caps text-info mb-2">🆕 이번에 처음 나오는 것</p>
+                            <ul className="space-y-1.5">
+                                {quest.first_seen.map((f) => (
+                                    <li key={f.term} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                                        <code className="font-mono text-body-md text-on-surface">{f.term}</code>
+                                        <span className="font-sans text-body-md text-on-surface-variant">{f.text}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+
                     {isChoice && quest.choices && (
                         <div role="radiogroup" aria-label="선택지" className="space-y-2">
                             {quest.choices.map((choice, i) => {

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('../db.js', () => ({ db: { query: vi.fn() } }))
+// 처음 나오는 명령 안내는 따로 테스트한다 (first-seen.test.ts). 여기서는 문제 조회만 본다.
+vi.mock('./first-seen.js', () => ({ firstSeenFor: vi.fn(async () => new Map()) }))
 import { db } from '../db.js'
 import { getQuests, getChoiceQuest, judgeAnswer, type ChoiceQuest } from './quest.js'
 

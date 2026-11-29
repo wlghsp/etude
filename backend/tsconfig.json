@@ -37,6 +37,7 @@
     "isolatedModules": true,
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
+    "resolveJsonModule": true,
     "skipLibCheck": true,
   },
   "exclude": ["node_modules", "dist", "src/**/*.test.ts"]

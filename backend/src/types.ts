@@ -24,4 +24,6 @@ export interface Quest {
   choices: string[] | null
   // 조건별 채점 결과를 보여 줄 조건의 이름들 (없으면 null)
   check_labels: string[] | null
+  // 실습 문제에서 학습 순서상 처음 나오는 명령과 한 줄 뜻 (docs/specs/spec_first_seen_terms.md)
+  first_seen: Array<{ term: string; text: string }>
 }

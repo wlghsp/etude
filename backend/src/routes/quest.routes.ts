@@ -23,9 +23,9 @@ export const questRoutes: FastifyPluginAsync = async (app) => {
         const allowed = await canAccessQuestSet(req.user.userId, req.user.role, questSetId)
         if (!allowed) return reply.code(403).send({ error: '이 세트에 접근할 권한이 없습니다.'})
         const quests = await getQuests(questSetId)
-        // 시험형 세트는 풀이를 보내지 않는다 (화면이 시험형인지 알기 전에도 풀이가 새지 않게)
+        // 시험형 세트는 풀이와 처음 나오는 명령 안내를 보내지 않는다 (화면이 시험형인지 알기 전에도 풀이가 새지 않게)
         // timed: 화면이 시작 응답을 받기 전에도 시험형임을 알게 해 정답 보기·풀이 권유를 숨긴다
-        return (await isTimedSet(questSetId)) ? quests.map((q) => ({ ...q, solution: null, timed: true })) : quests
+        return (await isTimedSet(questSetId)) ? quests.map((q) => ({ ...q, solution: null, first_seen: [], timed: true })) : quests
     })
 
     // 세트 이어 풀기 (docs/specs/spec_resume_set.md): 이 사람이 이어 풀 수 있는 세션과 푼 문제. 정답·해설은 담지 않는다.
