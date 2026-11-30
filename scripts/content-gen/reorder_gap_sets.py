@@ -288,6 +288,10 @@ UNIT_ORDER.update({
 UNIT_ORDER.update({
     12: [138, 315, 52, 143, 316, 149, 317, 200, 328, 96, 656, 673, 696, 716, 736],
 })
+# k8s 기초 단원도 퀴즈 8세트 뒤에야 첫 실습이 나왔다. 가장 쉬운 823 을 첫 퀴즈 짝 뒤, 798 을 YAML·상태 읽기 짝 뒤로 (2026-11-30)
+UNIT_ORDER.update({
+    6: [128, 287, 823, 130, 288, 798, 41, 78, 46, 79],
+})
 
 def q(sql):
     r = subprocess.run(['docker', 'exec', 'etude-db', 'mariadb', '-h127.0.0.1', '-uroot', '-proot', '-N', '--raw', '-e', sql, 'etude'],
