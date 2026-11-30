@@ -31,3 +31,9 @@ export async function changePassword(currentPassword: string, newPassword: strin
     throw new Error(data.error)
   }
 }
+// 처음 받은 비밀번호를 본인이 바꿨는지 (안내 띠 표시용)
+export async function fetchPasswordStatus() {
+  const res = await fetch(`${BASE}/me/password-status`, { headers: authHeaders() })
+  if (!res.ok) throw new Error('password status failed')
+  return res.json() as Promise<{ changed: boolean }>
+}

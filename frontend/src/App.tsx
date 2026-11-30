@@ -14,9 +14,10 @@ import { Review } from './pages/Review'
 import { Admin } from './pages/Admin'
 import type { Quest } from './types'
 import { fetchQuests, fetchResume, completeSet, startSet, type CompletionXp } from './api/quest'
-import { fetchMe, token } from './api/auth'
+import { fetchMe, fetchPasswordStatus, token } from './api/auth'
 import { Login } from './pages/Login'
 import { ChangePasswordModal } from './components/ChangePasswordModal'
+import { PasswordNudge } from './components/PasswordNudge'
 import { ConfirmModal } from './components/ConfirmModal'
 import { waitHint } from './waitHint'
 import { QuestTour, TOUR_DONE_KEY } from './components/QuestTour'
@@ -132,6 +133,12 @@ function App() {
   const [terminalStatus, setTerminalStatus] = useState<TerminalStatus>('connecting')
   const [changePasswordOpen, setChangePasswordOpen] = useState(false)
   const openChangePassword = () => setChangePasswordOpen(true)
+  // 처음 받은 비밀번호를 안 바꿨으면 홈에 안내 띠를 띄운다. "나중에"는 이 탭을 닫을 때까지 유지한다.
+  const [passwordChanged, setPasswordChanged] = useState(true)
+  const [nudgeLater, setNudgeLater] = useState(() => { try { return sessionStorage.getItem('password-nudge-later') === '1' } catch { return false } })
+  const refreshPasswordStatus = () => { fetchPasswordStatus().then((r) => setPasswordChanged(r.changed)).catch(() => {}) }
+  const closeChangePassword = () => { setChangePasswordOpen(false); refreshPasswordStatus() }
+  const laterPasswordNudge = () => { setNudgeLater(true); try { sessionStorage.setItem('password-nudge-later', '1') } catch { /* 저장 못 해도 이번 화면에서는 닫힌다 */ } }
 
   // 화면 이동을 브라우저 기록에 남긴다 (뒤로가기가 앱을 떠나지 않고 앱 안의 이전 화면으로 가게).
   // 이 앱은 URL 대신 상태로 화면을 바꾸므로, 이동할 때마다 pushState 하고 popstate 에서 상태를 맞춘다.
@@ -195,6 +202,9 @@ function App() {
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
+
+  const userId = user?.id
+  useEffect(() => { if (userId) refreshPasswordStatus() }, [userId])
 
   useEffect(() => {
     fetchMe()
@@ -284,27 +294,27 @@ function App() {
   if (page === 'progress') return <>
     <Progress onBack={() => navigate('home')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="progress" />
-    <ChangePasswordModal open={changePasswordOpen} onClose={() => setChangePasswordOpen(false)} />
+    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
   </>
   if (page === 'leaderboard') return <>
     <Leaderboard onBack={() => navigate('home')} onProgress={() => navigate('progress')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userId={user.id} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="leaderboard" />
-    <ChangePasswordModal open={changePasswordOpen} onClose={() => setChangePasswordOpen(false)} />
+    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
   </>
   if (page === 'review') return <>
     <Review onHome={() => navigate('home')} onSelect={handleSetSelect} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="review" />
-    <ChangePasswordModal open={changePasswordOpen} onClose={() => setChangePasswordOpen(false)} />
+    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
   </>
   if (page === 'hall') return <>
     <Hall onHome={() => navigate('home')} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onReview={() => navigate('review')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="hall" />
-    <ChangePasswordModal open={changePasswordOpen} onClose={() => setChangePasswordOpen(false)} />
+    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
   </>
   if (page === 'feed') return <>
     <Feed onHome={() => navigate('home')} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="feed" />
-    <ChangePasswordModal open={changePasswordOpen} onClose={() => setChangePasswordOpen(false)} />
+    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
   </>
   if (page === 'admin') {
     if (user.role !== 'admin') { setPage('home'); return null }
@@ -321,7 +331,7 @@ function App() {
         userRole={user.role}
       />
       <FeedbackButton page="admin" />
-      <ChangePasswordModal open={changePasswordOpen} onClose={() => setChangePasswordOpen(false)} />
+      <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
     </>
   }
 
@@ -340,7 +350,8 @@ function App() {
           userRole={user.role}
       />
       <FeedbackButton page="home" />
-      <ChangePasswordModal open={changePasswordOpen} onClose={() => setChangePasswordOpen(false)} />
+      {!passwordChanged && !nudgeLater && !changePasswordOpen && <PasswordNudge onChange={openChangePassword} onLater={laterPasswordNudge} />}
+      <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
     </>
   }
 

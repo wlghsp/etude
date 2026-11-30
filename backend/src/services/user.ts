@@ -39,3 +39,10 @@ export async function changeOwnPassword(userId: string, currentPassword: string,
 
 
 
+
+
+// 처음 받은 비밀번호를 본인이 바꿨는지 (안내 띠 표시용)
+export async function hasChangedOwnPassword(userId: string): Promise<boolean> {
+  const [rows] = await db.query('SELECT password_changed_at FROM user WHERE id = ?', [userId]) as any[]
+  return rows[0]?.password_changed_at != null
+}
