@@ -6,7 +6,7 @@ import { useQuestTimer, formatClock, formatDuration } from './useQuestTimer'
 import { useCountdown } from './useCountdown'
 import type { QuestRecord } from './SetComplete'
 import { ConfirmModal } from './ConfirmModal'
-import { markSoundAsked, playFail, playMilestone, playSuccess, setSoundEnabled, soundAsked, soundEnabled } from '../sound'
+import { enableSound, markSoundAsked, playFail, playGentle, playHint, playSuccess, playTick, soundAsked, soundEnabled } from '../sound'
 import { gradeMilestones, STEP_SIZE } from './milestones'
 import { FillQuestion, OrderQuestion } from './PickQuestions'
 import type { GradeOrigin } from '../gradeOrigin'
@@ -78,6 +78,7 @@ interface Props {
     // 시간 제한 세트(시험형): 서버가 알려 준 제한과 마감 시각. 없으면 일반 세트. 마감되면 onExpire 를 부른다.
     run?: { limitSec: number; deadlineMs: number } | null
     onExpire?: () => void
+    hidden?: boolean // 터미널 전체보기로 이 패널이 가려져 있는지 (가려진 동안에는 효과음 안내를 본 것으로 치지 않는다)
     combo?: number // 이 문제 전까지 한 번에 맞힌 연속 수 (위 막대의 콤보와 같은 값)
     onTour?: () => void // 문제 화면 둘러보기를 다시 연다
 }
@@ -110,11 +111,16 @@ function successLine(attempts: number, helped: boolean, questIndex: number): str
     return ['한 번에 해냈어요! 멋져요', '깔끔해요! 이제 손에 익었어요', '바로 맞혔네요, 감이 좋아요'][questIndex % 3]!
 }
 
-export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour }: Props) {
+export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour, hidden = false }: Props) {
     const timer = useQuestTimer(sessionId, quest.id)
     const left = useCountdown(run ? run.deadlineMs : null)
     const exam = run !== null || quest.timed === true // 시작 응답 전에도 서버가 붙인 표시로 시험형을 안다
     useEffect(() => { if (exam && left === 0) onExpire?.() }, [exam, left, onExpire])
+    // 시험형 마지막 10초는 1초마다 조용히 째깍
+    useEffect(() => { if (exam && run && left !== null && left > 0 && left <= 10) playTick(run.deadlineMs, left) }, [exam, run, left])
+    // 다른 문제로 넘어간 뒤 늦게 온 채점 응답은 소리를 내지 않는다 (이 화면은 문제마다 새로 만들어진다)
+    const alive = useRef(true)
+    useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
     const [finalSeconds, setFinalSeconds] = useState<number | null>(null)
     // 틀린 횟수는 이 세션·문제로 기억한다 (문제를 떠났다 와도 단계별 권유가 이어지게)
     const failKey = `etude.failed.${sessionId}.${quest.id}`
@@ -130,7 +136,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     const hasHint = Boolean(quest.hint?.trim())
 
     const openTab = (next: 'task' | 'hint' | 'solution') => {
-        if (next === 'hint' && hasHint) setHintUsed(true)
+        if (next === 'hint' && hasHint) { setHintUsed(true); if (tab !== 'hint') playHint() }
         if (next === 'solution' && !solutionUsed) { setSolutionConfirmOpen(true); return }
         setTab(next)
     }
@@ -193,16 +199,18 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     const [modelOpen, setModelOpen] = useState(false)
     // 처음 정답을 맞혔을 때 효과음을 켜 볼지 한 번만 묻는다 (기본은 꺼짐)
     const [soundOffer, setSoundOffer] = useState(false)
-    const offerSoundOnce = () => { if (!soundEnabled() && !soundAsked()) setSoundOffer(true) }
+    const offerSoundOnce = () => { if (alive.current && !soundEnabled() && !soundAsked()) setSoundOffer(true) }
+    useEffect(() => { if (soundOffer && !hidden) markSoundAsked() }, [soundOffer, hidden]) // 실제로 보인 순간 물어본 것으로 친다 (가려져 있었다면 다시 보일 때)
     const [result, setResult] = useState<boolean | null>(null)
     // 정답과 함께 알릴 단계 완료·연속 정답 (없으면 null)
     const [milestone, setMilestone] = useState<{ stepDone: number | null; combo: number | null } | null>(null)
     const celebrate = (attempts: number) => {
         const m = gradeMilestones({ index, total, completedBefore: completedIndices, attempts, comboBefore: combo })
         setMilestone(m)
-        playSuccess()
-        if (m.stepDone !== null || m.combo !== null) playMilestone()
+        if (alive.current) playSuccess(attempts === 1 ? combo + 1 : 0, m.stepDone !== null || m.combo !== null)
     }
+    // 오답: 세 번째부터는 괜찮다는 부드러운 소리 (힌트를 권하는 안내가 함께 보인다)
+    const missed = () => { if (alive.current) { if (failedAttempts + 1 >= 3) playGentle(); else playFail() } }
     const [loading, setLoading] = useState(false)
     const [gradeError, setGradeError] = useState<string | null>(null)
     // 조건별 채점 결과 (조건 목록이 있는 문제만). 아직 채점하지 않았으면 null, 있으면 조건 순서대로 통과 여부
@@ -231,7 +239,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                 const data = await answerChoice(setId, { questId: quest.id, sessionId, ...(isChoice ? { choiceIndex: selected! } : { answer: picks as number[] }), elapsedSec: timer.getSeconds(), hintUsed })
                 setResult(data.passed)
                 setPickResults(data.results ?? null)
-                if (data.passed) celebrate(failedAttempts + 1); else playFail()
+                if (data.passed) celebrate(failedAttempts + 1); else missed()
                 if (data.passed) {
                     offerSoundOnce()
                     setExplanation(data.explanation ?? null)
@@ -250,7 +258,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
             const data = await gradeQuest(containerId, quest.id, sessionId, timer.getSeconds(), hintUsed, solutionUsed)
             setResult(data.passed)
             setCheckResults(Array.isArray(data.checks) ? data.checks.map((c: { passed: boolean }) => c.passed) : null)
-            if (data.passed) celebrate(failedAttempts + 1); else playFail()
+            if (data.passed) celebrate(failedAttempts + 1); else missed()
             if (data.passed) {
                 offerSoundOnce()
                 const seconds = timer.finish()
@@ -583,7 +591,14 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         <div className="fx-glow-success relative overflow-hidden rounded-xl border border-success/40 bg-success/10 p-4 border-l-4 border-l-success">
                             <Confetti />
                             <div className="relative flex items-center gap-3 mb-3">
-                                <span className="fx-pop material-symbols-outlined text-success text-[36px]" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
+                                {/* 정답 표시: 원이 그려지고 체크가 그어진다. 단계 완료·연속 정답이면 빛 고리가 퍼진다 */}
+                                <span className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center text-success">
+                                    {milestone && (milestone.stepDone !== null || milestone.combo !== null) && <span className="fx-burst absolute inset-0 rounded-full" aria-hidden="true" />}
+                                    <svg viewBox="0 0 36 36" className="fx-pop h-9 w-9" aria-label="정답" role="img">
+                                        <circle className="fx-draw-ring" cx="18" cy="18" r="16" fill="currentColor" fillOpacity="0.15" stroke="currentColor" strokeWidth="2.5" />
+                                        <path className="fx-draw-check" d="M10.5 18.5l5 5L26 13" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                                    </svg>
+                                </span>
                                 <div>
                                     <h4 className="font-sans text-body-md font-bold text-success">{successLine(failedAttempts + 1, hintUsed || solutionUsed, index)}</h4>
                                     <p className="font-sans text-label-caps text-success/80">
@@ -600,7 +615,8 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                                     )}
                                     {milestone.combo !== null && (
                                         <span className="fx-pop inline-flex items-center gap-1.5 rounded-2xl border border-gold/50 bg-gradient-to-r from-gold/20 to-warning/10 px-3 py-1 font-sans text-label-caps font-bold text-gold" style={{ animationDelay: '0.15s' }}>
-                                            🔥 {milestone.combo}문제 연속 한 번에 정답!
+                                            <span className={milestone.combo >= 10 ? 'fx-flame fx-flame-big' : 'fx-flame'} aria-hidden="true">🔥</span>
+                                            <span className={milestone.combo >= 10 ? 'fx-shine-text' : undefined}>{milestone.combo}문제 연속 한 번에 정답!</span>
                                         </span>
                                     )}
                                 </div>
@@ -609,7 +625,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                                 <div className="relative mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-success/30 bg-surface-container px-3 py-2">
                                     <span className="material-symbols-outlined text-gold text-[20px]">volume_up</span>
                                     <p className="flex-1 min-w-[12rem] font-sans text-body-md text-on-surface">정답 효과음(띠링!)이 있어요. 켜 볼까요? 위쪽 스피커 버튼으로 언제든 끌 수 있어요.</p>
-                                    <button onClick={() => { setSoundEnabled(true); playSuccess(); markSoundAsked(); setSoundOffer(false) }} className="rounded-md bg-success text-on-primary px-3 py-1 font-sans text-label-caps font-bold hover:brightness-110">켜기</button>
+                                    <button onClick={() => { enableSound(); setSoundOffer(false) }} className="rounded-md bg-success text-on-primary px-3 py-1 font-sans text-label-caps font-bold hover:brightness-110">켜기</button>
                                     <button onClick={() => { markSoundAsked(); setSoundOffer(false) }} className="rounded-md border border-outline-variant px-3 py-1 font-sans text-label-caps text-on-surface-variant hover:bg-surface-container-high">괜찮아요</button>
                                 </div>
                             )}

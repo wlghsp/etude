@@ -18,6 +18,7 @@ import { fetchMe, fetchPasswordStatus, token } from './api/auth'
 import { Login } from './pages/Login'
 import { ChangePasswordModal } from './components/ChangePasswordModal'
 import { PasswordNudge } from './components/PasswordNudge'
+import { playReady } from './sound'
 import { ConfirmModal } from './components/ConfirmModal'
 import { waitHint } from './waitHint'
 import { QuestTour, TOUR_DONE_KEY } from './components/QuestTour'
@@ -47,6 +48,9 @@ function PaneToggle({ active, onClick }: { active: boolean; onClick: () => void 
     </button>
   )
 }
+
+// 실습 환경을 이보다 오래 기다렸을 때만 준비 완료 소리를 낸다
+const READY_SOUND_AFTER_MS = 1500
 
 function App() {
   const [selectedSetId, setSelectedSetId] = useState<number | null>(null)
@@ -131,6 +135,7 @@ function App() {
   const [resetKey, setResetKey] = useState(0)
   const termFont = useTerminalFontSize()
   const [terminalStatus, setTerminalStatus] = useState<TerminalStatus>('connecting')
+  const connectingSince = useRef<number | null>(null) // Terminal 이 연결을 시작할 때 connecting 을 먼저 알린다
   const [changePasswordOpen, setChangePasswordOpen] = useState(false)
   const openChangePassword = () => setChangePasswordOpen(true)
   // 처음 받은 비밀번호를 안 바꿨으면 홈에 안내 띠를 띄운다. "나중에"는 이 탭을 닫을 때까지 유지한다.
@@ -437,6 +442,7 @@ function App() {
             <QuestPanel
               onTour={() => setTourOpen(true)}
               key={quest.id}
+              hidden={maximized === 'terminal'}
               quest={quest}
               setId={selectedSetId}
               containerId={containerId}
@@ -500,6 +506,10 @@ function App() {
                   waitHint={waitHint(sandboxType)}
                   onRetry={() => setResetKey(k => k + 1)}
                   onStatus={(status) => {
+                    // 실습 환경을 기다린 끝에 연결되면 짧은 준비 완료 소리 (금방 붙은 연결은 조용히)
+                    if (status === 'connecting') connectingSince.current = Date.now()
+                    if (status === 'connected' && connectingSince.current !== null && Date.now() - connectingSince.current > READY_SOUND_AFTER_MS) playReady()
+                    if (status !== 'connecting') connectingSince.current = null
                     setTerminalStatus(status)
                     if (status === 'ended') setConn({ key: termKey, id: '' })
                   }}
