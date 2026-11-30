@@ -76,6 +76,22 @@ describe('extractTerms: 풀이에서 명령과 옵션 뽑기', () => {
     expect(extractTerms('docker run --network lab --ip 192.0.2.10 --name demo alpine', none)).toEqual(['docker run', 'docker run --network', 'docker run --ip', 'docker run --name'])
   })
 
+  it('nohup·setsid·runuser·timeout·nice 같은 감싸는 명령 뒤의 명령도 명령으로 본다 (2026-11-30)', () => {
+    expect(extractTerms('nohup nc -l -p 9090 >/dev/null 2>&1 &', none)).toEqual(['nohup', 'nc', 'nc -l', 'nc -p'])
+    expect(extractTerms('nohup mysqld_safe --skip-grant-tables &', none)).toEqual(['nohup', 'mysqld_safe', 'mysqld_safe --skip-grant-tables'])
+    expect(extractTerms('setsid setpriv --reuid=svc --clear-groups sh /srv/w.sh', none)).toEqual(['setsid', 'setpriv', 'setpriv --reuid', 'setpriv --clear-groups', 'sh'])
+    expect(extractTerms('runuser -u kim -- rm -f x', none)).toEqual(['runuser', 'runuser -u', 'rm', 'rm -f'])
+    expect(extractTerms('timeout -s KILL 5 sleep 10 ; nice -n 10 tar -czf a b', none)).toEqual(['timeout', 'timeout -s', 'sleep', 'nice', 'nice -n', 'tar', 'tar -c', 'tar -z', 'tar -f'])
+  })
+
+  it('붙여 쓴 옵션 값은 글자로 나누지 않고, 스크립트 뒤 인자는 옵션으로 보지 않는다 (2026-11-30)', () => {
+    expect(extractTerms('mariadb -uappuser -pAppPass1 -N -e x', none)).toEqual(['mariadb', 'mariadb -u', 'mariadb -p', 'mariadb -N', 'mariadb -e'])
+    expect(extractTerms('git merge -Xignore-space-change feature --no-edit', none)).toEqual(['git merge', 'git merge -X', 'git merge --no-edit'])
+    expect(extractTerms('bash /srv/lab/count.sh --force /srv/a.log ; bash -ic x', none)).toEqual(['bash', 'bash -i', 'bash -c'])
+    expect(extractTerms('docker compose exec -w /app web sh -c x', none)).toEqual(['docker compose exec', 'docker compose exec -w'])
+    expect(extractTerms('docker context inspect -f x remote', none)).toEqual(['docker context inspect', 'docker context inspect -f'])
+  })
+
   it('변수 대입·sudo·셸 문법은 건너뛴다', () => {
     expect(extractTerms('p=$(kubectl get pods -o name | head -1)\nfor i in 1 2; do sudo tail -n 3 f; done\nif [ -s f ]; then wc -l f; fi', none))
       .toEqual(['kubectl get', 'kubectl get -o', 'head', 'tail', 'tail -n', 'wc', 'wc -l'])

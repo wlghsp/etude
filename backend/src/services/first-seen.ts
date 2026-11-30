@@ -20,11 +20,11 @@ const SYNTAX = new Set(['for', 'case', 'esac', 'in', 'done', 'fi', 'function', '
 // 붙여 쓴 옵션이 한 덩어리로 뜻을 갖는 명령 (rpm -qf 의 f 는 혼자 쓰면 뜻이 다르다). 나누지 않는다.
 const KEEP_COMBINED = new Set(['rpm'])
 // 셋째 낱말까지가 명령 이름인 것 (예: docker image prune, kubectl rollout status)
-const TWO_LEVEL = new Set(['docker image', 'docker container', 'docker network', 'docker volume', 'docker system', 'docker compose', 'docker builder', 'docker buildx', 'kubectl rollout', 'kubectl config', 'kubectl auth', 'git stash', 'git remote', 'git worktree', 'git submodule', 'helm repo'])
+const TWO_LEVEL = new Set(['docker image', 'docker container', 'docker network', 'docker volume', 'docker system', 'docker compose', 'docker builder', 'docker buildx', 'docker context', 'kubectl rollout', 'kubectl config', 'kubectl auth', 'git stash', 'git remote', 'git worktree', 'git submodule', 'helm repo'])
 // 하위 명령 앞에 오는, 값을 받는 옵션 (예: git -C 폴더 log, kubectl -n 이름공간 get)
 const GLOBAL_VALUE: Record<string, string[]> = { git: ['-C', '-c'], kubectl: ['-n', '--namespace', '--context', '--kubeconfig'], docker: ['-H', '--context'], helm: ['-n', '--namespace'] }
 // 이미지·컨테이너 이름 뒤는 컨테이너 안에서 돌 명령이라 옵션을 더 읽지 않는 것
-const INNER_COMMAND = new Set(['docker run', 'docker exec', 'docker create', 'docker container run', 'docker container exec'])
+const INNER_COMMAND = new Set(['docker run', 'docker exec', 'docker create', 'docker container run', 'docker container exec', 'docker compose exec', 'docker compose run'])
 // docker run·exec 에서 다음 낱말을 값으로 받는 옵션 (값 다음의 첫 낱말이 이미지·컨테이너 이름)
 const DOCKER_VALUE = new Set(['-e', '--env', '-v', '--volume', '-p', '--publish', '--name', '-w', '--workdir', '-u', '--user', '--network', '--net', '--network-alias', '--entrypoint', '-l', '--label', '--mount', '-m', '--memory', '--memory-swap', '--cpus', '--cpu-shares', '--cpuset-cpus', '--restart', '-h', '--hostname', '--add-host', '--env-file', '--platform', '--pull', '--log-driver', '--log-opt', '--ulimit', '--cap-add', '--cap-drop', '--device', '--tmpfs', '--security-opt', '--pid', '--ipc', '--health-cmd', '--health-interval', '--health-retries', '--health-timeout', '--health-start-period', '--stop-signal', '--stop-timeout', '--pids-limit', '--dns', '--expose', '--link', '--shm-size', '--sysctl', '--volumes-from', '--runtime', '--userns', '--group-add', '--label-file', '--oom-score-adj', '--blkio-weight', '--device-read-bps', '--device-write-bps', '--uts', '--cgroupns', '--cgroup-parent', '--detach-keys', '--ip', '--ip6', '--cidfile', '--mac-address', '--cpu-quota', '--cpu-period', '--memory-reservation', '--isolation'])
 // docker compose 하위 명령 앞에서 값을 받는 옵션
@@ -40,6 +40,23 @@ const VALUE_OPTS: Record<string, string[]> = {
   sed: ['-e', '-f'],
   awk: ['-F', '-v', '-f'],
 }
+
+// 뒤에 오는 명령을 실행하는 감싸는 명령. 자기 옵션 다음의 첫 낱말부터 다시 명령으로 본다 (값: 다음 낱말을 값으로 받는 옵션, skip: 명령 앞에 오는 위치 인자 수)
+const WRAPPERS: Record<string, { value: string[]; skip?: number }> = {
+  nohup: { value: [] },
+  setsid: { value: [] },
+  setpriv: { value: [] },
+  stdbuf: { value: [] },
+  'systemd-run': { value: ['-u', '--unit', '-p', '--property', '--on-active', '--on-calendar', '-E', '--setenv'] },
+  nice: { value: ['-n', '--adjustment'] },
+  timeout: { value: ['-s', '--signal', '-k', '--kill-after'], skip: 1 },
+  runuser: { value: ['-u', '--user', '-g', '--group', '-G', '--supp-group'] },
+  env: { value: ['-u', '--unset', '-C', '--chdir'] },
+}
+// 붙여 쓴 글자 뒤가 값인 짧은 옵션 (mariadb -uappuser 의 -u, git merge -Xours 의 -X)
+const ATTACHED_VALUE: Record<string, string> = { mariadb: 'uphPSDO', mysql: 'uphPSDO', 'mariadb-dump': 'uphPSDO', mysqldump: 'uphPSDO', 'git merge': 'Xs', 'git rebase': 'Xs', 'git cherry-pick': 'Xm' }
+// 첫 위치 인자(스크립트 파일) 뒤는 스크립트에 넘기는 인자라 옵션으로 읽지 않는 것
+const SCRIPT_RUNNERS = new Set(['bash', 'sh', 'python3', 'python', 'perl', 'node'])
 
 const isCommand = (w: string) => /^[a-z][a-z0-9._+-]*$/.test(w)
 
@@ -106,6 +123,12 @@ function optionKeys(base: string, tok: string, has: (k: string) => boolean): str
   const letters = tok.match(/^-([A-Za-z]+)/)?.[1]
   if (!letters) return []
   if (letters.length === 1) return [`${base} -${letters}`]
+  const attached = ATTACHED_VALUE[base]
+  if (attached) {
+    const keys: string[] = []
+    for (const ch of letters) { keys.push(`${base} -${ch}`); if (attached.includes(ch)) break }
+    return keys
+  }
   const whole = `${base} -${letters}`
   if (KEEP_COMBINED.has(base) || has(whole)) return [whole]
   return [...letters].map((ch) => `${base} -${ch}`)
@@ -126,6 +149,7 @@ function segmentTerms(words: string[], has: (k: string) => boolean, out: string[
   const sub2 = words[i]
   if (TWO_LEVEL.has(base) && sub2 && /^[a-z][a-z-]*$/.test(sub2)) { base = `${base} ${sub2}`; i++ }
   out.push(base)
+  let skipped = 0
   for (; i < words.length; i++) {
     const w = words[i]!
     if (INNER_COMMAND.has(base)) {
@@ -134,6 +158,15 @@ function segmentTerms(words: string[], has: (k: string) => boolean, out: string[
       if (DOCKER_VALUE.has(w)) i++
       continue
     }
+    const wrap = WRAPPERS[cmd]
+    if (wrap) {
+      if (w === '--') { segmentTerms(words.slice(i + 1), has, out); return }
+      if (w.startsWith('-')) { out.push(...optionKeys(base, w, has)); if (wrap.value.includes(w)) i++; continue }
+      if (cmd === 'env' && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) continue
+      if (skipped < (wrap.skip ?? 0)) { skipped++; continue }
+      segmentTerms(words.slice(i), has, out); return
+    }
+    if (SCRIPT_RUNNERS.has(cmd) && !w.startsWith('-')) return
     if (SIGNAL_CMDS.has(cmd) && /^-(SIG)?[A-Z0-9]+$/.test(w)) continue
     if (cmd === 'kubectl' && w === '--') { segmentTerms(words.slice(i + 1), has, out); return }
     if (cmd === 'find' && (w === '-exec' || w === '-execdir')) { out.push(`${base} ${w}`); segmentTerms(words.slice(i + 1).filter((x) => x !== '{}' && x !== '\\;' && x !== '+'), has, out); return }
