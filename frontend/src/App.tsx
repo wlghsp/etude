@@ -13,7 +13,8 @@ import { Hall } from './pages/Hall'
 import { Review } from './pages/Review'
 import { Admin } from './pages/Admin'
 import type { Quest } from './types'
-import { fetchQuests, fetchResume, completeSet, startSet, type CompletionXp } from './api/quest'
+import { fetchQuests, fetchQuestSets, fetchResume, completeSet, startSet, type CompletionXp } from './api/quest'
+import { learnLineAtStart, learnLineMap } from './useCase'
 import { fetchMe, fetchPasswordStatus, token } from './api/auth'
 import { Login } from './pages/Login'
 import { ChangePasswordModal } from './components/ChangePasswordModal'
@@ -66,6 +67,9 @@ function App() {
   // 이번에 세트에 들어와서 푼 기록 (세트 완료 화면에서 보여 준다). 세트가 바뀌면 비운다.
   const [records, setRecords] = useState<Record<number, QuestRecord>>({})
   const [resumeNotice, setResumeNotice] = useState<string | null>(null) // 이어 풀기로 들어왔을 때의 안내
+  // 이 세트를 배우면 현장에서 어디에 쓰나 한 줄 (docs/specs/spec_set_use_case.md). 어느 세트의 값인지 함께 둬서, 다른 세트를 열면 저절로 비고 닫았던 띠도 다시 보인다
+  const [useCaseOf, setUseCaseOf] = useState<{ setId: number; text: string | null } | null>(null)
+  const [useCaseClosedFor, setUseCaseClosedFor] = useState<number | null>(null)
   const [tourOpen, setTourOpen] = useState(false) // 문제 화면 둘러보기 (처음 한 번 자동, 그 뒤로는 ? 버튼으로만)
   // 문제를 연속으로 한 번에 맞힌 횟수 (틀렸다가 맞히면 끊긴다)
   const [combo, setCombo] = useState(0)
@@ -218,11 +222,19 @@ function App() {
       .finally(() => setAuthChecked(true))
   }, [])
   
+  const useCase = useCaseOf && useCaseOf.setId === selectedSetId ? useCaseOf.text : null
+  const useCaseClosed = useCaseClosedFor !== null && useCaseClosedFor === selectedSetId
+
   useEffect(() => {
     // 세트를 새로 열면 새 세션이 정해질 때까지 세션을 비운다. 그 사이 이전 세션의 늦은 채점 응답이 반영되지 않게 한다 (gradeOrigin.ts)
     setSessionId('')
     if (selectedSetId === null) return
     let cancelled = false
+    // "이걸 배우면" 한 줄은 문제와 따로 받아, 오는 대로 현재 세트에 보인다 (docs/specs/spec_set_use_case.md).
+    // 문제 열기를 막지 않는다. 못 읽으면 띠만 안 보인다. 계정마다 보이는 세트가 달라 매번 새로 읽는다.
+    fetchQuestSets()
+      .then((sets: unknown) => { if (!cancelled) setUseCaseOf({ setId: selectedSetId, text: learnLineMap(sets)?.get(selectedSetId) ?? null }) })
+      .catch(() => {})
     fetchQuests(selectedSetId)
       .then(async (data: Quest[]) => {
         if (!Array.isArray(data)) throw new Error('문제 목록이 아니다')
@@ -238,6 +250,7 @@ function App() {
         const resumedCount = Object.keys(resumedRecords).length
         const resumed = resume?.sessionId != null && resumedCount > 0
         const firstUnsolved = data.findIndex((_, i) => !resumedRecords[i])
+        setUseCaseClosedFor(null) // 세트를 열 때마다 닫았던 띠를 다시 보인다
         setQuests(data)
         setQuestIndex(resumed && firstUnsolved >= 0 ? firstUnsolved : 0)
         setCompletedIndices(resumed ? new Set(Object.keys(resumedRecords).map(Number)) : new Set())
@@ -421,6 +434,12 @@ function App() {
               <button onClick={() => setResumeNotice(null)} className="shrink-0 text-on-surface-variant hover:text-on-surface" aria-label="안내 닫기"><span className="material-symbols-outlined text-[18px]">close</span></button>
             </div>
           )}
+          {!summaryOpen && learnLineAtStart(useCase, questIndex, useCaseClosed) && (
+            <div className="mx-6 mt-4 flex items-start justify-between gap-2 rounded-lg border border-gold/40 bg-gold/10 px-4 py-3 font-sans text-body-md text-on-surface" role="note">
+              <span><b className="text-gold">💡 이걸 배우면</b> {useCase}</span>
+              <button onClick={() => setUseCaseClosedFor(selectedSetId)} className="shrink-0 text-on-surface-variant hover:text-on-surface" aria-label="안내 닫기"><span className="material-symbols-outlined text-[18px]">close</span></button>
+            </div>
+          )}
           {summaryOpen && expired && (
             <div className="mx-6 mt-4 flex items-center gap-2 rounded-lg border border-warning/50 bg-warning/10 px-4 py-3 font-sans text-body-md text-warning" role="status">
               <span className="material-symbols-outlined text-[20px]">hourglass_bottom</span>시간이 끝났어요. 지금까지 푼 기록이에요.
@@ -433,6 +452,7 @@ function App() {
                 records={records}
                 saveState={saveState}
                 xpGain={xpGain}
+                useCase={useCase}
                 onRetrySave={() => setSaveState('idle')}
                 onHome={() => navigate('home')}
                 onNext={(id, sandbox) => handleSetSelect(id, sandbox, true)}

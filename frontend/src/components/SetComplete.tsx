@@ -6,6 +6,7 @@ import { fetchGoals, fetchProgress, type Goals } from '../api/user'
 import { playFanfare } from '../sound'
 import { fetchQuestSets, type CompletionXp } from '../api/quest'
 import { pickNext, unitComplete } from '../nextSet'
+import { learnLineAtDone } from '../useCase'
 import { stageOf } from '../characters'
 
 /** 한 문제를 푼 기록 (이번에 세트에 들어와서 푼 동안의 값) */
@@ -22,6 +23,7 @@ interface Props {
     records: Record<number, QuestRecord>
     saveState: 'idle' | 'saving' | 'saved' | 'failed'
     xpGain: CompletionXp | null
+    useCase?: string | null // 이걸 배우면 현장에서 어디에 쓰나 한 줄. 모든 문제를 끝냈을 때만 보인다 (docs/specs/spec_set_use_case.md)
     onRetrySave: () => void
     onHome: () => void
     onNext: (setId: number, sandboxType: string) => void // 다음 추천 세트를 바로 시작한다 (docs/specs/spec_advanced_sets.md)
@@ -40,7 +42,7 @@ function StatCard({ icon, label, value, sub }: { icon: string; label: string; va
     )
 }
 
-export function SetComplete({ setId, quests, records, saveState, xpGain, onRetrySave, onHome, onNext, onReview }: Props) {
+export function SetComplete({ setId, quests, records, saveState, xpGain, useCase, onRetrySave, onHome, onNext, onReview }: Props) {
     const total = quests.length
     // 이 세트를 처음 끝냈고 단원의 모든 세트가 완료되면 단원 완료를 축하한다
     const [unitDone, setUnitDone] = useState<{ title: string; category: string } | null>(null)
@@ -126,6 +128,9 @@ export function SetComplete({ setId, quests, records, saveState, xpGain, onRetry
                         ? `세트${setId !== null ? ` #${setId}` : ''}의 모든 퀘스트(${total}개)를 끝냈어요.`
                         : `${total}개 중 ${done.length}개를 완료했어요. 건너뛴 문제는 아래에서 다시 풀어 볼 수 있어요.`}
                 </p>
+                {learnLineAtDone(useCase, allDone) && (
+                    <p className="mt-3 max-w-md rounded-lg border border-gold/30 bg-gold/5 px-4 py-2 font-sans text-body-md text-on-surface"><b className="text-gold">🛠️ 현장에서 이렇게 써요</b> {useCase}</p>
+                )}
                 {allDone && (perfect || firstTry) && (
                     <div className="mt-4 flex flex-wrap justify-center gap-2">
                         {perfect && <span className="fx-pop inline-flex items-center gap-1.5 rounded-full border border-gold/50 bg-gold/10 px-3 py-1 font-sans text-label-caps text-gold"><span className="material-symbols-outlined text-[16px]" style={{ fontVariationSettings: "'FILL' 1" }}>workspace_premium</span>퍼펙트 · 힌트·풀이 없이 모두</span>}

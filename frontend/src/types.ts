@@ -27,6 +27,7 @@ export interface QuestSet {
   is_advanced: boolean // 심화 세트: 추천에서 뒤로, 단원 완료 판정에서 제외 (docs/specs/spec_advanced_sets.md)
   time_limit_sec: number | null
   icon: string | null // 홈의 세트 길에 보이는 이모지
+  use_case: string | null // 이걸 배우면 현장에서 어디에 쓰나 한 줄 (docs/specs/spec_set_use_case.md)
   unit_id: number | null
   unit_title: string | null
   unit_order: number | null

@@ -41,7 +41,7 @@ export async function getQuestContext(questId: number): Promise<{ questSetId: nu
 export async function getQuestSets(userId: number, role: string): Promise<QuestSet[]> {
   const v = visibleSet('qs', userId, role)
   const [rows] = await db.query(`
-    SELECT qs.id, qs.title, qs.description, qs.sandbox_type, qs.category, qs.is_review, qs.is_advanced, qs.icon, qs.time_limit_sec, qs.unit_id, u.title AS unit_title, u.display_order AS unit_order,
+    SELECT qs.id, qs.title, qs.description, qs.sandbox_type, qs.category, qs.is_review, qs.is_advanced, qs.use_case, qs.icon, qs.time_limit_sec, qs.unit_id, u.title AS unit_title, u.display_order AS unit_order,
       (SELECT COUNT(*) FROM quest q WHERE q.quest_set_id = qs.id) AS quest_count,
       (SELECT COUNT(*) FROM quest q WHERE q.quest_set_id = qs.id AND q.kind = 'terminal') AS terminal_count
     FROM quest_set qs

@@ -29,11 +29,20 @@ def ADV_SQL(b, sid):
     return f"\nALTER TABLE quest_set ADD COLUMN IF NOT EXISTS is_advanced BOOLEAN NOT NULL DEFAULT FALSE;\nUPDATE quest_set SET is_advanced = TRUE WHERE id = {sid};"
 
 
+# 세트의 "이걸 배우면" 한 줄 (docs/specs/spec_set_use_case.md). 열 추가 마이그레이션보다 먼저 돌 수 있어 열을 함께 보장한다
+def USE_CASE_SQL(b, sid):
+    text = getattr(b, 'use_case', None)
+    if not text:
+        return ''
+    return f"\nALTER TABLE quest_set ADD COLUMN IF NOT EXISTS use_case VARCHAR(255) NULL;\nUPDATE quest_set SET use_case = '{sq(text)}' WHERE id = {sid};"
+
+
 class SetBuilder:
     def __init__(self, sid, title, desc, sandbox, category, unit_id, display_order, icon, docs, pos_seed):
         self.sid, self.title, self.desc, self.sandbox, self.category = sid, title, desc, sandbox, category
         self.unit_id, self.display_order, self.icon, self.docs, self.pos_seed = unit_id, display_order, icon, docs, pos_seed
         self.advanced = False  # 심화 세트면 세트 원본에서 b.advanced = True (docs/specs/spec_advanced_sets.md)
+        self.use_case = None  # 세트 원본에서 b.use_case = '현장 쓰임 한 줄' (docs/specs/spec_set_use_case.md)
         self.Q = []
 
     def nt(self, title, desc, hint, sol, setup, checks):
@@ -83,7 +92,7 @@ def mig_sql(b, rows):
 INSERT INTO quest_set (id, title, description, sandbox_type, category)
 SELECT {sid}, {lit(b.title)}, {lit(b.desc)}, '{b.sandbox}', '{b.category}'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest_set WHERE id = {sid});
-UPDATE quest_set SET display_order = {b.display_order}, unit_id = (SELECT id FROM unit WHERE id = {b.unit_id}), icon = '{b.icon}' WHERE id = {sid};{ADV_SQL(b, sid)}
+UPDATE quest_set SET display_order = {b.display_order}, unit_id = (SELECT id FROM unit WHERE id = {b.unit_id}), icon = '{b.icon}' WHERE id = {sid};{ADV_SQL(b, sid)}{USE_CASE_SQL(b, sid)}
 """
     for q, r in zip(b.Q, rows):
         mig += f"\nINSERT INTO quest ({COLS})\nSELECT {r[1:-1]}\nFROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = {sid} AND order_index = {q['n']});\n"
