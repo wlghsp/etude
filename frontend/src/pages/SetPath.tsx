@@ -31,6 +31,16 @@ const cardLeftOf = (x: number, width: number) => Math.max(width >= MAX_WIDTH ? 8
 
 const fallbackIcon = (s: QuestSet) => (s.is_review ? '🏆' : setKind(s).icon)
 
+// 아직 안 한 세트 동그라미는 회색 대신 파스텔 사탕색을 돌아가며 쓴다 (2026-12-01, 삭막해 보이지 않게). 클래스는 정적 문자열이어야 Tailwind 가 만든다
+const CANDY = [
+    'border-sky/60 bg-gradient-to-br from-sky/35 to-sky/10',
+    'border-rose/60 bg-gradient-to-br from-rose/35 to-rose/10',
+    'border-gold/60 bg-gradient-to-br from-gold/35 to-gold/10',
+    'border-teal/60 bg-gradient-to-br from-teal/35 to-teal/10',
+    'border-accent/60 bg-gradient-to-br from-accent/35 to-accent/10',
+    'border-coral/60 bg-gradient-to-br from-coral/35 to-coral/10',
+]
+
 export function SetPath({ items, unitItems, hiddenDone = 0, completedCount, inProgress = {}, perfectIds, nextId, firstTime, tone, onSelect }: Props) {
     const [openId, setOpenId] = useState<number | 'chest' | null>(null)
     // 컨테이너 폭에 맞춰 길 배치를 정한다 (휴대폰에서는 좁은 배치)
@@ -112,7 +122,7 @@ export function SetPath({ items, unitItems, hiddenDone = 0, completedCount, inPr
                             onClick={() => setOpenId(open ? null : s.id)}
                             aria-expanded={open}
                             aria-label={`${s.title}${s.is_advanced ? ', 심화' : ''}, ${done ? `${count}번 끝냈어요` : partial ? partial.label : '아직 안 했어요'}${perfect ? ', 퍼펙트' : ''}${isNext ? ', 다음 추천' : ''}`}
-                            className={`fx-wiggle absolute z-10 flex items-center justify-center rounded-full border-b-[7px] transition-transform active:translate-y-[3px] active:border-b-[3px] ${isNext ? 'border-[#3b1fa8] bg-gradient-to-br from-info to-accent shadow-[0_0_30px_rgba(129,140,248,0.6)] ring-4 ring-white/70' : done ? 'border-[#15803d] bg-gradient-to-br from-success to-[#4ade80]' : `border-black/50 bg-gradient-to-br from-surface-container-highest to-surface-container-high ring-2 ${tone.nodeRing}`}`}
+                            className={`fx-wiggle absolute z-10 flex items-center justify-center rounded-full border-b-[7px] transition-transform active:translate-y-[3px] active:border-b-[3px] ${isNext ? 'border-[#3b1fa8] bg-gradient-to-br from-info to-accent shadow-[0_0_30px_rgba(129,140,248,0.6)] ring-4 ring-white/70' : done ? 'border-[#15803d] bg-gradient-to-br from-success to-[#4ade80]' : CANDY[i % CANDY.length]}`}
                             style={{ left: x - size / 2, top: y - size / 2, width: size, height: size }}
                         >
                             <span className={`leading-none ${isNext ? 'text-[38px]' : 'text-[30px]'} ${done || isNext ? '' : 'opacity-90'}`}>{s.icon ?? fallbackIcon(s)}</span>
