@@ -1,4 +1,5 @@
 import { SoundToggle } from './SoundToggle'
+import { ThemeToggle } from './ThemeToggle'
 import { Logo } from './Logo'
 import { TOGGLE_NAV_EVENT } from './navDrawer'
 
@@ -19,7 +20,7 @@ export function TopNav({ onHome }: Props) {
                 <Logo size={26} />
                 Etude
             </button>
-            <div className="ml-auto"><SoundToggle /></div>
+            <div className="ml-auto flex items-center gap-2"><ThemeToggle /><SoundToggle /></div>
         </header>
     )
 }

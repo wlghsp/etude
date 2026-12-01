@@ -5,6 +5,79 @@
 @tailwind components;
 @tailwind utilities;
 
+/* 색 테마 (2026-12-01). 기본은 어두운 테마, html[data-theme=light] 이면 밝은 테마. 값은 tailwind.config.js 의 색 이름이 읽는다.
+   터미널(xterm) 색은 theme.ts 의 xtermTheme 이 따로 정한다. */
+:root {
+  --c-surface: 20 19 19;
+  --c-surface-container: 32 31 31;
+  --c-surface-container-low: 28 27 27;
+  --c-surface-container-high: 43 42 42;
+  --c-surface-container-highest: 53 52 52;
+  --c-surface-container-lowest: 14 14 14;
+  --c-surface-variant: 53 52 52;
+  --c-on-surface: 229 226 225;
+  --c-on-surface-variant: 196 199 199;
+  --c-primary: 167 139 250;
+  --c-on-primary: 30 19 56;
+  --c-primary-container: 17 17 17;
+  --c-on-primary-container: 126 124 124;
+  --c-primary-fixed: 229 226 225;
+  --c-secondary: 200 198 197;
+  --c-secondary-container: 71 71 70;
+  --c-on-secondary: 49 48 48;
+  --c-outline: 142 145 146;
+  --c-outline-variant: 68 71 72;
+  --c-error: 255 180 171;
+  --c-error-container: 147 0 10;
+  --c-success: 34 197 94;
+  --c-info: 59 130 246;
+  --c-warning: 245 158 11;
+  --c-accent: 167 139 250;
+  --c-gold: 250 204 21;
+  --c-rose: 244 114 182;
+  --c-sky: 56 189 248;
+  --c-teal: 45 212 191;
+  --c-lime: 163 230 53;
+  --c-coral: 251 146 60;
+  --c-indigo: 129 140 248;
+  color-scheme: dark;
+}
+html[data-theme="light"] {
+  --c-surface: 242 243 245;
+  --c-surface-container: 236 237 240;
+  --c-surface-container-low: 247 247 249;
+  --c-surface-container-high: 228 229 233;
+  --c-surface-container-highest: 218 219 225;
+  --c-surface-container-lowest: 250 250 251;
+  --c-surface-variant: 226 227 232;
+  --c-on-surface: 27 27 31;
+  --c-on-surface-variant: 74 74 85;
+  --c-primary: 109 40 217;
+  --c-on-primary: 255 255 255;
+  --c-primary-container: 241 237 253;
+  --c-on-primary-container: 91 91 102;
+  --c-primary-fixed: 27 27 31;
+  --c-secondary: 85 85 95;
+  --c-secondary-container: 226 226 232;
+  --c-on-secondary: 255 255 255;
+  --c-outline: 119 119 127;
+  --c-outline-variant: 212 212 220;
+  --c-error: 186 26 26;
+  --c-error-container: 255 218 214;
+  --c-success: 21 128 61;
+  --c-info: 29 78 216;
+  --c-warning: 180 83 9;
+  --c-accent: 109 40 217;
+  --c-gold: 161 98 7;
+  --c-rose: 190 24 93;
+  --c-sky: 3 105 161;
+  --c-teal: 15 118 110;
+  --c-lime: 77 124 15;
+  --c-coral: 194 65 12;
+  --c-indigo: 67 56 202;
+  color-scheme: light;
+}
+
 .material-symbols-outlined {
   font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
   vertical-align: middle;
@@ -18,8 +91,8 @@
 
 body {
   font-family: 'Pretendard Variable', Pretendard, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  background: #141313;
-  color: #e5e2e1;
+  background: rgb(var(--c-surface));
+  color: rgb(var(--c-on-surface));
   -webkit-font-smoothing: antialiased;
 }
 
@@ -30,9 +103,9 @@ body {
 }
 
 ::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: #141313; }
-::-webkit-scrollbar-thumb { background: #333333; border-radius: 2px; }
-::-webkit-scrollbar-thumb:hover { background: #444444; }
+::-webkit-scrollbar-track { background: rgb(var(--c-surface)); }
+::-webkit-scrollbar-thumb { background: rgb(var(--c-surface-container-highest)); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: rgb(var(--c-outline-variant)); }
 
 /* 채점 결과 피드백 효과 (정답: 톡 튀어나옴·빛·색종이, 오답: 흔들림·빨간 번쩍임) */
 @keyframes fx-pop { 0% { transform: scale(0.3); opacity: 0 } 60% { transform: scale(1.35); opacity: 1 } 100% { transform: scale(1) } }

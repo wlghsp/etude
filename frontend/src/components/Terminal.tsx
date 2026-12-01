@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from "@xterm/addon-fit";
 import '@xterm/xterm/css/xterm.css'
@@ -6,6 +6,7 @@ import { issueTerminalTicket, terminalSocketUrl } from '../api/terminal'
 import { ETUDE_BANNER } from '../banner'
 import { LoadingScreen } from './LoadingScreen'
 import { elapsedLabel } from '../waitHint'
+import { currentTheme, subscribeTheme, xtermTheme } from '../theme'
 
 export type TerminalStatus = 'connecting' | 'connected' | 'ended'
 
@@ -33,6 +34,14 @@ export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, o
     const termRef = useRef<XTerm | null>(null)
     const resizeRef = useRef<() => void>(() => {})
     const initialFontSize = useRef(fontSize)
+    const theme = useSyncExternalStore(subscribeTheme, currentTheme)
+    const initialTheme = useRef(theme)
+
+    useEffect(() => {
+        if (!termRef.current) return
+        termRef.current.options.theme = xtermTheme(theme)
+        termRef.current.options.minimumContrastRatio = theme === 'light' ? 4.5 : 1 // 밝은 바탕에서 옅은 색(배너 등)을 읽히게 진하게 보정
+    }, [theme])
 
     useEffect(() => {
         if (!termRef.current) return
@@ -41,7 +50,7 @@ export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, o
     }, [fontSize])
 
     useEffect(() => {
-        const term = new XTerm({ cursorBlink: true, fontSize: initialFontSize.current, fontFamily: 'monospace', lineHeight: 1.2 })
+        const term = new XTerm({ cursorBlink: true, fontSize: initialFontSize.current, fontFamily: 'monospace', lineHeight: 1.2, theme: xtermTheme(initialTheme.current), minimumContrastRatio: initialTheme.current === 'light' ? 4.5 : 1 })
         const fitAddon = new FitAddon()
         term.loadAddon(fitAddon)
         term.open(containerRef.current!)
@@ -164,10 +173,10 @@ export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, o
     }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
-        <div className="relative" style={{ height: '100vh', background: '#000' }}>
+        <div className="relative" style={{ height: '100vh', background: xtermTheme(theme).background }}>
             <div ref={containerRef} style={{ height: '100%', padding: '4px' }} />
             {loading && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/90">
+                <div className="absolute inset-0 flex items-center justify-center bg-surface-container-lowest/90">
                     <LoadingScreen message="터미널을 연결하고 있어요" sub={[waitHint ?? '', elapsedLabel(waited)]} />
                 </div>
             )}

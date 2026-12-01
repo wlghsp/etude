@@ -25,6 +25,7 @@ import { waitHint } from './waitHint'
 import { QuestTour, TOUR_DONE_KEY } from './components/QuestTour'
 import { LoadingScreen } from './components/LoadingScreen'
 import { SoundToggle } from './components/SoundToggle'
+import { ThemeToggle } from './components/ThemeToggle'
 import { Logo } from './components/Logo'
 import { SplitHandle, SPLIT_DEFAULT } from './components/SplitHandle'
 import { DailyToast } from './components/DailyToast'
@@ -399,6 +400,7 @@ function App() {
             </span>
           )}
           <FeedbackButton inline page="quest" questId={quest?.id} questSetId={selectedSetId} />
+          <ThemeToggle />
           <SoundToggle />
         </div>
       </header>

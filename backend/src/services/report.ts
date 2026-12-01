@@ -133,9 +133,9 @@ export async function getReport(): Promise<Report> {
     const [prevWeek] = await db.query('SELECT user_id, COUNT(*) AS n FROM set_completion WHERE completed_at >= (NOW() - INTERVAL 14 DAY) AND completed_at < (NOW() - INTERVAL 7 DAY) GROUP BY user_id') as any[]
     const [timeSlots] = await db.query(`
         SELECT user_id,
-               SUM(HOUR(completed_at) BETWEEN 5 AND 7) AS dawn,
-               SUM(HOUR(completed_at) >= 22 OR HOUR(completed_at) < 4) AS owl,
-               SUM(DAYOFWEEK(completed_at) IN (1, 7)) AS weekend
+               SUM(HOUR((completed_at + INTERVAL 9 HOUR)) BETWEEN 5 AND 7) AS dawn,
+               SUM(HOUR((completed_at + INTERVAL 9 HOUR)) >= 22 OR HOUR((completed_at + INTERVAL 9 HOUR)) < 4) AS owl,
+               SUM(DAYOFWEEK((completed_at + INTERVAL 9 HOUR)) IN (1, 7)) AS weekend
         FROM set_completion GROUP BY user_id`) as any[]
     // 문제·세션마다 틀린 횟수가 3번 이상이고 결국 통과한 건수
     const [grit] = await db.query(`

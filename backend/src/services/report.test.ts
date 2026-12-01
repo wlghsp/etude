@@ -176,6 +176,10 @@ describe('getReport', () => {
         expect(award(r, 'streak').entries[0]).toMatchObject({ userName: '가', value: 1 })
         expect(r.mvp).toMatchObject({ userName: '가', weekCount: 2 })
         expect(minor(r, 'dawn').entries[0]).toMatchObject({ userName: '가', value: 1 })
+        // 시간대 상은 한국 시각으로 센다 (DB 는 UTC 로 기록한다. 오전 9시 KST = 0시 UTC 가 올빼미로 잡히던 문제, 2026-12-01)
+        const slotSql = vi.mocked(db.query).mock.calls.map((c) => String(c[0])).find((q) => q.includes('AS owl'))!
+        expect(slotSql).toContain('HOUR((completed_at + INTERVAL 9 HOUR)) >= 22')
+        expect(slotSql).toContain('DAYOFWEEK((completed_at + INTERVAL 9 HOUR))')
         expect(minor(r, 'field:리눅스').entries[0]).toMatchObject({ value: 2 })
     })
 
