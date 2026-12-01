@@ -81,9 +81,6 @@ export function SideNav({ activePage, userName, userEmail, userRole, onHome, onP
             onClick={(e) => { if ((e.target as HTMLElement).closest('button')) setOpen(false) }}
             className={`${open ? 'flex' : 'hidden'} md:flex z-40 flex-col w-60 bg-surface-container border-r border-outline-variant fixed h-[calc(100vh-3.5rem)] py-4`}
         >
-            <div className="px-4 mb-6">
-                <div className="font-sans text-headline-md text-on-surface">Etude Workspace</div>
-            </div>
             <nav className="flex-1 space-y-0.5 overflow-y-auto">
                 {caption('학습')}
                 {item('grid_view', '트레이닝 세트', 'home', onHome)}
