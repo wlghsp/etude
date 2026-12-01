@@ -3,6 +3,11 @@ name: Deploy
 on:
   workflow_dispatch:
 
+# 같은 서버·같은 체크아웃을 쓰므로 배포는 한 번에 하나씩. 진행 중인 배포는 취소하지 않고 다음 것이 기다린다
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -17,7 +22,15 @@ jobs:
           script: |
             set -e
             cd ~/etude
+            # 마지막으로 끝까지 성공한 배포 이후 바뀐 파일로 할 일을 고른다 (docs/specs/spec_deploy_less_downtime.md).
+            # 기록이 없거나 그 커밋을 못 찾으면 모두 바뀐 것으로 본다. 중간에 실패한 배포는 기록을 남기지 않아 재실행 때 다시 반영한다.
+            OK_FILE="$HOME/.etude-last-deploy"
+            BEFORE=$(cat "$OK_FILE" 2>/dev/null || echo "")
             git pull
+            if [ -n "$BEFORE" ] && ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then BEFORE=""; fi
+            # 경로는 저장소 루트 기준 (cd frontend 뒤에 불러도 같게 -C 로 고정)
+            REPO="$PWD"
+            changed() { [ -z "$BEFORE" ] || ! git -C "$REPO" diff --quiet "$BEFORE" HEAD -- "$@"; }
             # 도커 실습 세션이 남긴 익명 볼륨(64자리 해시 이름, 어느 컨테이너에도 연결 안 된 것만)을 정리한다. 이름 있는 볼륨(DB 등)은 건드리지 않는다.
             docker volume ls -qf dangling=true | grep -E '^[0-9a-f]{64}$' | xargs -r docker volume rm > /dev/null || true
             docker image prune -f > /dev/null || true
@@ -28,13 +41,40 @@ jobs:
             docker build -q -f backend/docker/Dockerfile.ssh -t etude-ssh:latest backend
             docker build -q -f backend/docker/Dockerfile.linux-systemd -t etude-linux-systemd:latest backend
             scripts/migrate.sh
+            # 프런트: 임시 폴더에 빌드한 뒤 서빙 폴더로 옮긴다 (빌드 중에 화면이 깨지지 않게). npm ci 는 잠금 파일이 바뀌었을 때만.
             cd frontend
-            npm ci
-            npm run build
+            # 설치 기록은 성공한 npm ci 의 잠금 파일 해시로 남긴다 (배포 성공 기록과 따로: 중간 실패 배포가 node_modules 만 바꿔 둔 경우도 잡는다)
+            LOCK_OK="$HOME/.etude-frontend-lock"
+            LOCK_NOW=$(sha256sum package-lock.json)   # 실패하면 set -e 로 멈춘다 (파이프 없이)
+            LOCK_NOW=${LOCK_NOW%% *}
+            if [ ! -d node_modules ] || [ "$(cat "$LOCK_OK" 2>/dev/null)" != "$LOCK_NOW" ]; then
+              rm -f "$LOCK_OK"
+              npm ci
+              echo "$LOCK_NOW" > "$LOCK_OK"
+            else
+              echo "npm ci 건너뜀 (설치된 의존성이 package-lock 과 같음)"
+            fi
+            npm run build -- --outDir dist-next --emptyOutDir
             cd ..
-            docker compose -f deploy/docker-compose.prod.yml --project-directory . up -d --build --wait --wait-timeout 600 backend nginx
-            # nginx.conf 는 파일 단위 바인드 마운트라 git pull 로 파일이 교체되면 컨테이너가 옛 설정을 쥘 수 있다. 재시작해 확실히 반영한다.
-            docker compose -f deploy/docker-compose.prod.yml --project-directory . restart nginx
+            scripts/swap-frontend.sh frontend/dist-next frontend/dist
+            # 백엔드: 이미지를 먼저 빌드하고, 지금 컨테이너의 이미지와 다를 때만 바꾼다 (같으면 끊지 않는다).
+            COMPOSE="docker compose -f deploy/docker-compose.prod.yml --project-directory ."
+            $COMPOSE build backend
+            NEW_IMG=$(docker image inspect -f '{{.Id}}' etude-backend:latest)
+            CUR_IMG=$(docker inspect -f '{{.Image}}' etude-backend 2>/dev/null || echo "")
+            if [ "$NEW_IMG" != "$CUR_IMG" ]; then
+              echo "백엔드 이미지가 바뀌어 컨테이너를 바꿉니다"
+              $COMPOSE up -d --no-build --wait --wait-timeout 600 backend
+            else
+              echo "백엔드 그대로 (이미지 같음)"
+            fi
+            # compose 파일이 바뀌었으면 예전처럼 두 서비스를 맞춘다 (설정 변경 반영)
+            if changed deploy/docker-compose.prod.yml; then $COMPOSE up -d --no-build --wait --wait-timeout 600 backend nginx; fi
+            $COMPOSE up -d --no-build --no-recreate nginx
+            # nginx.conf 는 파일 단위 바인드 마운트라 git pull 로 파일이 교체되면 컨테이너가 옛 설정을 쥔다. 바뀐 경우에만 재시작한다.
+            if changed deploy/nginx.conf; then $COMPOSE restart nginx; else echo "nginx 그대로 (설정 그대로)"; fi
             # Docker Hub 한도(429) 대책: k3d 가 미러에서 받게 설정(처음 한 번만 노드를 재시작)하고, 퀘스트 이미지를 미러에 미리 받아 둔다. 실패해도 배포는 막지 않는다.
             scripts/k3d-mirror.sh || echo "k3d 미러 설정 실패: docs/specs/spec_registry_mirror.md 를 확인하세요"
             scripts/mirror-warm.sh
+            # 끝까지 성공했을 때만 기록한다 (다음 배포의 변경 비교 기준)
+            git rev-parse HEAD > "$OK_FILE"
