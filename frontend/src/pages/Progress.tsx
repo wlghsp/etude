@@ -27,10 +27,8 @@ type Filter = { kind: 'all' } | { kind: 'unfinished' } | { kind: 'category'; cat
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const PAGE_SIZE = 10 // 세트 목록에서 처음 보여 주는 개수 (더 보기로 PAGE_SIZE × 2 씩 늘린다)
-const formatDate = (iso: string) => {
-    const d = new Date(iso)
-    return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
-}
+// 한국 시간 날짜 YYYY.MM.DD (브라우저 시간대와 상관없이)
+const formatDate = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).replaceAll('-', '.')
 
 // 세트 완료가 기록의 단위다. 문제별 체크나 진행률은 보여 주지 않고, 완료 기록 안에 문제별 내역을 읽기 전용으로 둔다.
 export function Progress({ onBack, onLeaderboard, onHall, onReview, onFeed, onAdmin, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {

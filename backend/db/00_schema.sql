@@ -147,6 +147,8 @@ CREATE TABLE IF NOT EXISTS set_completion (
   total_seconds       INT NOT NULL,
   hint_free_count     INT NOT NULL,
   solution_free_count INT NOT NULL,
+  terminal_count      INT NULL COMMENT '완료할 때 세트의 실습(터미널) 문제 수 (XP 2판)',
+  first_try_count     INT NULL COMMENT '첫 시도에 맞힌 문제 수 (XP 2판)',
   detail              JSON,
   UNIQUE KEY uq_set_completion_session (user_id, quest_set_id, session_id),
   KEY idx_set_completion_set (quest_set_id)

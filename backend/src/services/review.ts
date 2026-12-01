@@ -1,4 +1,5 @@
 import { getSetProgress, type CompletionRecord, type SetProgress } from './progress.js'
+import { isPerfectCounts, perfectRetryGain } from './xp.js'
 
 // 복습 허브: 다시 풀기 추천, 아직 안 푼 복습 세트, 오랜만에 다시 볼 세트와 오늘의 추천 1개. 세트 단위이고 본인에게만 보인다. docs/specs/spec_progress_dashboard.md
 
@@ -14,14 +15,11 @@ export interface Review {
     stale: ReviewItem[]
 }
 
-const isPerfect = (c: CompletionRecord) => c.questCount > 0 && c.hintFreeCount === c.questCount && c.solutionFreeCount === c.questCount
+const isPerfect = (c: CompletionRecord) => isPerfectCounts(c.questCount, c.hintFreeCount, c.solutionFreeCount)
 
-/** 이 세트를 퍼펙트로 다시 끝낼 때 늘어나는 XP. 규칙은 xp.ts 의 xpOf 와 같다 (복습 5 XP 는 5번까지, 퍼펙트 보너스는 처음 한 번). */
+/** 이 세트를 지금 문제 수로 퍼펙트로 다시 끝낼 때 늘어나는 XP (연속·하루 보너스 제외). 계산은 xp.ts 규칙 한 곳에 맡긴다. */
 function gainIfPerfect(row: SetProgress): number {
-    const n = row.completions.length
-    const reviewBonus = n <= 5 ? 5 : 0
-    const perfectBonus = row.completions.some(isPerfect) ? 0 : (row.completions[0]?.questCount ?? 0) * 5
-    return reviewBonus + perfectBonus
+    return perfectRetryGain(row.completions.length, row.completions.some(isPerfect), row.questCount)
 }
 
 const item = (row: SetProgress, reason: string, gainXp: number | null): ReviewItem =>

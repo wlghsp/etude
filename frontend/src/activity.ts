@@ -5,8 +5,10 @@ export interface DayActivity {
     today: boolean
 }
 
-const NAMES = ['일', '월', '화', '수', '목', '금', '토']
-const dayKey = (d: Date) => d.toLocaleDateString('sv-SE') // YYYY-MM-DD (내 시간대)
+// 날짜는 브라우저 시간대와 상관없이 한국 시간으로 센다 (서버의 목표·연속 학습일과 같은 기준, docs/specs/spec_progress_dashboard.md)
+const TZ = 'Asia/Seoul'
+const dayKey = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: TZ }) // YYYY-MM-DD
+const dayName = (d: Date) => d.toLocaleDateString('ko-KR', { weekday: 'narrow', timeZone: TZ }) // 일·월·…
 
 export function weekActivity(rows: Array<{ completions: Array<{ completedAt: string }> }>, now: Date): DayActivity[] {
     const counts = new Map<string, number>()
@@ -17,9 +19,8 @@ export function weekActivity(rows: Array<{ completions: Array<{ completedAt: str
         }
     }
     return Array.from({ length: 7 }, (_, i) => {
-        const d = new Date(now)
-        d.setDate(d.getDate() - (6 - i))
-        return { label: NAMES[d.getDay()]!, count: counts.get(dayKey(d)) ?? 0, today: i === 6 }
+        const d = new Date(now.getTime() - (6 - i) * 86400000) // 한국은 서머타임이 없어 하루는 늘 24시간
+        return { label: dayName(d), count: counts.get(dayKey(d)) ?? 0, today: i === 6 }
     })
 }
 
@@ -30,5 +31,5 @@ export function timeAgo(iso: string, now: Date): string {
     if (sec < 3600) return `${Math.floor(sec / 60)}분 전`
     if (sec < 86400) return `${Math.floor(sec / 3600)}시간 전`
     if (sec < 7 * 86400) return `${Math.floor(sec / 86400)}일 전`
-    return new Date(iso).toLocaleDateString('ko-KR')
+    return new Date(iso).toLocaleDateString('ko-KR', { timeZone: TZ })
 }

@@ -5,6 +5,7 @@ import { cleanupOrphanVclusters, fillPool, stopPool } from './services/vcluster-
 import { cleanupOrphanQuestNamespaces } from './plugins/k8s-namespace.js'
 import { assertPortFree } from './services/port-guard.js'
 import { startAttachmentPurge } from './services/feedback-attachments.js'
+import { scheduleXpFill } from './services/xp-backfill.js'
 
 const PORT = 3001
 const HOST = '0.0.0.0'
@@ -38,5 +39,7 @@ process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
 
 await fastify.listen({ port: PORT, host: HOST })
+// 배포 중 옛 백엔드가 남긴 빈 XP 저장값을 채운다. 실패하면 다시 시도한다 (docs/specs/spec_xp_rules_v2.md). 그동안은 읽을 때 같은 방법으로 계산하므로 서버를 연 뒤에 한다
+void scheduleXpFill().catch((err) => console.error('[xp] 빈 XP 저장값 채우기 예약 실패:', err))
 void fillPool().catch((err) => console.error('[vcluster] pool 채우기 실패. 요청 시 생성으로 대체됩니다:', err))
 startAttachmentPurge(fastify.log)

@@ -1,7 +1,8 @@
 import { publicSet } from './visibility.js'
 import { db } from '../db.js'
 import { streakFromDays } from './streak.js'
-import { TITLES, isPerfect, levelOf, xpOf, type CompletionRec } from './xp.js'
+import { TITLES, isPerfect, levelOf, recColumns, toRec, xpForLevel, xpOf, type CompletionRec } from './xp.js'
+import { KST_TODAY, kstDay } from './kst.js'
 
 // 경험치(XP)·레벨·배지 규칙의 기준(서버). 진행현황 화면과 소식 축하가 모두 이 규칙을 쓴다. docs/specs/spec_progress_dashboard.md
 
@@ -32,13 +33,10 @@ const LAUNCH_WEEK = { from: '2026-11-30', to: '2026-12-06', count: 3 }
 
 export interface LevelInfo { level: number; title: string; xp: number; into: number; need: number; pct: number }
 
-// 레벨 n 에 필요한 누적 XP = 50 * n * (n - 1) (레벨 2 는 100, 3 은 300, 4 는 600 ...)
-const xpFor = (n: number) => 50 * n * (n - 1)
-
 export function levelInfo(xp: number): LevelInfo {
     const level = levelOf(xp)
-    const base = xpFor(level)
-    const need = xpFor(level + 1) - base
+    const base = xpForLevel(level)
+    const need = xpForLevel(level + 1) - base
     const into = xp - base
     return { level, title: TITLES[Math.min(level - 1, TITLES.length - 1)]!, xp, into, need, pct: Math.round((into / need) * 100) }
 }
@@ -85,13 +83,13 @@ export function snapshot(recs: CompletionRec[], sets: SetInfo[], today: string, 
 export interface Gamification { xp: number; level: LevelInfo; streak: number; badges: Badge[] }
 
 export async function getGamification(userId: number): Promise<Gamification> {
-    const [todayRows] = await db.query("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today") as any[]
+    const [todayRows] = await db.query(`SELECT ${KST_TODAY} AS today`) as any[]
     const [rows] = await db.query(`
-        SELECT id, quest_set_id, DATE_FORMAT(completed_at, '%Y-%m-%d') AS day, quest_count, hint_free_count, solution_free_count
-        FROM set_completion WHERE user_id = ? ORDER BY id`, [userId]) as any[]
+        SELECT ${recColumns('c')}
+        FROM set_completion c WHERE c.user_id = ? ORDER BY c.id`, [userId]) as any[]
     const [setRows] = await db.query(`SELECT s.id, s.category, s.unit_id, s.is_advanced FROM quest_set s WHERE ${publicSet('s')}`) as any[]
-    const [passDays] = await db.query("SELECT DISTINCT DATE_FORMAT(attempted_at, '%Y-%m-%d') AS day FROM quest_attempt WHERE user_id = ? AND passed = 1", [userId]) as any[]
-    const recs: CompletionRec[] = (rows as any[]).map((r) => ({ id: r.id, questSetId: r.quest_set_id, day: r.day, questCount: Number(r.quest_count), hintFree: Number(r.hint_free_count), solutionFree: Number(r.solution_free_count) }))
+    const [passDays] = await db.query(`SELECT DISTINCT ${kstDay('attempted_at')} AS day FROM quest_attempt WHERE user_id = ? AND passed = 1`, [userId]) as any[]
+    const recs: CompletionRec[] = (rows as any[]).map(toRec)
     const sets: SetInfo[] = (setRows as any[]).map((s) => ({ id: s.id, category: s.category, unitId: s.unit_id ?? null, advanced: Boolean(s.is_advanced) }))
     const snap = snapshot(recs, sets, (todayRows as any[])[0].today, (passDays as any[]).map((r) => r.day))
     return { xp: snap.xp, level: levelInfo(snap.xp), streak: snap.streak, badges: BADGES.map((b) => ({ ...b, unlocked: snap.badges.has(b.id) })) }

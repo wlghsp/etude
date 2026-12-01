@@ -1,6 +1,7 @@
 import { db } from '../db.js'
 import { publicSet } from './visibility.js'
 import { DAY_MS, streakFromDays, toDay, toUtc } from './streak.js'
+import { KST_TODAY, kst, kstDay } from './kst.js'
 
 export { streakFromDays }
 
@@ -109,12 +110,12 @@ export async function getReport(): Promise<Report> {
     // 학습한 날 = 세트를 끝냈거나 문제를 하나라도 맞힌 날 (docs/specs/spec_daily_streak.md).
     // 맞힌 문제는 공개 세트 것만 센다: 명예의 전당은 모두가 보므로 비공개 세트의 활동이 드러나지 않게 한다
     const [days] = await db.query(`
-        SELECT user_id, DATE_FORMAT(completed_at, '%Y-%m-%d') AS d FROM set_completion
+        SELECT user_id, ${kstDay('completed_at')} AS d FROM set_completion
         UNION
-        SELECT a.user_id, DATE_FORMAT(a.attempted_at, '%Y-%m-%d') AS d
+        SELECT a.user_id, ${kstDay('a.attempted_at')} AS d
         FROM quest_attempt a JOIN quest_set s ON s.id = a.quest_set_id
         WHERE a.passed = 1 AND ${publicSet('s')}`) as any[]
-    const [today] = await db.query("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today") as any[]
+    const [today] = await db.query(`SELECT ${KST_TODAY} AS today`) as any[]
     const [week] = await db.query('SELECT user_id, COUNT(*) AS n FROM set_completion WHERE completed_at >= (NOW() - INTERVAL 7 DAY) GROUP BY user_id') as any[]
     // 문제·세션마다 가장 처음 시도(가장 작은 id)가 통과였는지
     const [firstTry] = await db.query(`
@@ -133,9 +134,9 @@ export async function getReport(): Promise<Report> {
     const [prevWeek] = await db.query('SELECT user_id, COUNT(*) AS n FROM set_completion WHERE completed_at >= (NOW() - INTERVAL 14 DAY) AND completed_at < (NOW() - INTERVAL 7 DAY) GROUP BY user_id') as any[]
     const [timeSlots] = await db.query(`
         SELECT user_id,
-               SUM(HOUR((completed_at + INTERVAL 9 HOUR)) BETWEEN 5 AND 7) AS dawn,
-               SUM(HOUR((completed_at + INTERVAL 9 HOUR)) >= 22 OR HOUR((completed_at + INTERVAL 9 HOUR)) < 4) AS owl,
-               SUM(DAYOFWEEK((completed_at + INTERVAL 9 HOUR)) IN (1, 7)) AS weekend
+               SUM(HOUR(${kst('completed_at')}) BETWEEN 5 AND 7) AS dawn,
+               SUM(HOUR(${kst('completed_at')}) >= 22 OR HOUR(${kst('completed_at')}) < 4) AS owl,
+               SUM(DAYOFWEEK(${kst('completed_at')}) IN (1, 7)) AS weekend
         FROM set_completion GROUP BY user_id`) as any[]
     // 문제·세션마다 틀린 횟수가 3번 이상이고 결국 통과한 건수
     const [grit] = await db.query(`

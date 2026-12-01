@@ -73,7 +73,9 @@ export async function fetchReport(): Promise<Report> {
 export interface Goal { key: string; title: string; current: number; target: number; done: boolean }
 export interface Goals {
   today: { goals: Goal[]; hoursLeft: number }
-  month: { label: string; current: number; target: number; done: boolean; daysLeft: number }
+  // 이달의 도전은 단계형(10 → 20 → 30회). tier: 지금 단계, cleared: 채운 단계 수, done: 모든 단계를 채움
+  // tier·tiers·cleared 는 배포 중 옛 서버 응답에는 없다(그때는 단계 없이 예전 문구를 보인다)
+  month: { label: string; current: number; target: number; tier?: number; tiers?: number; cleared?: number; done: boolean; daysLeft: number }
 }
 
 export async function fetchGoals(): Promise<Goals> {
@@ -106,6 +108,22 @@ export interface WeeklyLeaderboard { entries: WeeklyEntry[]; me: { xp: number; r
 export async function fetchWeeklyLeaderboard(): Promise<WeeklyLeaderboard> {
   const res = await fetch(`${BASE}/leaderboard/weekly`, { headers: authHeaders() })
   if (!res.ok) throw new Error('이번 주 순위를 불러오지 못했습니다.')
+  return res.json()
+}
+
+// 월간 종합 순위 (그 달 XP, 자격·상 규칙의 기준은 서버). docs/specs/spec_monthly_ranking.md
+export interface MonthlyEntry { userId: number; userName: string; xp: number; completions: number; eligible: boolean; prizeRank: number | null }
+export interface MonthlyLeaderboard {
+  month: string; label: string; threshold: number; prizes: number; final: boolean
+  current: string // 서버 기준 이번 달
+  entries: MonthlyEntry[]
+  winners: MonthlyEntry[] // 상 순위 1~3 전원 (상위 20명 밖이어도)
+  me: { xp: number; completions: number; rank: number | null; eligible: boolean; prizeRank: number | null }
+}
+
+export async function fetchMonthlyLeaderboard(month?: string): Promise<MonthlyLeaderboard> {
+  const res = await fetch(`${BASE}/leaderboard/monthly${month ? `?month=${encodeURIComponent(month)}` : ''}`, { headers: authHeaders() })
+  if (!res.ok) throw new Error('월간 순위를 불러오지 못했습니다.')
   return res.json()
 }
 

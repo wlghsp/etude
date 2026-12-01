@@ -1,45 +1,109 @@
 import { db } from '../db.js'
-import { DAY_MS, toDay, toUtc } from './streak.js'
+import { DAY_MS, streakFromDays, toDay, toUtc } from './streak.js'
+import { KST_TODAY, kstDay } from './kst.js'
 
 // 경험치(XP)·레벨 규칙의 기준(서버 한 곳). 화면은 GET /gamification 값을 그대로 보여 준다. 배지·레벨 정보는 gamification.ts.
 // docs/specs/spec_report.md "이번 주 XP 순위"
 
-export interface CompletionRec { id: number; questSetId: number; day: string; questCount: number; hintFree: number; solutionFree: number }
+// terminalCount·firstTry 는 완료할 때 저장한 값 (없는 옛 기록은 0 으로 본다). docs/specs/spec_xp_rules_v2.md
+export interface CompletionRec { id: number; questSetId: number; day: string; questCount: number; hintFree: number; solutionFree: number; terminalCount?: number; firstTry?: number }
 
 const TOP = 10
 
-/** 세트를 처음 끝낼 때 문제 하나당 얻는 XP (xpOf 와 세트 목록의 "첫 완료 시 +N XP" 가 함께 쓴다) */
-export const XP_PER_QUEST = 10
+// XP 규칙 2판 (docs/specs/spec_xp_rules_v2.md). 레벨·주간·월간·배지·소식 축하가 모두 이 규칙을 쓴다.
+const XP_TERMINAL = 15 // 실습(터미널) 문제, 처음 끝낼 때
+const XP_OTHER = 10 // 객관식·빈칸·순서 문제, 처음 끝낼 때
+const XP_PERFECT = 5 // 퍼펙트, 세트마다 처음 한 번, 문제당
+const XP_FIRST_TRY = 2 // 처음 끝낼 때 첫 시도에 맞힌 문제당
+const XP_REVIEW = 2 // 다시 끝낼 때 문제당
+const REVIEW_LIMIT = 3 // 세트마다 복습 XP 를 받는 횟수
+const STREAK_STEP = 10, STREAK_MAX = 70 // 그날 첫 완료, 연속 2일째부터 10 × 연속 일수
+const DAILY_NTH = 3, DAILY_BONUS = 50 // 그날 세 번째 완료
 
 export const TITLES = ['새싹', '견습생', '실습생', '현장 요원', '숙련자', '베테랑', '엘리트', '마스터', '그랜드마스터', '레전드']
+/** 레벨 n 에 필요한 누적 XP (LEVEL_XP[n-1]). Lv.10 뒤로는 LEVEL_STEP 마다 한 레벨 */
+export const LEVEL_XP = [0, 100, 450, 1000, 2000, 3500, 6000, 10000, 18000, 30000]
+const LEVEL_STEP = 10000
 
-export const isPerfect = (r: CompletionRec) => r.questCount > 0 && r.hintFree === r.questCount && r.solutionFree === r.questCount
-const xpFor = (n: number) => 50 * n * (n - 1)
-export const levelOf = (xp: number) => { let l = 1; while (xpFor(l + 1) <= xp) l++; return l }
+/** 퍼펙트: 힌트·풀이 없이 모든 문제를 끝냄 (XP·배지·복습 허브·소식 표시가 함께 쓴다) */
+export const isPerfectCounts = (questCount: number, hintFree: number, solutionFree: number) => questCount > 0 && hintFree === questCount && solutionFree === questCount
+export const isPerfect = (r: CompletionRec) => isPerfectCounts(r.questCount, r.hintFree, r.solutionFree)
+/** 레벨 n 에 필요한 누적 XP */
+export const xpForLevel = (n: number) => n <= LEVEL_XP.length ? LEVEL_XP[n - 1]! : LEVEL_XP[LEVEL_XP.length - 1]! + (n - LEVEL_XP.length) * LEVEL_STEP
+export const levelOf = (xp: number) => { let l = 1; while (xpForLevel(l + 1) <= xp) l++; return l }
 
-/** 세트마다: 처음 끝내면 문제당 10 XP, 퍼펙트로 끝낸 적이 있으면 문제당 5 XP 보너스, 다시 끝낼 때마다(최대 5번) 5 XP */
+/** 세트를 처음 끝낼 때의 기본 XP (세트 목록의 "첫 완료 +N XP" 와 같은 값) */
+export const firstXp = (questCount: number, terminalCount: number) => {
+    const t = Math.max(0, Math.min(terminalCount, questCount))
+    return t * XP_TERMINAL + (questCount - t) * XP_OTHER
+}
+
+export type XpPartKey = 'base' | 'perfect' | 'firstTry' | 'review' | 'streak' | 'daily'
+export interface XpPart { key: XpPartKey; label: string; xp: number }
+export interface XpGain { id: number; parts: XpPart[]; total: number }
+
+/** 완료마다 얻은 XP 를 항목별로. recs 는 한 사람의 전체 완료 기록 (id 오름차순). 0 인 항목은 넣지 않는다. */
+export function xpGains(recs: CompletionRec[]): XpGain[] {
+    const seen = new Map<number, { perfect: boolean; reviews: number }>()
+    const perDay = new Map<string, number>()
+    const days = new Set<string>() // 지금까지 완료한 날 (연속 일수는 배지와 같은 계산: streak.ts)
+    return recs.map((r) => {
+        const parts: XpPart[] = []
+        const add = (key: XpPartKey, label: string, xp: number) => { if (xp > 0) parts.push({ key, label, xp }) }
+        const set = seen.get(r.questSetId)
+        if (!set) {
+            add('base', '기본', firstXp(r.questCount, r.terminalCount ?? 0))
+            add('firstTry', '한 번에 맞히기', Math.min(r.firstTry ?? 0, r.questCount) * XP_FIRST_TRY)
+        } else if (set.reviews < REVIEW_LIMIT) {
+            add('review', '복습', r.questCount * XP_REVIEW)
+            set.reviews++
+        }
+        const state = set ?? { perfect: false, reviews: 0 }
+        if (isPerfect(r) && !state.perfect) { add('perfect', '퍼펙트', r.questCount * XP_PERFECT); state.perfect = true }
+        seen.set(r.questSetId, state)
+
+        const nth = (perDay.get(r.day) ?? 0) + 1
+        perDay.set(r.day, nth)
+        if (nth === 1) {
+            days.add(r.day)
+            const streak = streakFromDays(days, r.day) // 기록 순서와 날짜 순서가 엇갈려도 그날까지 이어진 날 수
+            if (streak >= 2) add('streak', `연속 ${streak}일`, Math.min(streak * STREAK_STEP, STREAK_MAX))
+        }
+        if (nth === DAILY_NTH) add('daily', `하루 ${DAILY_NTH}세트`, DAILY_BONUS)
+        return { id: r.id, parts, total: parts.reduce((sum, p) => sum + p.xp, 0) }
+    })
+}
+
+/** 완료 기록을 XP 계산용으로 읽는 열 (모든 곳이 같은 열을 쓴다). alias 는 set_completion 의 별칭.
+ *  실습 수·첫 시도 수가 비어 있으면(배포 중 옛 백엔드가 저장한 기록 등) 읽을 때 채운다: 실습 수는 지금 세트 구성(완료 때 문제 수 이하), 첫 시도는 detail 의 attempts = 1. */
+export const recColumns = (a: string) => `${a}.id, ${a}.quest_set_id, ${kstDay(`${a}.completed_at`)} AS day, ${a}.quest_count, ${a}.hint_free_count, ${a}.solution_free_count,
+    COALESCE(${a}.terminal_count, LEAST(${a}.quest_count, (SELECT COUNT(*) FROM quest tq WHERE tq.quest_set_id = ${a}.quest_set_id AND tq.kind = 'terminal'))) AS terminal_count,
+    COALESCE(${a}.first_try_count, IF(JSON_VALID(${a}.detail), (SELECT COUNT(*) FROM JSON_TABLE(${a}.detail, '$[*]' COLUMNS (attempts INT PATH '$.attempts')) AS ft WHERE ft.attempts = 1), 0)) AS first_try_count`
+export const toRec = (r: any): CompletionRec => ({
+    id: r.id, questSetId: r.quest_set_id, day: r.day, questCount: Number(r.quest_count), hintFree: Number(r.hint_free_count), solutionFree: Number(r.solution_free_count),
+    terminalCount: Number(r.terminal_count ?? 0), firstTry: Number(r.first_try_count ?? 0),
+})
+
+/** 이 세트를 지금 문제 수로 퍼펙트로 다시 끝낼 때 늘어나는 XP (복습·퍼펙트만, 날마다 다른 연속·하루 보너스는 뺀다).
+ *  규칙을 따로 적지 않고 xpGains 에 가상의 완료를 넣어 계산한다. pastCount: 지난 완료 수, perfectBefore: 퍼펙트로 끝낸 적이 있나 */
+export function perfectRetryGain(pastCount: number, perfectBefore: boolean, questCount: number): number {
+    if (pastCount <= 0) return 0
+    const done = (id: number, perfect: boolean): CompletionRec => ({ id, questSetId: 1, day: '2000-01-01', questCount, hintFree: perfect ? questCount : 0, solutionFree: perfect ? questCount : 0 })
+    const past = Array.from({ length: pastCount }, (_, i) => done(i + 1, perfectBefore && i === 0))
+    const last = xpGains([...past, done(pastCount + 1, true)]).at(-1)!
+    return last.parts.filter((p) => p.key === 'review' || p.key === 'perfect').reduce((sum, p) => sum + p.xp, 0)
+}
+
+/** 누적 XP */
 export function xpOf(recs: CompletionRec[]): number {
-    const bySet = new Map<number, CompletionRec[]>()
-    for (const r of recs) bySet.set(r.questSetId, [...(bySet.get(r.questSetId) ?? []), r])
-    let xp = 0
-    for (const list of bySet.values()) {
-        const n = list[0]!.questCount
-        xp += n * XP_PER_QUEST
-        if (list.some(isPerfect)) xp += n * 5
-        xp += Math.min(list.length - 1, 5) * 5
-    }
-    return xp
+    return xpGains(recs).reduce((sum, g) => sum + g.total, 0)
 }
 
 /** 최근 7일(오늘 포함)에 끝낸 세트들이 그 시점에 늘린 XP 의 합. recs 는 한 사람의 전체 완료 기록 (id 오름차순). */
 export function weeklyXp(recs: CompletionRec[], today: string): number {
     const start = toDay(toUtc(today) - 6 * DAY_MS)
-    let total = 0
-    recs.forEach((r, i) => {
-        if (r.day < start || r.day > today) return
-        total += xpOf(recs.slice(0, i + 1)) - xpOf(recs.slice(0, i))
-    })
-    return total
+    const gains = xpGains(recs)
+    return recs.reduce((total, r, i) => (r.day < start || r.day > today ? total : total + gains[i]!.total), 0)
 }
 
 export interface WeeklyEntry { userId: number; userName: string; xp: number }
@@ -47,16 +111,16 @@ export interface WeeklyLeaderboard { entries: WeeklyEntry[]; me: { xp: number; r
 
 export async function getWeeklyLeaderboard(userId: number): Promise<WeeklyLeaderboard> {
     const [members] = await db.query("SELECT id, name FROM user WHERE role = 'member'") as any[]
-    const [todayRows] = await db.query("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today") as any[]
+    const [todayRows] = await db.query(`SELECT ${KST_TODAY} AS today`) as any[]
     const [rows] = await db.query(`
-        SELECT c.id, c.user_id, c.quest_set_id, DATE_FORMAT(c.completed_at, '%Y-%m-%d') AS day, c.quest_count, c.hint_free_count, c.solution_free_count
+        SELECT c.user_id, ${recColumns('c')}
         FROM set_completion c JOIN user u ON u.id = c.user_id WHERE u.role = 'member' ORDER BY c.id`) as any[]
     const today = (todayRows as any[])[0].today as string
 
     const byUser = new Map<number, CompletionRec[]>()
     for (const r of rows as any[]) {
         const list = byUser.get(r.user_id) ?? []
-        list.push({ id: r.id, questSetId: r.quest_set_id, day: r.day, questCount: Number(r.quest_count), hintFree: Number(r.hint_free_count), solutionFree: Number(r.solution_free_count) })
+        list.push(toRec(r))
         byUser.set(r.user_id, list)
     }
     const all = (members as any[])

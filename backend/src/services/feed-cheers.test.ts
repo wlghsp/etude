@@ -30,7 +30,8 @@ describe('cheersFor', () => {
 
     it('레벨이 오르면 레벨 업을 축하한다 (4문제 세트 = 40 XP, 3개째에 100 XP 를 넘어 Lv.2)', () => {
         nextId = 1
-        const recs = [rec(1, '2026-10-28'), rec(2, '2026-10-29'), rec(3, '2026-10-30')]
+        // 연속 학습 보너스가 붙지 않게 사흘 이상씩 띄운다 (하루만 비면 쉬는 날로 이어진다)
+        const recs = [rec(1, '2026-10-20'), rec(2, '2026-10-24'), rec(3, '2026-10-28')]
 
         expect(kinds(cheersFor(recs, sets, recs[1]!.id))).not.toContain('level')
         const third = cheersFor(recs, sets, recs[2]!.id)
@@ -98,6 +99,19 @@ describe('cheersFor', () => {
         expect(cheersFor(recs, sets, recs[10]!.id).some((c) => c.kind === 'challenge')).toBe(false) // 11월 첫 완료
     })
 
+    it('이달의 도전은 단계마다(10·20·30회) 한 번씩 축하하고 키가 단계별로 다르다', () => {
+        nextId = 1
+        const recs = Array.from({ length: 31 }, (_, i) => rec(1, `2026-10-${String(Math.floor(i / 2) + 1).padStart(2, '0')}`))
+        const at = (n: number) => cheersFor(recs, sets, recs[n - 1]!.id).filter((c) => c.kind === 'challenge')
+
+        expect(at(10).map((c) => c.key)).toEqual(['challenge1'])
+        expect(at(20).map((c) => c.key)).toEqual(['challenge2'])
+        expect(at(20)[0]!.text).toContain('2단계')
+        expect(at(30).map((c) => c.key)).toEqual(['challenge3'])
+        expect(at(21)).toEqual([])
+        expect(at(31)).toEqual([])
+    })
+
     it('축하마다 고유 키를 내려 준다 (화면이 종류 안에서도 색을 달리 쓰게): 배지는 badge:<id>, 연속은 streak<일수>', () => {
         nextId = 1
         const first = [rec(1, '2026-10-30', { hintFree: 4, solutionFree: 4 })]
@@ -114,7 +128,7 @@ describe('cheersFor', () => {
 
     it('축하할 일이 없으면 빈 목록이다', () => {
         nextId = 1
-        const recs = [rec(1, '2026-10-20'), rec(4, '2026-10-22')]
+        const recs = [rec(1, '2026-10-20'), rec(4, '2026-10-24')] // 이틀 넘게 띄워 연속 보너스·레벨 업이 없게
 
         // 도커 세트가 넷이면 하나만 끝내도 반환점(절반)이 아니다 (spec_motivation_round1)
         const more: SetInfo[] = [...sets, { id: 6, category: '도커', unitId: 9 }, { id: 7, category: '도커', unitId: 9 }]

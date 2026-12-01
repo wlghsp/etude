@@ -72,6 +72,7 @@ export interface SetProgress {
     unitTitle: string | null
     unitOrder: number | null
     isReview: boolean
+    questCount: number // 지금 세트의 문제 수
     isAdvanced: boolean // 심화 세트 (docs/specs/spec_advanced_sets.md)
     completions: CompletionRecord[] // 최근 완료가 먼저
     retry: { assistedPct: number } | null // 다시 풀기 추천: 가장 최근 완료에서 힌트·풀이를 쓴 문제 비율 (추천이 아니면 null)
@@ -170,6 +171,7 @@ export async function getSetProgress(userId: number, role: string): Promise<SetP
             unitTitle: s.unit_title ?? null,
             unitOrder: s.unit_order ?? null,
             isReview: Boolean(s.is_review),
+            questCount: Number(s.quest_total ?? 0), // 이어 풀기 total 과 같은 값 (한 번만 센다)
             isAdvanced: Boolean(s.is_advanced),
             completions,
             retry: retryHint(completions),

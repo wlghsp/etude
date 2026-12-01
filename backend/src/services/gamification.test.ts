@@ -12,10 +12,10 @@ const rec = (setId: number, day: string, o: Partial<CompletionRec> = {}): Comple
     ({ id: nid++, questSetId: setId, day, questCount: 4, hintFree: 0, solutionFree: 0, ...o })
 
 describe('levelInfo', () => {
-    it('레벨 2 는 100 XP, 3 은 300 XP, 이번 레벨에서 쌓은 값과 필요한 값과 비율을 돌려준다', () => {
+    it('레벨 2 는 100 XP, 3 은 450 XP, 이번 레벨에서 쌓은 값과 필요한 값과 비율을 돌려준다', () => {
         expect(levelInfo(0)).toMatchObject({ level: 1, title: '새싹', into: 0, need: 100, pct: 0 })
-        expect(levelInfo(150)).toMatchObject({ level: 2, title: '견습생', into: 50, need: 200, pct: 25 })
-        expect(levelInfo(300).level).toBe(3)
+        expect(levelInfo(275)).toMatchObject({ level: 2, title: '견습생', into: 175, need: 350, pct: 50 })
+        expect(levelInfo(450).level).toBe(3)
     })
 
     it('호칭 목록을 넘어서는 레벨은 마지막 호칭을 쓴다', () => {
@@ -98,7 +98,7 @@ describe('getGamification', () => {
         const g = await getGamification(7)
 
         expect(vi.mocked(db.query).mock.calls[1]![1]).toEqual([7])
-        expect(g.xp).toBe(10 * 10 + 10 * 5 + 10 * 10) // 두 세트 처음 끝냄 200 + 퍼펙트 보너스 50
+        expect(g.xp).toBe(10 * 10 + 10 * 5 + 10 * 10 + 20) // 두 세트 처음 끝냄 200 + 퍼펙트 50 + 연속 2일 20
         expect(g.level.level).toBe(2)
         expect(g.streak).toBe(2)
         expect(g.badges.find((b) => b.id === 'first')).toMatchObject({ unlocked: true, title: '첫 걸음' })

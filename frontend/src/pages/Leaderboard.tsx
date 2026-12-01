@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { fetchLeaderboard, fetchWeeklyLeaderboard, type MemberProgress, type WeeklyLeaderboard } from "../api/user"
 import { TopNav } from "../components/TopNav"
 import { SideNav } from "../components/SideNav"
+import { MonthlyRanking } from "./MonthlyRanking"
 
 interface Props {
     onBack: () => void
@@ -61,6 +62,8 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                     <div className="flex flex-col gap-2 mb-8">
                         <h1 className="font-sans text-headline-lg text-on-surface">랭킹</h1>
                     </div>
+
+                    <MonthlyRanking isAdmin={userRole === 'admin'} />
 
                     {meKnown && (
                         <div className="mb-6 flex flex-wrap items-center gap-4 rounded-xl border border-info/40 bg-gradient-to-r from-info/15 via-accent/10 to-transparent px-6 py-4">

@@ -23,7 +23,7 @@ const AMBER = tone('border-warning/50 from-warning/25', 'border-warning/40 bg-wa
 const CORAL = tone('border-coral/50 from-coral/25', 'border-coral/40 bg-coral/10 text-coral')
 const RED = tone('border-error/50 from-error/25', 'border-error/40 bg-error/10 text-error')
 const TONE_BY_KEY: Record<string, Tone> = {
-    category: GOLD, unit: VIOLET, challenge: ROSE, level: SKY, streak14: CORAL, streak30: RED,
+    category: GOLD, unit: VIOLET, challenge: ROSE, challenge1: ROSE, challenge2: AMBER, challenge3: GOLD, level: SKY, streak14: CORAL, streak30: RED,
     'badge:first': LIME, 'badge:five': AMBER, 'badge:ten': BLUE, 'badge:twenty': TEAL,
     'badge:streak3': CORAL, 'badge:streak7': RED, 'badge:perfect': GOLD, 'badge:review': GREEN,
 }

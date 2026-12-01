@@ -8,7 +8,7 @@ const NOW = new Date('2026-10-30T12:00:00Z')
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * 86400000).toISOString()
 const comp = (days: number, o: object = {}) => ({ id: 1, completedAt: daysAgo(days), totalSeconds: 60, questCount: 10, hintFreeCount: 10, solutionFreeCount: 10, detail: null, ...o })
 const row = (id: number, o: Partial<SetProgress> = {}): SetProgress =>
-    ({ questSetId: id, title: `세트${id}`, category: '리눅스', unitId: 1, unitTitle: '기초', unitOrder: 10, isReview: false, completions: [], retry: null, ...o })
+    ({ questSetId: id, title: `세트${id}`, category: '리눅스', unitId: 1, unitTitle: '기초', unitOrder: 10, isReview: false, questCount: 10, completions: [], retry: null, ...o })
 
 describe('buildReview', () => {
     it('다시 풀기: retry 가 있는 세트를 도움을 많이 쓴 순으로, 퍼펙트로 끝낼 때 늘어나는 XP 와 함께 돌려준다', () => {
@@ -19,16 +19,22 @@ describe('buildReview', () => {
 
         expect(r.retry.map((i) => i.questSetId)).toEqual([2, 1])
         // 완료 1번: 복습 보너스 5 + 퍼펙트 보너스(한 번도 없었으니) 10문제×5 = 55
-        expect(r.retry[0]!.gainXp).toBe(55)
+        expect(r.retry[0]!.gainXp).toBe(10 * 2 + 10 * 5) // 복습 문제당 2 + 퍼펙트 문제당 5
     })
 
-    it('이미 퍼펙트로 끝낸 적이 있으면 퍼펙트 보너스는 더하지 않고, 복습 보너스는 다섯 번까지만 준다', () => {
+    it('예상 XP 는 지난 완료 때가 아니라 지금 세트의 문제 수로 계산한다', () => {
+        const r = buildReview([row(1, { questCount: 12, completions: [comp(1, { hintFreeCount: 5 })], retry: { assistedPct: 50 } })], NOW)
+
+        expect(r.retry[0]!.gainXp).toBe(12 * 2 + 12 * 5)
+    })
+
+    it('이미 퍼펙트로 끝낸 적이 있으면 퍼펙트 보너스는 더하지 않고, 복습 보너스는 세 번까지만 준다', () => {
         const perfectBefore = row(1, { completions: [comp(1, { hintFreeCount: 2 }), comp(5)], retry: { assistedPct: 80 } })
         const many = row(2, { completions: Array.from({ length: 6 }, (_, i) => comp(i + 1, { hintFreeCount: 2 })), retry: { assistedPct: 80 } })
 
         const r = buildReview([perfectBefore, many], NOW)
 
-        expect(r.retry.find((i) => i.questSetId === 1)!.gainXp).toBe(5)
+        expect(r.retry.find((i) => i.questSetId === 1)!.gainXp).toBe(20)
         expect(r.retry.find((i) => i.questSetId === 2)!.gainXp).toBe(50) // 복습 보너스 한도 지남, 퍼펙트 보너스만
     })
 

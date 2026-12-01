@@ -147,7 +147,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
     const nextSet = recommendedCategory ? nextIn(recommendedCategory) : undefined
     // 분야 카드로 고른 분야 (고른 적이 없으면 이어서 학습할 분야). 마지막으로 고른 분야는 기억해 둔다.
     const selectedCategory = chosen && grouped[chosen] ? chosen : (recommendedCategory ?? categoryOrder[0])
-    // 위의 큰 카드는 지금 고른 분야의 다음 세트를 보여 준다. 다른 분야에서 이어 하던 세트가 있으면 카드 아래에 한 줄로 알린다.
+    // 위의 큰 카드는 지금 고른 분야의 다음 세트를 보여 준다. 고른 분야를 다 끝냈을 때만 다른 분야의 다음 세트로 안내한다.
     const heroSet = selectedCategory ? nextIn(selectedCategory) : undefined
     const otherNext = nextSet && nextSet.category !== selectedCategory ? nextSet : undefined
     const categoryStarted = (grouped[selectedCategory] ?? []).some((s) => (completedCount[s.id] ?? 0) > 0)
@@ -176,7 +176,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                         <span className="font-sans text-body-md font-semibold text-on-surface truncate">안녕하세요, {userName}님 👋</span>
                                         <span className="rounded-full border border-gold/40 bg-gold/10 px-2.5 py-0.5 font-sans text-label-caps text-gold">{stageOf(stats.level.level).body} Lv.{stats.level.level} {stats.level.title}</span>
                                         {stats.streak > 0 && <span title="하루쯤 쉬어도 이어져요 (7일에 한 번)" className="font-sans text-label-caps text-gold">🔥 {stats.streak}일 연속</span>}
-                                        {goals && <span className="font-sans text-label-caps text-on-surface-variant tabular-nums">🎁 오늘 목표 {goals.today.goals.filter((g) => g.done).length}/{goals.today.goals.length} · {goals.month.label} 목표 {goals.month.current}/{goals.month.target}</span>}
+                                        {goals && <span className="font-sans text-label-caps text-on-surface-variant tabular-nums">🎁 오늘 목표 {goals.today.goals.filter((g) => g.done).length}/{goals.today.goals.length} · {goals.month.label} 도전 {goals.month.tier ? `${goals.month.tier}단계 ` : ''}{goals.month.current}/{goals.month.target}</span>}
                                     </button>
                                 )}
                                 {/* 팀 공동 목표: 경쟁이 아니라 함께 채우는 목표 (docs/specs/spec_motivation_round1.md) */}
@@ -200,7 +200,6 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                         <h2 className="mt-1 font-sans text-headline-lg text-on-surface">{heroSet.title}</h2>
                                         <p className="mt-1 font-sans text-label-caps text-on-surface-variant">{setKind(heroSet).icon} {setKind(heroSet).label} · {setKind(heroSet).hint}{heroSet.is_advanced ? ' · ⛰️ 심화' : ''}{setSizeLabel(heroSet) && ` · ⏱ ${setSizeLabel(heroSet)}`}{partialProgress((completedCount[heroSet.id] ?? 0) > 0, inProgress[heroSet.id]) && <span className="text-on-surface"> · {partialProgress(false, inProgress[heroSet.id])!.label}</span>}{(completedCount[heroSet.id] ?? 0) === 0 && firstXpLabel(heroSet) && <span className="text-gold"> · 첫 완료 {firstXpLabel(heroSet)}</span>}</p>
                                         <p className="mt-1 line-clamp-2 font-sans text-body-md text-on-surface-variant">{heroSet.description.split(/(?<=[.。])\s/)[0]}</p>
-                                        {otherNext && <button onClick={() => chooseCategory(otherNext.category)} className="mt-2 font-sans text-label-caps text-info hover:underline">{otherNext.category}에서 하던 세트 이어서 하기: {otherNext.title} →</button>}
                                     </div>
                                     <button
                                         onClick={() => enterSet(heroSet.id, heroSet.sandbox_type)}

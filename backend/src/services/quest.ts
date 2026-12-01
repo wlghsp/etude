@@ -1,5 +1,5 @@
 import Docker from 'dockerode'
-import { XP_PER_QUEST } from './xp.js'
+import { firstXp } from './xp.js'
 import { db } from '../db.js'
 import type { Quest, QuestSet } from '../types.js'
 import { visibleSet } from './visibility.js'
@@ -50,7 +50,7 @@ export async function getQuestSets(userId: number, role: string): Promise<QuestS
     ORDER BY qs.display_order, qs.id`, v.params
   )
   // MariaDB 의 BOOLEAN 은 0/1 로 오므로 화면이 쓰기 쉽게 boolean 으로 바꾼다
-  return (rows as any[]).map((r) => ({ ...r, is_review: Boolean(r.is_review), is_advanced: Boolean(r.is_advanced), quest_count: Number(r.quest_count), terminal_count: Number(r.terminal_count), first_xp: Number(r.quest_count) * XP_PER_QUEST })) as QuestSet[]
+  return (rows as any[]).map((r) => ({ ...r, is_review: Boolean(r.is_review), is_advanced: Boolean(r.is_advanced), quest_count: Number(r.quest_count), terminal_count: Number(r.terminal_count), first_xp: firstXp(Number(r.quest_count), Number(r.terminal_count)) })) as QuestSet[]
 }
 
 export async function getQuestSetsForAdmin() {

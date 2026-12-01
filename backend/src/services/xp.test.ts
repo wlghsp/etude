@@ -9,8 +9,8 @@ const rec = (setId: number, day: string, o: Partial<CompletionRec> = {}): Comple
     ({ id: nid++, questSetId: setId, day, questCount: 4, hintFree: 0, solutionFree: 0, ...o })
 
 describe('levelOf', () => {
-    it('누적 XP 100 에서 Lv.2, 300 에서 Lv.3 이 된다', () => {
-        expect([levelOf(0), levelOf(99), levelOf(100), levelOf(299), levelOf(300)]).toEqual([1, 1, 2, 2, 3])
+    it('누적 XP 100 에서 Lv.2, 450 에서 Lv.3 이 된다 (2판 레벨 표)', () => {
+        expect([levelOf(0), levelOf(99), levelOf(100), levelOf(449), levelOf(450)]).toEqual([1, 1, 2, 2, 3])
     })
 })
 
@@ -23,12 +23,12 @@ describe('weeklyXp', () => {
         expect(weeklyXp(recs, '2026-10-30')).toBe(80)
     })
 
-    it('같은 세트를 다시 끝내면 복습 5 XP, 처음 퍼펙트가 되면 퍼펙트 보너스가 늘어난 만큼만 센다', () => {
+    it('같은 세트를 다시 끝내면 복습(문제당 2), 처음 퍼펙트가 되면 퍼펙트 보너스가 늘어난 만큼만 센다', () => {
         nid = 1
         const recs = [rec(1, '2026-10-20'), rec(1, '2026-10-29', { hintFree: 4, solutionFree: 4 })]
 
-        // 두 번째 완료: 복습 5 + 퍼펙트 보너스 4×5 = 25
-        expect(weeklyXp(recs, '2026-10-30')).toBe(25)
+        // 두 번째 완료: 복습 4×2 + 퍼펙트 보너스 4×5 = 28 (날이 이어지지 않아 연속 보너스는 없다)
+        expect(weeklyXp(recs, '2026-10-30')).toBe(28)
     })
 
     it('기록이 없으면 0', () => {
@@ -66,5 +66,98 @@ describe('getWeeklyLeaderboard', () => {
 
         expect(r.entries).toHaveLength(10)
         expect(r.me).toEqual({ xp: 40, rank: null })
+    })
+})
+
+// XP 규칙 2판 (docs/specs/spec_xp_rules_v2.md 수용 조건 1~3)
+import { xpGains, xpOf, firstXp, LEVEL_XP, perfectRetryGain } from './xp.js'
+
+describe('XP 규칙 2판', () => {
+    const r = (setId: number, day: string, o: Partial<CompletionRec> = {}): CompletionRec =>
+        ({ id: nid++, questSetId: setId, day, questCount: 10, hintFree: 0, solutionFree: 0, terminalCount: 0, firstTry: 0, ...o })
+    const parts = (recs: CompletionRec[], i: number) => Object.fromEntries(xpGains(recs)[i]!.parts.map((p) => [p.key, p.xp]))
+
+    it('기본: 처음 끝내면 실습 문제 15, 그 밖 10 (실습 수가 없는 옛 기록은 0 으로 본다)', () => {
+        nid = 1
+        expect(parts([r(1, '2026-11-01', { terminalCount: 4 })], 0)).toEqual({ base: 4 * 15 + 6 * 10 })
+        expect(parts([r(1, '2026-11-01', { terminalCount: undefined })], 0)).toEqual({ base: 100 })
+        expect(firstXp(10, 4)).toBe(120)
+        expect(firstXp(3, 9)).toBe(45) // 실습 수가 문제 수보다 클 수 없다
+    })
+
+    it('퍼펙트는 세트마다 처음 한 번 문제당 5, 한 번에 맞히기는 처음 끝낼 때만 문제당 2', () => {
+        nid = 1
+        const p = { hintFree: 10, solutionFree: 10 }
+        const recs = [r(1, '2026-11-01', { firstTry: 7 }), r(1, '2026-11-01', { ...p, firstTry: 10 }), r(1, '2026-11-01', p)]
+
+        expect(parts(recs, 0)).toEqual({ base: 100, firstTry: 14 })
+        expect(parts(recs, 1)).toEqual({ review: 20, perfect: 50 }) // 처음 퍼펙트는 복습 때여도 붙는다, 한 번에 맞히기는 처음 끝낼 때만
+        expect(parts(recs, 2)).toMatchObject({ review: 20, daily: 50 }) // 퍼펙트는 다시 붙지 않는다, 그날 세 번째 완료
+        expect(parts(recs, 2).perfect).toBeUndefined()
+    })
+
+    it('복습은 세트마다 3번까지 문제당 2', () => {
+        nid = 1
+        const days = ['2026-11-01', '2026-11-03', '2026-11-05', '2026-11-07', '2026-11-09']
+        const recs = days.map((d) => r(1, d))
+
+        expect(xpGains(recs).map((g) => g.parts.find((p) => p.key === 'review')?.xp ?? 0)).toEqual([0, 20, 20, 20, 0])
+    })
+
+    it('연속 학습: 그날 첫 완료에 2일째부터 10 × 연속 일수, 최대 70. 이틀 연달아 쉬면 다시 1일', () => {
+        nid = 1
+        const days = ['2026-11-01', '2026-11-02', '2026-11-02', '2026-11-03', '2026-11-06', '2026-11-07']
+        const recs = days.map((d, i) => r(100 + i, d))
+        const streak = xpGains(recs).map((g) => g.parts.find((p) => p.key === 'streak')?.xp ?? 0)
+
+        expect(streak).toEqual([0, 20, 0, 30, 0, 20])
+        nid = 1
+        const long = Array.from({ length: 10 }, (_, i) => r(200 + i, `2026-11-${String(i + 1).padStart(2, '0')}`))
+        expect(xpGains(long).map((g) => g.parts.find((p) => p.key === 'streak')?.xp ?? 0).slice(5)).toEqual([60, 70, 70, 70, 70])
+    })
+
+    it('연속 학습은 배지와 같이 하루만 빠진 날을 쉬는 날로 넘긴다 (7일에 한 번, streak.ts)', () => {
+        nid = 1
+        const recs = ['2026-11-01', '2026-11-02', '2026-11-04', '2026-11-05'].map((d, i) => r(300 + i, d))
+
+        expect(xpGains(recs).map((g) => g.parts.find((p) => p.key === 'streak')?.xp ?? 0)).toEqual([0, 20, 30, 40])
+    })
+
+    it('연속 학습은 기록 id 순서와 날짜 순서가 엇갈려도 배지와 같은 연속 일수로 센다', () => {
+        nid = 1
+        const recs = ['2026-11-01', '2026-11-03', '2026-11-02', '2026-11-04'].map((d, i) => r(400 + i, d))
+
+        // 11-03 기록 때는 11-02 가 비어 쉬는 날로 넘어가 2일, 11-02 기록은 그날까지 2일, 11-04 는 4일
+        expect(xpGains(recs).map((g) => g.parts.find((p) => p.key === 'streak')?.xp ?? 0)).toEqual([0, 20, 20, 40])
+    })
+
+    it('복습 허브의 예상 XP 는 같은 규칙으로, 지금 문제 수로 계산한다(복습·퍼펙트만)', () => {
+        expect(perfectRetryGain(1, false, 12)).toBe(12 * 2 + 12 * 5) // 복습 + 첫 퍼펙트
+        expect(perfectRetryGain(2, true, 10)).toBe(10 * 2) // 이미 퍼펙트
+        expect(perfectRetryGain(4, true, 10)).toBe(0) // 복습 한도(3번)도 지남
+        expect(perfectRetryGain(4, false, 10)).toBe(50) // 퍼펙트만
+    })
+
+    it('하루 3세트: 그날 세 번째 완료에만 50 (네 번째부터는 없다)', () => {
+        nid = 1
+        const recs = Array.from({ length: 4 }, (_, i) => r(300 + i, '2026-11-01'))
+
+        expect(xpGains(recs).map((g) => g.parts.find((p) => p.key === 'daily')?.xp ?? 0)).toEqual([0, 0, 50, 0])
+    })
+
+    it('xpOf 는 항목 합계의 합이고, 완료마다 parts 합이 total 이다', () => {
+        nid = 1
+        const recs = [r(1, '2026-11-01', { terminalCount: 3, firstTry: 5 }), r(2, '2026-11-02'), r(1, '2026-11-02', { hintFree: 10, solutionFree: 10 })]
+        const gains = xpGains(recs)
+
+        for (const g of gains) expect(g.total).toBe(g.parts.reduce((s, p) => s + p.xp, 0))
+        expect(xpOf(recs)).toBe(gains.reduce((s, g) => s + g.total, 0))
+        expect(gains.every((g) => g.parts.every((p) => p.xp > 0 && p.label.length > 0))).toBe(true)
+    })
+
+    it('레벨 표: 100·450·1000·2000·3500·6000·10000·18000·30000, Lv.10 뒤로는 10000 마다', () => {
+        expect(LEVEL_XP).toEqual([0, 100, 450, 1000, 2000, 3500, 6000, 10000, 18000, 30000])
+        expect([levelOf(0), levelOf(99), levelOf(100), levelOf(449), levelOf(450), levelOf(29999), levelOf(30000), levelOf(39999), levelOf(40000), levelOf(55000)])
+            .toEqual([1, 1, 2, 2, 3, 9, 10, 10, 11, 12])
     })
 })

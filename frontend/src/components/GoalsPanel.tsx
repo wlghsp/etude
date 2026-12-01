@@ -19,14 +19,14 @@ export function GoalsPanel({ goals }: { goals: Goals }) {
         <section aria-label="오늘의 목표" className="rounded-xl border border-outline-variant bg-surface-container-low p-5 space-y-5">
             <div>
                 <div className="mb-2 flex items-baseline justify-between gap-3">
-                    <h2 className="font-sans text-headline-md text-on-surface">🎁 {month.label}의 도전</h2>
-                    <span className="font-sans text-code-sm text-on-surface-variant">{month.done ? '도전 완료! 🎉' : `${month.daysLeft}일 남았어요`}</span>
+                    <h2 className="font-sans text-headline-md text-on-surface">🎁 {month.label}의 도전{month.tier && <span className="text-gold"> {month.tier}단계</span>}</h2>
+                    <span className="font-sans text-code-sm text-on-surface-variant">{month.done ? (month.tier ? '모든 단계 완료! 🎉' : '도전 완료! 🎉') : (month.cleared ?? 0) > 0 ? `${month.cleared}단계 완료 · ${month.daysLeft}일 남았어요` : `${month.daysLeft}일 남았어요`}</span>
                 </div>
                 <div className="flex items-center gap-3">
                     <Bar current={month.current} target={month.target} done={month.done} tone="bg-gradient-to-r from-gold to-rose" />
                     <span className={`text-[26px] leading-none ${month.done ? 'fx-pop' : 'opacity-50 grayscale'}`}>{month.done ? '🎁' : '📦'}</span>
                 </div>
-                <p className="mt-1 font-sans text-code-sm text-on-surface-variant">이번 달 세트를 {month.target}번 끝내면 완료예요 (복습도 세요).</p>
+                <p className="mt-1 font-sans text-code-sm text-on-surface-variant">{month.done ? '이번 달 도전을 모두 채웠어요. 정말 멋져요!' : `${month.tier ? `${month.tier}단계까지 ` : ''}${month.target - month.current}번 남았어요${month.tier && month.tiers && month.tier < month.tiers ? '. 채우면 다음 단계가 열려요' : ''} (복습도 세요).`}</p>
             </div>
 
             <div className="border-t border-outline-variant/60 pt-4">

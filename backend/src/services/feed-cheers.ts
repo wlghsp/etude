@@ -1,5 +1,6 @@
 import { BADGES, snapshot, type SetInfo } from './gamification.js'
 import { TITLES, levelOf, type CompletionRec } from './xp.js'
+import { MONTHLY_TIERS } from './goals.js'
 
 export type { CompletionRec, SetInfo }
 
@@ -10,7 +11,6 @@ export type CheerKind = 'category' | 'unit' | 'challenge' | 'level' | 'streak' |
 export interface Cheer { kind: CheerKind; key: string; icon: string; text: string } // key: 축하마다 고유 (화면이 종류 안에서도 색을 달리 쓴다)
 
 const STREAK_MILESTONES = [14, 30] // 3·7일은 배지로 축하한다
-const MONTHLY_TARGET = 10 // 이달의 도전: goals.ts 와 같은 값
 const PRIORITY: CheerKind[] = ['category', 'unit', 'challenge', 'level', 'streak', 'badge']
 
 /** completionId 에 해당하는 완료로 처음 이룬 일. recs 는 한 사람의 전체 완료 기록 (id 오름차순). 우선순위 순서로 돌려준다. */
@@ -23,7 +23,9 @@ export function cheersFor(recs: CompletionRec[], sets: SetInfo[], completionId: 
 
     for (const c of after.categories) if (!before.categories.has(c)) out.push({ kind: 'category', key: 'category', icon: '🌟', text: `${c} 분야를 모두 끝냈어요` })
     for (const u of after.units) if (!before.units.has(u)) out.push({ kind: 'unit', key: 'unit', icon: '🎖️', text: '한 단원을 모두 끝냈어요' })
-    if (after.monthCount >= MONTHLY_TARGET && before.monthCount < MONTHLY_TARGET) out.push({ kind: 'challenge', key: 'challenge', icon: '🎁', text: `${Number(at.day.slice(5, 7))}월 도전을 완료했어요` })
+    MONTHLY_TIERS.forEach((t, i) => {
+        if (after.monthCount >= t && before.monthCount < t) out.push({ kind: 'challenge', key: `challenge${i + 1}`, icon: '🎁', text: i === MONTHLY_TIERS.length - 1 ? `${Number(at.day.slice(5, 7))}월 도전을 모두 완료했어요` : `${Number(at.day.slice(5, 7))}월 도전 ${i + 1}단계(${t}세트)를 완료했어요` })
+    })
     const level = levelOf(after.xp)
     if (level > levelOf(before.xp)) out.push({ kind: 'level', key: 'level', icon: '⭐', text: `Lv.${level} ${TITLES[Math.min(level - 1, TITLES.length - 1)]} 레벨이 됐어요` })
     for (const m of STREAK_MILESTONES) if (after.streak >= m && before.streak < m) out.push({ kind: 'streak', key: `streak${m}`, icon: '🔥', text: `${m}일 연속 학습!` })

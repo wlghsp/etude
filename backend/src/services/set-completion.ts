@@ -1,6 +1,6 @@
 import { db } from '../db.js'
 import { levelInfo, type LevelInfo } from './gamification.js'
-import { xpOf, type CompletionRec } from './xp.js'
+import { recColumns, toRec, xpGains, type XpPart } from './xp.js'
 
 // 세트 완료 기록 (docs/specs/spec_progress_dashboard.md): 한 번 입장해서 세트의 모든 퀘스트를 통과하면 1건을 남긴다.
 
@@ -27,6 +27,7 @@ export interface Completion {
     hintFreeCount: number
     solutionFreeCount: number
     detail: CompletionQuestDetail[]
+    firstTryCount: number
 }
 
 // 한 문제의 시도들에서 문제별 기록을 만든다. 통과한 시도가 없으면 null.
@@ -55,18 +56,31 @@ export function buildCompletion(quests: CompletionQuest[], attempts: CompletionA
         totalSeconds: detail.reduce((sum, d) => sum + d.seconds, 0),
         hintFreeCount: detail.filter((d) => !d.hintUsed).length,
         solutionFreeCount: detail.filter((d) => !d.solutionUsed).length,
+        firstTryCount: detail.filter((d) => d.attempts === 1).length, // 첫 시도에 맞힌 문제 (XP 한 번에 맞히기)
         detail,
     }
 }
 
-// 이번 완료로 얻은 XP 와 레벨 변화. 새로 저장했을 때만 있다(같은 세션의 중복 요청이면 없다).
-export interface CompletionXp { gain: number; prevLevel: LevelInfo; level: LevelInfo }
+// 이번 완료로 얻은 XP(항목별 parts, 합계 gain)와 레벨 변화. 새로 저장했을 때만 있다(같은 세션의 중복 요청이면 없다). docs/specs/spec_xp_rules_v2.md
+export interface CompletionXp { gain: number; parts: XpPart[]; prevLevel: LevelInfo; level: LevelInfo }
 export type CompleteResult = { recorded: true; completion: Completion; xp?: CompletionXp } | { recorded: false }
+
+// 같은 사람의 "완료 저장 + XP 계산"을 한 줄로 세운다. 동시에 두 세트를 끝내면(탭 두 개) 작은 id 의 완료가 아직 저장 중일 때
+// 다른 쪽이 이력을 읽어 완료 화면 XP 가 나중 집계와 달라질 수 있어서다 (2026-12-01 Codex 점검). 백엔드는 한 프로세스라 메모리 잠금으로 충분하다.
+const userLocks = new Map<number, Promise<unknown>>()
+export function withUserLock<T>(userId: number, fn: () => Promise<T>): Promise<T> {
+    const prev = userLocks.get(userId) ?? Promise.resolve()
+    const run = prev.then(fn, fn)
+    const tail = run.catch(() => {})
+    userLocks.set(userId, tail)
+    void tail.then(() => { if (userLocks.get(userId) === tail) userLocks.delete(userId) })
+    return run
+}
 
 /** 서버가 quest_attempt 로 직접 확인한 뒤에만 저장한다 (화면의 요청만 믿지 않는다). 같은 세션의 중복 요청은 한 번만 저장된다. */
 export async function recordSetCompletion(userId: number, questSetId: number, sessionId: string): Promise<CompleteResult> {
     const [questRows] = await db.query(
-        'SELECT id, order_index, title FROM quest WHERE quest_set_id = ? ORDER BY order_index',
+        'SELECT id, order_index, title, kind FROM quest WHERE quest_set_id = ? ORDER BY order_index',
         [questSetId]) as any[]
     const quests: CompletionQuest[] = (questRows as any[]).map((q) => ({ questId: q.id, orderIndex: q.order_index, title: q.title }))
 
@@ -84,20 +98,25 @@ export async function recordSetCompletion(userId: number, questSetId: number, se
 
     const completion = buildCompletion(quests, attempts)
     if (!completion) return { recorded: false }
+    const terminalCount = (questRows as any[]).filter((q) => q.kind === 'terminal').length // 완료할 때의 실습 문제 수 (XP 기본값)
 
+    return withUserLock(userId, async (): Promise<CompleteResult> => {
     const [inserted] = await db.query(
         `INSERT IGNORE INTO set_completion
-           (user_id, quest_set_id, session_id, quest_count, total_seconds, hint_free_count, solution_free_count, detail)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+           (user_id, quest_set_id, session_id, quest_count, total_seconds, hint_free_count, solution_free_count, terminal_count, first_try_count, detail)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [userId, questSetId, sessionId, completion.questCount, completion.totalSeconds,
-         completion.hintFreeCount, completion.solutionFreeCount, JSON.stringify(completion.detail)]) as any[]
+         completion.hintFreeCount, completion.solutionFreeCount, terminalCount, completion.firstTryCount, JSON.stringify(completion.detail)]) as any[]
     if (!inserted?.affectedRows) return { recorded: true, completion }
 
-    // 방금 저장한 기록이 이 사람의 가장 마지막 기록이므로, 그것을 뺀 XP 와 비교하면 이번에 얻은 XP 다 (XP 규칙의 기준은 xp.ts)
+    // 이 사람의 전체 기록을 규칙대로 훑어 방금 저장한 완료가 얻은 XP 를 항목별로 본다 (XP 규칙의 기준은 xp.ts)
     const [rows] = await db.query(
-        `SELECT id, quest_set_id, DATE_FORMAT(completed_at, '%Y-%m-%d') AS day, quest_count, hint_free_count, solution_free_count
-         FROM set_completion WHERE user_id = ? ORDER BY id`, [userId]) as any[]
-    const recs: CompletionRec[] = (rows as any[]).map((r) => ({ id: r.id, questSetId: r.quest_set_id, day: r.day, questCount: Number(r.quest_count), hintFree: Number(r.hint_free_count), solutionFree: Number(r.solution_free_count) }))
-    const before = xpOf(recs.slice(0, -1)), after = xpOf(recs)
-    return { recorded: true, completion, xp: { gain: after - before, prevLevel: levelInfo(before), level: levelInfo(after) } }
+        `SELECT ${recColumns('c')} FROM set_completion c WHERE c.user_id = ? ORDER BY c.id`, [userId]) as any[]
+    // 같은 사람의 다른 세션이 바로 뒤에 저장할 수 있으니 '마지막 행'이 아니라 방금 저장한 id 로 찾는다
+    const gains = xpGains((rows as any[]).map(toRec))
+    const at = gains.findIndex((g) => g.id === inserted.insertId)
+    if (at < 0) return { recorded: true, completion }
+    const before = gains.slice(0, at).reduce((sum, g) => sum + g.total, 0), mine = gains[at]!
+    return { recorded: true, completion, xp: { gain: mine.total, parts: mine.parts, prevLevel: levelInfo(before), level: levelInfo(before + mine.total) } }
+    })
 }

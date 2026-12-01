@@ -1,6 +1,7 @@
 import { publicSet } from './visibility.js'
 import { db } from '../db.js'
 import { cheersFor, type Cheer, type CompletionRec, type SetInfo } from './feed-cheers.js'
+import { isPerfectCounts, recColumns, toRec } from './xp.js'
 
 // 활동 피드: 세트 완료 한 건이 소식 한 건이다. 좋아요·댓글·새 반응 알림. docs/specs/spec_activity_feed.md
 
@@ -84,14 +85,14 @@ export async function getFeed(userId: number, role: string, opts: { before?: num
     // 축하: 소식 주인들의 전체 완료 기록으로 그 완료 시점에 처음 이룬 일을 계산한다
     const userIds = [...new Set(rows.map((r) => r.user_id))]
     const [historyRows] = await db.query(`
-        SELECT id, user_id, quest_set_id, DATE_FORMAT(completed_at, '%Y-%m-%d') AS day, quest_count, hint_free_count, solution_free_count
-        FROM set_completion WHERE user_id IN (?) ORDER BY id`, [userIds]) as any[]
+        SELECT c.user_id, ${recColumns('c')}
+        FROM set_completion c WHERE c.user_id IN (?) ORDER BY c.id`, [userIds]) as any[]
     const [setRows] = await db.query(`SELECT s.id, s.category, s.unit_id, s.is_advanced FROM quest_set s WHERE ${publicSet('s')}`) as any[]
     const sets: SetInfo[] = (setRows as any[]).map((s) => ({ id: s.id, category: s.category, unitId: s.unit_id ?? null, advanced: Boolean(s.is_advanced) }))
     const history = new Map<number, CompletionRec[]>()
     for (const h of historyRows as any[]) {
         const list = history.get(h.user_id) ?? []
-        list.push({ id: h.id, questSetId: h.quest_set_id, day: h.day, questCount: Number(h.quest_count), hintFree: Number(h.hint_free_count), solutionFree: Number(h.solution_free_count) })
+        list.push(toRec(h))
         history.set(h.user_id, list)
     }
 
@@ -123,7 +124,7 @@ export async function getFeed(userId: number, role: string, opts: { before?: num
             category: r.category,
             completedAt: iso(r.completed_at),
             questCount: Number(r.quest_count),
-            perfect: Number(r.quest_count) > 0 && Number(r.hint_free_count) === Number(r.quest_count) && Number(r.solution_free_count) === Number(r.quest_count),
+            perfect: isPerfectCounts(Number(r.quest_count), Number(r.hint_free_count), Number(r.solution_free_count)),
             isFirst: earlier === 0,
             isReview: earlier > 0,
             reactions: reactionCounts.get(r.id) ?? emptyCounts(),

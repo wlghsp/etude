@@ -44,8 +44,11 @@ export async function gradeQuest(
 
 // 세트 완료 기록을 저장한다. 서버가 이 세션의 채점 기록으로 직접 확인한 뒤에만 저장하고, 같은 세션의 중복 요청은 한 번만 저장된다.
 // 새로 저장했을 때만 이번에 얻은 XP 와 레벨 변화(전·후)가 함께 온다.
+// XP 는 항목별(parts)로 온다: 기본·퍼펙트·한 번에 맞히기·복습·연속 학습·하루 3세트. gain 은 parts 의 합 (docs/specs/spec_xp_rules_v2.md)
+export interface XpPart { key: 'base' | 'perfect' | 'firstTry' | 'review' | 'streak' | 'daily'; label: string; xp: number }
 export interface CompletionXp {
   gain: number
+  parts: XpPart[]
   prevLevel: { level: number; title: string; xp: number; into: number; need: number; pct: number }
   level: { level: number; title: string; xp: number; into: number; need: number; pct: number }
 }
@@ -56,7 +59,9 @@ export async function completeSet(setId: number, sessionId: string): Promise<Com
     body: JSON.stringify({ sessionId }),
   })
   if (!r.ok) throw await requestError(r)
-  return (await r.json()).xp ?? null
+  const xp = (await r.json()).xp
+  // 배포 중 옛 서버가 응답하면 parts 가 없다. 빈 목록으로 맞춰 화면이 합계만 보이게 한다
+  return xp ? { ...xp, parts: Array.isArray(xp.parts) ? xp.parts : [] } : null
 }
 
 // 객관식 답 제출. 서버가 정답을 판정하고, 정답일 때만 해설을 돌려준다.

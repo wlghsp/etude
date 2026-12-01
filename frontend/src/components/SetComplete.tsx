@@ -142,6 +142,11 @@ export function SetComplete({ setId, quests, records, saveState, xpGain, useCase
                             <p className="font-sans text-label-caps text-gold">✨ 경험치</p>
                             <p className="font-sans text-headline-md text-gold tabular-nums">+{xpGain.gain} XP</p>
                         </div>
+                        {xpGain.parts.length > 0 && (
+                            <p className="mt-1 font-sans text-code-sm text-on-surface-variant tabular-nums" aria-label="얻은 경험치 내역">
+                                {xpGain.parts.map((p, i) => <span key={p.key}>{i > 0 && ' · '}{p.label} <b className={p.key === 'base' ? 'text-on-surface' : 'text-gold'}>{i > 0 ? '+' : ''}{p.xp}</b></span>)}
+                            </p>
+                        )}
                         {xpGain.level.level > xpGain.prevLevel.level && (
                             <div className="fx-pop mt-2 flex items-center gap-3 rounded-lg bg-gold/10 px-3 py-2">
                                 <span className="fx-bounce text-[44px] leading-none" role="img" aria-label={stageOf(xpGain.level.level).name}>{stageOf(xpGain.level.level).body}</span>
@@ -182,7 +187,7 @@ export function SetComplete({ setId, quests, records, saveState, xpGain, useCase
                                 </li>
                             ))}
                         </ul>
-                        <p className="mt-3 font-sans text-body-md text-on-surface">{goals.month.done ? `🎉 ${goals.month.label}의 도전을 완료했어요!` : `${goals.month.label}의 도전 ${goals.month.current}/${goals.month.target} — 잘하고 있어요!`}</p>
+                        <p className="mt-3 font-sans text-body-md text-on-surface">{goals.month.done ? `🎉 ${goals.month.label}의 도전을 ${goals.month.tier ? '모두 ' : ''}완료했어요!` : `${goals.month.label}의 도전 ${goals.month.tier ? `${goals.month.tier}단계 ` : ''}${goals.month.current}/${goals.month.target} — 잘하고 있어요!`}</p>
                     </div>
                 )}
                 {allDone && saveState !== 'idle' && (

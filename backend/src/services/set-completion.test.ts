@@ -63,16 +63,18 @@ describe('recordSetCompletion', () => {
         expect(vi.mocked(db.query).mock.calls[1]![1]).toEqual([7, 3, 'sess-1'])
         const [insertSql, params] = vi.mocked(db.query).mock.calls[2] as any
         expect(insertSql).toContain('INSERT IGNORE INTO set_completion')
-        expect(params.slice(0, 7)).toEqual([7, 3, 'sess-1', 1, 30, 1, 1])
-        expect(JSON.parse(params[7])[0]).toMatchObject({ questId: 11, seconds: 30 })
+        // 사용자, 세트, 세션, 문제 수, 시간, 힌트 없이, 풀이 없이, 실습 문제 수(kind 없음 → 0), 첫 시도에 맞힌 수
+        expect(params.slice(0, 9)).toEqual([7, 3, 'sess-1', 1, 30, 1, 1, 0, 1])
+        expect(JSON.parse(params[9])[0]).toMatchObject({ questId: 11, seconds: 30 })
     })
 
-    const row = (id: number, hintFree: number, solFree: number) =>
-        ({ id, quest_set_id: 3, day: '2026-10-30', quest_count: 1, hint_free_count: hintFree, solution_free_count: solFree })
-    const savedWith = (recs: any[]) => vi.mocked(db.query)
+    const row = (id: number, hintFree: number, solFree: number, o: object = {}) =>
+        ({ id, quest_set_id: 3, day: '2026-10-30', quest_count: 1, hint_free_count: hintFree, solution_free_count: solFree, ...o })
+    // 방금 저장한 완료의 id 는 insertId (기본: 이력의 마지막 행)
+    const savedWith = (recs: any[], insertId = recs[recs.length - 1].id) => vi.mocked(db.query)
         .mockResolvedValueOnce([[{ id: 11, order_index: 1, title: 'q1' }]] as any)
         .mockResolvedValueOnce([[{ quest_id: 11, passed: 1, elapsed_sec: 30, hint_used: 0, solution_used: 0 }]] as any)
-        .mockResolvedValueOnce([{ affectedRows: 1 }] as any)
+        .mockResolvedValueOnce([{ affectedRows: 1, insertId }] as any)
         .mockResolvedValueOnce([recs] as any)
 
     it('새로 저장하면 이번에 얻은 XP 와 레벨(전·후)을 함께 돌려준다 (처음 + 퍼펙트 보너스)', async () => {
@@ -81,16 +83,45 @@ describe('recordSetCompletion', () => {
         const r: any = await recordSetCompletion(7, 3, 'sess-1')
 
         expect(r.xp.gain).toBe(15) // 문제 1개: 처음 10 + 퍼펙트 5
+        expect(r.xp.parts).toEqual([{ key: 'base', label: '기본', xp: 10 }, { key: 'perfect', label: '퍼펙트', xp: 5 }])
         expect(r.xp.prevLevel).toMatchObject({ level: 1, xp: 0 })
         expect(r.xp.level).toMatchObject({ level: 1, xp: 15 })
     })
 
-    it('같은 세트를 다시 끝내면 반복 보상(5 XP)만 돌려준다', async () => {
+    it('같은 세트를 다시 끝내면 복습 보상(문제당 2)만 돌려준다', async () => {
         savedWith([row(1, 0, 0), row(2, 0, 0)])
 
         const r: any = await recordSetCompletion(7, 3, 'sess-1')
 
-        expect(r.xp.gain).toBe(5)
+        expect(r.xp.gain).toBe(2)
+    })
+
+    it('실습 수·첫 시도 수를 저장하고, 응답의 기본·한 번에 맞히기가 그 값을 따른다', async () => {
+        vi.mocked(db.query)
+            .mockResolvedValueOnce([[{ id: 11, order_index: 1, title: 'q1', kind: 'terminal' }, { id: 12, order_index: 2, title: 'q2', kind: 'choice' }]] as any)
+            .mockResolvedValueOnce([[
+                { quest_id: 11, passed: 0, elapsed_sec: 10, hint_used: 0, solution_used: 0 }, { quest_id: 11, passed: 1, elapsed_sec: 30, hint_used: 0, solution_used: 0 },
+                { quest_id: 12, passed: 1, elapsed_sec: 5, hint_used: 0, solution_used: 0 },
+            ]] as any)
+            .mockResolvedValueOnce([{ affectedRows: 1, insertId: 9 }] as any)
+            .mockResolvedValueOnce([[{ id: 9, quest_set_id: 3, day: '2026-10-30', quest_count: 2, hint_free_count: 2, solution_free_count: 2, terminal_count: 1, first_try_count: 1 }]] as any)
+
+        const r: any = await recordSetCompletion(7, 3, 'sess-1')
+
+        const params = (vi.mocked(db.query).mock.calls[2] as any)[1]
+        expect(params.slice(7, 9)).toEqual([1, 1]) // 실습 1(q1), 첫 시도에 맞힌 문제 1(q2)
+        expect(r.xp.parts).toEqual([{ key: 'base', label: '기본', xp: 15 + 10 }, { key: 'firstTry', label: '한 번에 맞히기', xp: 2 }, { key: 'perfect', label: '퍼펙트', xp: 10 }])
+        expect(r.xp.gain).toBe(37)
+    })
+
+    it('같은 사람의 다른 세션이 바로 뒤에 저장돼도, 방금 저장한 완료(insertId)의 XP 를 돌려준다', async () => {
+        // 이력: 5(방금 저장, 처음 + 퍼펙트), 6(다른 세션이 뒤에 저장, 복습)
+        savedWith([row(5, 1, 1), row(6, 0, 0)], 5)
+
+        const r: any = await recordSetCompletion(7, 3, 'sess-1')
+
+        expect(r.xp.gain).toBe(15)
+        expect(r.xp.level.xp).toBe(15) // 뒤에 저장된 완료는 '이번 완료 뒤' 레벨에 넣지 않는다
     })
 
     it('같은 세션의 중복 요청이라 새로 저장되지 않으면 XP 를 돌려주지 않는다', async () => {
@@ -114,5 +145,28 @@ describe('recordSetCompletion', () => {
 
         expect(r).toEqual({ recorded: false })
         expect(db.query).toHaveBeenCalledTimes(2)
+    })
+})
+
+describe('withUserLock', () => {
+    it('같은 사람의 작업은 앞의 것이 끝난 뒤에 시작하고, 다른 사람은 기다리지 않는다', async () => {
+        const { withUserLock } = await import('./set-completion.js')
+        const log: string[] = []
+        let releaseA!: () => void
+        const a = withUserLock(1, async () => { log.push('a 시작'); await new Promise<void>((r) => { releaseA = r }); log.push('a 끝') })
+        const b = withUserLock(1, async () => { log.push('b 시작') })
+        const c = withUserLock(2, async () => { log.push('c 시작') })
+        await c
+        expect(log).toEqual(['a 시작', 'c 시작'])
+        releaseA()
+        await Promise.all([a, b])
+        expect(log).toEqual(['a 시작', 'c 시작', 'a 끝', 'b 시작'])
+    })
+
+    it('앞의 작업이 실패해도 다음 작업은 돈다', async () => {
+        const { withUserLock } = await import('./set-completion.js')
+        const a = withUserLock(3, async () => { throw new Error('boom') })
+        await expect(a).rejects.toThrow('boom')
+        await expect(withUserLock(3, async () => 'ok')).resolves.toBe('ok')
     })
 })
