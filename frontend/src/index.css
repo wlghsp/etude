@@ -5,28 +5,28 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 색 테마 (2026-12-01). 기본은 어두운 테마, html[data-theme=light] 이면 밝은 테마. 값은 tailwind.config.js 의 색 이름이 읽는다.
+/* 색 테마 (2026-12-01). :root 는 어두운 값, html[data-theme=light] 이면 밝은 값. 기본은 밝은 테마라 index.html·theme.ts 가 data-theme=light 를 붙인다(어둡게를 고른 사람만 뺀다). 값은 tailwind.config.js 의 색 이름이 읽는다.
    터미널(xterm) 색은 theme.ts 의 xtermTheme 이 따로 정한다. */
 :root {
-  --c-surface: 20 19 19;
-  --c-surface-container: 32 31 31;
-  --c-surface-container-low: 28 27 27;
-  --c-surface-container-high: 43 42 42;
-  --c-surface-container-highest: 53 52 52;
-  --c-surface-container-lowest: 14 14 14;
-  --c-surface-variant: 53 52 52;
-  --c-on-surface: 229 226 225;
-  --c-on-surface-variant: 196 199 199;
+  --c-surface: 28 29 34;
+  --c-surface-container: 37 38 44;
+  --c-surface-container-low: 33 34 40;
+  --c-surface-container-high: 46 47 54;
+  --c-surface-container-highest: 56 58 66;
+  --c-surface-container-lowest: 24 25 29;
+  --c-surface-variant: 56 58 66;
+  --c-on-surface: 227 228 232;
+  --c-on-surface-variant: 184 186 196;
   --c-primary: 167 139 250;
   --c-on-primary: 30 19 56;
-  --c-primary-container: 17 17 17;
+  --c-primary-container: 24 25 29;
   --c-on-primary-container: 126 124 124;
   --c-primary-fixed: 229 226 225;
   --c-secondary: 200 198 197;
-  --c-secondary-container: 71 71 70;
+  --c-secondary-container: 64 66 74;
   --c-on-secondary: 49 48 48;
   --c-outline: 142 145 146;
-  --c-outline-variant: 68 71 72;
+  --c-outline-variant: 64 66 74;
   --c-error: 255 180 171;
   --c-error-container: 147 0 10;
   --c-success: 34 197 94;

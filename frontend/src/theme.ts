@@ -1,4 +1,4 @@
-// 화면 테마 (어둡게 / 밝게). 기본은 어둡게, 선택은 이 브라우저에 저장한다. 색 값은 index.css 의 --c-* 변수.
+// 화면 테마 (밝게 / 어둡게). 기본은 밝게(2026-12-01 사용자 결정), 어둡게는 고를 수 있다. 선택은 이 브라우저에 저장한다. 색 값은 index.css 의 --c-* 변수.
 // 첫 화면이 번쩍이지 않게 index.html 이 그리기 전에 같은 키를 읽어 data-theme 을 먼저 붙인다.
 export type Theme = 'dark' | 'light'
 
@@ -6,7 +6,7 @@ const KEY = 'etude.theme'
 const EVENT = 'etude-theme'
 
 export function currentTheme(): Theme {
-    try { return localStorage.getItem(KEY) === 'light' ? 'light' : 'dark' } catch { return 'dark' }
+    try { return localStorage.getItem(KEY) === 'dark' ? 'dark' : 'light' } catch { return 'light' }
 }
 
 export function applyTheme(t: Theme) {
@@ -30,9 +30,9 @@ export function subscribeTheme(cb: () => void): () => void {
     return () => { window.removeEventListener(EVENT, cb); window.removeEventListener('storage', onStorage) }
 }
 
-/** 터미널(xterm) 색. 어두운 테마는 xterm 기본에 검은 바탕, 밝은 테마는 흰 바탕에서 읽히게 진하게 고른 색 */
+/** 터미널(xterm) 색. 어두운 테마는 화면과 같은 짙은 회색 바탕, 밝은 테마는 흰 바탕에서 읽히게 진하게 고른 색 */
 export function xtermTheme(t: Theme) {
-    if (t === 'dark') return { background: '#000000', foreground: '#e5e5e5', cursor: '#e5e5e5' }
+    if (t === 'dark') return { background: '#18191d', foreground: '#e3e4e8', cursor: '#e3e4e8' }
     return {
         background: '#f7f7f8', foreground: '#1f2328', cursor: '#1f2328', cursorAccent: '#f7f7f8', selectionBackground: '#b6d6fd',
         black: '#24292f', red: '#cf222e', green: '#116329', yellow: '#7d4e00', blue: '#0550ae', magenta: '#8250df', cyan: '#1b7c83', white: '#6e7781',
