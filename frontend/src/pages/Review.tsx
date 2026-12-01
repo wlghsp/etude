@@ -99,9 +99,11 @@ export function Review({ onHome, onSelect, onProgress, onLeaderboard, onHall, on
                         )}
 
                         {empty && (
-                            <p className="rounded-xl border border-dashed border-outline-variant px-5 py-6 font-sans text-body-lg text-on-surface">
-                                🌟 지금 복습할 세트가 없어요. 잘하고 있어요! 새로운 세트를 하나 더 끝내면 여기에 복습거리가 생겨요.
-                            </p>
+                            <div className="rounded-xl border border-dashed border-outline-variant px-6 py-10 text-center">
+                                <p aria-hidden="true" className="mb-2 text-[40px] leading-none">🌟</p>
+                                <p className="font-sans text-body-lg text-on-surface">지금 복습할 세트가 없어요. 잘하고 있어요!</p>
+                                <p className="mt-1 font-sans text-body-md text-on-surface-variant">새로운 세트를 하나 더 끝내면 여기에 복습거리가 생겨요.</p>
+                            </div>
                         )}
 
                         {data && <>

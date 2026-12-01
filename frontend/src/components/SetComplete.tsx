@@ -114,12 +114,11 @@ export function SetComplete({ setId, quests, records, saveState, xpGain, useCase
             {unitDone && <Celebration count={140} seconds={8} />}
             <div className="px-6 py-8 flex flex-col items-center text-center border-b border-outline-variant bg-gradient-to-b from-accent/10 via-transparent to-transparent">
                 <div className={`relative w-24 h-24 rounded-full flex items-center justify-center mb-4 ${allDone ? 'fx-bounce bg-gradient-to-br from-gold/30 to-rose/20 ring-4 ring-gold/40' : 'bg-success/15'}`}>
-                    <span className={`material-symbols-outlined text-[52px] ${allDone ? 'text-gold fx-pop' : 'text-success'}`} style={{ fontVariationSettings: "'FILL' 1" }}>
-                        {allDone ? 'emoji_events' : 'task_alt'}
-                    </span>
+                    {/* 큰 그림은 이모지로 (2026-12-01, 귀엽게). 다 맞히면 트로피, 아니면 박수 */}
+                    <span aria-hidden="true" className={`text-[54px] leading-none ${allDone ? 'fx-pop' : ''}`}>{allDone ? '🏆' : '👏'}</span>
                     {allDone && <>
-                        <span className="fx-sparkle absolute -top-1 -right-2 material-symbols-outlined text-[26px] text-rose" style={{ fontVariationSettings: "'FILL' 1" }}>auto_awesome</span>
-                        <span className="fx-sparkle absolute -bottom-1 -left-3 material-symbols-outlined text-[22px] text-sky" style={{ fontVariationSettings: "'FILL' 1", animationDelay: '0.5s' }}>auto_awesome</span>
+                        <span aria-hidden="true" className="fx-sparkle absolute -top-1 -right-2 text-[24px] leading-none">✨</span>
+                        <span aria-hidden="true" className="fx-sparkle absolute -bottom-1 -left-3 text-[20px] leading-none" style={{ animationDelay: '0.5s' }}>🌟</span>
                     </>}
                 </div>
                 <h1 className={`font-sans text-[34px] leading-[42px] font-extrabold ${allDone ? 'fx-shine-text' : 'text-on-surface'}`}>{allDone ? '세트 완료!' : '수고하셨어요'}</h1>

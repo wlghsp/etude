@@ -73,7 +73,7 @@ export function Hall({ onHome, onProgress, onLeaderboard, onReview, onFeed, onAd
                                                     </div>
                                                 </div>
                                                 {a.entries.length === 0 ? (
-                                                    <p className="rounded-lg border border-dashed border-outline-variant px-4 py-3 font-sans text-body-md text-on-surface-variant">아직 수상자가 없어요. 첫 번째 주인공이 되어 보세요!</p>
+                                                    <p className="flex items-center gap-3 rounded-lg border border-dashed border-outline-variant px-4 py-3 font-sans text-body-md text-on-surface-variant"><span aria-hidden="true" className="text-[26px] leading-none">🐣</span>아직 수상자가 없어요. 첫 번째 주인공이 되어 보세요!</p>
                                                 ) : (
                                                     <ol className="space-y-2">
                                                         {a.entries.map((e, i) => (
