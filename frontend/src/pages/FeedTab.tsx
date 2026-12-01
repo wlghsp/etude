@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { REACTIONS, fetchFeed, postComment, removeComment, toggleLike, type FeedEvent, type Reaction } from '../api/feed'
 import { timeAgo } from '../activity'
 import { avatarTone } from '../avatar'
-import { fetchReport, type Report } from '../api/user'
 import { ConfirmModal } from '../components/ConfirmModal'
 
 const CATEGORY_TEXT: Record<string, string> = { '리눅스': 'text-warning', '도커': 'text-sky', 'k8s': 'text-accent', 'Git': 'text-lime', '미들웨어': 'text-teal', '데이터베이스': 'text-rose', '가상화': 'text-coral', '스토리지': 'text-gold', '네트워크': 'text-success', 'OpenStack': 'text-info', '시스템 설계': 'text-indigo' }
@@ -40,7 +39,6 @@ export function FeedTab({ userName }: Props) {
     const [events, setEvents] = useState<FeedEvent[] | null>(null)
     const [now, setNow] = useState<Date>(() => new Date(0))
     const [error, setError] = useState('')
-    const [mvp, setMvp] = useState<Report['mvp']>(null) // 이번 주 MVP (명예의 전당과 같은 계산)
     const [hasMore, setHasMore] = useState(false)
     const [moreLoading, setMoreLoading] = useState(false)
     const [openComments, setOpenComments] = useState<Set<number>>(new Set())
@@ -52,7 +50,6 @@ export function FeedTab({ userName }: Props) {
         fetchFeed().then((list) => { setEvents(list); setHasMore(list.length >= 20); setNow(new Date()) }).catch((e) => setError(e instanceof Error ? e.message : '소식을 불러오지 못했어요.'))
     }, [])
 
-    useEffect(() => { fetchReport().then((r) => setMvp(r.mvp)).catch(() => { /* MVP 배너가 없어도 소식은 보인다 */ }) }, [])
 
     const patch = (id: number, fn: (e: FeedEvent) => FeedEvent) => setEvents((list) => list && list.map((e) => (e.id === id ? fn(e) : e)))
     const say = (id: number, text: string) => setNotice((n) => ({ ...n, [id]: text }))
@@ -124,15 +121,6 @@ export function FeedTab({ userName }: Props) {
     return (
         <div className="space-y-4 max-w-[760px]">
             {error && <p className="font-sans text-body-md text-error">{error}</p>}
-            {mvp && (
-                <div className="flex items-center gap-3 rounded-xl border border-gold/50 bg-gradient-to-r from-gold/20 via-rose/10 to-transparent px-5 py-4">
-                    <span className="text-[32px] leading-none">🏅</span>
-                    <p className="font-sans text-body-md text-on-surface">
-                        이번 주 MVP는 <strong className="text-gold">{mvp.userName}</strong> 님이에요{mvp.userName === userName && ' (나!)'}
-                        <span className="block font-sans text-code-sm text-on-surface-variant">최근 7일 동안 세트 {mvp.weekCount}개를 끝냈어요{mvp.streak > 0 && ` · 🔥 ${mvp.streak}일 연속`}</span>
-                    </p>
-                </div>
-            )}
             {events.map((ev, idx) => {
                 const mine = ev.userName === userName
                 const open = openComments.has(ev.id)

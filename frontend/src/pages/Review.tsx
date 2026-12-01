@@ -74,9 +74,6 @@ export function Review({ onHome, onSelect, onProgress, onLeaderboard, onHall, on
                 <main className="fx-page flex-1 md:ml-60 p-margin-page bg-surface overflow-y-auto">
                     <div className="mx-auto w-full max-w-[820px] space-y-8">
                         <div className="flex flex-col gap-2">
-                            <div className="flex items-center gap-2 text-on-surface-variant font-sans text-label-caps">
-                                <span className="text-primary">root</span><span>/</span><span>workspace</span><span>/</span><span className="text-on-surface">복습</span>
-                            </div>
                             <h1 className="font-sans text-headline-lg text-on-surface">오늘의 복습</h1>
                         </div>
 

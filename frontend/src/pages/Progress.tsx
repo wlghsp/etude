@@ -134,10 +134,6 @@ export function Progress({ onBack, onLeaderboard, onHall, onReview, onFeed, onAd
                 <main className="fx-page flex-1 min-w-0 md:ml-60 flex flex-col items-center px-gutter py-8 bg-surface">
                     <div className="w-full max-w-[900px] flex flex-col gap-8">
                         <div className="flex flex-col gap-2">
-                            <div className="flex items-center gap-2 text-on-surface-variant font-sans text-label-caps">
-                                <span className="text-primary">root</span><span>/</span><span>workspace</span><span>/</span>
-                                <span className="text-on-surface">내 진행현황</span>
-                            </div>
                             <h1 className="font-sans text-headline-lg text-on-surface">내 진행현황</h1>
                         </div>
 

@@ -32,13 +32,6 @@ export function Hall({ onHome, onProgress, onLeaderboard, onReview, onFeed, onAd
                 <SideNav activePage="hall" userName={userName} userEmail={userEmail} userRole={userRole} onHome={onHome} onProgress={onProgress} onLeaderboard={onLeaderboard} onHall={() => {}} onReview={onReview} onFeed={onFeed} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
                 <main className="fx-page flex-1 md:ml-60 p-margin-page bg-surface overflow-y-auto">
                     <div className="flex flex-col gap-2 mb-8">
-                        <div className="flex items-center gap-2 text-on-surface-variant font-sans text-label-caps">
-                            <span className="text-primary">root</span>
-                            <span>/</span>
-                            <span>workspace</span>
-                            <span>/</span>
-                            <span className="text-on-surface">명예의 전당</span>
-                        </div>
                         <h1 className="font-sans text-headline-lg text-on-surface">명예의 전당</h1>
                     </div>
                         <div className="space-y-6">
