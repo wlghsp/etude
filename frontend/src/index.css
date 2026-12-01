@@ -8,15 +8,15 @@
 /* 색 테마 (2026-12-01). :root 는 어두운 값, html[data-theme=light] 이면 밝은 값. 기본은 밝은 테마라 index.html·theme.ts 가 data-theme=light 를 붙인다(어둡게를 고른 사람만 뺀다). 값은 tailwind.config.js 의 색 이름이 읽는다.
    터미널(xterm) 색은 theme.ts 의 xtermTheme 이 따로 정한다. */
 :root {
-  --c-surface: 28 29 34;
-  --c-surface-container: 37 38 44;
-  --c-surface-container-low: 33 34 40;
-  --c-surface-container-high: 46 47 54;
-  --c-surface-container-highest: 56 58 66;
-  --c-surface-container-lowest: 24 25 29;
-  --c-surface-variant: 56 58 66;
-  --c-on-surface: 227 228 232;
-  --c-on-surface-variant: 184 186 196;
+  --c-surface: 36 38 44;
+  --c-surface-container: 46 48 55;
+  --c-surface-container-low: 41 43 50;
+  --c-surface-container-high: 55 58 66;
+  --c-surface-container-highest: 66 69 78;
+  --c-surface-container-lowest: 31 33 38;
+  --c-surface-variant: 66 69 78;
+  --c-on-surface: 230 231 235;
+  --c-on-surface-variant: 190 192 202;
   --c-primary: 167 139 250;
   --c-on-primary: 30 19 56;
   --c-primary-container: 24 25 29;
@@ -26,7 +26,7 @@
   --c-secondary-container: 64 66 74;
   --c-on-secondary: 49 48 48;
   --c-outline: 142 145 146;
-  --c-outline-variant: 64 66 74;
+  --c-outline-variant: 76 79 88;
   --c-error: 255 180 171;
   --c-error-container: 147 0 10;
   --c-success: 34 197 94;

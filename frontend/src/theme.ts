@@ -32,7 +32,7 @@ export function subscribeTheme(cb: () => void): () => void {
 
 /** 터미널(xterm) 색. 어두운 테마는 화면과 같은 짙은 회색 바탕, 밝은 테마는 흰 바탕에서 읽히게 진하게 고른 색 */
 export function xtermTheme(t: Theme) {
-    if (t === 'dark') return { background: '#18191d', foreground: '#e3e4e8', cursor: '#e3e4e8' }
+    if (t === 'dark') return { background: '#1f2126', foreground: '#e3e4e8', cursor: '#e3e4e8' }
     return {
         background: '#f7f7f8', foreground: '#1f2328', cursor: '#1f2328', cursorAccent: '#f7f7f8', selectionBackground: '#b6d6fd',
         black: '#24292f', red: '#cf222e', green: '#116329', yellow: '#7d4e00', blue: '#0550ae', magenta: '#8250df', cyan: '#1b7c83', white: '#6e7781',
