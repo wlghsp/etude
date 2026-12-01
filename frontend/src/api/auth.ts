@@ -1,15 +1,14 @@
 import { BASE, authHeaders } from './base'
+import { requestJson } from './serverDown'
 
 export { token } from './base'
 
 export async function loginApi(email: string, password: string) {
-  const res = await fetch(`${BASE}/auth/login`, {
+  const data = await requestJson(() => fetch(`${BASE}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json'},
     body: JSON.stringify({ email, password })
-  })
-  const data = await res.json()
-  if (!res.ok) throw new Error(data.error)
+  }))
   return data as { token: string; user: { id: number; name: string; email: string; role: string }}
 }
 
