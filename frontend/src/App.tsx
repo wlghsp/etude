@@ -19,6 +19,7 @@ import { fetchMe, fetchPasswordStatus, token } from './api/auth'
 import { Login } from './pages/Login'
 import { ChangePasswordModal } from './components/ChangePasswordModal'
 import { PasswordNudge } from './components/PasswordNudge'
+import { KEEP, NUDGE_KEY, laterValue, nudgeHidden } from './components/passwordNudgeRule'
 import { playReady } from './sound'
 import { ConfirmModal } from './components/ConfirmModal'
 import { waitHint } from './waitHint'
@@ -145,10 +146,10 @@ function App() {
   const openChangePassword = () => setChangePasswordOpen(true)
   // 처음 받은 비밀번호를 안 바꿨으면 홈에 안내 띠를 띄운다. "나중에"는 이 탭을 닫을 때까지 유지한다.
   const [passwordChanged, setPasswordChanged] = useState(true)
-  const [nudgeLater, setNudgeLater] = useState(() => { try { return sessionStorage.getItem('password-nudge-later') === '1' } catch { return false } })
+  const [nudgeLater, setNudgeLater] = useState(() => { try { return nudgeHidden(localStorage.getItem(NUDGE_KEY), Date.now()) } catch { return false } })
   const refreshPasswordStatus = () => { fetchPasswordStatus().then((r) => setPasswordChanged(r.changed)).catch(() => {}) }
   const closeChangePassword = () => { setChangePasswordOpen(false); refreshPasswordStatus() }
-  const laterPasswordNudge = () => { setNudgeLater(true); try { sessionStorage.setItem('password-nudge-later', '1') } catch { /* 저장 못 해도 이번 화면에서는 닫힌다 */ } }
+  const hidePasswordNudge = (value: string) => { setNudgeLater(true); try { localStorage.setItem(NUDGE_KEY, value) } catch { /* 저장 못 해도 이번 화면에서는 닫힌다 */ } }
 
   // 화면 이동을 브라우저 기록에 남긴다 (뒤로가기가 앱을 떠나지 않고 앱 안의 이전 화면으로 가게).
   // 이 앱은 URL 대신 상태로 화면을 바꾸므로, 이동할 때마다 pushState 하고 popstate 에서 상태를 맞춘다.
@@ -369,7 +370,7 @@ function App() {
           userRole={user.role}
       />
       <FeedbackButton page="home" />
-      {!passwordChanged && !nudgeLater && !changePasswordOpen && <PasswordNudge onChange={openChangePassword} onLater={laterPasswordNudge} />}
+      {!passwordChanged && !nudgeLater && !changePasswordOpen && <PasswordNudge onChange={openChangePassword} onLater={() => hidePasswordNudge(laterValue(Date.now()))} onKeep={() => hidePasswordNudge(KEEP)} />}
       <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
     </>
   }
