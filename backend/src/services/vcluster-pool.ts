@@ -146,35 +146,102 @@ export function getPoolSize(): number {
     return pool.length
 }
 
-// 기동 시 pool을 채운다. 하나가 실패해도 프로세스를 죽이지 않는다 (assignFromPool은 pool이 비면 요청 시 생성한다).
-// 컨테이너가 새로 만들어진 첫 기동에서는 vcluster CLI가 helm을 내려받는데, 동시에 만들면 한쪽이 내려받는 중인 파일을 실행해
-// "permission denied"로 실패한다. 그래서 실패한 만큼은 순차로 한 번 더 시도한다 (그때는 helm이 이미 있다).
-export async function initPool(create: () => Promise<PooledVCluster> = createVcluster): Promise<void> {
-    await cleanupOrphanVclusters()
-
-    const results = await Promise.allSettled(Array.from({ length: POOL_SIZE }, () => create()))
-    for (const r of results) {
-        if (r.status === 'fulfilled') pool.push(r.value)
-        else console.error('[vcluster] pool 생성 실패, 순차로 다시 시도합니다:', r.reason)
+// 기동 직후 첫 생성에서는 vcluster CLI 가 helm 을 내려받는다. 동시에 만들면 내려받는 중인 파일을 실행해
+// "text file busy"·"permission denied" 로 실패하므로, 첫 생성 하나만 혼자 돌리고 나머지는 그게 끝날 때까지 기다렸다가 함께 돌린다.
+// 첫 생성이 실패하면 기다리던 것 중 하나가 다시 첫 생성이 된다. create 는 then 안에서 불러 동기 예외도 거부로 바꾼다.
+let warmed = false
+let warming: Promise<unknown> | null = null
+async function gated(create: () => Promise<PooledVCluster>): Promise<PooledVCluster> {
+    while (!warmed) {
+        if (!warming) {
+            const first = Promise.resolve().then(create)
+            warming = first
+            try {
+                const v = await first
+                warmed = true
+                return v
+            } finally {
+                warming = null
+            }
+        }
+        await warming.catch(() => {})
     }
+    return Promise.resolve().then(create)
+}
 
-    while (pool.length < POOL_SIZE) {
-        try {
-            pool.push(await create())
-        } catch (err) {
-            console.error('[vcluster] pool 생성 재시도 실패. 요청 시 생성으로 대체됩니다:', err)
+const poolCreate = () => createVcluster()
+
+// 만드는 중인 유휴 vcluster 도 자리를 차지한 것으로 센다 (채우기와 재보충이 겹쳐도 POOL_SIZE 를 넘지 않게)
+let creating = 0
+let stopping = false
+const inflight = new Set<Promise<boolean>>()     // pool 에 넣을 생성
+const requests = new Set<Promise<unknown>>()     // 요청 시 생성 (종료 때 함께 기다린다)
+const room = () => POOL_SIZE - pool.length - creating
+// 차례가 왔을 때 이미 종료 중이면 만들지 않는다
+const unlessStopping = (create: () => Promise<PooledVCluster>) => () => {
+    if (stopping) throw new Error('pool 종료 중')
+    return create()
+}
+
+// 유휴 vcluster 하나를 만들어 pool 에 넣는다. 성공 여부를 돌려주고 예외는 던지지 않는다.
+// 종료가 시작된 뒤에 완성된 것은 pool 에 넣지 않고 지운다.
+function startOne(create: () => Promise<PooledVCluster>): Promise<boolean> {
+    creating++
+    const p: Promise<boolean> = gated(unlessStopping(create))
+        .then(async (v) => {
+            if (stopping) { await deleteVcluster(v).catch(() => {}); return false }
+            pool.push(v)
+            return true
+        })
+        .catch((err) => { console.error('[vcluster] pool 생성 실패:', err); return false })
+        .finally(() => { creating--; inflight.delete(p) })
+    inflight.add(p)
+    return p
+}
+
+// pool 을 POOL_SIZE 까지 채운다 (차 있거나 만드는 중인 만큼은 만들지 않는다). 고아 정리는 하지 않는다 (기동 때 서버를 열기 전에 따로 한다).
+// 서버를 연 뒤 뒤에서 부른다: pool 을 기다리느라 API 가 막히지 않게 (2026-12-01, 배포마다 2분 끊김).
+// 실패한 만큼은 하나씩 한 번 더 시도한다. 하나가 실패해도 예외를 던지지 않는다 (assignFromPool 은 pool 이 비면 요청 시 생성한다).
+export async function fillPool(create: () => Promise<PooledVCluster> = poolCreate): Promise<void> {
+    if (stopping) return
+    const ok = await Promise.all(Array.from({ length: Math.max(0, room()) }, () => startOne(create)))
+    if (ok.every(Boolean)) return
+    while (!stopping && room() > 0) {
+        if (!(await startOne(create))) {
+            console.error('[vcluster] pool 생성 재시도 실패. 요청 시 생성으로 대체됩니다')
             break
         }
     }
 }
 
-export async function assignFromPool(): Promise<PooledVCluster> {
-    const assigned = pool.shift()
-    const target = assigned ?? await createVcluster() // pool이 비어 있으면 그 자리에서 생성 (fallback)
+// 종료 때 부른다: 새 채우기·재보충·요청 시 생성을 막고, 만드는 중인 것을 잠깐(waitMs) 기다린다.
+// 그 뒤 완성되는 pool 용 vcluster 는 startOne 이 지운다. 그래도 남은 것은 다음 기동의 고아 정리가 지운다.
+export async function stopPool(waitMs = 5000): Promise<void> {
+    stopping = true
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([
+        Promise.allSettled([...inflight, ...requests]),
+        new Promise((r) => { timer = setTimeout(r, waitMs) }),
+    ])
+    clearTimeout(timer)
+}
 
-    // 비동기 재보충 - 응답을 기다리지 않음
-    createVcluster().then((v) => pool.push(v)).catch(console.error)
- 
+export async function assignFromPool(create: () => Promise<PooledVCluster> = poolCreate): Promise<PooledVCluster> {
+    let target = pool.shift()
+    // 기동 직후 첫 생성이 진행 중이면 그걸 기다렸다가 pool 에서 받는다 (뒤에 줄 서서 하나 더 만드는 것보다 빠르다)
+    if (!target && !warmed && inflight.size > 0) {
+        await Promise.race([...inflight])
+        target = pool.shift()
+    }
+    if (!target) { // pool이 비어 있으면 그 자리에서 생성 (fallback)
+        const req = gated(unlessStopping(create))
+        requests.add(req)
+        try { target = await req } finally { requests.delete(req) }
+    }
+
+    // 비동기 재보충 - 응답을 기다리지 않음. 자리가 있을 때만
+    if (!stopping && room() > 0) void startOne(create)
+
     return target
 }
 

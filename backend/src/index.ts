@@ -1,7 +1,7 @@
 import 'dotenv/config'
 import { buildApp } from './app.js'
 import { cleanupOrphanContainers, cleanupRunningContainers } from './plugins/docker.js'
-import { cleanupOrphanVclusters, initPool } from './services/vcluster-pool.js'
+import { cleanupOrphanVclusters, fillPool, stopPool } from './services/vcluster-pool.js'
 import { cleanupOrphanQuestNamespaces } from './plugins/k8s-namespace.js'
 import { assertPortFree } from './services/port-guard.js'
 import { startAttachmentPurge } from './services/feedback-attachments.js'
@@ -19,11 +19,13 @@ try {
 
 await cleanupOrphanContainers()
 await cleanupOrphanQuestNamespaces()
-await initPool()
+// 고아 vcluster 정리는 서버를 열기 전에 끝낸다. pool 채우기는 오래 걸려(1~2분) 서버를 연 뒤 뒤에서 한다 (아래 listen 다음).
+await cleanupOrphanVclusters()
 
 const fastify = await buildApp({ logger: true })
 
 fastify.addHook('onClose', async () => {
+    await stopPool() // 뒤에서 도는 pool 채우기를 멈추고 만드는 중인 것을 잠깐 기다린다
     await cleanupRunningContainers()
     await cleanupOrphanVclusters() // pool + 배정 중이던 vcluster 모두 정리
 })
@@ -36,4 +38,5 @@ process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
 
 await fastify.listen({ port: PORT, host: HOST })
+void fillPool().catch((err) => console.error('[vcluster] pool 채우기 실패. 요청 시 생성으로 대체됩니다:', err))
 startAttachmentPurge(fastify.log)
