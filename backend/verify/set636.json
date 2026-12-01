@@ -1,0 +1,11 @@
+{
+  "setId": 636,
+  "answers": {
+    "1": "kubectl -n team create serviceaccount ci\nkubectl -n team get serviceaccounts\n\n# 만들기만 해서는 아무 권한도 없다. 권한은 Role 과 RoleBinding 으로 따로 준다",
+    "2": "kubectl -n team create role pod-reader --verb=get,list,watch --resource=pods\nkubectl -n team describe role pod-reader\n\n# Role 은 한 네임스페이스 안의 권한 묶음이다. 여러 네임스페이스나 노드처럼 클러스터 범위 리소스는 ClusterRole 로 정한다",
+    "3": "kubectl -n team create rolebinding ci-pod-reader --role=pod-reader --serviceaccount=team:ci\nkubectl auth can-i list pods -n team --as=system:serviceaccount:team:ci\nkubectl auth can-i delete pods -n team --as=system:serviceaccount:team:ci\n\n# auth can-i 는 실제로 실행하지 않고 허용 여부만 묻는다. 권한을 준 뒤에는 늘 이렇게 시험하는 습관을 들인다",
+    "4": "cat /tmp/err.log\nkubectl -n team get rolebinding deployer-rb -o jsonpath='{.roleRef.name}'; echo\nkubectl -n team create role deploy-edit --verb=get,list,create --resource=deployments.apps --dry-run=client -o yaml | kubectl apply -f -\nkubectl auth can-i create deployments.apps -n team --as=system:serviceaccount:team:deployer\nkubectl apply -f /tmp/web.yaml -n team --as=system:serviceaccount:team:deployer\n\n# 메시지의 cannot create resource \"deployments\" in API group \"apps\" 에서 빠진 것은 create 동사다. 그룹(apps)은 Role 규칙의 apiGroups 에 이미 맞게 들어 있다",
+    "5": "kubectl create clusterrole node-reader --verb=get,list --resource=nodes\nkubectl create clusterrolebinding ci-node-reader --clusterrole=node-reader --serviceaccount=team:ci\nkubectl auth can-i list nodes --as=system:serviceaccount:team:ci\n\n# ClusterRoleBinding 은 클러스터 전체에 권한을 준다. 범위가 넓으므로 꼭 필요한 동사·리소스만 넣는다",
+    "6": "kubectl auth can-i get secrets -n team --as=system:serviceaccount:team:robot\nkubectl -n team get rolebindings -o wide\necho rb-legacy > /tmp/culprit.txt\nkubectl -n team delete rolebinding rb-legacy\nkubectl auth can-i get secrets -n team --as=system:serviceaccount:team:robot\n\n# 권한은 더하기만 된다(빼는 규칙이 없다). 남는 권한을 없애려면 그 권한을 준 연결을 찾아 지워야 한다"
+  }
+}

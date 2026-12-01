@@ -42,7 +42,7 @@ function fakeDocker(id = 'c1', opts: { failStart?: boolean, failStop?: boolean, 
         attach: vi.fn(async () => stream),
         exec: vi.fn(async () => ({
             start: vi.fn(async () => stream),
-            inspect: vi.fn(async () => ({ Running: false })),
+            inspect: vi.fn(async () => ({ Running: false, ExitCode: 0 })),
             resize: vi.fn(),
         })),
     }

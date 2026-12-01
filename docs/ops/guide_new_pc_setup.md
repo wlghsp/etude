@@ -12,6 +12,7 @@
 | Node.js 20 | 작성 PC는 v20.19.6, npm 10.8.2 |
 | git, gh(선택) | 푸시 인증용. 레포는 `https://github.com/wlghsp/etude.git` |
 | k3d | k8s 샌드박스용 (`brew install k3d`, 작성 PC는 v5.9.0). k8s 실습을 안 쓰면 생략 가능 |
+| vcluster CLI | k8s-isolated 샌드박스(학습자마다 가상 클러스터)용 (`brew install loft-sh/tap/vcluster`, 작성 PC는 0.38.0, 운영 서버는 0.35.1). 이 샌드박스 세트를 검증할 때만 필요 |
 | 아키텍처 | `backend/docker/Dockerfile.k8s` 가 **arm64** kubectl 을 받는다. x86 PC 라면 이 파일의 `arm64` 를 `amd64` 로 바꿔야 한다(미검증) |
 
 ## 2. 코드 받고 의존성 설치
@@ -89,6 +90,8 @@ scripts/check-content.sh                          # 깨진 명령, 환경 없는
 (cd backend && npm run verify:quests -- --set N)  # 실습 세트 N 의 정답이 채점을 통과하는지 (컨테이너 실행)
 (cd frontend && npx tsc -b -f && npm run build)   # 프론트 타입과 빌드
 ```
+
+`k8s-isolated` 세트(예: 636)를 검증할 때는 `vcluster`·`kubectl` 이 **호스트의 현재 컨텍스트**에 vcluster 를 만든다. 먼저 `kubectl config current-context` 가 `k3d-etude` 인지 확인한다(다르면 `kubectl config use-context k3d-etude`). 위 `KUBECONFIG_PATH`(`~/.kube/config-etude`)는 컨테이너용이라 이 확인을 대신하지 않는다. 검증을 Ctrl-C 로 멈추면 그 문제의 vcluster 와 컨테이너가 남는다(앱의 고아 정리는 `vcluster-pool-*` 만 지운다). 남은 것은 `vcluster list` 의 `verify-*` 를 `vcluster delete <이름> --namespace vcluster-<이름>` 으로, 컨테이너는 `docker ps -a --filter label=etude=verify` 를 보고 `docker rm -f` 로 지운다.
 
 `verify:quests` 는 **객관식 정답은 검사하지 않는다.** 객관식은 DB 에 저장된 정답 보기 텍스트를 직접 출력해 눈으로 확인한다.
 

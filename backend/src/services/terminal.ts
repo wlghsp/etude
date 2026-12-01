@@ -7,7 +7,7 @@ import { registerSession, removeSession } from './session-registry.js'
 import { createSessionAccess, destroySessionAccess } from './k8s-session.js'
 import { sandboxLimits } from './sandbox-limits.js'
 import { privilegedSandboxHost, dindMirrorCmd } from './sandbox-runtime.js'
-import { installKubeconfig } from './container-kubeconfig.js'
+import { installKubeconfig, waitForKubeApi } from './container-kubeconfig.js'
 import type { TerminalTicketInfo } from './terminal-ticket.js'
 
 async function waitForDocker(container: Docker.Container): Promise<void> {
@@ -373,6 +373,8 @@ async function handleK8sIsolatedTerminal(docker: Docker, questId: number | null,
   const stream = await container.attach({ stream: true, stdin: true, stdout: true, stderr: true, hijack: true })
 
   await container.start()
+  // 풀이 비어 그 자리에서 만든 vcluster 는 API 가 잠깐 연결을 거부한다. 응답할 때까지 기다린 뒤 setup 을 실행한다
+  if (!(await waitForKubeApi(container))) console.error(`[k8s-isolated] vcluster ${vcluster.id} API 가 응답하지 않아 그대로 진행한다`)
   await runSetupCmd(container, questId, container.id)
 
   return { containerId: container.id, stream, resizeTarget: container }

@@ -47,14 +47,14 @@ describe('vcluster 가 이미 없어도 네임스페이스는 지운다', () => 
     it('기동 시 정리: vcluster delete 가 실패해도 남은 vcluster-* 네임스페이스를 kubectl 로 지운다', async () => {
         execMock.mockImplementation((cmd: string, cb: (err: Error | null, out?: unknown) => void) => {
             if (cmd.startsWith('kubectl get ns')) cb(null, { stdout: 'default vcluster-pool-aaa11111 kube-system', stderr: '' })
-            else if (cmd.startsWith('vcluster delete')) cb(new Error("couldn't find vcluster"))
+            else if (cmd.startsWith('exec vcluster delete')) cb(new Error("couldn't find vcluster"))
             else cb(null, { stdout: '', stderr: '' })
         })
 
         await cleanupOrphanVclusters()
 
         const cmds: string[] = execMock.mock.calls.map((c: any[]) => c[0])
-        expect(cmds.some((c) => c.startsWith('kubectl delete namespace vcluster-pool-aaa11111') && c.includes('--ignore-not-found'))).toBe(true)
+        expect(cmds.some((c) => c.startsWith('exec kubectl delete namespace vcluster-pool-aaa11111') && c.includes('--ignore-not-found'))).toBe(true)
         expect(cmds.some((c) => c.includes('namespace default') || c.includes('namespace kube-system'))).toBe(false)
     })
 
@@ -64,14 +64,14 @@ describe('vcluster 가 이미 없어도 네임스페이스는 지운다', () => 
         await releaseVcluster({ id: 'pool-bbb22222', kubeconfigPath: '/k/pool-bbb22222-kubeconfig.yaml' })
 
         const cmds: string[] = execMock.mock.calls.map((c: any[]) => c[0])
-        expect(cmds.findIndex((c) => c.startsWith('vcluster delete pool-bbb22222'))).toBeGreaterThanOrEqual(0)
-        expect(cmds.some((c) => c.startsWith('kubectl delete namespace vcluster-pool-bbb22222'))).toBe(true)
+        expect(cmds.findIndex((c) => c.startsWith('exec vcluster delete pool-bbb22222'))).toBeGreaterThanOrEqual(0)
+        expect(cmds.some((c) => c.startsWith('exec kubectl delete namespace vcluster-pool-bbb22222'))).toBe(true)
     })
 
     it('네임스페이스 삭제가 실패하면 로그를 남기고 예외는 던지지 않는다', async () => {
         const err = vi.spyOn(console, 'error').mockImplementation(() => {})
         execMock.mockImplementation((cmd: string, cb: (err: Error | null, out?: unknown) => void) => {
-            if (cmd.startsWith('kubectl delete namespace')) cb(new Error('forbidden'))
+            if (cmd.startsWith('exec kubectl delete namespace')) cb(new Error('forbidden'))
             else cb(null, { stdout: '', stderr: '' })
         })
 

@@ -3,7 +3,7 @@ import { docker } from '../plugins/docker.js'
 import { db } from '../db.js'
 import { getSandboxConfig } from '../services/sandbox.js'
 import { loadFixture } from './fixtures.js'
-import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE, k8sProfile, type SandboxProfile } from './docker-sandbox.js'
+import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE, k8sProfile, k8sIsolatedProfile, type SandboxProfile } from './docker-sandbox.js'
 import { runPersistentSet, runSet } from './run-set.js'
 import { summarize, type QuestResult, type VerifyQuest } from './verify-quest.js'
 
@@ -20,6 +20,8 @@ const PROFILES: Record<string, SandboxProfile> = {
     'linux-systemd': SYSTEMD_PROFILE,
     // 컨테이너가 k3d 네트워크에서 클러스터에 닿아야 한다. KUBECONFIG_PATH는 컨테이너 안에서 닿는 서버 주소의 kubeconfig여야 한다 (개발 가이드 참고)
     k8s: k8sProfile(process.env.K3D_NETWORK ?? 'k3d-etude'),
+    // 문제마다 vcluster 를 새로 만든다(앱과 같음). 하나에 30~60초가 걸려 세트 하나의 검증이 몇 분 걸린다
+    'k8s-isolated': k8sIsolatedProfile(process.env.K3D_NETWORK ?? 'k3d-etude'),
 }
 const SUPPORTED_TYPES = new Set(Object.keys(PROFILES))
 

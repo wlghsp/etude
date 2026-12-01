@@ -4,7 +4,14 @@ vi.mock('../services/k8s-session.js', () => ({
     destroySessionAccess: vi.fn(async () => {}),
 }))
 
-import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE } from './docker-sandbox.js'
+vi.mock('../services/vcluster-pool.js', () => ({
+    createVcluster: vi.fn(async () => ({ id: 'pool-aaaa1111', kubeconfigPath: '/tmp/pool-aaaa1111-kubeconfig.yaml' })),
+    releaseVcluster: vi.fn(async () => {}),
+}))
+vi.mock('node:fs/promises', async (orig) => ({ ...(await orig<typeof import('node:fs/promises')>()), readFile: vi.fn(async () => 'VCLUSTER-ADMIN-KUBECONFIG') }))
+
+import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE, k8sIsolatedProfile } from './docker-sandbox.js'
+import { createVcluster, releaseVcluster } from '../services/vcluster-pool.js'
 import { sandboxLimits } from '../services/sandbox-limits.js'
 import { createSessionAccess, destroySessionAccess } from '../services/k8s-session.js'
 
@@ -238,6 +245,81 @@ describe('dockerSandboxFactory', () => {
             await expect(dockerSandboxFactory(docker, { image: 'etude-k8s', binds: null }, profile)()).rejects.toThrow('token failed')
 
             expect(destroySessionAccess).toHaveBeenCalledWith('verify-abcdef12')
+            expect(container.remove).toHaveBeenCalled()
+        })
+    })
+
+    describe('k8s-isolated (vcluster) 프로필', () => {
+        function fakeDockerWithExec() {
+            const execCalls: Array<{ Cmd: string[]; Env?: string[] }> = []
+            const container = {
+                id: 'abcdef1234567890',
+                start: vi.fn(async () => {}),
+                stop: vi.fn(async () => {}),
+                remove: vi.fn(async () => {}),
+                exec: vi.fn(async (o: { Cmd: string[]; Env?: string[] }) => {
+                    execCalls.push(o)
+                    return { start: vi.fn(async () => ({ resume() {} })), inspect: vi.fn(async () => ({ Running: false, ExitCode: 0 })) }
+                }),
+            }
+            return { docker: { createContainer: vi.fn(async () => container) } as any, container, execCalls }
+        }
+        beforeEach(() => { vi.clearAllMocks() })
+
+        it('운영과 같은 함수로 vcluster 를 만들고 그 관리자 kubeconfig 를 주입한다 (세션 네임스페이스는 만들지 않는다)', async () => {
+            const { docker, execCalls } = fakeDockerWithExec()
+
+            await dockerSandboxFactory(docker, { image: 'etude-k8s', binds: ['/x:/root/.kube/config:ro'] }, k8sIsolatedProfile('k3d-etude'))()
+
+            expect(createVcluster).toHaveBeenCalledTimes(1)
+            expect(createSessionAccess).not.toHaveBeenCalled()
+            const host = docker.createContainer.mock.calls[0][0].HostConfig
+            expect(host.NetworkMode).toBe('k3d-etude')
+            expect(host.Binds).toEqual([])
+            const install = execCalls.find((e) => e.Env?.some((v) => v.startsWith('KUBECONFIG_B64=')))
+            expect(Buffer.from(install!.Env![0].split('=')[1], 'base64').toString()).toBe('VCLUSTER-ADMIN-KUBECONFIG')
+        })
+
+        it('vcluster 는 검증용 접두어로 만들고, $NS 는 앱과 같은 규칙(quest-<컨테이너ID 8자>)으로 바꾼다', async () => {
+            const { docker, execCalls } = fakeDockerWithExec()
+            const sandbox = await dockerSandboxFactory(docker, { image: 'etude-k8s', binds: null }, k8sIsolatedProfile('k3d-etude'))()
+
+            await sandbox.exec(['sh', '-c', 'kubectl get pods -n $NS'])
+
+            expect(createVcluster).toHaveBeenCalledWith('verify')
+            expect(execCalls.at(-1)!.Cmd).toEqual(['sh', '-c', 'kubectl get pods -n quest-abcdef12'])
+        })
+
+        it('정리할 때 vcluster 를 지우고 컨테이너를 삭제한다', async () => {
+            const { docker, container } = fakeDockerWithExec()
+            const sandbox = await dockerSandboxFactory(docker, { image: 'etude-k8s', binds: null }, k8sIsolatedProfile('k3d-etude'))()
+
+            await sandbox.dispose()
+
+            expect(releaseVcluster).toHaveBeenCalledWith(expect.objectContaining({ id: 'pool-aaaa1111' }))
+            expect(container.remove).toHaveBeenCalled()
+        })
+
+        it('API 준비 확인이 실패하면 그 문제를 실패로 보고 vcluster 와 컨테이너를 지운다', async () => {
+            const { docker, container } = fakeDockerWithExec()
+            container.exec.mockImplementation(async (o: { Cmd: string[] }) => ({
+                start: vi.fn(async () => ({ resume() {} })),
+                inspect: vi.fn(async () => ({ Running: false, ExitCode: o.Cmd.join(' ').includes('/readyz') ? 1 : 0 })),
+            }))
+
+            await expect(dockerSandboxFactory(docker, { image: 'etude-k8s', binds: null }, k8sIsolatedProfile('k3d-etude'))()).rejects.toThrow('API 가 응답하지 않는다')
+
+            expect(releaseVcluster).toHaveBeenCalled()
+            expect(container.remove).toHaveBeenCalled()
+        })
+
+        it('kubeconfig 주입이 실패해도 만든 vcluster 를 지우고 실패한다', async () => {
+            const { docker, container } = fakeDockerWithExec()
+            container.exec.mockRejectedValueOnce(new Error('exec failed'))
+
+            await expect(dockerSandboxFactory(docker, { image: 'etude-k8s', binds: null }, k8sIsolatedProfile('k3d-etude'))()).rejects.toThrow()
+
+            expect(releaseVcluster).toHaveBeenCalled()
             expect(container.remove).toHaveBeenCalled()
         })
     })

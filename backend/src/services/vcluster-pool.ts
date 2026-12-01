@@ -26,21 +26,44 @@ const pool: PooledVCluster[] = []
 // vcluster 를 지운다. vcluster 본체(Helm 릴리스)가 이미 없고 네임스페이스와 PVC 만 남은 경우 `vcluster delete` 는
 // "couldn't find vcluster" 로 아무것도 지우지 못하므로, 그다음 네임스페이스를 kubectl 로 직접 지워 PVC 까지 정리한다.
 // 정리 실패가 호출한 쪽을 막지 않도록 예외는 던지지 않고 로그만 남긴다.
+const DELETE_TIMEOUT_MS = 120_000
+
+// 명령이 돌아오지 않아도 정리의 다음 단계로 넘어가도록 기다림에 상한을 둔다. 상한을 넘기면 그 명령 프로세스를 죽이고
+// 입출력 연결을 끊어, 멈춘 자식 프로세스가 검증 CLI 같은 호출자의 종료를 막지 않게 한다
+// 명령 앞의 exec: 셸(dash)은 sh -c 의 단일 명령도 자식으로 띄우므로, 셸 자리에 명령이 바로 들어가게 해야 SIGKILL 이 실제 CLI 에 닿는다
+// (2026-12-01 ubuntu:24.04 dash 0.5.12 로 확인)
+function execWithin(cmd: string, ms: number): Promise<{ stdout: string; stderr: string }> {
+    const running = execAsync(`exec ${cmd}`)
+    const child = (running as { child?: import('node:child_process').ChildProcess }).child
+    let timer: NodeJS.Timeout
+    const limit = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+            child?.kill('SIGKILL')
+            child?.stdout?.destroy()
+            child?.stderr?.destroy()
+            child?.unref()
+            reject(new Error(`${cmd}: ${ms / 1000}초 안에 끝나지 않아 멈췄다`))
+        }, ms)
+    })
+    return Promise.race([running, limit]).finally(() => clearTimeout(timer))
+}
+
 async function removeVcluster(id: string, ns: string): Promise<void> {
-    await execAsync(`vcluster delete ${id} --namespace ${ns}`).catch(() => {})
-    await execAsync(`kubectl delete namespace ${ns} --ignore-not-found --wait=false`).catch((err) => {
+    await execWithin(`vcluster delete ${id} --namespace ${ns}`, DELETE_TIMEOUT_MS).catch(() => {})
+    await execWithin(`kubectl delete namespace ${ns} --ignore-not-found --wait=false`, DELETE_TIMEOUT_MS).catch((err) => {
         console.error(`[vcluster] 네임스페이스 삭제 실패: ${ns}`, err)
     })
 }
 
-export async function createVcluster(): Promise<PooledVCluster> {
-    const id = `pool-${crypto.randomUUID().slice(0, 8)}`
+// owner: 만든 쪽을 이름 접두어로 남긴다. 앱의 풀은 pool, 검증 도구는 verify. 앱의 고아 정리는 vcluster-pool-* 만 지운다
+export async function createVcluster(owner: 'pool' | 'verify' = 'pool'): Promise<PooledVCluster> {
+    const id = `${owner}-${crypto.randomUUID().slice(0, 8)}`
     const ns = `vcluster-${id}`
 
-    await execAsync(`vcluster create ${id} --connect=false --set "controlPlane.proxy.extraSANs={${NODE_NAME}}"`)
-
-    // 이후 단계(준비 대기, 포트, kubeconfig)에서 실패하면 만들다 만 vcluster 가 남아 자원을 차지하므로 지우고 오류를 그대로 던진다
+    // 생성 명령 자체가 도중에 실패해도, 이후 단계(준비 대기, 포트, kubeconfig)에서 실패해도 만들다 만 vcluster 가 남아 자원을 차지하므로
+    // 지우고 오류를 그대로 던진다
     try {
+        await execAsync(`vcluster create ${id} --connect=false --set "controlPlane.proxy.extraSANs={${NODE_NAME}}"`)
         return await finishVcluster(id, ns)
     } catch (err) {
         await removeVcluster(id, ns)
@@ -130,7 +153,8 @@ export async function cleanupOrphanVclusters(): Promise<void> {
         `kubectl get ns -o jsonpath='{.items[*].metadata.name}'`
     ).catch(() => ({ stdout: '' }))
 
-    const orphanNamespaces = stdout.split(/\s+/).filter((ns) => ns.startsWith('vcluster-'))
+    // 앱의 풀이 만든 것만 지운다. 검증 도구가 같은 클러스터에서 쓰는 vcluster-verify-* 는 검증 도구가 스스로 지운다
+    const orphanNamespaces = stdout.split(/\s+/).filter((ns) => ns.startsWith('vcluster-pool-'))
 
     await Promise.all(
         orphanNamespaces.map((ns) => {

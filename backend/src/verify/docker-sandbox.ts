@@ -1,7 +1,9 @@
 import type Docker from 'dockerode'
 import type { SandboxFactory, VerifySandbox } from './verify-quest.js'
 import { createSessionAccess, destroySessionAccess } from '../services/k8s-session.js'
-import { installKubeconfig } from '../services/container-kubeconfig.js'
+import { installKubeconfig, waitForKubeApi } from '../services/container-kubeconfig.js'
+import { createVcluster, releaseVcluster } from '../services/vcluster-pool.js'
+import { readFile } from 'node:fs/promises'
 import { sandboxLimits, type SandboxClass } from '../services/sandbox-limits.js'
 import { privilegedSandboxHost, dindMirrorCmd } from '../services/sandbox-runtime.js'
 
@@ -18,6 +20,7 @@ export interface SandboxProfile {
     // 앱은 quest-<컨테이너ID 앞 8자>를 쓰지만, 앱 기동 시 quest-* 정리와 겹치지 않게 접두어를 따로 둔다.
     networkMode?: string
     namespacePrefix?: string
+    vcluster?: boolean // k8s-isolated: 운영과 같은 함수로 vcluster 를 만들어 그 관리자 kubeconfig 를 쓰고, 끝나면 지운다
     readyCmd?: string[]
     readyTimeoutMs?: number
     readyIntervalMs?: number
@@ -34,6 +37,11 @@ export const SYSTEMD_PROFILE: SandboxProfile = {
 
 export function k8sProfile(networkMode: string): SandboxProfile {
     return { limitClass: 'k8s', networkMode, namespacePrefix: 'verify' }
+}
+
+// k8s-isolated: 학습자가 자기 vcluster 의 관리자가 되는 샌드박스 (docs/specs/spec_k8s_isolated_labs.md). 문제마다 새 vcluster 를 쓴다(앱과 같음).
+export function k8sIsolatedProfile(networkMode: string): SandboxProfile {
+    return { limitClass: 'k8s', networkMode, vcluster: true }
 }
 
 export const DIND_PROFILE: SandboxProfile = { limitClass: 'dind', privileged: true, readyCmd: ['docker', 'info'], readyTimeoutMs: 90_000, readyIntervalMs: 500 }
@@ -53,7 +61,7 @@ export function dockerSandboxFactory(docker: Docker, config: { image: string; bi
             Labels: { etude: 'verify' },
             HostConfig: {
                 // k8s는 DB의 binds(관리자 kubeconfig 마운트)를 무시한다. 앱과 같다.
-                Binds: profile.namespacePrefix ? [] : [...(config.binds ?? []), ...isoBinds],
+                Binds: profile.namespacePrefix || profile.vcluster ? [] : [...(config.binds ?? []), ...isoBinds],
                 ...sandboxLimits(profile.limitClass ?? 'default'),
                 ...isoHost,
                 ...(profile.networkMode ? { NetworkMode: profile.networkMode } : {}),
@@ -63,10 +71,14 @@ export function dockerSandboxFactory(docker: Docker, config: { image: string; bi
         })
         // 네임스페이스와 권한은 컨테이너가 시작된 뒤에 만든다. 이름은 컨테이너 ID에서 정한다.
         const ns = profile.namespacePrefix ? `${profile.namespacePrefix}-${container.id.slice(0, 8)}` : null
+        // $NS 치환: k8s 는 실제로 만든 세션 네임스페이스, k8s-isolated 는 앱(normalizeSetupCmd)과 같은 quest-<컨테이너ID 8자>
+        const nsText = ns ?? (profile.vcluster ? `quest-${container.id.slice(0, 8)}` : null)
         let accessStarted = false
+        let vc: Awaited<ReturnType<typeof createVcluster>> | null = null
         const discard = async () => {
             // 권한(ClusterRoleBinding)과 네임스페이스를 먼저 지운다. 일부만 만들어진 상태에서도 안전하다.
             if (ns && accessStarted) await destroySessionAccess(ns).catch(() => {})
+            if (vc) await releaseVcluster(vc).catch(() => {})
             await container.stop({ t: 0 }).catch(() => {})
             await container.remove({ force: true, v: true }).catch(() => {}) // v: dind 가 만드는 익명 볼륨(/var/lib/docker)까지 지운다. 안 지우면 검증마다 쌓여 디스크가 찬다
         }
@@ -89,7 +101,7 @@ export function dockerSandboxFactory(docker: Docker, config: { image: string; bi
         const sandbox: VerifySandbox = {
             // 앱이 setup·채점에서 $NS를 치환하는 것과 같다. 정답 명령도 같은 환경에서 읽히도록 함께 치환한다.
             exec: (cmd, timeoutMs = DEFAULT_EXEC_TIMEOUT_MS) =>
-                rawExec(ns ? cmd.map((a) => a.replace(/\$NS/g, ns)) : cmd, timeoutMs),
+                rawExec(nsText ? cmd.map((a) => a.replace(/\$NS/g, nsText)) : cmd, timeoutMs),
             dispose: discard,
         }
         try {
@@ -98,6 +110,11 @@ export function dockerSandboxFactory(docker: Docker, config: { image: string; bi
             if (ns) {
                 accessStarted = true // 중간에 실패해도 정리 대상이 되도록 먼저 표시한다
                 await installKubeconfig(container, await createSessionAccess(ns))
+            }
+            if (profile.vcluster) {
+                vc = await createVcluster('verify') // 만들다 실패하면 createVcluster 가 스스로 지운다. 앱의 고아 정리와 겹치지 않게 verify 접두어
+                await installKubeconfig(container, await readFile(vc.kubeconfigPath, 'utf8'))
+                if (!(await waitForKubeApi(container))) throw new Error(`vcluster ${vc.id} API 가 응답하지 않는다`)
             }
         } catch (err) {
             await discard()
