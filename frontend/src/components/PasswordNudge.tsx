@@ -1,4 +1,5 @@
 // 처음 받은 비밀번호를 아직 안 바꾼 사람에게 띄우는 안내 띠 (2026-11-30)
+// 위쪽 막대(피드백·테마·소리 버튼) 아래에 띄워 버튼끼리 겹치지 않게 한다 (2026-12-01).
 // 강제하지 않는다. "나중에"를 누르면 이 브라우저 탭을 닫을 때까지 다시 띄우지 않는다.
 interface Props {
     onChange: () => void
@@ -7,7 +8,7 @@ interface Props {
 
 export function PasswordNudge({ onChange, onLater }: Props) {
     return (
-        <div className="fixed left-1/2 top-4 z-40 flex w-[min(92vw,560px)] -translate-x-1/2 items-center justify-between gap-3 rounded-lg border border-accent/40 bg-surface px-4 py-3 font-sans text-body-md text-on-surface shadow-lg" role="status">
+        <div className="fixed left-1/2 top-[68px] z-40 flex w-[min(92vw,560px)] -translate-x-1/2 items-center justify-between gap-3 rounded-lg border border-accent/40 bg-surface px-4 py-3 font-sans text-body-md text-on-surface shadow-lg" role="status">
             <span className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-[20px]">key</span>
                 처음 받은 비밀번호를 내 비밀번호로 바꿔 두세요.
