@@ -24,14 +24,14 @@ interface Props {
 }
 
 // 메뉴마다 색을 달리해 어디가 어딘지 한눈에 보이게 한다 (클래스는 정적 문자열이어야 Tailwind 가 만든다)
-const COLORS: Record<Page, { icon: string; iconDim: string; iconHover: string; bar: string; bg: string }> = {
-    home:        { icon: 'text-sky',     iconDim: 'text-sky/70', iconHover: 'group-hover:text-sky',     bar: 'border-sky',     bg: 'from-sky/20' },
-    review:      { icon: 'text-info',    iconDim: 'text-info/70', iconHover: 'group-hover:text-info',    bar: 'border-info',    bg: 'from-info/20' },
-    progress:    { icon: 'text-success', iconDim: 'text-success/70', iconHover: 'group-hover:text-success', bar: 'border-success', bg: 'from-success/20' },
-    leaderboard: { icon: 'text-gold',    iconDim: 'text-gold/70', iconHover: 'group-hover:text-gold',    bar: 'border-gold',    bg: 'from-gold/20' },
-    hall:        { icon: 'text-warning', iconDim: 'text-warning/70', iconHover: 'group-hover:text-warning', bar: 'border-warning', bg: 'from-warning/20' },
-    feed:        { icon: 'text-rose',    iconDim: 'text-rose/70', iconHover: 'group-hover:text-rose',    bar: 'border-rose',    bg: 'from-rose/20' },
-    admin:       { icon: 'text-accent',  iconDim: 'text-accent/70', iconHover: 'group-hover:text-accent',  bar: 'border-accent',  bg: 'from-accent/20' },
+const COLORS: Record<Page, { chip: string; bar: string; bg: string }> = {
+    home:        { chip: 'bg-sky/15', bar: 'border-sky',     bg: 'from-sky/20' },
+    review:      { chip: 'bg-info/15', bar: 'border-info',    bg: 'from-info/20' },
+    progress:    { chip: 'bg-success/15', bar: 'border-success', bg: 'from-success/20' },
+    leaderboard: { chip: 'bg-gold/15', bar: 'border-gold',    bg: 'from-gold/20' },
+    hall:        { chip: 'bg-warning/15', bar: 'border-warning', bg: 'from-warning/20' },
+    feed:        { chip: 'bg-rose/15', bar: 'border-rose',    bg: 'from-rose/20' },
+    admin:       { chip: 'bg-accent/15', bar: 'border-accent',  bg: 'from-accent/20' },
 }
 
 // 화면을 옮길 때마다 사이드바가 새로 그려져도 레벨이 깜빡이지 않도록 마지막으로 받은 값을 기억해 둔다
@@ -66,7 +66,7 @@ export function SideNav({ activePage, userName, userEmail, userRole, onHome, onP
                 aria-current={active ? 'page' : undefined}
                 className={`group mx-3 flex w-[calc(100%-1.5rem)] items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all ${active ? `bg-gradient-to-r ${c.bg} to-transparent text-on-surface ring-1 ring-white/5 cursor-default` : 'text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface'}`}
             >
-                <span className={`material-symbols-outlined flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[20px] transition-colors ${active ? `${c.icon} bg-white/10` : `${c.iconDim} ${c.iconHover} bg-white/5 group-hover:bg-white/10`}`} style={active ? { fontVariationSettings: "'FILL' 1" } : undefined}>{icon}</span>
+                <span aria-hidden="true" className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[17px] leading-none transition-transform ${c.chip} ${active ? 'scale-110' : 'group-hover:scale-110'}`}>{icon}</span>
                 <span className={`font-sans text-body-md ${active ? 'font-bold' : ''}`}>{label}</span>
                 {dot}
             </button>
@@ -83,15 +83,15 @@ export function SideNav({ activePage, userName, userEmail, userRole, onHome, onP
         >
             <nav className="flex-1 space-y-0.5 overflow-y-auto">
                 {caption('학습')}
-                {item('grid_view', '트레이닝 세트', 'home', onHome)}
-                {item('assignment', '내 진행현황', 'progress', onProgress)}
+                {item('📚', '트레이닝 세트', 'home', onHome)}
+                {item('📈', '내 진행현황', 'progress', onProgress)}
                 {caption('함께')}
-                {item('analytics', '랭킹', 'leaderboard', onLeaderboard)}
-                {item('workspace_premium', '명예의 전당', 'hall', onHall)}
-                {item('forum', '소식', 'feed', onFeed, newForMe)}
+                {item('🏆', '랭킹', 'leaderboard', onLeaderboard)}
+                {item('👑', '명예의 전당', 'hall', onHall)}
+                {item('💬', '소식', 'feed', onFeed, newForMe)}
                 {caption('더 연습')}
-                {item('event_repeat', '복습', 'review', onReview)}
-                {userRole === 'admin' && onAdmin && <>{caption('관리')}{item('admin_panel_settings', '관리자', 'admin', onAdmin)}</>}
+                {item('🔁', '복습', 'review', onReview)}
+                {userRole === 'admin' && onAdmin && <>{caption('관리')}{item('🛠️', '관리자', 'admin', onAdmin)}</>}
             </nav>
             <div className="border-t border-outline-variant pt-4 px-2">
                 <button onClick={onProgress} title={`${userEmail} · 내 진행현황 보기`} className="mx-1 mb-1 flex w-[calc(100%-0.5rem)] items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-surface-container-highest transition-colors">
