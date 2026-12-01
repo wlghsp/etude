@@ -358,13 +358,14 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
             </div>
 
             {/* Header: quest index + title + controls */}
-            <div className="px-6 py-4 border-b border-outline-variant shrink-0">
+            {/* 퀴즈는 번호와 제목을 한 줄에 둬 위쪽을 가볍게 한다 (2026-12-01) */}
+            <div className={`px-6 shrink-0 ${isPick ? 'pt-3 pb-1' : 'py-4 border-b border-outline-variant'}`}>
                 <div className="flex items-center justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 mb-1 whitespace-nowrap">
+                    <div className={`flex-1 min-w-0 ${isPick ? 'flex items-center gap-2' : ''}`}>
+                        <div className={`flex flex-wrap items-center gap-2 whitespace-nowrap ${isPick ? 'shrink-0' : 'mb-1'}`}>
                             <span className="rounded-full border border-sky/40 bg-sky/10 px-2.5 py-0.5 font-sans text-label-caps text-sky tabular-nums">문제 {index + 1} / {total}</span>
                         </div>
-                        <h1 className={`font-sans sm:truncate ${isPick ? 'text-body-lg font-semibold text-on-surface-variant' : 'text-headline-lg text-on-surface'}`}>{quest.title}</h1>
+                        <h1 className={`font-sans ${isPick ? 'min-w-0 truncate text-body-lg font-semibold text-on-surface-variant' : 'sm:truncate text-headline-lg text-on-surface'}`}>{quest.title}</h1>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                         {run && left !== null ? (() => {
@@ -425,9 +426,8 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
             </div>
 
             {/* Scrollable Content */}
-            {/* 퀴즈는 내용이 짧으면 세로 가운데에 놓는다 (my-auto: 길면 위부터 스크롤) */}
-            <div data-tour="task" className={`flex-1 overflow-y-auto ${isPick ? 'flex flex-col p-6 sm:p-8' : 'p-6'}`}>
-                <div className={isPick ? 'my-auto w-full' : undefined}>
+            {/* 퀴즈는 위에 조금 여백을 둔다 (세로 가운데는 큰 화면에서 위가 너무 비어 보여서 2026-12-01 바꿈) */}
+            <div data-tour="task" className={`flex-1 overflow-y-auto ${isPick ? 'p-6 sm:px-8 sm:pb-8 sm:pt-[min(6vh,3rem)]' : 'p-6'}`}>
                 {tab === 'task' && typeTip && (
                     <div className="mb-4 flex items-start gap-2 rounded-lg border border-info/40 bg-info/10 px-3 py-2">
                         <span className="material-symbols-outlined text-[18px] text-info" aria-hidden="true">tips_and_updates</span>
@@ -591,7 +591,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         </div>
                     )}
                     {result === true && (
-                        <div className="fx-glow-success relative overflow-hidden rounded-xl border border-success/40 bg-success/10 p-4 border-l-4 border-l-success">
+                        <div className="fx-glow-success relative overflow-hidden rounded-2xl border border-success/30 bg-success/5 p-5">
                             <Confetti />
                             <div className="relative flex items-center gap-3 mb-3">
                                 {/* 정답 표시: 원이 그려지고 체크가 그어진다. 단계 완료·연속 정답이면 빛 고리가 퍼진다 */}
@@ -619,7 +619,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                                     {milestone.combo !== null && (
                                         <span className="fx-pop inline-flex items-center gap-1.5 rounded-2xl border border-gold/50 bg-gradient-to-r from-gold/20 to-warning/10 px-3 py-1 font-sans text-label-caps font-bold text-gold" style={{ animationDelay: '0.15s' }}>
                                             <span className={milestone.combo >= 10 ? 'fx-flame fx-flame-big' : 'fx-flame'} aria-hidden="true">🔥</span>
-                                            <span className={milestone.combo >= 10 ? 'fx-shine-text' : undefined}>{milestone.combo}문제 연속 한 번에 정답!</span>
+                                            <span className={milestone.combo >= 10 ? 'fx-shine-text' : undefined} title="문제를 연속으로 한 번에 맞혔어요">{milestone.combo} Combo</span>
                                         </span>
                                     )}
                                 </div>
@@ -633,8 +633,8 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                                 </div>
                             )}
                             {explanation && (
-                                <div className="relative mb-4 border border-success/30 bg-surface-container p-4">
-                                    <div className="font-sans text-label-caps text-success mb-2 flex items-center gap-1.5"><span className="material-symbols-outlined text-[16px]">menu_book</span>해설</div>
+                                <div className="relative mb-4 rounded-xl bg-surface/80 p-4">
+                                    <div className="font-sans text-label-caps text-success mb-2 flex items-center gap-1.5"><span aria-hidden="true">📖</span>해설</div>
                                     <p className="font-sans text-body-md text-on-surface leading-7 break-words whitespace-pre-wrap"><RichText text={resolve(explanation)} /></p>
                                 </div>
                             )}
@@ -660,12 +660,12 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                     </>}
 
                     {tab === 'hint' && (
-                        <div className="rounded-xl border border-outline-variant bg-surface-container p-4">
-                            <div className="font-sans text-label-caps text-gold mb-3 flex items-center gap-1.5"><span className="material-symbols-outlined text-[16px]">lightbulb</span>힌트</div>
+                        <div className="rounded-xl border border-gold/30 bg-gold/5 p-5">
+                            <div className="font-sans text-label-caps text-gold mb-2 flex items-center gap-1.5"><span aria-hidden="true">💡</span>힌트</div>
                             {hasHint
-                                ? <p className="font-sans text-body-md text-on-surface-variant leading-7 break-words whitespace-pre-wrap"><RichText text={resolve(quest.hint ?? '')} /></p>
+                                ? <p className="font-sans text-body-lg text-on-surface leading-7 break-words whitespace-pre-wrap"><RichText text={resolve(quest.hint ?? '')} /></p>
                                 : <p className="font-sans text-body-md text-on-surface-variant">이 문제에는 힌트가 없어요.</p>}
-                            <button onClick={() => setTab('task')} className="mt-4 border border-outline-variant hover:bg-surface-container-high px-3 py-1.5 font-sans text-label-caps text-on-surface transition-colors">문제로 돌아가기</button>
+                            <button onClick={() => setTab('task')} className="mt-4 rounded-lg border border-outline-variant bg-surface px-3 py-1.5 font-sans text-label-caps text-on-surface hover:bg-surface-container-high transition-colors">문제로 돌아가기</button>
                         </div>
                     )}
                     {tab === 'hint' && isPick && navRow}
@@ -678,7 +678,6 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                             <button onClick={() => setTab('task')} className="mt-4 border border-outline-variant hover:bg-surface-container-high px-3 py-1.5 font-sans text-label-caps text-on-surface transition-colors">문제로 돌아가기</button>
                         </div>
                     )}
-                </div>
                 </div>
             </div>
             {/* 터미널 문제: 이전 · 채점하기 · 건너뛰기를 아래 고정 줄에 모은다 (터미널에서 작업하다 바로 누를 수 있게) */}

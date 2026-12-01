@@ -126,7 +126,7 @@ export function FillQuestion({ template, chips, seed, value, onChange, results, 
                         key={i}
                         onClick={() => place(i)}
                         disabled={locked || used.includes(i) || !value.includes(null)}
-                        className="rounded-full border border-outline-variant bg-surface-container-high px-4 py-1.5 font-mono text-code-sm text-on-surface shadow-[0_3px_0_0_rgba(0,0,0,0.3)] hover:border-info/60 active:translate-y-[2px] active:shadow-none transition-all disabled:opacity-35 disabled:shadow-none"
+                        className="rounded-full border border-info/40 bg-info/10 px-4 py-1.5 font-mono text-code-sm font-semibold text-info shadow-[0_3px_0_0_rgb(var(--c-info)/0.3)] hover:bg-info/20 active:translate-y-[2px] active:shadow-none transition-all disabled:opacity-35 disabled:shadow-none"
                     >{text}</button>
                 ))}
             </div>

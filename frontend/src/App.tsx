@@ -397,7 +397,7 @@ function App() {
         <div className="ml-auto flex items-center gap-3">
           {combo >= 2 && (
             <span key={combo} className="fx-pop inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border border-gold/50 bg-gradient-to-r from-gold/20 to-warning/10 px-3 py-1 font-sans text-label-caps text-gold" title="문제를 연속으로 한 번에 맞혔어요">
-              🔥 {combo}콤보
+              🔥 {combo} Combo
             </span>
           )}
           <FeedbackButton inline page="quest" questId={quest?.id} questSetId={selectedSetId} />
