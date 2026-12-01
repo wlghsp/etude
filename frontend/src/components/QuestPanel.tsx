@@ -28,13 +28,14 @@ function RichText({ text }: { text: string }) {
 
 // 설명 속 "완료 조건:" 문장은 본문과 떼어 박스로 보여 준다 (무엇을 하면 끝인지 한눈에 보이게)
 const DONE_MARK = /완료 조건[:：]\s*/
-function Description({ text }: { text: string }) {
+// prominent: 퀴즈(보기 고르기)에서는 문항이 제목보다 먼저 눈에 띄게 크게 보인다.
+function Description({ text, prominent = false }: { text: string; prominent?: boolean }) {
     const m = DONE_MARK.exec(text)
     const body = m ? text.slice(0, m.index).trimEnd() : text
     const done = m ? text.slice(m.index + m[0].length).trim() : ''
     return (
         <>
-            {body && <p className="font-sans text-body-lg text-on-surface leading-7 break-words whitespace-pre-wrap"><RichText text={body} /></p>}
+            {body && <p className={`font-sans text-on-surface break-words whitespace-pre-wrap ${prominent ? 'text-headline-md leading-8' : 'text-body-lg leading-7'}`}><RichText text={body} /></p>}
             {done && (
                 <div className={`${body ? 'mt-3 ' : ''}rounded-lg border border-success/40 bg-success/10 px-3 py-2.5`}>
                     <span className="font-sans text-label-caps text-success flex items-center gap-1.5 mb-1"><span className="material-symbols-outlined text-[16px]">flag</span>완료 조건</span>
@@ -363,7 +364,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         <div className="flex flex-wrap items-center gap-2 mb-1 whitespace-nowrap">
                             <span className="rounded-full border border-sky/40 bg-sky/10 px-2.5 py-0.5 font-sans text-label-caps text-sky tabular-nums">문제 {index + 1} / {total}</span>
                         </div>
-                        <h1 className="font-sans text-headline-lg text-on-surface sm:truncate">{quest.title}</h1>
+                        <h1 className={`font-sans sm:truncate ${isPick ? 'text-body-lg font-semibold text-on-surface-variant' : 'text-headline-lg text-on-surface'}`}>{quest.title}</h1>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                         {run && left !== null ? (() => {
@@ -424,7 +425,9 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
             </div>
 
             {/* Scrollable Content */}
-            <div data-tour="task" className="p-6 flex-1 overflow-y-auto">
+            {/* 퀴즈는 내용이 짧으면 세로 가운데에 놓는다 (my-auto: 길면 위부터 스크롤) */}
+            <div data-tour="task" className={`flex-1 overflow-y-auto ${isPick ? 'flex flex-col p-6 sm:p-8' : 'p-6'}`}>
+                <div className={isPick ? 'my-auto w-full' : undefined}>
                 {tab === 'task' && typeTip && (
                     <div className="mb-4 flex items-start gap-2 rounded-lg border border-info/40 bg-info/10 px-3 py-2">
                         <span className="material-symbols-outlined text-[18px] text-info" aria-hidden="true">tips_and_updates</span>
@@ -432,10 +435,10 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         <button onClick={dismissTypeTip} aria-label="도움말 닫기" className="text-on-surface-variant hover:text-on-surface"><span className="material-symbols-outlined text-[18px]">close</span></button>
                     </div>
                 )}
-                <div className="space-y-4">
+                <div className={isPick ? 'space-y-6' : 'space-y-4'}>
                     {tab === 'task' && <>
-                    <div className="rounded-xl border border-outline-variant bg-surface-container p-4">
-                        <Description text={resolve(quest.description)} />
+                    <div className={isPick ? 'rounded-xl border border-outline-variant border-l-4 border-l-primary bg-surface-container-low px-5 py-5' : 'rounded-xl border border-outline-variant bg-surface-container p-4'}>
+                        <Description text={resolve(quest.description)} prominent={isPick} />
                     </div>
 
                     {!exam && quest.first_seen && quest.first_seen.length > 0 && (
@@ -675,6 +678,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                             <button onClick={() => setTab('task')} className="mt-4 border border-outline-variant hover:bg-surface-container-high px-3 py-1.5 font-sans text-label-caps text-on-surface transition-colors">문제로 돌아가기</button>
                         </div>
                     )}
+                </div>
                 </div>
             </div>
             {/* 터미널 문제: 이전 · 채점하기 · 건너뛰기를 아래 고정 줄에 모은다 (터미널에서 작업하다 바로 누를 수 있게) */}
