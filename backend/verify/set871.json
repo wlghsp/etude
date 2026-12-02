@@ -1,0 +1,8 @@
+{
+  "setId": 871,
+  "answers": {
+    "1": "cat > /srv/lab/o1/order.sh <<'EOF'\n#!/bin/sh\nR=\"redis-cli -p 6387\"\nprintf 'MULTI\\nHSET order:%s status paid\\nRPUSH outbox \"paid %s\"\\nEXEC\\n' $1 $1 | $R >/dev/null\necho \"200 주문 $1\"\nEOF\n/srv/lab/o1/order.sh 1; /srv/lab/o1/relay.sh; redis-cli -p 6387 lrange events 0 -1\n\n# 주문과 '보낼 이벤트' 를 한 트랜잭션에 쓰면 어디서 죽어도 둘이 함께 남거나 함께 사라진다(아웃박스). 릴레이는 보낸 뒤 지우므로 그 사이에 죽으면 같은 이벤트가 두 번 갈 수 있고, 받는 쪽이 걸러 낸다",
+    "2": "sed -i '/^$R hset/i cur=$($R hget ship:$1 ver); [ -n \"$cur\" ] \\&\\& [ \"$3\" -le \"$cur\" ] \\&\\& exit 0' /srv/lab/o2/apply.sh\nsed -i 's#status \"$2\" >#status \"$2\" ver \"$3\" >#' /srv/lab/o2/apply.sh\n/srv/lab/o2/apply.sh 7 접수 1; /srv/lab/o2/apply.sh 7 배송완료 3; /srv/lab/o2/apply.sh 7 배송중 2; redis-cli -p 6387 hget ship:7 status\n\n# 받는 쪽은 도착 순서가 아니라 보낸 쪽이 매긴 번호로 새것을 가린다. 같은 이벤트가 두 번 와도 두 번째는 번호가 같아 버려진다",
+    "3": "sed -i '/^  echo \"$u\"/i \\  [ \"$($R sismember optout \"$u\")\" = 1 ] \\&\\& continue' /srv/lab/o3/send.sh\nredis-cli -p 6387 rpush camp mina jun; /srv/lab/o3/optout.sh jun; /srv/lab/o3/send.sh; cat /srv/lab/o3/sent.log\n\n# 수신 동의는 사용자가 언제든 바꾸는 값이라, 대상을 뽑을 때가 아니라 보내는 순간에 읽는다. 대량 발송은 몇 시간 걸리기도 한다"
+  }
+}
