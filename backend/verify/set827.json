@@ -1,0 +1,8 @@
+{
+  "setId": 827,
+  "answers": {
+    "1": "sed -i 's/set price:$id \"$v\"/set price:$id \"$v\" EX 60/' /srv/lab/c1/app.sh\n/srv/lab/c1/app.sh 2\nredis-cli -p 6392 ttl price:2\n\n# 60 에 가까운 숫자가 나오면 만료가 걸린 것이다. -1 은 만료 없음, -2 는 키가 없음",
+    "2": "echo '$R del price:$id >/dev/null' >> /srv/lab/c2/update.sh\n/srv/lab/c2/update.sh 5 9900; /srv/lab/c2/app.sh 5\n\n# 원본을 먼저 쓰고 캐시를 지운다. 순서를 거꾸로 하면 지운 직후 다른 조회가 옛 원본을 다시 캐시에 넣을 수 있다",
+    "3": "sed -i 's/get cart)/get cart:$user)/; s/set cart /set cart:$user /' /srv/lab/c3/cart.sh\n/srv/lab/c3/cart.sh minsu; /srv/lab/c3/cart.sh jia\n\n# 응답을 바꾸는 값(사용자, 언어, 권한 등)은 모두 캐시 키에 들어가야 한다. 빠지면 남의 응답이 섞여 나간다"
+  }
+}

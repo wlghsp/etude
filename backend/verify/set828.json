@@ -1,0 +1,8 @@
+{
+  "setId": 828,
+  "answers": {
+    "1": "sed -i 's#^$D/send_mail.sh \"$id\"#redis-cli -p 6393 lpush mail:queue \"$id\" >/dev/null#' /srv/lab/q1/order.sh\ntime /srv/lab/q1/order.sh 101; sleep 3; cat /srv/lab/q1/sent.log\n\n# 응답은 큐에 넣는 순간 끝나고, 메일은 작업자가 뒤에서 보낸다. 손님은 기다리지 않지만 메일은 조금 늦게 도착할 수 있다",
+    "2": "for i in 1 2; do nohup /srv/lab/q2/worker.sh >/dev/null 2>&1 & done\npgrep -fa 'worker[.]sh'; redis-cli -p 6393 llen mail:queue\n\n# 작업자를 늘리면 메일 서버가 받아 주는 한 처리량이 늘어난다. 메일 서버가 한계면 늘려도 빨라지지 않는다",
+    "3": "sed -i 's#|| echo \"실패: $id\" >> /srv/lab/q3/worker.log#|| $R lpush mail:queue \"$id\"#' /srv/lab/q3/worker.sh\nredis-cli -p 6393 lpush mail:queue t1 >/dev/null; timeout 3 /srv/lab/q3/worker.sh; cat /srv/lab/q3/sent.log\n\n# 실패를 버리면 메일이 사라진다. 다만 계속 실패하는 메일은 끝없이 돌 수 있어서, 실제로는 횟수를 세어 넘으면 따로 모아 둔다(DLQ)"
+  }
+}
