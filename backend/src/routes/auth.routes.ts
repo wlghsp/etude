@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { authMiddleware } from "../plugins/auth-guard.js";
 import { login } from "../services/auth.js";
-import { changeOwnPassword, hasChangedOwnPassword } from "../services/user.js";
+import { changeOwnPassword, getPasswordStatus, keepPasswordNudge } from "../services/user.js";
 
 export const authRoutes: FastifyPluginAsync = async (app) => {
     app.post('/auth/login', async (request, reply) => {
@@ -18,7 +18,12 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
     })
 
     app.get('/me/password-status', { preHandler: authMiddleware }, async (request: any) => {
-        return { changed: await hasChangedOwnPassword(request.user.userId) }
+        return getPasswordStatus(request.user.userId)
+    })
+
+    app.put('/me/password-nudge/keep', { preHandler: authMiddleware }, async (request: any) => {
+        await keepPasswordNudge(request.user.userId)
+        return { ok: true }
     })
 
      app.patch('/me/password', { preHandler: authMiddleware }, async (request: any, reply) => {

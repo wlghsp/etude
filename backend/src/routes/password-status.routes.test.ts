@@ -33,12 +33,12 @@ describe('GET /me/password-status', () => {
     it('아직 안 바꾼 사람은 changed: false', async () => {
         const r = await app.inject({ method: 'GET', url: '/me/password-status', headers: auth(1) })
         expect(r.statusCode).toBe(200)
-        expect(r.json()).toEqual({ changed: false })
+        expect(r.json()).toEqual({ changed: false, kept: false })
     })
 
     it('바꾼 사람은 changed: true', async () => {
         const r = await app.inject({ method: 'GET', url: '/me/password-status', headers: auth(2) })
-        expect(r.json()).toEqual({ changed: true })
+        expect(r.json()).toEqual({ changed: true, kept: false })
     })
 
     it('로그인하지 않으면 401', async () => {

@@ -2,7 +2,7 @@
 //   backend/node_modules/.bin/tsx --test frontend/src/components/passwordNudgeRule.test.ts
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { nudgeHidden, laterValue, KEEP } from './passwordNudgeRule.ts'
+import { nudgeHidden, laterValue, KEEP, showNudge, needsKeepSync } from './passwordNudgeRule.ts'
 
 const DAY = 24 * 60 * 60 * 1000
 const now = Date.UTC(2026, 11, 1, 5, 0, 0)
@@ -23,4 +23,30 @@ test('"이대로 쓸게요"를 누르면 계속 숨긴다', () => {
 
 test('알 수 없는 값이면 안내를 띄운다', () => {
     assert.equal(nudgeHidden('abc', now), false)
+})
+
+// 서버 저장 (docs/specs/spec_password_nudge_keep.md 수용 조건 6)
+const base = { changed: false, kept: false, stored: null as string | null, now }
+
+test('안 바꿨고 서버·브라우저 기록이 없으면 띄운다', () => {
+    assert.equal(showNudge(base), true)
+})
+
+test('서버가 kept 이면 브라우저 기록이 없어도 띄우지 않는다', () => {
+    assert.equal(showNudge({ ...base, kept: true }), false)
+})
+
+test('비밀번호를 바꿨으면 띄우지 않는다', () => {
+    assert.equal(showNudge({ ...base, changed: true }), false)
+})
+
+test('"나중에" 기한 안이면 띄우지 않는다', () => {
+    assert.equal(showNudge({ ...base, stored: laterValue(now) }), false)
+})
+
+test('브라우저에 keep 이 있고 서버가 kept 가 아니면 옮긴다', () => {
+    assert.equal(needsKeepSync(KEEP, false), true)
+    assert.equal(needsKeepSync(KEEP, true), false)
+    assert.equal(needsKeepSync(null, false), false)
+    assert.equal(needsKeepSync(laterValue(now), false), false)
 })

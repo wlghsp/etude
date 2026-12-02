@@ -17,8 +17,8 @@ export async function createUser(name: string, email: string, password: string) 
 
 export async function resetPassword(id: string, password: string) {
     const hashed = await bcrypt.hash(password, 10)
-    // 관리자가 정한 비밀번호로 돌아가므로 "본인이 아직 안 바꿈"으로 되돌린다
-    await db.query('UPDATE user SET password = ?, password_changed_at = NULL WHERE id = ?', [hashed, id])
+    // 관리자가 정한 비밀번호로 돌아가므로 "본인이 아직 안 바꿈"으로 되돌리고, "이대로 쓸게요"도 지워 안내를 다시 받게 한다
+    await db.query('UPDATE user SET password = ?, password_changed_at = NULL, password_nudge_kept_at = NULL WHERE id = ?', [hashed, id])
 }
 
 export async function changeOwnPassword(userId: string, currentPassword: string, newPassword: string) {
@@ -41,8 +41,13 @@ export async function changeOwnPassword(userId: string, currentPassword: string,
 
 
 
-// 처음 받은 비밀번호를 본인이 바꿨는지 (안내 띠 표시용)
-export async function hasChangedOwnPassword(userId: string): Promise<boolean> {
-  const [rows] = await db.query('SELECT password_changed_at FROM user WHERE id = ?', [userId]) as any[]
-  return rows[0]?.password_changed_at != null
+// 처음 받은 비밀번호를 본인이 바꿨는지, 안내 띠에서 "이대로 쓸게요"를 눌렀는지 (안내 띠 표시용)
+export async function getPasswordStatus(userId: string): Promise<{ changed: boolean; kept: boolean }> {
+  const [rows] = await db.query('SELECT password_changed_at, password_nudge_kept_at FROM user WHERE id = ?', [userId]) as any[]
+  return { changed: rows[0]?.password_changed_at != null, kept: rows[0]?.password_nudge_kept_at != null }
+}
+
+// "이대로 쓸게요" (docs/specs/spec_password_nudge_keep.md). 이미 눌렀으면 처음 시각을 유지한다.
+export async function keepPasswordNudge(userId: string) {
+  await db.query('UPDATE user SET password_nudge_kept_at = COALESCE(password_nudge_kept_at, NOW()) WHERE id = ?', [userId])
 }
