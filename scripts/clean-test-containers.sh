@@ -2,7 +2,7 @@
 # 로컬에서 콘텐츠 작성·점검 중 남은 테스트 컨테이너를 찾아 지운다.
 # 계기: 에이전트가 손으로 띄운 etude-linux 컨테이너 하나가 55GB 로 불어 k3d 가 DiskPressure 로 멈췄다 (2026-11-25).
 #
-# 대상: etude 샌드박스 이미지(etude-linux, etude-linux-db, etude-k8s, etude-linux-systemd, etude-ssh)로 만든 컨테이너 중
+# 대상: etude 샌드박스 이미지(etude-linux, etude-linux-db, etude-k8s, etude-linux-systemd, etude-ssh, etude-linux-net)로 만든 컨테이너 중
 #   - 멈춘 것 전부
 #   - 실행 중이지만 1시간 넘게 돈 것 (verify·손 시험은 몇 분 안에 끝난다)
 # 제외: 백엔드가 만든 학습자 세션(label etude=sandbox). 그 밖의 컨테이너(etude-db, k3d, 개인 프로젝트)는 건드리지 않는다.
@@ -12,7 +12,7 @@
 set -euo pipefail
 export DOCKER_HOST="${DOCKER_HOST:-unix://$HOME/.colima/default/docker.sock}"
 
-IMAGES="etude-linux etude-linux-db etude-k8s etude-linux-systemd etude-ssh"
+IMAGES="etude-linux etude-linux-db etude-k8s etude-linux-systemd etude-ssh etude-linux-net"
 apply=0; [ "${1:-}" = "--apply" ] && apply=1
 
 targets=()

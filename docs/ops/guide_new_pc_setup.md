@@ -43,6 +43,7 @@ cd etude
 ```bash
 docker build -q -f backend/docker/Dockerfile.linux    -t etude-linux:latest    backend   # 리눅스·퀴즈 실습 (약 320MB)
 docker build -q -f backend/docker/Dockerfile.linux-db -t etude-linux-db:latest backend   # MariaDB 포함 (DB 실습 세트용, 약 +280MB)
+docker build -q -f backend/docker/Dockerfile.linux-net -t etude-linux-net:latest backend   # 네트워크 실전 실습(NET_ADMIN) 세트 840~844 용
 docker build -q -f backend/docker/Dockerfile.k8s      -t etude-k8s:latest      backend   # kubectl, helm
 docker build -q -f backend/docker/Dockerfile.ssh      -t etude-ssh:latest      backend   # SSH 서버 실습
 docker build -q -f backend/docker/Dockerfile.linux-systemd -t etude-linux-systemd:latest backend   # systemd 실습(Rocky 9 + logrotate·rsyslog, 약 +20MB)

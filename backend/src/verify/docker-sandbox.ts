@@ -5,7 +5,7 @@ import { installKubeconfig, waitForKubeApi } from '../services/container-kubecon
 import { createVcluster, releaseVcluster } from '../services/vcluster-pool.js'
 import { readFile } from 'node:fs/promises'
 import { sandboxLimits, type SandboxClass } from '../services/sandbox-limits.js'
-import { privilegedSandboxHost, dindMirrorCmd, sandboxNetworkHost } from '../services/sandbox-runtime.js'
+import { privilegedSandboxHost, dindMirrorCmd, sandboxNetworkHost, netLabHost } from '../services/sandbox-runtime.js'
 
 const DEFAULT_EXEC_TIMEOUT_MS = 120_000
 
@@ -20,6 +20,7 @@ export interface SandboxProfile {
     // 앱은 quest-<컨테이너ID 앞 8자>를 쓰지만, 앱 기동 시 quest-* 정리와 겹치지 않게 접두어를 따로 둔다.
     networkMode?: string
     namespacePrefix?: string
+    netLab?: boolean // linux-net: 앱과 같은 netLabHost()(NET_ADMIN, 네트워크 none)
     vcluster?: boolean // k8s-isolated: 운영과 같은 함수로 vcluster 를 만들어 그 관리자 kubeconfig 를 쓰고, 끝나면 지운다
     readyCmd?: string[]
     readyTimeoutMs?: number
@@ -44,6 +45,9 @@ export function k8sIsolatedProfile(networkMode: string): SandboxProfile {
     return { limitClass: 'k8s', networkMode, vcluster: true }
 }
 
+// linux-net: 네트워크 실전 실습 (docs/specs/spec_linux_net_sandbox.md). 앱은 기본 핸들러에 netLabHost() 를 준다
+export const NET_LAB_PROFILE: SandboxProfile = { netLab: true }
+
 export const DIND_PROFILE: SandboxProfile = { limitClass: 'dind', privileged: true, readyCmd: ['docker', 'info'], readyTimeoutMs: 90_000, readyIntervalMs: 500 }
 const TIMEOUT_EXIT_CODE = -1
 
@@ -65,7 +69,7 @@ export function dockerSandboxFactory(docker: Docker, config: { image: string; bi
                 ...sandboxLimits(profile.limitClass ?? 'default'),
                 ...isoHost,
                 // k8s 는 프로필이 k3d 네트워크를 정한다(빈 값이면 예전처럼 정하지 않음). 프로필이 정하지 않은 나머지는 앱과 같은 실습 네트워크(SANDBOX_NETWORK)
-                ...(profile.networkMode === undefined ? sandboxNetworkHost() : profile.networkMode ? { NetworkMode: profile.networkMode } : {}),
+                ...(profile.netLab ? netLabHost() : profile.networkMode === undefined ? sandboxNetworkHost() : profile.networkMode ? { NetworkMode: profile.networkMode } : {}),
             } as Docker.ContainerCreateOptions['HostConfig'],
             // dind 같은 서비스형 이미지는 기본 entrypoint가 본체라 Cmd를 덮어쓰지 않는다
             ...(profile.readyCmd ? {} : { Cmd: ['/bin/bash'], OpenStdin: true, Tty: true }),

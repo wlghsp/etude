@@ -1,0 +1,7 @@
+# 네트워크 실전 실습(linux-net) 이미지. 컨테이너는 NET_ADMIN 만 더하고 네트워크 없이(none) 띄운다 (docs/specs/spec_linux_net_sandbox.md).
+# 실습 중에는 인터넷이 없으므로 쓰는 도구를 모두 여기서 넣는다.
+FROM ubuntu:22.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    vim less procps iproute2 iptables nftables conntrack tcpdump iputils-ping netcat-openbsd curl iperf3 ethtool perl \
+    && rm -rf /var/lib/apt/lists/*
+CMD ["/bin/bash"]

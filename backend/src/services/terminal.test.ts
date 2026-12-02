@@ -406,6 +406,23 @@ describe('샌드박스 자원 상한', () => {
         }
     })
 
+    it('linux-net 은 SANDBOX_NETWORK 가 있어도 네트워크 없이(none) NET_ADMIN 만 더하고 기본 상한·etude=sandbox 라벨로 만든다', async () => {
+        vi.stubEnv('SANDBOX_NETWORK', 'etude-sandbox')
+        try {
+            const docker = await connect('linux-net')
+            const opts = docker.createContainer.mock.calls[0][0]
+
+            expect(opts.HostConfig.NetworkMode).toBe('none')
+            expect(opts.HostConfig.CapAdd).toEqual(['NET_ADMIN'])
+            expect(opts.HostConfig.Privileged).toBeUndefined()
+            expect(opts.HostConfig.Memory).toBe(sandboxLimits('default').Memory)
+            expect(opts.Labels).toEqual({ etude: 'sandbox' })
+            expect(opts.Cmd).toEqual(['/bin/bash'])
+        } finally {
+            vi.unstubAllEnvs()
+        }
+    })
+
     it('linux-systemd는 systemd 상한을 건다', async () => {
         const host = limitsOf(await connect('linux-systemd'))
 
