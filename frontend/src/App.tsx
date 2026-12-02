@@ -72,6 +72,8 @@ function App() {
   const [authChecked, setAuthChecked] = useState(false)
   const [page, setPage] = useState<Page>('home')
   const [completedIndices, setCompletedIndices] = useState<Set<number>>(new Set())
+  // 한 번 열었다가 다른 문제로 옮겨 간 문제 (풀지 않았으면 진행 칸에 "건너뜀"으로 보인다). 세트가 바뀌면 비운다.
+  const [leftIndices, setLeftIndices] = useState<Set<number>>(new Set())
   // 이번에 세트에 들어와서 푼 기록 (세트 완료 화면에서 보여 준다). 세트가 바뀌면 비운다.
   const [records, setRecords] = useState<Record<number, QuestRecord>>({})
   const [resumeNotice, setResumeNotice] = useState<string | null>(null) // 이어 풀기로 들어왔을 때의 안내
@@ -282,6 +284,7 @@ function App() {
         setQuests(data)
         setQuestIndex(resumed && firstUnsolved >= 0 ? firstUnsolved : 0)
         setCompletedIndices(resumed ? new Set(Object.keys(resumedRecords).map(Number)) : new Set())
+        setLeftIndices(new Set())
         setRecords(resumed ? resumedRecords : {})
         setSummaryOpen(resumed && firstUnsolved < 0) // 다 풀었는데 완료 저장 직전에 닫은 경우: 아래의 완료 저장 흐름이 이어서 저장한다
         setResumeNotice(resumed ? `지난번에 푼 ${resumedCount}/${data.length}개를 이어서 풀어요.` : null)
@@ -299,6 +302,12 @@ function App() {
       .catch(() => { if (!cancelled) setQuestsError(true) })
     return () => { cancelled = true }
   }, [selectedSetId, loadTry])
+
+  // 문제 사이를 옮길 때는 떠나는 문제를 기록한다 (진행 칸의 "건너뜀")
+  function goToQuest(i: number) {
+    setLeftIndices((prev) => new Set(prev).add(questIndex))
+    setQuestIndex(i)
+  }
 
   function handleExpire() { setExpired(true); setSummaryOpen(true) }
 
@@ -519,8 +528,10 @@ function App() {
               total={quests.length}
               index={questIndex}
               completedIndices={completedIndices}
-              onPrev={() => setQuestIndex((i) => i - 1)}
-              onNext={() => setQuestIndex((i) => i + 1)}
+              leftIndices={leftIndices}
+              onPrev={() => goToQuest(questIndex - 1)}
+              onNext={() => goToQuest(questIndex + 1)}
+              onJump={goToQuest}
               onFinish={() => setSummaryOpen(true)}
               run={run}
               onExpire={handleExpire}

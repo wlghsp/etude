@@ -8,6 +8,7 @@ import type { QuestRecord } from './SetComplete'
 import { ConfirmModal } from './ConfirmModal'
 import { enableSound, markSoundAsked, playFail, playGentle, playHint, playSuccess, playTick, soundAsked, soundEnabled } from '../sound'
 import { gradeMilestones, STEP_SIZE } from './milestones'
+import { questSteps, stepLabel, type StepState } from './questSteps'
 import { FillQuestion, OrderQuestion } from './PickQuestions'
 import type { GradeOrigin } from '../gradeOrigin'
 
@@ -83,6 +84,17 @@ interface Props {
     combo?: number // 이 문제 전까지 한 번에 맞힌 연속 수 (위 막대의 콤보와 같은 값)
     onTour?: () => void // 문제 화면 둘러보기를 다시 연다
     gradeRequest?: number // 휴대폰 터미널 쪽의 채점하기: 값이 바뀌면 채점을 시작한다 (docs/specs/spec_mobile_quest_layout.md)
+    leftIndices?: Set<number> // 한 번 열었다가 풀지 않고 떠난 문제들 (진행 칸에 "건너뜀"으로 보인다)
+    onJump?: (index: number) => void // 진행 칸을 눌러 그 문제로 바로 간다
+}
+
+// 진행 칸 상태별 모양. 색만으로 구분하지 않게 ✓·링·테두리를 함께 쓴다
+const STEP_STYLE: Record<StepState, string> = {
+    done: 'bg-success text-white hover:brightness-110',
+    current: 'bg-info text-white ring-2 ring-info/50 ring-offset-2 ring-offset-surface cursor-default',
+    currentDone: 'bg-success text-white ring-2 ring-info ring-offset-2 ring-offset-surface cursor-default',
+    skipped: 'border-2 border-warning bg-warning/10 text-warning hover:bg-warning/20',
+    todo: 'bg-surface-container-highest text-on-surface-variant hover:text-on-surface',
 }
 
 // terminal: 실습 채점인지(터미널이 있는지). 퀴즈에는 터미널·환경 초기화가 없어 안내가 다르다
@@ -113,7 +125,7 @@ function successLine(attempts: number, helped: boolean, questIndex: number): str
     return ['한 번에 해냈어요! 멋져요', '깔끔해요! 이제 손에 익었어요', '바로 맞혔네요, 감이 좋아요'][questIndex % 3]!
 }
 
-export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour, hidden = false, gradeRequest = 0 }: Props) {
+export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour, hidden = false, gradeRequest = 0, leftIndices, onJump }: Props) {
     const timer = useQuestTimer(sessionId, quest.id)
     const left = useCountdown(run ? run.deadlineMs : null)
     const exam = run !== null || quest.timed === true // 시작 응답 전에도 서버가 붙인 표시로 시험형을 안다
@@ -229,6 +241,16 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     const resolve = (text: string) => text.replace(/\$NS/g, ns)
     const allDone = completedIndices.size >= total
     const steps = Math.ceil(total / STEP_SIZE) // 문제가 많은 세트는 10문제씩 단계로 나눠 보여 준다 (진행 막대의 간격, 단계 표시)
+    const stepStates = questSteps({ total, index, completed: completedIndices, left: leftIndices ?? new Set() })
+    const skippedCount = stepStates.filter((s) => s === 'skipped').length
+    // 칸이 화면보다 많으면(휴대폰, 긴 세트) 지금 문제 칸이 보이게 가로로 맞춘다
+    const stepsRef = useRef<HTMLElement>(null)
+    useEffect(() => {
+        const nav = stepsRef.current
+        const cur = nav?.querySelector<HTMLElement>('[data-current]')
+        if (!nav || !cur || nav.scrollWidth <= nav.clientWidth) return
+        nav.scrollLeft = cur.offsetLeft - nav.clientWidth / 2 + cur.offsetWidth / 2
+    }, [index])
 
     const grade = async () => {
         const origin: GradeOrigin = { setId, sessionId }
@@ -357,14 +379,30 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
 
     return (
         <div className="dark h-full flex flex-col bg-surface border-r border-outline-variant">
-            {/* 문제 칸 진행 막대: 푼 문제는 초록, 지금 문제는 파랑 */}
-            <div className="flex gap-1 px-6 pt-3 shrink-0" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={completedIndices.size} aria-label="문제 진행">
-                {Array.from({ length: total }, (_, i) => (
-                    <div
-                        key={i}
-                        className={`h-1.5 flex-1 rounded-full ${steps > 1 && i > 0 && i % STEP_SIZE === 0 ? 'ml-2' : ''} transition-colors duration-300 ${completedIndices.has(i) ? 'bg-success' : i === index ? 'bg-info' : 'bg-surface-container-highest'} ${completedIndices.has(i) ? 'fx-seg-pop' : ''}`}
-                    />
-                ))}
+            {/* 문제 진행 칸: 번호가 적힌 칸마다 상태를 색과 모양으로 함께 보여 준다 (푼 문제 ✓, 지금 문제는 링, 건너뛴 문제는 주황 테두리). 누르면 그 문제로 간다 */}
+            <div className="px-6 pt-3 shrink-0">
+                <nav ref={stepsRef} aria-label="문제 진행" className="relative overflow-x-auto py-1 -my-1 px-1 -mx-1">
+                    <ol className="flex gap-1">
+                        {stepStates.map((state, i) => (
+                            <li key={i} className={`flex-1 min-w-[1.75rem] ${steps > 1 && i > 0 && i % STEP_SIZE === 0 ? 'ml-2' : ''}`}>
+                                <button
+                                    type="button"
+                                    data-step={state}
+                                    data-current={i === index || undefined}
+                                    aria-current={i === index ? 'step' : undefined}
+                                    aria-label={stepLabel(i, state)}
+                                    title={stepLabel(i, state)}
+                                    onClick={() => { if (i !== index) onJump?.(i) }}
+                                    className={`w-full h-7 rounded-md flex items-center justify-center font-sans text-code-sm font-semibold tabular-nums transition-colors duration-300 ${STEP_STYLE[state]} ${state === 'done' ? 'fx-seg-pop' : ''}`}
+                                >
+                                    {state === 'done' || state === 'currentDone'
+                                        ? <span className="material-symbols-outlined text-[16px] font-bold" aria-hidden="true">check</span>
+                                        : i + 1}
+                                </button>
+                            </li>
+                        ))}
+                    </ol>
+                </nav>
             </div>
 
             {/* Header: quest index + title + controls */}
@@ -374,6 +412,11 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                     <div className={`flex-1 min-w-0 ${isPick ? 'flex items-center gap-2' : ''}`}>
                         <div className={`flex flex-wrap items-center gap-2 whitespace-nowrap ${isPick ? 'shrink-0' : 'mb-1'}`}>
                             <span className="rounded-full border border-sky/40 bg-sky/10 px-2.5 py-0.5 font-sans text-label-caps text-sky tabular-nums">문제 {index + 1} / {total}</span>
+                            {/* 퀴즈는 번호와 제목이 한 줄이라 휴대폰에서는 제목 자리를 남기려고 숨긴다 (칸 자체가 상태를 보여 준다) */}
+                            <span className={`font-sans text-code-sm tabular-nums ${isPick ? 'hidden sm:inline' : ''}`}>
+                                <span className="text-success">{completedIndices.size}개 풂</span>
+                                {skippedCount > 0 && <span className="text-warning"> · {skippedCount}개 건너뜀</span>}
+                            </span>
                         </div>
                         <h1 className={`font-sans ${isPick ? 'min-w-0 truncate text-body-lg font-semibold text-on-surface-variant' : 'sm:truncate text-headline-lg text-on-surface'}`}>{quest.title}</h1>
                     </div>
