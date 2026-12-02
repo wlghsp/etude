@@ -17,7 +17,7 @@ function RichText({ text }: { text: string }) {
         <>
             {text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g).map((part, i) => {
                 if (part.length > 2 && part.startsWith('`') && part.endsWith('`'))
-                    return <code key={i} className="font-mono text-[0.92em] bg-surface-container-highest text-primary px-1.5 py-0.5 rounded-sm break-all">{part.slice(1, -1)}</code>
+                    return <code key={i} className="font-mono text-[0.92em] bg-surface-container-highest text-primary px-1.5 py-0.5 rounded-sm break-words">{part.slice(1, -1)}</code>
                 if (part.length > 4 && part.startsWith('**') && part.endsWith('**'))
                     return <strong key={i} className="font-semibold text-on-surface">{part.slice(2, -2)}</strong>
                 return <span key={i}>{part}</span>
@@ -82,6 +82,7 @@ interface Props {
     hidden?: boolean // 터미널 전체보기로 이 패널이 가려져 있는지 (가려진 동안에는 효과음 안내를 본 것으로 치지 않는다)
     combo?: number // 이 문제 전까지 한 번에 맞힌 연속 수 (위 막대의 콤보와 같은 값)
     onTour?: () => void // 문제 화면 둘러보기를 다시 연다
+    gradeRequest?: number // 휴대폰 터미널 쪽의 채점하기: 값이 바뀌면 채점을 시작한다 (docs/specs/spec_mobile_quest_layout.md)
 }
 
 // terminal: 실습 채점인지(터미널이 있는지). 퀴즈에는 터미널·환경 초기화가 없어 안내가 다르다
@@ -97,7 +98,7 @@ function gradeErrorMessage(err: unknown, terminal: boolean): string {
 
 // 문제 형식별 조작 도움말 (처음 만날 때 한 번). 실제 조작 방법과 같게 쓴다 (PickQuestions.tsx)
 const TYPE_TIPS: Record<string, string> = {
-    terminal: '오른쪽(휴대폰은 아래) 터미널에 명령을 직접 치고, 다 했으면 아래 채점하기 버튼을 눌러요.',
+    terminal: '오른쪽 터미널(휴대폰은 위의 터미널 탭)에 명령을 직접 치고, 다 했으면 채점하기 버튼을 눌러요.',
     choice: '알맞은 보기 하나를 고르고 정답 확인을 눌러요. 틀리면 그 보기가 지워지니 다시 골라 보세요.',
     order: '아래 카드를 순서대로 누르면 차례로 놓여요. 놓은 카드는 화살표로 자리를 바꿀 수 있어요.',
     fill: '아래 칩을 누르면 빈칸이 차례로 채워져요. 채운 빈칸을 누르면 다시 비워져요.',
@@ -112,7 +113,7 @@ function successLine(attempts: number, helped: boolean, questIndex: number): str
     return ['한 번에 해냈어요! 멋져요', '깔끔해요! 이제 손에 익었어요', '바로 맞혔네요, 감이 좋아요'][questIndex % 3]!
 }
 
-export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour, hidden = false }: Props) {
+export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour, hidden = false, gradeRequest = 0 }: Props) {
     const timer = useQuestTimer(sessionId, quest.id)
     const left = useCountdown(run ? run.deadlineMs : null)
     const exam = run !== null || quest.timed === true // 시작 응답 전에도 서버가 붙인 표시로 시험형을 안다
@@ -291,6 +292,15 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     // 실습은 터미널이 연결되기 전에는 채점할 수 없다 (누르면 오류만 난다)
     const waitingTerminal = quest.kind === 'terminal' && !containerId
     const gradeDisabled = loading || revealing || result === true || waitingTerminal || (isChoice && selected === null) || (!isChoice && isPick && !pickReady)
+    // 패널이 새로 그려질 때(문제가 바뀔 때)의 값은 요청으로 치지 않는다
+    const seenGradeRequest = useRef(gradeRequest)
+    useEffect(() => {
+        if (gradeRequest === seenGradeRequest.current) return
+        seenGradeRequest.current = gradeRequest
+        // 바깥(휴대폰 터미널 쪽) 버튼의 요청을 받아 한 번만 채점한다
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        if (!gradeDisabled) void grade()
+    }, [gradeRequest]) // eslint-disable-line react-hooks/exhaustive-deps
     const gradeButton = (
         <button
             data-tour="grade"
@@ -548,7 +558,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                             </div>
                         )}
                         {navRow}
-                        {isChoice && result !== true && <p className="font-sans text-label-caps text-on-surface-variant text-center">키보드로도 풀 수 있어요: 1~{quest.choices?.length ?? 4} 로 고르고 Enter 로 확인</p>}
+                        {isChoice && result !== true && <p className="font-sans text-label-caps text-on-surface-variant text-center [@media(pointer:coarse)]:hidden">키보드로도 풀 수 있어요: 1~{quest.choices?.length ?? 4} 로 고르고 Enter 로 확인</p>}
                     </>}
 
                     {revealed && result !== true && (

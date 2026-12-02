@@ -79,7 +79,7 @@ export function SideNav({ activePage, userName, userEmail, userRole, onHome, onP
         {open && <div className="fixed inset-x-0 bottom-0 top-14 z-30 bg-black/50 md:hidden" onClick={() => setOpen(false)} aria-hidden="true" />}
         <aside
             onClick={(e) => { if ((e.target as HTMLElement).closest('button')) setOpen(false) }}
-            className={`${open ? 'flex' : 'hidden'} md:flex z-40 flex-col w-60 bg-surface-container border-r border-outline-variant fixed h-[calc(100vh-3.5rem)] py-4`}
+            className={`${open ? 'flex' : 'hidden'} md:flex z-40 flex-col w-60 bg-surface-container border-r border-outline-variant fixed h-[calc(100dvh-3.5rem)] py-4`}
         >
             <nav className="flex-1 space-y-0.5 overflow-y-auto">
                 {caption('학습')}

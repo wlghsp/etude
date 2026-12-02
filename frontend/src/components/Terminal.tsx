@@ -173,8 +173,9 @@ export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, o
     }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
-        <div className="relative" style={{ height: '100vh', background: xtermTheme(theme).background }}>
-            <div ref={containerRef} style={{ height: '100%', padding: '4px' }} />
+        <div className="relative flex-1 min-h-0" style={{ background: xtermTheme(theme).background }}>
+            {/* 터미널 칸의 남은 높이만큼만 쓴다. 화면 높이(100vh)로 두면 휴대폰처럼 칸이 낮을 때 아래 줄(입력 줄)이 잘린다 */}
+            <div ref={containerRef} className="absolute inset-0" style={{ padding: '4px' }} />
             {loading && (
                 <div className="absolute inset-0 flex items-center justify-center bg-surface-container-lowest/90">
                     <LoadingScreen message="터미널을 연결하고 있어요" sub={[waitHint ?? '', elapsedLabel(waited)]} />

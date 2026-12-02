@@ -112,6 +112,7 @@ body {
 
 #root {
   height: 100vh;
+  height: 100dvh; /* 휴대폰 브라우저 주소창·도구 막대를 뺀 실제 보이는 높이 */
   display: flex;
   flex-direction: column;
 }

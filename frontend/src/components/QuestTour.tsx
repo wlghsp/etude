@@ -18,8 +18,11 @@ const STEPS: Step[] = [
 
 const PAD = 6
 
+// 같은 이름이 여러 곳에 붙을 수 있다 (휴대폰 전환 줄의 터미널 탭과 PC 의 터미널 칸). 지금 보이는 것을 고른다
+const visibleTarget = (name: string) => [...document.querySelectorAll(`[data-tour="${name}"]`)].find((el) => el.getClientRects().length > 0) ?? null
+
 export function QuestTour({ open, onClose }: { open: boolean; onClose: () => void }) {
-    const steps = open ? STEPS.filter((s) => document.querySelector(`[data-tour="${s.target}"]`)) : []
+    const steps = open ? STEPS.filter((s) => visibleTarget(s.target)) : []
     const [i, setI] = useState(0)
     const [rect, setRect] = useState<DOMRect | null>(null)
     const step = steps[Math.min(i, steps.length - 1)]
@@ -28,7 +31,7 @@ export function QuestTour({ open, onClose }: { open: boolean; onClose: () => voi
     // 단계가 바뀌거나 창 크기가 바뀌면 대상 위치를 다시 잰다
     useLayoutEffect(() => {
         if (!open || !step) return
-        const measure = () => setRect(document.querySelector(`[data-tour="${step.target}"]`)?.getBoundingClientRect() ?? null)
+        const measure = () => setRect(visibleTarget(step.target)?.getBoundingClientRect() ?? null)
         measure()
         window.addEventListener('resize', measure)
         return () => window.removeEventListener('resize', measure)

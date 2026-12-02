@@ -46,7 +46,7 @@ type Page = 'home' | 'progress' | 'leaderboard' | 'hall' | 'review' | 'feed' | '
 // 한쪽 패널을 화면 가득 크게 보거나 되돌리는 버튼 (Esc 로도 되돌린다)
 function PaneToggle({ active, onClick }: { active: boolean; onClick: () => void }) {
   return (
-    <button onClick={onClick} aria-pressed={active} title={active ? '원래 크기로 (Esc)' : '전체보기'} className="rounded p-1 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors">
+    <button onClick={onClick} aria-pressed={active} title={active ? '원래 크기로 (Esc)' : '전체보기'} className="max-md:hidden rounded p-1 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors">
       <span className="material-symbols-outlined text-[18px]">{active ? 'close_fullscreen' : 'open_in_full'}</span>
     </button>
   )
@@ -107,6 +107,13 @@ function App() {
     try { const v = Number(localStorage.getItem('etude.split')); return v >= 25 && v <= 70 ? v : SPLIT_DEFAULT } catch { return SPLIT_DEFAULT }
   })
   const [maximized, setMaximized] = useState<null | 'task' | 'terminal'>(null)
+  // 휴대폰 폭(md 미만)에서는 문제와 터미널을 탭으로 바꿔 가며 한쪽만 크게 본다 (docs/specs/spec_mobile_quest_layout.md). 문제가 바뀌면 문제 쪽부터 보인다
+  const [mobilePane, setMobilePane] = useState<'task' | 'terminal'>('task')
+  const paneScope = `${selectedSetId}|${questIndex}`
+  const [paneScopeSeen, setPaneScopeSeen] = useState(paneScope)
+  if (paneScope !== paneScopeSeen) { setPaneScopeSeen(paneScope); setMobilePane('task') }
+  // 터미널 쪽의 채점하기: 값을 올리면 문제 패널이 채점을 시작한다
+  const [gradeRequest, setGradeRequest] = useState(0)
   const panesRef = useRef<HTMLElement>(null)
   useEffect(() => { try { localStorage.setItem('etude.split', String(Math.round(splitPct))) } catch { /* 기억하지 못해도 화면은 그대로다 */ } }, [splitPct])
   // 처음 문제 화면에 들어온 사람에게만 둘러보기를 한 번 띄운다. 화면이 자리 잡은 뒤에 띄워야 위치를 바로 잰다
@@ -384,7 +391,7 @@ function App() {
   const preparing = showTerminal && conn?.key !== termKey
 
   return (
-    <div className="dark h-screen flex flex-col bg-surface overflow-hidden relative">
+    <div className="dark h-dvh flex flex-col bg-surface overflow-hidden relative">
       {/* TopNav */}
       <header className="flex items-center w-full px-gutter h-14 bg-surface border-b border-outline-variant shrink-0">
         <button onClick={() => navigate('home')} className="flex items-center gap-2 font-sans text-body-lg font-bold tracking-tighter text-on-surface hover:text-primary transition-colors">
@@ -419,14 +426,33 @@ function App() {
       )}
       {/* 휴대폰 폭(md 미만)에서는 문제를 위, 터미널을 아래로 쌓는다. 폭 조절 손잡이는 md 이상에서만 쓴다 */}
       <main ref={panesRef} className={!showTerminal ? 'flex flex-1 overflow-hidden' : `flex flex-1 flex-col gap-3 md:flex-row md:gap-0 overflow-hidden bg-surface-container-lowest ${maximized ? 'p-0' : 'p-3'}`}>
+        {showTerminal && (
+          <div role="tablist" aria-label="문제와 터미널 전환" className="md:hidden flex shrink-0 gap-1 rounded-xl border border-outline-variant bg-surface p-1">
+            {(['task', 'terminal'] as const).map((pane) => (
+              <button
+                key={pane}
+                role="tab"
+                data-mobile-pane={pane}
+                data-tour={pane === 'terminal' ? 'terminal' : undefined}
+                aria-selected={mobilePane === pane}
+                onClick={() => setMobilePane(pane)}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 font-sans text-label-caps transition-colors ${mobilePane === pane ? 'bg-info text-white' : 'text-on-surface-variant hover:text-on-surface'}`}
+              >
+                <span className="material-symbols-outlined text-[18px]">{pane === 'task' ? 'assignment' : 'terminal'}</span>
+                {pane === 'task' ? '문제' : '터미널'}
+                {pane === 'terminal' && <span className={`w-2 h-2 rounded-full ${TERMINAL_STATUS_VIEW[terminalStatus].dot}`} aria-label={TERMINAL_STATUS_VIEW[terminalStatus].label}></span>}
+              </button>
+            ))}
+          </div>
+        )}
         <section
           className={!showTerminal
             ? 'w-full max-w-3xl mx-auto flex flex-col bg-gradient-to-b from-accent/10 via-transparent to-transparent'
-            : `flex flex-col overflow-hidden border border-outline-variant bg-surface w-full md:w-[var(--task-w)] ${maximized === 'task' ? 'flex-1' : 'h-[45%] shrink-0 md:h-auto md:shrink'} ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'terminal' ? 'hidden' : ''}`}
+            : `flex flex-col overflow-hidden border border-outline-variant bg-surface w-full md:w-[var(--task-w)] ${maximized === 'task' ? 'flex-1' : 'flex-1 min-h-0 md:flex-initial md:h-auto'} ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'terminal' ? 'md:hidden' : ''} ${mobilePane === 'terminal' ? 'max-md:hidden' : ''}`}
           style={!showTerminal ? undefined : { '--task-w': maximized === 'task' ? '100%' : `calc(${splitPct}% - 6px)` } as CSSProperties}
         >
           {showTerminal && (
-            <div className="h-9 border-b border-outline-variant flex items-center justify-between px-4 bg-surface shrink-0">
+            <div className="max-md:hidden h-9 border-b border-outline-variant flex items-center justify-between px-4 bg-surface shrink-0">
               <span className="font-sans text-label-caps text-on-surface flex items-center gap-2"><span className="material-symbols-outlined text-[16px]">assignment</span> 문제</span>
               <PaneToggle active={maximized === 'task'} onClick={() => setMaximized(maximized === 'task' ? null : 'task')} />
             </div>
@@ -465,7 +491,8 @@ function App() {
             <QuestPanel
               onTour={() => setTourOpen(true)}
               key={quest.id}
-              hidden={maximized === 'terminal'}
+              hidden={maximized === 'terminal' || mobilePane === 'terminal'}
+              gradeRequest={gradeRequest}
               quest={quest}
               setId={selectedSetId}
               containerId={containerId}
@@ -493,7 +520,7 @@ function App() {
         </section>
         {showTerminal && !maximized && <SplitHandle value={splitPct} onChange={setSplitPct} containerRef={panesRef} />}
         {showTerminal && (
-          <section data-tour="terminal" className={`relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden border border-outline-variant bg-surface-container-lowest ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'task' ? 'hidden' : ''}`}>
+          <section data-tour="terminal" className={`relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden border border-outline-variant bg-surface-container-lowest ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'task' ? 'md:hidden' : ''} ${mobilePane === 'task' ? 'max-md:hidden' : ''}`}>
             <div className="h-9 border-b border-outline-variant flex items-center px-4 bg-surface justify-between shrink-0">
               <div className="flex items-center gap-4">
                 <span className="font-sans text-label-caps text-on-surface flex items-center gap-2">
@@ -539,6 +566,20 @@ function App() {
                 />
               : null
             }
+            {/* 휴대폰 터미널 쪽: 채점하면 문제 쪽으로 돌아가 결과를 본다 (docker-persistent 세트의 객관식 문제처럼 터미널로 채점하지 않는 문제에서는 없다) */}
+            {quest?.kind === 'terminal' && (
+              <div className="md:hidden shrink-0 border-t border-outline-variant bg-surface p-2">
+                <button
+                  data-mobile-grade
+                  onClick={() => { setMobilePane('task'); if (!completedIndices.has(questIndex)) setGradeRequest((n) => n + 1) }}
+                  disabled={!containerId && !completedIndices.has(questIndex)}
+                  className="w-full py-3 rounded-lg bg-info text-white font-sans text-label-caps hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                  <span className="material-symbols-outlined text-[18px]">{completedIndices.has(questIndex) ? 'assignment' : 'check_circle'}</span>
+                  {completedIndices.has(questIndex) ? '결과 보기' : containerId ? '채점하기' : '터미널이 연결되면 채점할 수 있어요'}
+                </button>
+              </div>
+            )}
             {preparing && (
               <div className="absolute inset-0 flex items-center justify-center bg-surface/90 z-50">
                 <LoadingScreen message="실습 환경을 준비하고 있어요" sub={[waitHint(sandboxType)]} />
