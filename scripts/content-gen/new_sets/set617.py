@@ -42,7 +42,7 @@ rtt min/avg/max/mdev = 0.412/0.610/1.204/0.098 ms
 EOF
 true"""
 
-b = SetBuilder(617, '연결 장애 상황집: 중복 IP, 오류 카운터, MTU, 포트 고갈, 지연과 손실',
+b = SetBuilder(617, '연결 장애 상황집(4): 중복 IP, 오류 카운터, MTU, 포트 고갈, 지연과 손실',
                '"접속이 안 된다"는 신고에도 원인은 층마다 다릅니다. 같은 IP 에 응답하는 장비가 둘인 경우, 링크 오류 카운터, 큰 패킷만 막히는 MTU 문제, 포트 고갈과 TIME_WAIT 폭증, 손실과 지연 구분을 샘플 출력에서 읽어 원인을 가립니다. 샌드박스에는 네트워크 설정 권한이 없어 출력은 샘플 파일로 읽습니다.',
                'linux', '네트워크', 43, 877, '🚨',
                [{"title": "arping 매뉴얼", "url": "https://man7.org/linux/man-pages/man8/arping.8.html"}, {"title": "ss 매뉴얼", "url": "https://man7.org/linux/man-pages/man8/ss.8.html"}], 17)

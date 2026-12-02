@@ -299,6 +299,18 @@ UNIT_ORDER.update({
     51: [127, 259, 129, 260, 678, 131, 261, 133, 262, 135, 263, 644, 650, 661, 688, 708, 733, 796],
 })
 
+# 네트워크 "네트워크 기초" 21세트를 넷으로 나눔. 심화(⛰️) 퀴즈는 단원 끝으로, 소켓·터널 단원은 실습 616·760 을 앞으로 (2026-12-02, docs/specs/spec_unit_split_round6_network.md)
+UNIT_MOVE.update({i: 83 for i in (405, 570, 396, 397)})
+UNIT_MOVE.update({i: 84 for i in (569, 566, 589, 591)})
+UNIT_MOVE.update({i: 85 for i in (404, 571, 572, 588, 408, 409)})
+UNIT_ORDER.update({
+    47: [379, 826, 567, 568, 573, 378, 590],
+    83: [405, 570, 396, 397],
+    84: [569, 566, 589, 591],
+    85: [404, 571, 572, 588, 408, 409],
+    69: [616, 760, 466, 467, 468, 469, 470, 471, 472],
+})
+
 def q(sql):
     r = subprocess.run(['docker', 'exec', 'etude-db', 'mariadb', '-h127.0.0.1', '-uroot', '-proot', '-N', '--raw', '-e', sql, 'etude'],
                        capture_output=True, text=True)

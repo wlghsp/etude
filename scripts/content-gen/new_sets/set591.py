@@ -4,7 +4,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 
 b = SetBuilder(591, '부하 분산과 VIP 개념: L4 와 L7, 분산 방식, 헬스체크, VRRP 이중화',
                '서비스 앞단 구성의 기본 개념입니다. L4 와 L7 부하 분산의 차이, 분산 방식(라운드 로빈·최소 연결·해시), 헬스체크, 세션 유지, TLS 종료와 원래 클라이언트 IP 전달, VIP 와 VRRP 로 이중화할 때의 동작과 split-brain 위험을 문제로 풀어 봅니다.',
-               'linux', '네트워크', 47, 851, '⚖️',
+               'quiz', '네트워크', 47, 851, '⚖️',
                [{"title": "HAProxy 소개", "url": "https://www.haproxy.org/"}, {"title": "keepalived 문서", "url": "https://keepalived.readthedocs.io/en/latest/"}], 5)
 
 b.choice('L4 와 L7 부하 분산', 'L4 부하 분산기와 L7 부하 분산기의 가장 큰 차이로 알맞은 것은?', 'L4 는 전송 계층, L7 은 응용 계층을 봅니다.',
