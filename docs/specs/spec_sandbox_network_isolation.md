@@ -87,3 +87,14 @@ ICC 를 끈 네트워크 `172.25.0.0/16` 에서:
 2. compose 파일이 바뀌었으므로 mirror·backend·nginx 를 다시 맞춘다. mirror 는 `10.250.0.1:5000` 에도 열리고(받아 둔 이미지는 볼륨에 남음), backend 는 `SANDBOX_NETWORK`·새 미러 주소로 다시 만들어진다. 이때 진행 중인 실습 세션은 끊긴다(백엔드 교체와 같음).
 3. 확인(서버 읽기): 새 실습 컨테이너가 `etude-sandbox` 에 붙는지(`docker inspect`), 도커 실습에서 `docker pull alpine` 이 되는지.
 4. 되돌리기: compose 의 `SANDBOX_NETWORK` 줄을 지우고 `DOCKER_REGISTRY_MIRROR` 를 예전 값 `http://${MIRROR_BIND_IP:-172.17.0.1}:5000` 으로 돌려 다시 배포한다. 네트워크는 남아도 해가 없다.
+
+### 배포 결과 (run 46789957065, 커밋 3db0545, 2026-12-02 01:51 UTC 성공)
+
+서버에 읽기로만 접속해 확인했다(2026-12-02 02:11 UTC).
+
+- 네트워크 `etude-sandbox`: `enable_icc=false`, 서브넷 `10.250.0.0/22`, 게이트웨이 `10.250.0.1`, IPv6 끔, internal 아님(바깥 통신 가능). `검증됨`.
+- 미러 `etude-mirror`: `127.0.0.1`·`172.17.0.1`·`10.250.0.1` 세 곳의 5000 에 열려 있다(`ss -ltn` 확인). 호스트에서 `http://10.250.0.1:5000/v2/_catalog` 가 alpine·busybox·hello-world·nginx·redis·ubuntu 를 돌려준다. `검증됨`.
+- 백엔드 환경: `SANDBOX_NETWORK=etude-sandbox`, `DOCKER_REGISTRY_MIRROR=http://10.250.0.1:5000`. `검증됨`.
+- 실습 컨테이너: 배포 뒤 만들어진 리눅스 실습 1개(02:05 UTC)가 `etude-sandbox` 에 `10.250.0.4` 로 붙었다. 배포 전 컨테이너는 남아 있지 않다. `검증됨`(표본 1개).
+- 도커 실습에서 미러로 이미지 받기: 배포 뒤 미러 기록에는 배포 때 호스트 도커가 받은 redis(요청 Host `127.0.0.1:5000`)와 확인용 curl 뿐이고, 실습 컨테이너 안의 도커가 보낸 요청은 아직 없다. `미검증`. 누군가 도커 실습에서 `docker pull alpine` 을 하면 미러 기록에 Host `10.250.0.1:5000` 요청이 남는지 다시 본다.
+- nginx 는 다시 만들어지지 않았다(Up 22시간). 2단계 설명과 달리 nginx 설정은 바뀌지 않아 compose 가 건드리지 않은 것으로 보이며 동작에는 영향이 없다.
