@@ -245,6 +245,10 @@ describe('getReport', () => {
         expect(minor(r, 'burst').entries[0]).toMatchObject({ userName: '가', value: 10 })
         const burstSql = vi.mocked(db.query).mock.calls.map((c) => String(c[0])).find((q) => q.includes('COUNT(DISTINCT quest_set_id)') && q.includes('GROUP BY user_id, d'))!
         expect(burstSql).toContain('completed_at + INTERVAL 9 HOUR') // 날짜는 한국 시간
+        // 열공상·MVP·성장상의 최근 7일(그 전 7일) 수도 서로 다른 세트 수다 (월간 순위와 같은 단위: MVP 20개 vs 월간 19세트로 어긋났던 문제, 2026-12-02)
+        const weekSqls = vi.mocked(db.query).mock.calls.map((c) => String(c[0])).filter((q) => q.includes('INTERVAL 7 DAY'))
+        expect(weekSqls).toHaveLength(2)
+        for (const q of weekSqls) expect(q).toContain('COUNT(DISTINCT quest_set_id)')
     })
 
     it('분야별 박사 상은 공개 세트·공개 분야만 센다 (비공개 분야 이름이 상 이름으로 새지 않게)', async () => {

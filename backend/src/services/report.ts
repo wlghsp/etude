@@ -137,7 +137,8 @@ export async function getReport(): Promise<Report> {
         FROM quest_attempt a JOIN quest_set s ON s.id = a.quest_set_id
         WHERE a.passed = 1 AND ${publicSet('s')}`) as any[]
     const [today] = await db.query(`SELECT ${KST_TODAY} AS today`) as any[]
-    const [week] = await db.query('SELECT user_id, COUNT(*) AS n FROM set_completion WHERE completed_at >= (NOW() - INTERVAL 7 DAY) GROUP BY user_id') as any[]
+    // 최근 7일에 끝낸 서로 다른 세트 수 (다시 끝낸 같은 세트는 한 번, 월간 순위와 같은 단위)
+    const [week] = await db.query('SELECT user_id, COUNT(DISTINCT quest_set_id) AS n FROM set_completion WHERE completed_at >= (NOW() - INTERVAL 7 DAY) GROUP BY user_id') as any[]
     // 문제·세션마다 가장 처음 시도(가장 작은 id)가 통과였는지
     const [firstTry] = await db.query(`
         SELECT a.user_id, COUNT(*) AS total, SUM(a.passed) AS passed
@@ -152,7 +153,7 @@ export async function getReport(): Promise<Report> {
         SELECT user_id, SUM(GREATEST(c - 1, 0)) AS n
         FROM (SELECT user_id, quest_set_id, COUNT(*) AS c FROM set_completion GROUP BY user_id, quest_set_id) t
         GROUP BY user_id`) as any[]
-    const [prevWeek] = await db.query('SELECT user_id, COUNT(*) AS n FROM set_completion WHERE completed_at >= (NOW() - INTERVAL 14 DAY) AND completed_at < (NOW() - INTERVAL 7 DAY) GROUP BY user_id') as any[]
+    const [prevWeek] = await db.query('SELECT user_id, COUNT(DISTINCT quest_set_id) AS n FROM set_completion WHERE completed_at >= (NOW() - INTERVAL 14 DAY) AND completed_at < (NOW() - INTERVAL 7 DAY) GROUP BY user_id') as any[]
     const [timeSlots] = await db.query(`
         SELECT user_id,
                SUM(HOUR(${kst('completed_at')}) BETWEEN 5 AND 7) AS dawn,
