@@ -1,0 +1,8 @@
+{
+  "setId": 862,
+  "answers": {
+    "1": "sed -i '/^oid=/a [ \"$($R set \"idem:$key\" \"$oid\" NX EX 86400)\" = OK ] || { echo \"주문 번호 $($R get \"idem:$key\")\"; exit 0; }' /srv/lab/d1/order.sh\n/srv/lab/d1/order.sh k1 키보드 & /srv/lab/d1/order.sh k1 키보드; wait; cat /srv/lab/d1/orders.txt\n\n# 키를 먼저 잡은 요청 하나만 주문을 만들고, 나머지는 같은 답을 받는다. '있는지 보고 넣기' 를 두 번에 나눠 하면 두 요청이 동시에 '없음' 을 보고 둘 다 만든다",
+    "2": "sed -i 's#^if grep .*#[ \"$($R sadd coupon:issued \"$1\")\" = 1 ] || { echo \"이미 받았습니다\"; exit 0; }#' /srv/lab/d2/coupon.sh\nfor i in 1 2 3; do /srv/lab/d2/coupon.sh mina & done; wait; cat /srv/lab/d2/issued.txt\n\n# Redis 는 명령을 하나씩 처리하므로 SADD 의 '없으면 넣고 알려 주기' 사이에 다른 요청이 끼어들지 못한다. DB 라면 유일 제약이나 조건부 쓰기가 같은 일을 한다",
+    "3": "sed -i 's#|| { echo \"결제 실패\"; exit 1; }#|| { $R del \"idem:$key\" >/dev/null; echo \"결제 실패\"; exit 1; }#' /srv/lab/d3/order.sh\n/srv/lab/d3/order.sh k1 키보드; /srv/lab/d3/order.sh k1 키보드; /srv/lab/d3/order.sh k1 키보드; cat /srv/lab/d3/orders.txt\n\n# 키는 '이 요청을 처리했다' 는 표시라, 처리하지 못했으면 지워야 다시 시도할 수 있다. 결제가 실제로 됐는지 모르는 실패(응답이 끊김)라면 지우기 전에 결제 결과부터 확인한다"
+  }
+}
