@@ -1,0 +1,9 @@
+{
+  "setId": 833,
+  "answers": {
+    "1": "echo $(( $(wc -l < /srv/lab/logs/access.log) / 3600 )) > /tmp/avg.txt\ncat /tmp/avg.txt\n\n# 한 시간 요청 수 16672 를 3600 초로 나눈 값. 평균은 몰리는 순간을 감춘다",
+    "2": "cut -d' ' -f1 /srv/lab/logs/access.log | uniq -c | sort -rn | head -n 1\ncut -d' ' -f1 /srv/lab/logs/access.log | uniq -c | sort -rn | head -n 1 | awk '{print $1}' > /tmp/peak.txt\n\n# 평균은 4 인데 가장 바쁜 1초는 52 건이다. 09:30 대의 1분 동안 몰렸다",
+    "3": "p=$(cut -d' ' -f1 /srv/lab/logs/access.log | uniq -c | sort -rn | head -n 1 | awk '{print $1}')\necho $(( (p + 19) / 20 )) > /tmp/servers.txt\ncat /tmp/servers.txt\n\n# 평균(4)으로 셈하면 1대지만 피크(52)를 버티려면 3대가 필요하다. 한 대가 빠질 때까지 버티려면 한 대를 더 둔다",
+    "4": "w=$(grep -c ' POST ' /srv/lab/logs/access.log); t=$(wc -l < /srv/lab/logs/access.log)\necho $(( w * 100 / t )) > /tmp/write_pct.txt\ncat /tmp/write_pct.txt\n\n# 읽기가 대부분이면 읽기 쪽(캐시, 복제본)을 먼저 늘리는 것이 효과가 크다"
+  }
+}

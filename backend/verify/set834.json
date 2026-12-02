@@ -1,0 +1,7 @@
+{
+  "setId": 834,
+  "answers": {
+    "1": "sed -i '/^load()/s/; }$/ || $S get \"session:$1\" 2>\\/dev\\/null; }/' /srv/lab/r1/server.sh\nsed -i '/^items()/s/; }$/ || $S lrange \"cart:$1\" 0 -1 2>\\/dev\\/null; }/' /srv/lab/r1/server.sh\ngrep -n '^load()\\|^items()' /srv/lab/r1/server.sh\n\n# 읽기는 복제본으로 버티고, 쓰기(새 로그인)는 분명하게 막는다. 대가: 주 저장소가 멈추기 직전에 쓴 값은 복제본에 아직 없을 수 있다",
+    "2": "sed -i 's|{ echo \"\\[$name\\] 담지 못했습니다\"; exit 1; }|{ echo \"$u $4\" >> $D/$name/pending; echo \"[$name] 잠시 뒤 반영됩니다\"; exit 0; }|' /srv/lab/r2/server.sh\nsed -i 's/^case \"$req\" in/flush_pending\\ncase \"$req\" in/' /srv/lab/r2/server.sh\n\n# 대가: 모아 둔 담기는 그 서버 디스크에만 있어서, 반영 전에 그 서버가 사라지면 잃고, 반영 전에는 다른 서버의 장바구니 화면에 보이지 않는다"
+  }
+}
