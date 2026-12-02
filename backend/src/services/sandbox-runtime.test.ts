@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { dindMirrorCmd, privilegedSandboxHost } from './sandbox-runtime.js'
+import { dindMirrorCmd, privilegedSandboxHost, sandboxNetworkHost } from './sandbox-runtime.js'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -42,5 +42,17 @@ describe('dindMirrorCmd', () => {
     it('https 미러는 --registry-mirror 만 준다', () => {
         process.env.DOCKER_REGISTRY_MIRROR = 'https://mirror.example.com'
         expect(dindMirrorCmd()).toEqual(['--registry-mirror=https://mirror.example.com'])
+    })
+})
+
+describe('sandboxNetworkHost', () => {
+    it('SANDBOX_NETWORK가 없으면 아무것도 정하지 않는다 (지금처럼 기본 bridge)', () => {
+        vi.stubEnv('SANDBOX_NETWORK', '')
+        expect(sandboxNetworkHost()).toEqual({})
+    })
+
+    it('SANDBOX_NETWORK가 있으면 그 네트워크로 만든다', () => {
+        vi.stubEnv('SANDBOX_NETWORK', 'etude-sandbox')
+        expect(sandboxNetworkHost()).toEqual({ NetworkMode: 'etude-sandbox' })
     })
 })

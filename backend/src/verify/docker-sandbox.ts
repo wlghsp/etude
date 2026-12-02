@@ -5,7 +5,7 @@ import { installKubeconfig, waitForKubeApi } from '../services/container-kubecon
 import { createVcluster, releaseVcluster } from '../services/vcluster-pool.js'
 import { readFile } from 'node:fs/promises'
 import { sandboxLimits, type SandboxClass } from '../services/sandbox-limits.js'
-import { privilegedSandboxHost, dindMirrorCmd } from '../services/sandbox-runtime.js'
+import { privilegedSandboxHost, dindMirrorCmd, sandboxNetworkHost } from '../services/sandbox-runtime.js'
 
 const DEFAULT_EXEC_TIMEOUT_MS = 120_000
 
@@ -64,7 +64,8 @@ export function dockerSandboxFactory(docker: Docker, config: { image: string; bi
                 Binds: profile.namespacePrefix || profile.vcluster ? [] : [...(config.binds ?? []), ...isoBinds],
                 ...sandboxLimits(profile.limitClass ?? 'default'),
                 ...isoHost,
-                ...(profile.networkMode ? { NetworkMode: profile.networkMode } : {}),
+                // k8s 는 프로필이 k3d 네트워크를 정한다(빈 값이면 예전처럼 정하지 않음). 프로필이 정하지 않은 나머지는 앱과 같은 실습 네트워크(SANDBOX_NETWORK)
+                ...(profile.networkMode === undefined ? sandboxNetworkHost() : profile.networkMode ? { NetworkMode: profile.networkMode } : {}),
             } as Docker.ContainerCreateOptions['HostConfig'],
             // dind 같은 서비스형 이미지는 기본 entrypoint가 본체라 Cmd를 덮어쓰지 않는다
             ...(profile.readyCmd ? {} : { Cmd: ['/bin/bash'], OpenStdin: true, Tty: true }),

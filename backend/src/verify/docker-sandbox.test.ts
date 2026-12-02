@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 vi.mock('../services/k8s-session.js', () => ({
     createSessionAccess: vi.fn(async () => 'LIMITED-KUBECONFIG'),
     destroySessionAccess: vi.fn(async () => {}),
@@ -170,6 +170,37 @@ describe('dockerSandboxFactory', () => {
         it('dind, systemd 프로필은 각자의 상한을 건다', async () => {
             expect((await hostOf({ ...DIND_PROFILE, readyIntervalMs: 1 })).Memory).toBe(sandboxLimits('dind').Memory)
             expect((await hostOf({ ...SYSTEMD_PROFILE, readyIntervalMs: 1 })).Memory).toBe(sandboxLimits('systemd').Memory)
+        })
+    })
+
+    describe('실습 네트워크 (앱과 같은 SANDBOX_NETWORK)', () => {
+        const hostOf = async (profile: Parameters<typeof dockerSandboxFactory>[2]) => {
+            const { docker } = fakeDocker([{ Running: false, ExitCode: 0 }])
+            await dockerSandboxFactory(docker, { image: 'x', binds: null }, profile)()
+            return docker.createContainer.mock.calls[0][0].HostConfig
+        }
+        afterEach(() => vi.unstubAllEnvs())
+
+        it('SANDBOX_NETWORK가 있으면 기본·dind·systemd 프로필을 그 네트워크로 만든다', async () => {
+            vi.stubEnv('SANDBOX_NETWORK', 'etude-sandbox')
+            expect((await hostOf(undefined)).NetworkMode).toBe('etude-sandbox')
+            expect((await hostOf({ ...DIND_PROFILE, readyIntervalMs: 1 })).NetworkMode).toBe('etude-sandbox')
+            expect((await hostOf({ ...SYSTEMD_PROFILE, readyIntervalMs: 1 })).NetworkMode).toBe('etude-sandbox')
+        })
+
+        it('프로필이 네트워크를 정하면(k8s) SANDBOX_NETWORK보다 프로필을 따른다', async () => {
+            vi.stubEnv('SANDBOX_NETWORK', 'etude-sandbox')
+            expect((await hostOf({ networkMode: 'k3d-etude' })).NetworkMode).toBe('k3d-etude')
+        })
+
+        it('프로필의 네트워크가 빈 값이면(K3D_NETWORK="") 예전처럼 정하지 않고 실습 네트워크로도 보내지 않는다', async () => {
+            vi.stubEnv('SANDBOX_NETWORK', 'etude-sandbox')
+            expect((await hostOf({ networkMode: '' })).NetworkMode).toBeUndefined()
+        })
+
+        it('SANDBOX_NETWORK가 없으면 네트워크를 정하지 않는다', async () => {
+            vi.stubEnv('SANDBOX_NETWORK', '')
+            expect((await hostOf(undefined)).NetworkMode).toBeUndefined()
         })
     })
 

@@ -26,6 +26,9 @@ done
 command -v docker >/dev/null || { echo "docker가 필요합니다." >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "Docker 데몬에 연결할 수 없습니다. (colima/Docker Desktop 실행 여부 확인)" >&2; exit 1; }
 
+echo "==> 실습 네트워크"
+"$ROOT/scripts/sandbox-network.sh"
+
 echo "==> MariaDB 기동 ($DB_CONTAINER)"
 docker compose -f "$COMPOSE_FILE" up -d db
 

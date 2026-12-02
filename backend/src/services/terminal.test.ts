@@ -380,6 +380,32 @@ describe('샌드박스 자원 상한', () => {
         }
     })
 
+    it('SANDBOX_NETWORK가 있으면 linux·docker·systemd 컨테이너를 그 네트워크로, k8s 계열은 K3D_NETWORK 그대로 만든다', async () => {
+        vi.stubEnv('SANDBOX_NETWORK', 'etude-sandbox')
+        vi.stubEnv('K3D_NETWORK', 'k3d-test')
+        try {
+            for (const type of ['linux', 'linux-ssh', 'docker', 'docker-persistent', 'linux-systemd']) {
+                vi.clearAllMocks()
+                expect(limitsOf(await connect(type)).NetworkMode, type).toBe('etude-sandbox')
+            }
+            for (const type of ['k8s', 'k8s-isolated']) {
+                vi.clearAllMocks()
+                expect(limitsOf(await connect(type)).NetworkMode, type).toBe('k3d-test')
+            }
+        } finally {
+            vi.unstubAllEnvs()
+        }
+    })
+
+    it('SANDBOX_NETWORK가 없으면 linux 컨테이너의 네트워크를 정하지 않는다 (기본 bridge)', async () => {
+        vi.stubEnv('SANDBOX_NETWORK', '')
+        try {
+            expect(limitsOf(await connect('linux')).NetworkMode).toBeUndefined()
+        } finally {
+            vi.unstubAllEnvs()
+        }
+    })
+
     it('linux-systemd는 systemd 상한을 건다', async () => {
         const host = limitsOf(await connect('linux-systemd'))
 

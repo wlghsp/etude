@@ -83,8 +83,8 @@ jobs:
             else
               echo "백엔드 그대로 (빌드 입력 같음, 빌드 건너뜀)"
             fi
-            # compose 파일이 바뀌었으면 예전처럼 두 서비스를 맞춘다 (설정 변경 반영)
-            if changed deploy/docker-compose.prod.yml; then $COMPOSE up -d --no-build --wait --wait-timeout 600 backend nginx; fi
+            # compose 파일이 바뀌었으면 서비스를 맞춘다 (설정 변경 반영). 미러도 포트·설정이 바뀔 수 있어 함께 맞춘다(받아 둔 이미지는 볼륨에 남는다)
+            if changed deploy/docker-compose.prod.yml; then $COMPOSE up -d --no-build --wait --wait-timeout 600 mirror backend nginx; fi
             $COMPOSE up -d --no-build --no-recreate nginx
             # nginx.conf 는 파일 단위 바인드 마운트라 git pull 로 파일이 교체되면 컨테이너가 옛 설정을 쥔다. 바뀐 경우에만 재시작한다.
             if changed deploy/nginx.conf; then $COMPOSE restart nginx; else echo "nginx 그대로 (설정 그대로)"; fi

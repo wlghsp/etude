@@ -6,7 +6,7 @@ import { assignFromPool, releaseVcluster } from './vcluster-pool.js'
 import { registerSession, removeSession } from './session-registry.js'
 import { createSessionAccess, destroySessionAccess } from './k8s-session.js'
 import { sandboxLimits } from './sandbox-limits.js'
-import { privilegedSandboxHost, dindMirrorCmd } from './sandbox-runtime.js'
+import { privilegedSandboxHost, dindMirrorCmd, sandboxNetworkHost } from './sandbox-runtime.js'
 import { installKubeconfig, waitForKubeApi } from './container-kubeconfig.js'
 import type { TerminalTicketInfo } from './terminal-ticket.js'
 
@@ -200,7 +200,7 @@ async function handleDefaultTerminal(docker: Docker, config: { image: string, bi
     Env: SANDBOX_ENV,
     Image: config.image,
     Labels: { etude: 'sandbox'},
-    HostConfig: { Binds: config.binds ?? [], ...sandboxLimits('default') },
+    HostConfig: { Binds: config.binds ?? [], ...sandboxLimits('default'), ...sandboxNetworkHost() },
     Cmd: ['/bin/bash'],
     AttachStdin: true,
     AttachStdout: true,
@@ -239,7 +239,7 @@ async function handleDockerTerminal(
     Labels: { etude: 'sandbox'},
     OpenStdin: false, Tty: false,
     AttachStdin: false, AttachStdout: false, AttachStderr: false,
-    HostConfig: { Binds: [...(config.binds ?? []), ...isoBinds], ...isoHost, ...sandboxLimits('dind') },
+    HostConfig: { Binds: [...(config.binds ?? []), ...isoBinds], ...isoHost, ...sandboxLimits('dind'), ...sandboxNetworkHost() },
   })
   ctx.track(() => removeContainer(container))
   await container.start()
@@ -268,6 +268,7 @@ async function handleSystemdTerminal(docker: Docker, config: { image: string, bi
       ...isoHost,
       Binds: [...(config.binds ?? []), ...isoBinds],
       ...sandboxLimits('systemd'),
+      ...sandboxNetworkHost(),
     } as Docker.ContainerCreateOptions['HostConfig'],
   })
   ctx.track(() => removeContainer(container))
