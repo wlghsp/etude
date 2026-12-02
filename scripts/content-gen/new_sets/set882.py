@@ -3,8 +3,9 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 # 비교한 세트: 481(runAsUser·readOnlyRootFilesystem·drop ALL·토큰 끄기를 YAML 로 직접 설정, 심화), 351(쿼터 Used/Hard·LimitRange 기본값, 65),
 #   487:9(serviceAccountName 지정), 492:8(set serviceaccount), 720:1(읽기 전용 루트에서 죽는 웹서버, 심화), 818:1(토큰이 든 Pod, 심화).
 # 새 각도(설정하지 않고 돌고 있는 Pod 에서 확인하는 쉬운 손연습): exec id 로 실제 사용자 번호 읽기, 읽기 전용 루트에서 쓸 수 있는 곳(emptyDir) 찾아 쓰기,
-#   토큰이 마운트되지 않은 Pod 를 파일 경로로 가려내기, 쿼터에 막힌 이유를 이벤트에서 읽기.
-# 허점(받아들임): 4번 답(pods)은 고정이라 추측할 수 있다. 입문 과제라 이벤트를 읽는 흐름을 익히는 데 둔다.
+#   토큰이 마운트되지 않은 Pod 를 파일 경로로 가려내기.
+# 쿼터 문제는 351:9·351:11·632:4·695:4 와 겹쳐 넣지 않았다. 818:1(토큰이 든 Pod, 심화)과 3번은 일부 겹치지만 여기서는 파일로 확인하는 입문 각도다.
+# 허점(받아들임): 3번은 세 이름 중 하나라 추측으로 1/3. 입문 과제라 더 막지 않는다.
 # 이미지는 quest-images.txt 의 busybox:1.36 만 쓴다.
 
 N = '-n "$NS"'
@@ -47,16 +48,11 @@ TOKEN = ("set -- alpha beta gamma; k=$(( $(od -An -tu1 -N1 /dev/urandom | tr -d 
          "done\n" + ready('alpha', 'beta', 'gamma'))
 NOTOKEN = ("for n in alpha beta gamma; do v=$(kubectl get pod $n " + N + " -o jsonpath='{.spec.automountServiceAccountToken}' 2>/dev/null); [ \"$v\" = false ] && echo $n; done")
 
-# 4: 쿼터(pods=12)를 Pod 로 채워 Deployment 가 Pod 를 만들지 못하게 한다
-QUOTA = ("for i in $(seq 1 12); do kubectl run fill-$i --image=busybox:1.36 --restart=Never " + N + " --overrides='{\"spec\":{\"terminationGracePeriodSeconds\":1,\"containers\":[{\"name\":\"fill-'$i'\",\"image\":\"busybox:1.36\",\"command\":[\"sleep\",\"7200\"],\"resources\":{\"requests\":{\"cpu\":\"5m\",\"memory\":\"8Mi\"},\"limits\":{\"cpu\":\"10m\",\"memory\":\"16Mi\"}}}]}}' >/dev/null 2>&1; done\n"
-         "kubectl create deployment shop --image=busybox:1.36 " + N + " -- sleep 7200 >/dev/null 2>&1\n"
-         "for i in $(seq 1 60); do kubectl get events " + N + " --field-selector reason=FailedCreate 2>/dev/null | grep -q 'exceeded quota' && break; sleep 1; done")
-
-b = SetBuilder(882, '돌고 있는 Pod 의 보안 설정 확인 손연습: 실제 사용자 번호, 읽기 전용 루트, 토큰 없는 Pod, 쿼터에 막힌 이유',
-               '앞 퀴즈에서 읽은 컨테이너 보안 기본과 ServiceAccount, 쿼터를 돌고 있는 Pod 에서 직접 확인합니다. exec 로 실제 사용자 번호 읽기, 읽기 전용 루트에서 쓸 수 있는 곳 찾기, 토큰이 마운트되지 않은 Pod 가려내기, 쿼터 때문에 Pod 가 안 생길 때 이벤트로 이유 읽기를 한 문제에 하나씩 다룹니다.',
+b = SetBuilder(882, '돌고 있는 Pod 의 보안 설정 확인 손연습: 실제 사용자 번호, 읽기 전용 루트, 토큰 없는 Pod',
+               '앞 퀴즈에서 읽은 컨테이너 보안 기본과 ServiceAccount 를 돌고 있는 Pod 에서 직접 확인합니다. exec 로 실제 사용자 번호 읽기, 읽기 전용 루트에서 쓸 수 있는 곳 찾기, 토큰이 마운트되지 않은 Pod 가려내기를 한 문제에 하나씩 다룹니다.',
                'k8s', 'k8s', 61, 0, '🛡️',
                [{"title": "Pod 보안 컨텍스트 설정", "url": "https://kubernetes.io/docs/tasks/configure-pod-container/security-context/"}, {"title": "ServiceAccount 설정", "url": "https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/"}, {"title": "리소스 쿼터", "url": "https://kubernetes.io/docs/concepts/policy/resource-quotas/"}], 882)
-b.use_case = '보안 점검에서 "이 Pod 는 root 로 도나요, 토큰이 들어 있나요" 같은 질문에 답하거나, 배포했는데 Pod 가 하나도 안 생길 때 원인을 찾는 데 써요.'
+b.use_case = '보안 점검에서 "이 Pod 는 root 로 도나요, 읽기 전용인가요, 토큰이 들어 있나요" 같은 질문에 실제 Pod 로 답할 때 써요.'
 
 # 1
 b.nt('Pod 가 실제로 도는 사용자 번호 읽기',
@@ -85,19 +81,10 @@ b.nt('API 토큰이 없는 Pod 가려내기',
      [chk('이름을 저장했다', '[ -s /tmp/notoken.txt ]'),
       chk('토큰이 없는 Pod 와 같다', 'e=$(' + NOTOKEN + '); [ -n "$e" ] && [ "$(tr -d "[:space:]" < /tmp/notoken.txt)" = "$e" ]')])
 
-# 4
-b.nt('Pod 가 안 생기는 이유를 이벤트에서 읽기',
-     'Deployment `shop` 을 만들었는데 Pod 가 하나도 생기지 않습니다. 이 네임스페이스의 쿼터 중 **어느 자원이 다 차서** 막혔는지 그 자원 이름(예: `requests.cpu`)을 `/tmp/full.txt` 에 적으세요.',
-     'Pod 를 만드는 것은 ReplicaSet 이라 거부 이유는 이벤트에 남습니다. `kubectl get events` 에서 `exceeded quota` 줄을 찾고, `kubectl describe quota` 로 Used 와 Hard 가 같은 줄을 확인하세요.',
-     "kubectl get events | grep 'exceeded quota'\nkubectl describe quota\necho pods > /tmp/full.txt\n\n# Deployment 는 만들어져도 Pod 는 ReplicaSet 이 만들 때 쿼터 검사를 받는다. 그래서 오류가 kubectl 화면이 아니라 이벤트에 남는다",
-     CLEAN + "\n" + QUOTA,
-     [chk('자원 이름을 저장했다', '[ -s /tmp/full.txt ]'),
-      chk('다 찬 쿼터 자원과 같다', 'a=$(tr -d "[:space:]" < /tmp/full.txt); h=$(kubectl get resourcequota ' + N + ' -o jsonpath=\'{.items[0].status.hard.pods}\' 2>/dev/null); u=$(kubectl get resourcequota ' + N + ' -o jsonpath=\'{.items[0].status.used.pods}\' 2>/dev/null); [ -n "$h" ] && [ "$h" = "$u" ] && [ "$a" = pods ]')])
-
 b.choice('runAsNonRoot 만 켠 root 이미지',
          '이미지의 기본 사용자가 root 인데 Pod 에 `runAsNonRoot: true` 만 적고 `runAsUser` 는 적지 않았습니다. 이 Pod 는 어떻게 될까요?',
          'runAsNonRoot 는 사용자를 바꿔 주는 설정이 아니라 검사하는 설정입니다.',
-         ['컨테이너가 시작되지 않고 CreateContainerConfigError 가 난다', '자동으로 사용자 1000 으로 바뀌어 실행된다', 'root 로 그대로 실행되고 경고만 남는다', 'Pod 생성 자체가 API 에서 거부된다'], 0,
+         ['CreateContainerConfigError 로 시작하지 못한다', '자동으로 사용자 1000 으로 바꿔 실행된다', 'root 로 그대로 실행되고 kubelet 이 경고 이벤트만 남긴다', 'Pod 생성 자체가 API 서버에서 거부된다'], 0,
          'runAsNonRoot 는 실행 직전에 사용자가 0 이 아닌지 검사만 합니다. 이미지 기본 사용자가 root 이고 runAsUser 로 바꾸지 않았으면 kubelet 이 시작을 거부해 CreateContainerConfigError 가 됩니다. Pod 오브젝트는 만들어지므로 API 거부는 아닙니다.')
 
 b.fill('토큰을 넣지 않기', 'API 를 부르지 않는 Pod 에 ServiceAccount 토큰이 마운트되지 않게 하는 필드입니다. 빈칸에 들어갈 이름을 고르세요.', 'auto 로 시작하는 필드입니다.',

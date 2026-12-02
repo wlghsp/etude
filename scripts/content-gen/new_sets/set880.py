@@ -47,7 +47,7 @@ b.nt('UDP 로 메시지 보내기',
 b.nt('이웃 표에 고정 MAC 넣기',
      '`eth1` 쪽 이웃 `10.60.0.50` 의 MAC 을 `02:42:0a:3c:00:32` 로 **고정(permanent)** 항목으로 넣으세요. 고정 항목은 ARP 를 묻지 않고 늘 이 MAC 을 씁니다.',
      '`ip neigh add 주소 lladdr MAC dev 장치 nud permanent` 입니다. 넣은 뒤 `ip neigh show dev eth1` 로 PERMANENT 인지 보세요.',
-     "ip neigh add 10.60.0.50 lladdr 02:42:0a:3c:00:32 dev eth1 nud permanent\nip neigh show dev eth1\n\n# nud permanent 를 빼면 커널이 나중에 다시 확인하는 항목(REACHABLE→STALE)이 된다",
+     "ip neigh add 10.60.0.50 lladdr 02:42:0a:3c:00:32 dev eth1 nud permanent\nip neigh show dev eth1\n\n# ip neigh add 는 nud 를 생략해도 permanent 가 기본이지만, 뜻이 드러나게 적어 두는 편이 좋다. 커널이 ARP 로 스스로 배운 항목은 REACHABLE→STALE 로 바뀌며 다시 확인된다",
      LAB + '; ' + VETH,
      [chk('10.60.0.50 의 MAC 이 맞다', "ip neigh show 10.60.0.50 dev eth1 | grep -qi 'lladdr 02:42:0a:3c:00:32'"),
       chk('고정 항목이다', "ip neigh show 10.60.0.50 dev eth1 | grep -q PERMANENT")])
@@ -70,7 +70,7 @@ FAILSET = (LAB + '; ' + VETH + "; "
            "for i in $(seq 1 20); do ip neigh show 10.60.0.$a dev eth1 | grep -q FAILED && break; sleep 0.5; done")
 FAILED = "ip neigh show dev eth1 nud failed | awk '{print $1}'"
 b.nt('응답 없는 이웃 찾기',
-     '`eth1` 의 이웃 표에서 **ARP 를 물었는데 응답이 없었던** 주소 하나를 `/tmp/failed.txt` 에 적으세요. 그 주소로 보내는 패킷은 MAC 을 몰라 나가지 못합니다.',
+     '`eth1` 의 이웃 표에서 **ARP 를 물었는데 응답이 없었던** 주소 하나를 `/tmp/failed.txt` 에 적으세요. 그 주소로 보내는 패킷은 MAC 을 몰라 나가지 못합니다. 다른 주소로 ping 하지 말고 지금 표에서 찾으세요.',
      '`ip neigh show dev eth1` 의 끝에 있는 상태를 보세요. 응답이 없던 항목은 `FAILED` 로 나옵니다.',
      "ip neigh show dev eth1\nip neigh show dev eth1 | awk '/FAILED/{print $1}' > /tmp/failed.txt\n\n# INCOMPLETE 는 아직 묻는 중, FAILED 는 여러 번 물었는데 답이 없었다는 뜻이다. 장비가 꺼졌거나 다른 VLAN 에 있을 때 흔하다",
      FAILSET,
@@ -80,7 +80,7 @@ b.nt('응답 없는 이웃 찾기',
 b.choice('받는 쪽이 없는 UDP 포트로 보내면',
          '`echo hi | nc -u -w1 10.50.0.1 9999` 를 실행했는데 9999 에는 받는 프로그램이 없습니다. 보내는 쪽에서는 보통 어떻게 보일까요?',
          'UDP 는 보내기 전에 상대와 연결을 맺지 않습니다.',
-         ['오류 없이 끝나는 경우가 많아 보낸 쪽만 봐서는 실패를 알기 어렵다', '연결 거부(Connection refused) 오류로 바로 멈춘다', '상대가 받을 때까지 nc 가 계속 기다린다', '패킷이 TCP 로 바뀌어 다시 보내진다'], 0,
+         ['대개 오류 없이 끝나 보낸 쪽만 봐서는 모른다', '연결 거부(Connection refused) 오류로 바로 멈춘다', '상대 프로그램이 뜰 때까지 nc 가 계속 기다린다', '패킷이 TCP 로 바뀌어 한 번 더 보내진다'], 0,
          'UDP 는 연결이 없어서 보내기만 하고 끝납니다. 받는 쪽이 없으면 상대 커널이 ICMP 포트 도달 불가를 돌려줄 수 있지만, 그 오류는 다음 송수신 때에나 보이거나 아예 안 보입니다. 그래서 UDP 서비스는 받는 쪽(ss -uln, 로그)에서 확인합니다.')
 
 b.fill('있으면 바꾸고 없으면 만들기',

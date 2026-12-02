@@ -3,7 +3,6 @@
   "answers": {
     "1": "kubectl exec app -- id\nkubectl exec app -- id -u > /tmp/uid.txt\n\n# 이미지에 적힌 사용자보다 Pod 의 securityContext.runAsUser 가 이긴다. 그래서 YAML 보다 실제 프로세스에서 확인하는 것이 확실하다",
     "2": "kubectl exec ro -- touch /tmp/ok        # Read-only file system\nkubectl describe pod ro | grep -A3 Mounts\nkubectl exec ro -- touch /cache/ok\n\n# readOnlyRootFilesystem 을 켠 Pod 는 쓰기가 필요한 곳(캐시·임시 폴더)만 emptyDir 같은 볼륨으로 붙인다",
-    "3": "for p in alpha beta gamma; do echo \"== $p\"; kubectl exec $p -- ls /var/run/secrets/kubernetes.io/serviceaccount; done\nfor p in alpha beta gamma; do kubectl exec $p -- test -f /var/run/secrets/kubernetes.io/serviceaccount/token || echo $p; done > /tmp/notoken.txt\n\n# 첫 줄로 눈으로 보고, 둘째 줄은 토큰 파일이 없는 Pod 이름만 저장한다. API 를 부르지 않는 앱은 automountServiceAccountToken: false 로 토큰을 빼 두면, 컨테이너가 털려도 토큰이 새지 않는다",
-    "4": "kubectl get events | grep 'exceeded quota'\nkubectl describe quota\necho pods > /tmp/full.txt\n\n# Deployment 는 만들어져도 Pod 는 ReplicaSet 이 만들 때 쿼터 검사를 받는다. 그래서 오류가 kubectl 화면이 아니라 이벤트에 남는다"
+    "3": "for p in alpha beta gamma; do echo \"== $p\"; kubectl exec $p -- ls /var/run/secrets/kubernetes.io/serviceaccount; done\nfor p in alpha beta gamma; do kubectl exec $p -- test -f /var/run/secrets/kubernetes.io/serviceaccount/token || echo $p; done > /tmp/notoken.txt\n\n# 첫 줄로 눈으로 보고, 둘째 줄은 토큰 파일이 없는 Pod 이름만 저장한다. API 를 부르지 않는 앱은 automountServiceAccountToken: false 로 토큰을 빼 두면, 컨테이너가 털려도 토큰이 새지 않는다"
   }
 }
