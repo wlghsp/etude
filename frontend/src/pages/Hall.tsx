@@ -94,6 +94,7 @@ export function Hall({ onHome, onProgress, onLeaderboard, onReview, onFeed, onAd
                                                                 <p className="font-sans text-[12px] text-on-surface-variant">{a.desc}</p>
                                                             </div>
                                                         </div>
+                                                        {a.entries.length === 0 && a.empty && <p className="rounded-md bg-surface-container px-2 py-1 font-sans text-body-md text-on-surface-variant">{a.empty}</p>}
                                                         <ul className="space-y-1">
                                                             {a.entries.map((e) => (
                                                                 <li key={e.userId} className={`flex items-center gap-2 rounded-md px-2 py-1 ${e.userName === userName ? 'bg-info/15 ring-1 ring-info/40' : 'bg-surface-container'}`}>

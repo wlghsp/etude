@@ -87,7 +87,16 @@ describe('buildReport — 소박한 상', () => {
             ],
         })
 
-        expect(names(r, 'steady')).toEqual([['가', 3], ['나', 1]])
+        expect(names(r, 'steady')).toEqual([['가', 3]]) // 1일은 꾸준하다고 하기 어려워 빠진다
+    })
+
+    it('꾸준상은 최근 7일 중 3일 이상 학습한 사람만 받는다. 아무도 없으면 기준을 알려 주는 빈 안내가 보인다 (공개 직후 1일 동점 9명이 다 뜨던 문제, 2026-12-02)', () => {
+        const r = buildReport({
+            ...empty, today: '2026-12-02',
+            days: [{ userId: 1, day: '2026-12-01' }, { userId: 1, day: '2026-12-02' }, { userId: 2, day: '2026-12-02' }],
+        })
+
+        expect(minor(r, 'steady')).toMatchObject({ entries: [], empty: '최근 7일 중 3일 이상 학습하면 이름이 올라가요 🌱' }) // 수상자가 없어도 기준을 알려 준다
     })
 
     it('새벽형·올빼미·주말 열공: 해당 횟수가 있는 사람만', () => {
@@ -129,8 +138,8 @@ describe('buildReport — 소박한 상', () => {
         expect(names(r, 'grit')).toHaveLength(4)
     })
 
-    it('값이 있는 상만 내려 준다', () => {
-        expect(buildReport({ ...empty, today: '2026-10-30' }).minorAwards).toEqual([])
+    it('값이 있는 상만 내려 준다 (꾸준상만 빈 안내와 함께 남는다)', () => {
+        expect(buildReport({ ...empty, today: '2026-10-30' }).minorAwards.map((a) => [a.key, a.entries.length])).toEqual([['steady', 0]])
     })
 })
 

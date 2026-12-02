@@ -3,6 +3,7 @@ import { fetchLeaderboard, fetchWeeklyLeaderboard, type MemberProgress, type Wee
 import { TopNav } from "../components/TopNav"
 import { SideNav } from "../components/SideNav"
 import { MonthlyRanking } from "./MonthlyRanking"
+import { weeklyNote } from "./rankingNotes"
 
 interface Props {
     onBack: () => void
@@ -144,10 +145,8 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                                     ))}
                                 </ol>
                             )}
-                            {weekly && weekly.entries.length > 0 && weekly.me.rank === null && (
-                                <p className="rounded-xl bg-info/10 px-4 py-3 font-sans text-body-md text-on-surface">
-                                    {weekly.me.xp > 0 ? `나는 이번 주 ${weekly.me.xp} XP를 얻었어요. 조금만 더 하면 상위권이에요! 💪` : '이번 주에는 아직 XP가 없어요. 세트 하나로 시작해 볼까요?'}
-                                </p>
+                            {weekly && weekly.entries.length > 0 && weeklyNote(weekly.me, userRole === 'admin') && (
+                                <p className="rounded-xl bg-info/10 px-4 py-3 font-sans text-body-md text-on-surface">{weeklyNote(weekly.me, userRole === 'admin')}</p>
                             )}
                         </section>
                     </div>

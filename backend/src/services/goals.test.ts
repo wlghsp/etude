@@ -75,4 +75,12 @@ describe('getGoals', () => {
         expect(sql.match(/completed_at \+ INTERVAL 9 HOUR/g)).toHaveLength(4)
         expect(sql).not.toMatch(/DATE\((c\.)?completed_at\)|MONTH\(completed_at\)/)
     })
+
+    it('이달의 도전은 이번 달에 끝낸 서로 다른 세트 수로 센다 (같은 세트를 다시 끝내면 한 번만, 월간 순위와 같은 단위)', async () => {
+        vi.mocked(db.query).mockResolvedValueOnce([[{ today_sets: 0, today_quests: 0, today_reviews: 0, total_completed: 0, month_count: 0, minutes_left: 60, days_left: 0, month: 11 }]] as any)
+        await getGoals(7)
+        const sql = String(vi.mocked(db.query).mock.calls[0]![0])
+
+        expect(sql).toMatch(/COUNT\(DISTINCT quest_set_id\)[^\n]*AS month_count/)
+    })
 })

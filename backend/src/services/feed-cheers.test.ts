@@ -90,18 +90,25 @@ describe('cheersFor', () => {
         expect(cheersFor(recs, sets, recs[2]!.id).some((c) => c.text.includes('복습왕'))).toBe(true)
     })
 
-    it('이번 달 열 번째 완료에서 이달의 도전 완료를 축하하고, 달이 바뀌면 다시 센다', () => {
+    it('이번 달 열 번째 서로 다른 세트에서 이달의 도전 완료를 축하하고, 달이 바뀌면 다시 센다', () => {
         nextId = 1
-        const recs = [...Array.from({ length: 10 }, (_, i) => rec(1, `2026-10-${String(i + 1).padStart(2, '0')}`)), rec(1, '2026-11-01')]
+        const recs = [...Array.from({ length: 10 }, (_, i) => rec(100 + i, `2026-10-${String(i + 1).padStart(2, '0')}`)), rec(100, '2026-11-01')]
 
         expect(cheersFor(recs, sets, recs[9]!.id).find((c) => c.kind === 'challenge')!.text).toContain('10월')
         expect(cheersFor(recs, sets, recs[8]!.id).some((c) => c.kind === 'challenge')).toBe(false)
         expect(cheersFor(recs, sets, recs[10]!.id).some((c) => c.kind === 'challenge')).toBe(false) // 11월 첫 완료
     })
 
-    it('이달의 도전은 단계마다(10·20·30회) 한 번씩 축하하고 키가 단계별로 다르다', () => {
+    it('이달의 도전은 서로 다른 세트 수로 센다: 같은 세트를 이번 달에 열 번 끝내도 도전 축하가 없다 (월간 순위와 같은 단위, 2026-12-02)', () => {
         nextId = 1
-        const recs = Array.from({ length: 31 }, (_, i) => rec(1, `2026-10-${String(Math.floor(i / 2) + 1).padStart(2, '0')}`))
+        const recs = Array.from({ length: 10 }, (_, i) => rec(1, `2026-10-${String(i + 1).padStart(2, '0')}`))
+
+        expect(recs.some((r) => cheersFor(recs, sets, r.id).some((c) => c.kind === 'challenge'))).toBe(false)
+    })
+
+    it('이달의 도전은 단계마다(서로 다른 세트 10·20·30개) 한 번씩 축하하고 키가 단계별로 다르다', () => {
+        nextId = 1
+        const recs = Array.from({ length: 31 }, (_, i) => rec(100 + i, `2026-10-${String(Math.floor(i / 2) + 1).padStart(2, '0')}`))
         const at = (n: number) => cheersFor(recs, sets, recs[n - 1]!.id).filter((c) => c.kind === 'challenge')
 
         expect(at(10).map((c) => c.key)).toEqual(['challenge1'])

@@ -12,16 +12,20 @@ const TOP = 3
 const FIRST_TRY_MIN_ATTEMPTS = 10 // 한 번에 맞힌 비율은 시도가 이만큼은 있어야 센다 (우연히 높은 값을 막는다)
 
 export interface ReportEntry { userId: number; userName: string; value: number; display: string }
+/** 꾸준상 최소 학습일 (최근 7일 중) */
+export const STEADY_MIN_DAYS = 3
+
 export interface ReportAward {
     key: string // 큰 상: streak | week | firstTry | perfect | review, 소박한 상: steady | dawn | owl | weekend | grit | cheer | growth | field:{분야}
     icon: string
     title: string
     desc: string
     entries: ReportEntry[]
+    empty?: string // 있으면 수상자가 없어도 상을 보이고 이 안내를 띄운다 (꾸준상)
 }
 export interface Report {
     awards: ReportAward[]
-    minorAwards: ReportAward[] // 소박한 상: 수상자가 있는 상만
+    minorAwards: ReportAward[] // 소박한 상: 수상자가 있는 상만 (꾸준상은 없어도 빈 안내와 함께)
     mvp: { userId: number; userName: string; weekCount: number; streak: number } | null
 }
 
@@ -91,8 +95,11 @@ export function buildReport(input: ReportInput): Report {
     const slot = (pick: (t: ReportInput['timeSlots'][number]) => number) => input.timeSlots.map((t) => ({ userId: t.userId, value: Number(pick(t)) }))
     const categories = [...new Set(input.fieldSets.map((f) => f.category))]
     const FIELD_ICON: Record<string, string> = { '리눅스': '🐧', 'k8s': '☸️', '도커': '🐳' }
+    const steadyDays = (id: number) => [...(daysByUser.get(id) ?? [])].filter((d) => d >= weekStart && d <= input.today).length
     const minorAwards = [
-        minor('steady', '🌱', '꾸준상', '최근 7일 중 학습한 날이 가장 많아요', input.members.map((m) => ({ userId: m.id, value: [...(daysByUser.get(m.id) ?? [])].filter((d) => d >= weekStart && d <= input.today).length })), '일'),
+        // 1~2일은 꾸준하다고 하기 어렵다: 3일 이상만 올리고, 아무도 없으면 기준을 알려 준다 (2026-12-02 사용자 결정)
+        { ...minor('steady', '🌱', '꾸준상', `최근 7일 중 ${STEADY_MIN_DAYS}일 이상 학습한 사람, 많은 순이에요`, input.members.map((m) => ({ userId: m.id, value: steadyDays(m.id) })).filter((i) => i.value >= STEADY_MIN_DAYS), '일'),
+            empty: `최근 7일 중 ${STEADY_MIN_DAYS}일 이상 학습하면 이름이 올라가요 🌱` },
         minor('dawn', '🌅', '새벽형', '아침 5~8시에 세트를 끝낸 횟수가 가장 많아요', slot((t) => t.dawn), '번'),
         minor('owl', '🦉', '올빼미', '밤 10시~새벽 4시에 세트를 끝낸 횟수가 가장 많아요', slot((t) => t.owl), '번'),
         minor('weekend', '🏖️', '주말 열공', '주말에 세트를 가장 많이 끝냈어요', slot((t) => t.weekend), '번'),
@@ -100,7 +107,7 @@ export function buildReport(input: ReportInput): Report {
         ...categories.map((c) => minor(`field:${c}`, FIELD_ICON[c] ?? '📚', `${c} 박사`, `${c} 세트를 가장 많이 끝냈어요`, input.fieldSets.filter((f) => f.category === c).map((f) => ({ userId: f.userId, value: Number(f.n) })), '세트')),
         minor('cheer', '📣', '응원상', '댓글과 좋아요로 동료를 가장 많이 응원했어요', input.cheer.map((c) => ({ userId: c.userId, value: Number(c.n) })), '번'),
         minor('growth', '🌿', '성장상', '지난주보다 더 많은 세트를 끝냈어요', input.members.map((m) => ({ userId: m.id, value: (weekOf.get(m.id) ?? 0) - (prevOf.get(m.id) ?? 0) })), '세트 늘었어요'),
-    ].filter((a) => a.entries.length > 0)
+    ].filter((a) => a.entries.length > 0 || a.empty)
 
     return { awards, minorAwards, mvp }
 }

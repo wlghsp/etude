@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { fetchMonthlyLeaderboard, type MonthlyLeaderboard } from '../api/user'
+import { monthlyNote } from './rankingNotes'
 
-// 월간 종합 순위. 자격(그 달 N세트 이상)을 갖춘 사람 중 XP 1~3등에게 작은 선물. 규칙의 기준은 서버 응답이다. docs/specs/spec_monthly_ranking.md
+// 월간 종합 순위. 자격(그 달 서로 다른 세트 N개 이상)을 갖춘 사람 중 XP 1~3등에게 작은 선물. 규칙의 기준은 서버 응답이다. docs/specs/spec_monthly_ranking.md
 const MEDALS = ['🥇', '🥈', '🥉']
 
 /** 'YYYY-MM' 의 한 달 전 */
@@ -11,6 +12,7 @@ const prevMonth = (m: string) => {
 }
 
 export function MonthlyRanking({ isAdmin = false }: { isAdmin?: boolean }) {
+    const [hasPrev, setHasPrev] = useState(false) // 지난달에 기록이 없으면(공개 전 달 등) 지난달 버튼을 숨긴다
     const [current, setCurrent] = useState<string | null>(null) // 서버 기준 이번 달 (응답마다 갱신: 화면을 연 채 달이 바뀌어도 맞게)
     const [mode, setMode] = useState<'current' | 'prev'>('current') // 어느 달인지는 서버 기준 이번 달(current)에서 정한다
     const [reload, setReload] = useState(0)
@@ -23,7 +25,7 @@ export function MonthlyRanking({ isAdmin = false }: { isAdmin?: boolean }) {
             if (!alive) return
             // 화면을 연 채 달이 바뀌었으면 마지막으로 안 이번 달로 계산한 '지난달'이 틀린다. 서버 기준 이번 달로 다시 계산해 다르면 다시 부른다
             if (mode === 'prev' && d.month !== prevMonth(d.current)) return load(prevMonth(d.current))
-            setData(d); setError(false); setCurrent(d.current)
+            setData(d); setError(false); setCurrent(d.current); setHasPrev(d.prevHasRecords)
         })
         load(mode === 'prev' && current ? prevMonth(current) : undefined)
             .catch(() => { if (alive) setError(true) })
@@ -39,14 +41,14 @@ export function MonthlyRanking({ isAdmin = false }: { isAdmin?: boolean }) {
         <section aria-label="월간 종합" className="mb-8 rounded-xl border border-gold/40 bg-gradient-to-br from-gold/10 via-surface-container-low to-surface-container-low p-5 space-y-4">
             <div className="flex flex-wrap items-center gap-3">
                 <h2 className="font-sans text-headline-md text-on-surface">🏆 {data ? `${data.label} 종합` : '월간 종합'}{data?.final && <span className="ml-2 font-sans text-label-caps text-gold">최종</span>}</h2>
-                {current && (
+                {current && (hasPrev || mode === 'prev') && (
                     <div className="ml-auto flex gap-1">
                         {tab('이번 달', 'current')}
                         {tab('지난달', 'prev')}
                     </div>
                 )}
             </div>
-            {data && <p className="font-sans text-body-md text-on-surface-variant">한 달 동안 얻은 XP 순위예요. 이번 달 <b className="text-on-surface">{data.threshold}세트 이상</b> 끝낸 사람 중 XP {data.prizes}등까지 작은 선물을 드려요 🎁 (매달 1일에 새로 시작해요)</p>}
+            {data && <p className="font-sans text-body-md text-on-surface-variant">한 달 동안 얻은 XP 순위예요. 이번 달 <b className="text-on-surface">서로 다른 세트 {data.threshold}개 이상</b> 끝낸 사람 중 XP {data.prizes}등까지 작은 선물을 드려요 🎁 (매달 1일에 새로 시작해요)</p>}
             {error && <p className="font-sans text-body-md text-error">월간 순위를 불러오지 못했어요. 잠시 후 다시 열어 주세요.</p>}
             {!data && !error && <div className="h-24 rounded-xl bg-surface-container animate-pulse" aria-label="불러오는 중" />}
             {data && (
@@ -71,7 +73,7 @@ export function MonthlyRanking({ isAdmin = false }: { isAdmin?: boolean }) {
                                     {isMe && <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-info/20 text-info font-sans text-[11px]">나</span>}
                                     {e.prizeRank && <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-gold/20 text-gold font-sans text-[11px]">🎁 선물</span>}
                                 </span>
-                                <span className={`block font-sans text-code-sm tabular-nums ${e.eligible ? 'text-success' : 'text-on-surface-variant'}`}>{e.eligible ? '✅ 자격 · ' : ''}완료 {e.completions}/{data.threshold}</span>
+                                <span className={`block font-sans text-code-sm tabular-nums ${e.eligible ? 'text-success' : 'text-on-surface-variant'}`}>{e.eligible ? '✅ 자격 · ' : ''}완료 {e.completions}/{data.threshold}세트</span>
                             </span>
                             <span className="w-24 text-right font-sans text-body-md font-bold text-gold tabular-nums">{e.xp} XP</span>
                         </li>
@@ -79,13 +81,8 @@ export function MonthlyRanking({ isAdmin = false }: { isAdmin?: boolean }) {
                     })}
                 </ol>
             )}
-            {data && !data.final && (
-                <p className="rounded-xl bg-info/10 px-4 py-3 font-sans text-body-md text-on-surface">
-                    {data.me.prizeRank ? `지금 ${data.me.prizeRank}등이에요! 이대로면 선물을 받아요 🎁`
-                        : data.me.eligible ? `선물 자격을 채웠어요 ✅ 나는 이번 달 ${data.me.xp} XP예요. XP 를 조금 더 모으면 3등 안에 들 수 있어요!`
-                            : data.me.completions > 0 ? `선물 자격까지 ${data.threshold - data.me.completions}세트 남았어요. 지금 ${data.me.xp} XP예요 💪`
-                                : '이번 달에는 아직 기록이 없어요. 세트 하나로 시작해 볼까요?'}
-                </p>
+            {data && !data.final && monthlyNote(data.me, data.threshold, isAdmin) && (
+                <p className="rounded-xl bg-info/10 px-4 py-3 font-sans text-body-md text-on-surface">{monthlyNote(data.me, data.threshold, isAdmin)}</p>
             )}
         </section>
     )

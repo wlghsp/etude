@@ -57,7 +57,7 @@ export async function fetchLeaderboard(): Promise<MemberProgress[]> {
 
 // 명예의 전당: 칭찬할 만한 사람들만 높은 순서로 온다 (docs/specs/spec_report.md)
 export interface ReportEntry { userId: number; userName: string; value: number; display: string }
-export interface ReportAward { key: string; icon: string; title: string; desc: string; entries: ReportEntry[] }
+export interface ReportAward { key: string; icon: string; title: string; desc: string; entries: ReportEntry[]; empty?: string /* 수상자가 없을 때 안내 */ }
 export interface Report {
   awards: ReportAward[]
   minorAwards: ReportAward[]
@@ -116,6 +116,7 @@ export interface MonthlyEntry { userId: number; userName: string; xp: number; co
 export interface MonthlyLeaderboard {
   month: string; label: string; threshold: number; prizes: number; final: boolean
   current: string // 서버 기준 이번 달
+  prevHasRecords: boolean // 지난달에 기록이 있는지 (없으면 지난달 버튼을 숨긴다)
   entries: MonthlyEntry[]
   winners: MonthlyEntry[] // 상 순위 1~3 전원 (상위 20명 밖이어도)
   me: { xp: number; completions: number; rank: number | null; eligible: boolean; prizeRank: number | null }

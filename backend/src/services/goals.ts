@@ -6,7 +6,7 @@ import { KST_NOW, kst } from './kst.js'
 const DAILY_SETS = 1
 const DAILY_QUESTS = 10
 const DAILY_REVIEWS = 1
-/** 이달의 도전 단계: 10회를 채우면 20회, 그다음 30회가 열린다 (feed-cheers 도 이 값을 쓴다) */
+/** 이달의 도전 단계: 서로 다른 세트 10개를 채우면 20개, 그다음 30개가 열린다 (feed-cheers·월간 순위 자격도 이 값을 쓴다) */
 export const MONTHLY_TIERS = [10, 20, 30] as const
 
 export interface Goal { key: 'sets' | 'quests' | 'review'; title: string; current: number; target: number; done: boolean }
@@ -20,7 +20,7 @@ export interface GoalsInput {
     todayQuests: number // 오늘 완료한 세트의 문제 수 합계
     todayReviews: number // 오늘 다시 끝낸(이미 끝낸 적 있는) 세트 수
     totalCompleted: number // 지금까지의 완료 횟수
-    monthCount: number // 이번 달 완료 횟수 (복습 포함)
+    monthCount: number // 이번 달 끝낸 서로 다른 세트 수 (다시 끝낸 것은 한 번만, 월간 순위 자격과 같은 단위)
     hoursLeft: number // 오늘 남은 시간
     daysLeft: number // 이번 달 남은 일수
     monthLabel: string
@@ -60,7 +60,7 @@ export async function getGoals(userId: number): Promise<Goals> {
           (SELECT COUNT(*) FROM set_completion c WHERE c.user_id = ? AND ${day('c.completed_at')} = ${today}
              AND EXISTS (SELECT 1 FROM set_completion p WHERE p.user_id = c.user_id AND p.quest_set_id = c.quest_set_id AND p.id < c.id)) AS today_reviews,
           (SELECT COUNT(*) FROM set_completion WHERE user_id = ?) AS total_completed,
-          (SELECT COUNT(*) FROM set_completion WHERE user_id = ? AND DATE_FORMAT(${kst('completed_at')}, '%Y-%m') = DATE_FORMAT(${KST_NOW}, '%Y-%m')) AS month_count,
+          (SELECT COUNT(DISTINCT quest_set_id) FROM set_completion WHERE user_id = ? AND DATE_FORMAT(${kst('completed_at')}, '%Y-%m') = DATE_FORMAT(${KST_NOW}, '%Y-%m')) AS month_count,
           TIMESTAMPDIFF(MINUTE, ${KST_NOW}, ${today} + INTERVAL 1 DAY) AS minutes_left,
           DATEDIFF(LAST_DAY(${today}), ${today}) AS days_left,
           MONTH(${today}) AS month`, [userId, userId, userId, userId, userId]) as any[]

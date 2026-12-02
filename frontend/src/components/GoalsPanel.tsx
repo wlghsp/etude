@@ -26,7 +26,7 @@ export function GoalsPanel({ goals }: { goals: Goals }) {
                     <Bar current={month.current} target={month.target} done={month.done} tone="bg-gradient-to-r from-gold to-rose" />
                     <span className={`text-[26px] leading-none ${month.done ? 'fx-pop' : 'opacity-50 grayscale'}`}>{month.done ? '🎁' : '📦'}</span>
                 </div>
-                <p className="mt-1 font-sans text-code-sm text-on-surface-variant">{month.done ? '이번 달 도전을 모두 채웠어요. 정말 멋져요!' : `${month.tier ? `${month.tier}단계까지 ` : ''}${month.target - month.current}번 남았어요${month.tier && month.tiers && month.tier < month.tiers ? '. 채우면 다음 단계가 열려요' : ''} (복습도 세요).`}</p>
+                <p className="mt-1 font-sans text-code-sm text-on-surface-variant">{month.done ? '이번 달 도전을 모두 채웠어요. 정말 멋져요!' : `${month.tier ? `${month.tier}단계까지 ` : ''}${month.target - month.current}세트 남았어요${month.tier && month.tiers && month.tier < month.tiers ? '. 채우면 다음 단계가 열려요' : ''} (같은 세트는 한 번만 세요).`}</p>
             </div>
 
             <div className="border-t border-outline-variant/60 pt-4">

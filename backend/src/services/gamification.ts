@@ -41,10 +41,10 @@ export function levelInfo(xp: number): LevelInfo {
     return { level, title: TITLES[Math.min(level - 1, TITLES.length - 1)]!, xp, into, need, pct: Math.round((into / need) * 100) }
 }
 
-/** 한 사람의 완료 기록(recs, id 오름차순)을 `today` 기준으로 본 상태: XP, 연속 학습일, 얻은 배지, 끝낸 단원·분야, 이번 달 완료 수.
+/** 한 사람의 완료 기록(recs, id 오름차순)을 `today` 기준으로 본 상태: XP, 연속 학습일, 얻은 배지, 끝낸 단원·분야, 이번 달 끝낸 서로 다른 세트 수.
  *  studyDays: 세트 완료 말고도 학습한 날(문제를 하나라도 맞힌 날). 연속 학습일에 함께 센다 (docs/specs/spec_daily_streak.md) */
 export function snapshot(recs: CompletionRec[], sets: SetInfo[], today: string, studyDays: string[] = []) {
-    const monthCount = recs.filter((r) => r.day.slice(0, 7) === today.slice(0, 7)).length
+    const monthCount = new Set(recs.filter((r) => r.day.slice(0, 7) === today.slice(0, 7)).map((r) => r.questSetId)).size // 이번 달 서로 다른 세트 수
     const doneSets = new Set(recs.map((r) => r.questSetId))
     const streak = streakFromDays(new Set([...recs.map((r) => r.day), ...studyDays]), today)
     const counts = new Map<number, number>()

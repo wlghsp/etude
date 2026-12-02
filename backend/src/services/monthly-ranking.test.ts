@@ -21,10 +21,16 @@ describe('monthlyOf', () => {
         expect(monthlyOf(recs, '2026-10')).toMatchObject({ xp: 40, completions: 1 })
     })
 
-    it('XP 가 늘지 않은 완료(다시 끝내기 4번째부터)도 완료 횟수에는 든다', () => {
+    it('완료 수는 그 달에 끝낸 서로 다른 세트 수다: 같은 세트를 다시 끝내면 복습 XP 만 늘고 완료 수는 한 번만 센다 (누적 순위와 같은 단위, 2026-12-02 사용자 결정)', () => {
         const recs = Array.from({ length: 8 }, () => rec(1, '2026-11-02'))
 
-        expect(monthlyOf(recs, '2026-11')).toMatchObject({ xp: 40 + 3 * 8 + 50, completions: 8 }) // 처음 40, 복습 3번 × 8, 하루 3세트 50
+        expect(monthlyOf(recs, '2026-11')).toMatchObject({ xp: 40 + 3 * 8 + 50, completions: 1 }) // 처음 40, 복습 3번 × 8, 하루 3세트 50
+    })
+
+    it('지난달에 끝낸 세트를 이번 달에 다시 끝내면 이번 달 완료 수에 한 번 든다', () => {
+        const recs = [rec(1, '2026-10-31'), rec(1, '2026-11-01'), rec(1, '2026-11-02'), rec(2, '2026-11-03')]
+
+        expect(monthlyOf(recs, '2026-11').completions).toBe(2)
     })
 })
 
@@ -32,12 +38,12 @@ describe('rankMonthly', () => {
     beforeEach(() => { nextId = 1 })
     const members = [{ id: 1, name: '가' }, { id: 2, name: '나' }, { id: 3, name: '다' }, { id: 4, name: '라' }, { id: 5, name: '마' }]
 
-    it(`자격(이달 ${MONTHLY_THRESHOLD}회 이상)을 갖춘 사람 중 XP 1~3등만 상 순위를 받는다. XP 가 더 높은 무자격자는 상 순위에 들지 않는다`, () => {
+    it(`자격(이달 서로 다른 세트 ${MONTHLY_THRESHOLD}개 이상)을 갖춘 사람 중 XP 1~3등만 상 순위를 받는다. XP 가 더 높은 무자격자는 상 순위에 들지 않는다`, () => {
         // 문제 수(qc)로 XP 를 다르게 한다: 처음 끝낸 세트 하나 = qc × 10 XP
         const byUser = new Map<number, TimedRec[]>([
             [1, many(29, '2026-11-10', 100, 20)], // 29회 × 200 = 5800 XP: XP 1등이지만 자격 없음
             [2, many(30, '2026-11-10', 200, 6)], // 1800
-            [3, [...many(28, '2026-11-10', 300, 4), rec(300, '2026-11-11'), rec(300, '2026-11-11')]], // 30회, 1120 + 10 = 1130
+            [3, many(30, '2026-11-10', 300, 3)], // 30세트 × 30 = 900: 자격은 있지만 4등
             [4, many(30, '2026-11-10', 400, 5)], // 1500
             [5, many(30, '2026-11-10', 500, 4)], // 1200
         ])
@@ -47,6 +53,13 @@ describe('rankMonthly', () => {
         expect(list[0]).toMatchObject({ userName: '가', eligible: false, prizeRank: null })
         expect(list.filter((e) => e.prizeRank !== null).map((e) => [e.userName, e.prizeRank])).toEqual([['나', 1], ['라', 2], ['마', 3]])
         expect(list.find((e) => e.userName === '다')).toMatchObject({ completions: 30, eligible: true, prizeRank: null })
+    })
+
+    it('같은 세트를 여러 번 끝내 완료 기록이 30건이어도 서로 다른 세트가 30개 안 되면 자격이 없다', () => {
+        const recs = [...many(29, '2026-11-10', 100), rec(100, '2026-11-12')] // 기록 30건, 서로 다른 세트 29개
+        const [e] = rankMonthly([{ id: 1, name: '가' }], new Map([[1, recs]]), '2026-11')
+
+        expect(e).toMatchObject({ completions: 29, eligible: false, prizeRank: null })
     })
 
     it('XP 가 같으면 그 점수에 먼저 닿은 사람(마지막으로 XP 가 늘어난 완료 시각이 이른 사람)이 앞선다. id 순서가 아니라 실제 시각으로 본다', () => {
@@ -75,11 +88,11 @@ describe('rankMonthly', () => {
         expect(list.map((e) => e.userName)).toEqual(['가', '나'])
     })
 
-    it('이달 XP 가 거의 없어도(이미 XP 를 다 받은 세트만 다시 끝냄) 완료 횟수로 자격을 갖고 상 후보가 된다', () => {
-        const old = rec(1, '2026-10-01')
-        const reruns = Array.from({ length: 5 }, () => rec(1, '2026-10-02')) // 지난달에 다시 끝내기 한도(3번)를 다 씀
-        const thisMonth = Array.from({ length: 30 }, () => rec(1, '2026-11-03'))
-        const list = rankMonthly([{ id: 1, name: '가' }], new Map([[1, [old, ...reruns, ...thisMonth]]]), '2026-11')
+    it('이달 XP 가 거의 없어도(이미 XP 를 다 받은 세트만 다시 끝냄) 서로 다른 세트 수로 자격을 갖고 상 후보가 된다', () => {
+        const sets = Array.from({ length: 30 }, (_, i) => i + 1)
+        const october = sets.flatMap((id) => [rec(id, '2026-10-01'), ...Array.from({ length: 5 }, () => rec(id, '2026-10-02'))]) // 지난달에 다시 끝내기 한도(3번)를 다 씀
+        const thisMonth = sets.map((id) => rec(id, '2026-11-03'))
+        const list = rankMonthly([{ id: 1, name: '가' }], new Map([[1, [...october, ...thisMonth]]]), '2026-11')
 
         expect(list).toEqual([expect.objectContaining({ userName: '가', xp: 50, completions: 30, eligible: true, prizeRank: 1 })]) // 복습 한도는 지난달에 다 썼고, 하루 3세트 50 만
     })
@@ -122,6 +135,31 @@ describe('getMonthlyLeaderboard', () => {
 
         expect(r).toMatchObject({ month: '2026-11', final: true, current: '2026-12' })
         expect(r.entries).toHaveLength(1)
+    })
+
+    it('prevHasRecords: 서버 기준 이번 달의 바로 전 달에 회원 완료가 하나라도 있는지 (없으면 화면이 지난달 버튼을 숨긴다, 공개 전 달처럼)', async () => {
+        const mock = (rows: any[]) => vi.mocked(db.query)
+            .mockResolvedValueOnce([[{ m: '2026-12' }]] as any)
+            .mockResolvedValueOnce([[{ id: 1, name: '가' }]] as any)
+            .mockResolvedValueOnce([rows] as any)
+
+        mock([row(1, 1, 1, '2026-12-01')])
+        expect((await getMonthlyLeaderboard(1)).prevHasRecords).toBe(false)
+        mock([row(1, 1, 1, '2026-10-31'), row(2, 1, 2, '2026-12-01')]) // 두 달 전 기록은 상관없다
+        expect((await getMonthlyLeaderboard(1)).prevHasRecords).toBe(false)
+        mock([row(1, 1, 1, '2026-11-30'), row(2, 1, 2, '2026-12-01')])
+        expect((await getMonthlyLeaderboard(1)).prevHasRecords).toBe(true)
+        mock([row(1, 1, 1, '2026-11-30')])
+        expect((await getMonthlyLeaderboard(1, '2026-11')).prevHasRecords).toBe(true) // 지난달을 볼 때도 이번 달 기준
+    })
+
+    it('1월에는 지난해 12월을 본다', async () => {
+        vi.mocked(db.query)
+            .mockResolvedValueOnce([[{ m: '2027-01' }]] as any)
+            .mockResolvedValueOnce([[{ id: 1, name: '가' }]] as any)
+            .mockResolvedValueOnce([[row(1, 1, 1, '2026-12-31')]] as any)
+
+        expect((await getMonthlyLeaderboard(1)).prevHasRecords).toBe(true)
     })
 
     it('month 형식이 틀리거나 미래 달이면 MonthError 다', async () => {

@@ -4,13 +4,13 @@ import { MONTHLY_TIERS } from './goals.js'
 import { KST_NOW } from './kst.js'
 
 // 월간 종합 순위와 월간 상. docs/specs/spec_monthly_ranking.md
-// 점수는 그 달(한국 시간) XP, 자격은 그 달 완료 횟수(이달의 도전 마지막 단계와 같은 값), 상은 자격자 중 1~3등.
+// 점수는 그 달(한국 시간) XP, 자격은 그 달 끝낸 서로 다른 세트 수(누적 순위와 같은 단위, 2026-12-02 사용자 결정), 상은 자격자 중 1~3등.
 
 export type { CompletionRec }
 /** 완료 기록 + 완료 시각(ms). 동점 판정에 실제 시각을 쓴다 (id 순서는 이전 기록 이관 등으로 시각 순서와 다를 수 있다) */
 export type TimedRec = CompletionRec & { at: number }
 
-/** 상 자격: 그 달 완료 횟수 (이달의 도전 마지막 단계와 같다) */
+/** 상 자격: 그 달 끝낸 서로 다른 세트 수 (값은 이달의 도전 마지막 단계와 같다) */
 export const MONTHLY_THRESHOLD = MONTHLY_TIERS[MONTHLY_TIERS.length - 1]!
 const PRIZES = 3
 const TOP = 20
@@ -18,22 +18,29 @@ const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 
 export class MonthError extends Error {}
 
-/** 그 달('YYYY-MM')의 완료 횟수와, 그 달 완료들이 그 시점에 늘린 XP 의 합. lastGainAt 은 그 달 XP 가 늘어난 완료 시각 중 가장 늦은 것 (그 점수에 닿은 시각, 동점 판정). recs 는 한 사람의 전체 기록 (id 오름차순). */
+/** 'YYYY-MM' 의 한 달 전 */
+const prevMonth = (m: string) => {
+    const [y, mm] = m.split('-').map(Number) as [number, number]
+    return mm === 1 ? `${y - 1}-12` : `${y}-${String(mm - 1).padStart(2, '0')}`
+}
+
+/** 그 달('YYYY-MM')에 끝낸 서로 다른 세트 수(다시 끝낸 것은 한 번만)와, 그 달 완료들이 그 시점에 늘린 XP 의 합. lastGainAt 은 그 달 XP 가 늘어난 완료 시각 중 가장 늦은 것 (그 점수에 닿은 시각, 동점 판정). recs 는 한 사람의 전체 기록 (id 오름차순). */
 export function monthlyOf(recs: TimedRec[], month: string): { xp: number; completions: number; lastGainAt: number } {
-    let xp = 0, completions = 0, lastGainAt = 0
+    let xp = 0, lastGainAt = 0
+    const sets = new Set<number>()
     const gains = xpGains(recs) // 한 번 훑어 완료마다 늘린 XP
     recs.forEach((r, i) => {
         if (!r.day.startsWith(`${month}-`)) return
-        completions++
+        sets.add(r.questSetId)
         const gain = gains[i]!.total
         if (gain > 0) { xp += gain; lastGainAt = Math.max(lastGainAt, r.at) } // id 순서와 시각 순서가 엇갈려도 가장 늦은 시각
     })
-    return { xp, completions, lastGainAt }
+    return { xp, completions: sets.size, lastGainAt }
 }
 
 export interface MonthlyEntry { userId: number; userName: string; xp: number; completions: number; eligible: boolean; prizeRank: number | null }
 
-/** 그 달 완료가 있는 회원을 XP 순으로(같으면 그 점수에 먼저 닿은 사람, 그다음 이름순). 자격은 완료 횟수로만 보고(XP 와 무관), 자격자 중 앞 3명에게 상 순위. */
+/** 그 달 완료가 있는 회원을 XP 순으로(같으면 그 점수에 먼저 닿은 사람, 그다음 이름순). 자격은 서로 다른 세트 수로만 보고(XP 와 무관), 자격자 중 앞 3명에게 상 순위. */
 export function rankMonthly(members: Array<{ id: number; name: string }>, byUser: Map<number, TimedRec[]>, month: string): MonthlyEntry[] {
     const rows = members
         .map((m) => ({ m, ...monthlyOf(byUser.get(m.id) ?? [], month) }))
@@ -50,6 +57,7 @@ export function rankMonthly(members: Array<{ id: number; name: string }>, byUser
 export interface MonthlyLeaderboard {
     month: string; label: string; threshold: number; prizes: number; final: boolean
     current: string // 서버 기준 이번 달 (화면을 연 채 달이 바뀌어도 버튼이 맞는 달을 고르게)
+    prevHasRecords: boolean // current 의 바로 전 달에 회원 완료가 있는지. 없으면(공개 전 달 등) 화면이 지난달 버튼을 숨긴다
     entries: MonthlyEntry[]
     winners: MonthlyEntry[] // 상 순위 1~3 (상위 20명 밖이어도 빠지지 않게 따로 준다)
     me: { xp: number; completions: number; rank: number | null; eligible: boolean; prizeRank: number | null }
@@ -73,13 +81,15 @@ export async function getMonthlyLeaderboard(userId: number, month?: string): Pro
         byUser.set(r.user_id, list)
     }
 
+    const prev = prevMonth(current)
+    const prevHasRecords = [...byUser.values()].some((list) => list.some((r) => r.day.startsWith(`${prev}-`)))
     const all = rankMonthly(members as Array<{ id: number; name: string }>, byUser, target)
     const entries = all.slice(0, TOP)
     const mine = all.find((e) => e.userId === userId)
     const myIndex = entries.findIndex((e) => e.userId === userId)
     const myCompletions = mine?.completions ?? monthlyOf(byUser.get(userId) ?? [], target).completions
     return {
-        month: target, label: `${Number(target.slice(5))}월`, threshold: MONTHLY_THRESHOLD, prizes: PRIZES, final: target < current, current,
+        month: target, label: `${Number(target.slice(5))}월`, threshold: MONTHLY_THRESHOLD, prizes: PRIZES, final: target < current, current, prevHasRecords,
         entries,
         winners: all.filter((e) => e.prizeRank !== null),
         me: { xp: mine?.xp ?? 0, completions: myCompletions, rank: myIndex >= 0 ? myIndex + 1 : null, eligible: mine?.eligible ?? false, prizeRank: mine?.prizeRank ?? null },
