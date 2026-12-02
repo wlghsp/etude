@@ -1,6 +1,8 @@
 # 네트워크 실전 실습(linux-net) 이미지. 컨테이너는 NET_ADMIN 만 더하고 네트워크 없이(none) 띄운다 (docs/specs/spec_linux_net_sandbox.md).
 # 실습 중에는 인터넷이 없으므로 쓰는 도구를 모두 여기서 넣는다.
 FROM ubuntu:22.04
+# 2026-12-02 ports.ubuntu.com 의 jammy-security 목록 크기가 어긋나(미러 동기화 중) 배포가 실패해 arm64 는 KAIST 미러에서 받는다. amd64 는 archive.ubuntu.com 을 써서 바뀌지 않는다.
+RUN sed -i 's#http://ports.ubuntu.com/ubuntu-ports#http://ftp.kaist.ac.kr/ubuntu-ports#g' /etc/apt/sources.list
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     vim less procps iproute2 iptables nftables conntrack tcpdump iputils-ping netcat-openbsd curl iperf3 ethtool perl \
     && rm -rf /var/lib/apt/lists/*
