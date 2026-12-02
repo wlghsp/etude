@@ -31,7 +31,7 @@ describe('buildReport', () => {
             ],
         })
 
-        expect(award(r, 'streak').entries.map((e) => [e.userName, e.value])).toEqual([['가', 3], ['나', 1]])
+        expect(award(r, 'streak').entries.map((e) => [e.userName, e.value])).toEqual([['가', 3]]) // 1일은 3일 기준 미만
     })
 
     it('이번 주 열공상: 최근 7일 완료 수 순서, 상위 3명까지', () => {
@@ -71,7 +71,32 @@ describe('buildReport', () => {
             days: [{ userId: 2, day: '2026-10-30' }, { userId: 2, day: '2026-10-29' }, { userId: 1, day: '2026-10-30' }],
         })
 
-        expect(r.mvp).toMatchObject({ userName: '나', weekCount: 3, streak: 2 })
+        expect(r.mvp).toMatchObject({ userName: '나', weekCount: 3, streak: 0 }) // 동점은 실제 연속(2일)으로 가리고, 3일 미만이라 표시는 0
+    })
+})
+
+describe('buildReport — 최소 기준 (1일·1번 같은 값으로 상을 주지 않는다, 2026-12-02)', () => {
+    it('연속 학습왕은 3일 연속부터 오르고, 없으면 기준 안내를 내려 준다', () => {
+        const r = buildReport({ ...empty, today: '2026-12-02', days: [
+            { userId: 1, day: '2026-11-30' }, { userId: 1, day: '2026-12-01' }, { userId: 1, day: '2026-12-02' },
+            { userId: 2, day: '2026-12-01' }, { userId: 2, day: '2026-12-02' },
+        ] })
+
+        expect(award(r, 'streak').entries.map((e) => e.userName)).toEqual(['가'])
+        const none = buildReport({ ...empty, today: '2026-12-02', days: [{ userId: 2, day: '2026-12-02' }] })
+        expect(award(none, 'streak')).toMatchObject({ entries: [], empty: '3일 연속 학습하면 이름이 올라가요 🔥' })
+    })
+
+    it('복습왕은 2번 이상부터', () => {
+        const r = buildReport({ ...empty, today: '2026-12-02', review: [{ userId: 1, n: 1 }, { userId: 2, n: 2 }] })
+
+        expect(award(r, 'review').entries.map((e) => [e.userName, e.value])).toEqual([['나', 2]])
+    })
+
+    it('MVP 의 연속 학습일은 3일 미만이면 0 으로 내려 화면이 표시하지 않는다', () => {
+        const r = buildReport({ ...empty, today: '2026-12-02', weekCounts: [{ userId: 1, n: 5 }], days: [{ userId: 1, day: '2026-12-02' }] })
+
+        expect(r.mvp).toMatchObject({ userName: '가', weekCount: 5, streak: 0 })
     })
 })
 
@@ -107,18 +132,18 @@ describe('buildReport — 소박한 상', () => {
         expect(names(r, 'weekend')).toEqual([['가', 1]])
     })
 
-    it('끈기상과 응원상', () => {
-        const r = buildReport({ ...empty, today: '2026-10-30', grit: [{ userId: 3, n: 4 }], cheer: [{ userId: 2, n: 9 }, { userId: 1, n: 2 }] })
+    it('끈기상(2문제 이상)과 응원상', () => {
+        const r = buildReport({ ...empty, today: '2026-10-30', grit: [{ userId: 3, n: 4 }, { userId: 1, n: 1 }], cheer: [{ userId: 2, n: 9 }, { userId: 1, n: 2 }] })
 
-        expect(names(r, 'grit')).toEqual([['다', 4]])
+        expect(names(r, 'grit')).toEqual([['다', 4]]) // 1문제는 빠진다
         expect(names(r, 'cheer')).toEqual([['나', 9], ['가', 2]])
     })
 
-    it('분야별 박사: 분야마다 하나씩, 완료 세트가 있는 분야만', () => {
-        const r = buildReport({ ...empty, today: '2026-10-30', fieldSets: [{ userId: 1, category: '리눅스', n: 5 }, { userId: 2, category: 'k8s', n: 2 }, { userId: 3, category: '리눅스', n: 3 }] })
+    it('분야별 박사: 분야마다 하나씩, 그 분야 세트를 3개 이상 끝낸 사람만 (1~2세트로는 박사라 부르기 어렵다, 2026-12-02)', () => {
+        const r = buildReport({ ...empty, today: '2026-10-30', fieldSets: [{ userId: 1, category: '리눅스', n: 5 }, { userId: 2, category: 'k8s', n: 2 }, { userId: 3, category: '리눅스', n: 3 }, { userId: 2, category: '리눅스', n: 2 }] })
 
         expect(names(r, 'field:리눅스')).toEqual([['가', 5], ['다', 3]])
-        expect(names(r, 'field:k8s')).toEqual([['나', 2]])
+        expect(r.minorAwards.some((a) => a.key === 'field:k8s')).toBe(false) // 2세트뿐이라 상이 없다
         expect(r.minorAwards.some((a) => a.key === 'field:도커')).toBe(false)
     })
 
@@ -132,10 +157,18 @@ describe('buildReport — 소박한 상', () => {
         expect(names(r, 'growth')).toEqual([['가', 4], ['다', 1]])
     })
 
-    it('동점은 3명을 넘어도 같이 보여 준다', () => {
-        const r = buildReport({ ...empty, today: '2026-10-30', grit: [{ userId: 1, n: 2 }, { userId: 2, n: 2 }, { userId: 3, n: 2 }, { userId: 4, n: 2 }] })
+    it('한 상에 3줄까지만 보이고, 3등과 동점이라 넘친 사람은 수(more)로만 알린다 (카드 높이를 맞춘다, 2026-12-02)', () => {
+        const r = buildReport({ ...empty, today: '2026-10-30', grit: [{ userId: 1, n: 5 }, { userId: 2, n: 2 }, { userId: 3, n: 2 }, { userId: 4, n: 2 }] })
 
-        expect(names(r, 'grit')).toHaveLength(4)
+        expect(names(r, 'grit')).toEqual([['가', 5], ['나', 2], ['다', 2]])
+        expect(minor(r, 'grit').more).toBe(1) // 라도 2문제로 3등과 같다
+        expect(minor(r, 'cheer')).toBeUndefined()
+    })
+
+    it('넘친 사람이 없으면 more 가 없다', () => {
+        const r = buildReport({ ...empty, today: '2026-10-30', grit: [{ userId: 1, n: 2 }, { userId: 2, n: 3 }] })
+
+        expect(minor(r, 'grit').more).toBeUndefined()
     })
 
     it('값이 있는 상만 내려 준다 (꾸준상만 빈 안내와 함께 남는다)', () => {
@@ -167,7 +200,7 @@ describe('getReport', () => {
     it('회원 기록만 조회해 보고서를 만든다', async () => {
         vi.mocked(db.query)
             .mockResolvedValueOnce([[{ id: 1, name: '가' }]] as any)          // 회원
-            .mockResolvedValueOnce([[{ user_id: 1, d: '2026-10-30' }]] as any) // 완료한 날
+            .mockResolvedValueOnce([[{ user_id: 1, d: '2026-10-28' }, { user_id: 1, d: '2026-10-29' }, { user_id: 1, d: '2026-10-30' }]] as any) // 학습한 날
             .mockResolvedValueOnce([[{ today: '2026-10-30' }]] as any)          // DB 기준 오늘
             .mockResolvedValueOnce([[{ user_id: 1, n: 2 }]] as any)             // 최근 7일
             .mockResolvedValueOnce([[]] as any)                                 // 첫 시도 정답률
@@ -176,20 +209,20 @@ describe('getReport', () => {
             .mockResolvedValueOnce([[{ user_id: 1, n: 1 }]] as any)             // 이전 7일
             .mockResolvedValueOnce([[{ user_id: 1, dawn: 1, owl: 0, weekend: 0 }]] as any) // 시간대
             .mockResolvedValueOnce([[]] as any)                                 // 끈기
-            .mockResolvedValueOnce([[{ user_id: 1, category: '리눅스', n: 2 }]] as any) // 분야별 세트
+            .mockResolvedValueOnce([[{ user_id: 1, category: '리눅스', n: 3 }]] as any) // 분야별 세트
             .mockResolvedValueOnce([[]] as any)                                 // 응원
 
         const r = await getReport()
 
         expect(vi.mocked(db.query).mock.calls[0]![0]).toContain("role = 'member'")
-        expect(award(r, 'streak').entries[0]).toMatchObject({ userName: '가', value: 1 })
+        expect(award(r, 'streak').entries[0]).toMatchObject({ userName: '가', value: 3 })
         expect(r.mvp).toMatchObject({ userName: '가', weekCount: 2 })
         expect(minor(r, 'dawn').entries[0]).toMatchObject({ userName: '가', value: 1 })
         // 시간대 상은 한국 시각으로 센다 (DB 는 UTC 로 기록한다. 오전 9시 KST = 0시 UTC 가 올빼미로 잡히던 문제, 2026-12-01)
         const slotSql = vi.mocked(db.query).mock.calls.map((c) => String(c[0])).find((q) => q.includes('AS owl'))!
         expect(slotSql).toContain('HOUR((completed_at + INTERVAL 9 HOUR)) >= 22')
         expect(slotSql).toContain('DAYOFWEEK((completed_at + INTERVAL 9 HOUR))')
-        expect(minor(r, 'field:리눅스').entries[0]).toMatchObject({ value: 2 })
+        expect(minor(r, 'field:리눅스').entries[0]).toMatchObject({ value: 3 })
     })
 
     it('분야별 박사 상은 공개 세트·공개 분야만 센다 (비공개 분야 이름이 상 이름으로 새지 않게)', async () => {

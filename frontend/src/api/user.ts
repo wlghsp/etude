@@ -57,7 +57,7 @@ export async function fetchLeaderboard(): Promise<MemberProgress[]> {
 
 // 명예의 전당: 칭찬할 만한 사람들만 높은 순서로 온다 (docs/specs/spec_report.md)
 export interface ReportEntry { userId: number; userName: string; value: number; display: string }
-export interface ReportAward { key: string; icon: string; title: string; desc: string; entries: ReportEntry[]; empty?: string /* 수상자가 없을 때 안내 */ }
+export interface ReportAward { key: string; icon: string; title: string; desc: string; entries: ReportEntry[]; empty?: string /* 수상자가 없을 때 안내 */; more?: number /* 소박한 상: 3등 동점으로 넘친 수 */ }
 export interface Report {
   awards: ReportAward[]
   minorAwards: ReportAward[]

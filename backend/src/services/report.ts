@@ -14,6 +14,8 @@ const FIRST_TRY_MIN_ATTEMPTS = 10 // 한 번에 맞힌 비율은 시도가 이�
 export interface ReportEntry { userId: number; userName: string; value: number; display: string }
 /** 꾸준상 최소 학습일 (최근 7일 중) */
 export const STEADY_MIN_DAYS = 3
+/** 연속 학습왕·MVP 연속 표시 최소 일수 */
+export const STREAK_MIN_DAYS = 3
 
 export interface ReportAward {
     key: string // 큰 상: streak | week | firstTry | perfect | review, 소박한 상: steady | dawn | owl | weekend | grit | cheer | growth | field:{분야}
@@ -21,7 +23,8 @@ export interface ReportAward {
     title: string
     desc: string
     entries: ReportEntry[]
-    empty?: string // 있으면 수상자가 없어도 상을 보이고 이 안내를 띄운다 (꾸준상)
+    empty?: string // 수상자가 없을 때 띄울 기준 안내 (소박한 상은 이것이 있어야 수상자 없이도 남는다)
+    more?: number // 소박한 상: 3등과 동점이라 줄에서 넘친 사람 수
 }
 export interface Report {
     awards: ReportAward[]
@@ -58,9 +61,10 @@ export function buildReport(input: ReportInput): Report {
     const streakOf = (id: number) => streakFromDays(daysByUser.get(id) ?? new Set(), input.today)
     const weekOf = new Map(input.weekCounts.map((w) => [w.userId, Number(w.n)]))
 
-    const rank = (items: Array<{ userId: number; value: number; display: string }>, withTies = false): ReportEntry[] => {
+    // min: 이 값 미만은 상을 주지 않는다 (1일·1번 같은 값으로 이름이 줄줄이 오르지 않게, 2026-12-02)
+    const rank = (items: Array<{ userId: number; value: number; display: string }>, withTies = false, min = 1): ReportEntry[] => {
         const sorted = items
-            .filter((i) => isMember(i.userId) && i.value > 0)
+            .filter((i) => isMember(i.userId) && i.value > 0 && i.value >= min)
             .map((i) => ({ userId: i.userId, userName: name.get(i.userId)!, value: i.value, display: i.display }))
             .sort((a, b) => b.value - a.value || a.userName.localeCompare(b.userName))
         const cut = sorted[TOP - 1]
@@ -69,7 +73,7 @@ export function buildReport(input: ReportInput): Report {
 
     const streaks = input.members.map((m) => ({ userId: m.id, value: streakOf(m.id), display: `${streakOf(m.id)}일 연속` }))
     const awards: ReportAward[] = [
-        { key: 'streak', icon: '🔥', title: '연속 학습왕', desc: '지금 가장 오래 연속으로 학습하고 있어요', entries: rank(streaks) },
+        { key: 'streak', icon: '🔥', title: '연속 학습왕', desc: `지금 가장 오래 연속으로 학습하고 있어요 (${STREAK_MIN_DAYS}일 이상)`, entries: rank(streaks, false, STREAK_MIN_DAYS), empty: `${STREAK_MIN_DAYS}일 연속 학습하면 이름이 올라가요 🔥` },
         { key: 'week', icon: '💪', title: '이번 주 열공상', desc: '최근 7일에 세트를 가장 많이 끝냈어요', entries: rank(input.members.map((m) => ({ userId: m.id, value: weekOf.get(m.id) ?? 0, display: `${weekOf.get(m.id) ?? 0}세트` }))) },
         {
             key: 'firstTry', icon: '🎯', title: '정답률 왕', desc: `문제를 한 번에 가장 많이 맞혔어요 (시도 ${FIRST_TRY_MIN_ATTEMPTS}개 이상)`,
@@ -79,18 +83,23 @@ export function buildReport(input: ReportInput): Report {
             })),
         },
         { key: 'perfect', icon: '💯', title: '퍼펙트 달인', desc: '힌트와 풀이 없이 끝낸 세트가 가장 많아요', entries: rank(input.perfect.map((p) => ({ userId: p.userId, value: Number(p.n), display: `${Number(p.n)}번` }))) },
-        { key: 'review', icon: '🔁', title: '복습왕', desc: '같은 세트를 다시 끝낸 횟수가 가장 많아요', entries: rank(input.review.map((r) => ({ userId: r.userId, value: Number(r.n), display: `${Number(r.n)}번` }))) },
+        { key: 'review', icon: '🔁', title: '복습왕', desc: '같은 세트를 다시 끝낸 횟수가 가장 많아요 (2번 이상)', entries: rank(input.review.map((r) => ({ userId: r.userId, value: Number(r.n), display: `${Number(r.n)}번` })), false, 2), empty: '같은 세트를 2번 이상 다시 끝내면 이름이 올라가요 🔁' },
     ]
 
-    const mvp = input.members
+    const top = input.members
         .map((m) => ({ userId: m.id, userName: m.name, weekCount: weekOf.get(m.id) ?? 0, streak: streakOf(m.id) }))
         .filter((m) => m.weekCount > 0)
-        .sort((a, b) => b.weekCount - a.weekCount || b.streak - a.streak || a.userName.localeCompare(b.userName))[0] ?? null
+        .sort((a, b) => b.weekCount - a.weekCount || b.streak - a.streak || a.userName.localeCompare(b.userName))[0]
+    // 동점 판정은 실제 연속 학습일로 하고, 짧은 연속은 화면에 보이지 않게 0 으로 내린다
+    const mvp = top ? { ...top, streak: top.streak >= STREAK_MIN_DAYS ? top.streak : 0 } : null
 
-    // 소박한 상: 값이 있는 사람만, 한 상에 3명까지 (동점은 같이)
+    // 소박한 상: 기준을 넘은 사람만, 한 상에 3줄까지 (넘친 동점은 more)
     const weekStart = toDay(toUtc(input.today) - 6 * DAY_MS)
-    const minor = (key: string, icon: string, title: string, desc: string, items: Array<{ userId: number; value: number }>, unit: string): ReportAward =>
-        ({ key, icon, title, desc, entries: rank(items.map((i) => ({ ...i, display: `${i.value}${unit}` })), true) })
+    // 화면 카드 높이를 맞추려고 3줄까지만 내리고, 3등과 동점이라 넘친 사람은 수(more)로만 알린다 (2026-12-02)
+    const minor = (key: string, icon: string, title: string, desc: string, items: Array<{ userId: number; value: number }>, unit: string, min = 1): ReportAward => {
+        const all = rank(items.map((i) => ({ ...i, display: `${i.value}${unit}` })), true, min)
+        return { key, icon, title, desc, entries: all.slice(0, TOP), ...(all.length > TOP ? { more: all.length - TOP } : {}) }
+    }
     const prevOf = new Map(input.prevWeekCounts.map((w) => [w.userId, Number(w.n)]))
     const slot = (pick: (t: ReportInput['timeSlots'][number]) => number) => input.timeSlots.map((t) => ({ userId: t.userId, value: Number(pick(t)) }))
     const categories = [...new Set(input.fieldSets.map((f) => f.category))]
@@ -103,8 +112,8 @@ export function buildReport(input: ReportInput): Report {
         minor('dawn', '🌅', '새벽형', '아침 5~8시에 세트를 끝낸 횟수가 가장 많아요', slot((t) => t.dawn), '번'),
         minor('owl', '🦉', '올빼미', '밤 10시~새벽 4시에 세트를 끝낸 횟수가 가장 많아요', slot((t) => t.owl), '번'),
         minor('weekend', '🏖️', '주말 열공', '주말에 세트를 가장 많이 끝냈어요', slot((t) => t.weekend), '번'),
-        minor('grit', '🧗', '끈기상', '3번 넘게 틀리고도 끝까지 푼 문제가 가장 많아요', input.grit.map((g) => ({ userId: g.userId, value: Number(g.n) })), '문제'),
-        ...categories.map((c) => minor(`field:${c}`, FIELD_ICON[c] ?? '📚', `${c} 박사`, `${c} 세트를 가장 많이 끝냈어요`, input.fieldSets.filter((f) => f.category === c).map((f) => ({ userId: f.userId, value: Number(f.n) })), '세트')),
+        minor('grit', '🧗', '끈기상', '3번 넘게 틀리고도 끝까지 푼 문제가 가장 많아요', input.grit.map((g) => ({ userId: g.userId, value: Number(g.n) })), '문제', 2),
+        ...categories.map((c) => minor(`field:${c}`, FIELD_ICON[c] ?? '📚', `${c} 박사`, `${c} 세트를 가장 많이 끝냈어요 (3세트 이상)`, input.fieldSets.filter((f) => f.category === c).map((f) => ({ userId: f.userId, value: Number(f.n) })), '세트', 3)),
         minor('cheer', '📣', '응원상', '댓글과 좋아요로 동료를 가장 많이 응원했어요', input.cheer.map((c) => ({ userId: c.userId, value: Number(c.n) })), '번'),
         minor('growth', '🌿', '성장상', '지난주보다 더 많은 세트를 끝냈어요', input.members.map((m) => ({ userId: m.id, value: (weekOf.get(m.id) ?? 0) - (prevOf.get(m.id) ?? 0) })), '세트 늘었어요'),
     ].filter((a) => a.entries.length > 0 || a.empty)
