@@ -1,4 +1,4 @@
--- 세트 재배치 (scripts/content-gen/reorder_gap_sets.py). 이번 변경: 네트워크 실전 실습 840~844 를 단원 85·68·43 뒤쪽에, 첫걸음 퀴즈 845 를 네트워크 맨 앞에(분야 첫 순서 90 은 그대로). docs/specs/spec_linux_net_sandbox.md
+-- 세트 재배치 (scripts/content-gen/reorder_gap_sets.py). 이번 변경: 네트워크 실전 실습 840~844 를 단원 85·68·43 뒤쪽에, 첫걸음 퀴즈 845 를 네트워크 맨 앞에(분야 첫 순서 90 은 그대로). 시스템 설계 830~834 의 순서(…zzzz_gap_reorder_system_design_2.sql)와 같은 값을 쓴다. docs/specs/spec_linux_net_sandbox.md
 -- 분야별 display_order 를 단원 순서 → 단원 안 순서대로 다시 매기고, UNIT_MOVE 에 있는 세트의 단원을 옮긴다. 기존 재배치 파일보다 이름순으로 뒤에 오게 이름을 정한다.
 -- 세트 id 는 그대로라 완료 기록은 영향이 없다. 같은 SQL 을 다시 실행해도 결과가 같다.
 UPDATE quest_set SET unit_id = 1 WHERE id = 1;
@@ -828,6 +828,11 @@ UPDATE quest_set SET unit_id = 47 WHERE id = 826;
 UPDATE quest_set SET unit_id = 76 WHERE id = 827;
 UPDATE quest_set SET unit_id = 77 WHERE id = 828;
 UPDATE quest_set SET unit_id = 78 WHERE id = 829;
+UPDATE quest_set SET unit_id = 78 WHERE id = 830;
+UPDATE quest_set SET unit_id = 79 WHERE id = 831;
+UPDATE quest_set SET unit_id = 81 WHERE id = 832;
+UPDATE quest_set SET unit_id = 75 WHERE id = 833;
+UPDATE quest_set SET unit_id = 78 WHERE id = 834;
 UPDATE quest_set SET unit_id = 85 WHERE id = 840;
 UPDATE quest_set SET unit_id = 85 WHERE id = 841;
 UPDATE quest_set SET unit_id = 68 WHERE id = 842;
@@ -1652,18 +1657,23 @@ UPDATE quest_set SET display_order = 729 WHERE id = 392;
 UPDATE quest_set SET display_order = 730 WHERE id = 619;
 UPDATE quest_set SET display_order = 800 WHERE id = 774;
 UPDATE quest_set SET display_order = 801 WHERE id = 775;
-UPDATE quest_set SET display_order = 802 WHERE id = 776;
-UPDATE quest_set SET display_order = 803 WHERE id = 777;
-UPDATE quest_set SET display_order = 804 WHERE id = 827;
-UPDATE quest_set SET display_order = 805 WHERE id = 778;
-UPDATE quest_set SET display_order = 806 WHERE id = 779;
-UPDATE quest_set SET display_order = 807 WHERE id = 780;
-UPDATE quest_set SET display_order = 808 WHERE id = 828;
-UPDATE quest_set SET display_order = 809 WHERE id = 781;
-UPDATE quest_set SET display_order = 810 WHERE id = 785;
-UPDATE quest_set SET display_order = 811 WHERE id = 829;
-UPDATE quest_set SET display_order = 812 WHERE id = 786;
-UPDATE quest_set SET display_order = 813 WHERE id = 787;
-UPDATE quest_set SET display_order = 814 WHERE id = 788;
-UPDATE quest_set SET display_order = 815 WHERE id = 789;
-UPDATE quest_set SET display_order = 816 WHERE id = 790;
+UPDATE quest_set SET display_order = 802 WHERE id = 833;
+UPDATE quest_set SET display_order = 803 WHERE id = 776;
+UPDATE quest_set SET display_order = 804 WHERE id = 777;
+UPDATE quest_set SET display_order = 805 WHERE id = 827;
+UPDATE quest_set SET display_order = 806 WHERE id = 778;
+UPDATE quest_set SET display_order = 807 WHERE id = 779;
+UPDATE quest_set SET display_order = 808 WHERE id = 780;
+UPDATE quest_set SET display_order = 809 WHERE id = 828;
+UPDATE quest_set SET display_order = 810 WHERE id = 781;
+UPDATE quest_set SET display_order = 811 WHERE id = 785;
+UPDATE quest_set SET display_order = 812 WHERE id = 830;
+UPDATE quest_set SET display_order = 813 WHERE id = 829;
+UPDATE quest_set SET display_order = 814 WHERE id = 834;
+UPDATE quest_set SET display_order = 815 WHERE id = 786;
+UPDATE quest_set SET display_order = 816 WHERE id = 831;
+UPDATE quest_set SET display_order = 817 WHERE id = 787;
+UPDATE quest_set SET display_order = 818 WHERE id = 788;
+UPDATE quest_set SET display_order = 819 WHERE id = 789;
+UPDATE quest_set SET display_order = 820 WHERE id = 832;
+UPDATE quest_set SET display_order = 821 WHERE id = 790;

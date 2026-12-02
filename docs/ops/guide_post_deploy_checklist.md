@@ -28,6 +28,7 @@ docker images | grep etude
 | `docker`, `docker-persistent` | `docker:dind` | `docker pull` (setup.sh에 포함) |
 | `k8s`, `k8s-isolated` | `etude-k8s` | 배포 워크플로가 빌드 (`Dockerfile.k8s`, 안 바뀌었으면 캐시라 몇 초) |
 | `linux-systemd` | `etude-linux-systemd` | 배포 워크플로가 빌드 (`Dockerfile.linux-systemd`, Rocky 9 ubi-init 위에 logrotate·rsyslog) |
+| `linux-net` | `etude-linux-net` | 배포 워크플로가 빌드 (`Dockerfile.linux-net`, 네트워크 도구). 첫 배포 뒤 아래 "linux-net 커널 모듈 확인" 을 한 번 한다 |
 
 목록에 없는 게 있으면:
 
@@ -112,3 +113,19 @@ sysctl fs.inotify.max_user_instances fs.inotify.max_user_watches   # 1024, 52428
 ```
 
 128(기본값)이면 systemd 실습 컨테이너·k3s 가 root 의 한도를 다 써서 systemd 실습이 "Too many open files" 로 시작하지 못한다. `infra/scripts/setup.sh` 가 `/etc/sysctl.d/99-etude-inotify.conf` 로 설정한다 (2026-11-23 운영에서 root 가 128 을 다 쓴 것을 발견해 추가).
+
+## 7. linux-net 커널 모듈 확인 (linux-net 첫 배포 뒤 한 번, 커널을 바꾼 뒤에도)
+
+`linux-net` 실습은 호스트 커널의 nf_tables·conntrack·tc(netem·prio·u32)·veth 모듈을 쓴다. 모듈이 없으면 실습이 조용히 실패하므로 운영 서버에서 한 번 확인한다 (명세: `docs/specs/spec_linux_net_sandbox.md`).
+
+```bash
+docker run --rm --cap-add NET_ADMIN --network none etude-linux-net sh -c '
+  iptables -t nat -A OUTPUT -d 10.50.0.2 -j DNAT --to-destination 10.50.0.3 && echo "nat OK"
+  nft list ruleset >/dev/null && echo "nft OK"
+  tc qdisc add dev lo root handle 1: prio && tc qdisc add dev lo parent 1:3 handle 30: netem delay 10ms &&
+  tc filter add dev lo parent 1:0 protocol ip u32 match ip dst 10.50.0.1/32 flowid 1:3 && echo "tc OK"
+  conntrack -L >/dev/null 2>&1; echo "conntrack rc=$?"
+  ip link add t0 type veth peer name t1 && echo "veth OK"'
+```
+
+`nat OK`·`nft OK`·`tc OK`·`veth OK` 가 모두 나오고 `conntrack rc=0` 이면 된다. 하나라도 빠지면 840~844 세트를 비공개로 두고 원인을 본다.

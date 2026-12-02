@@ -46,9 +46,9 @@ b.nt('conntrack 으로 번역된 실제 목적지 찾기', '앞 문제의 DNAT �
 # 4
 b.nt('nat 카운터는 무엇을 셀까', '앞의 DNAT 규칙으로 방금 앱이 짧은 연결 몇 번을 맺었다가 끊었습니다. `iptables -t nat -L OUTPUT -n -v` 로 DNAT 규칙의 **`pkts` 값**을 읽어 `/tmp/pkts.txt` 에 숫자만 저장하세요. 그리고 연결 하나가 패킷을 여러 개 주고받았는데도 이 값이 왜 이만큼인지 생각해 보세요.',
      '`pkts` 열이 맨 앞에 있습니다. 규칙이 하나뿐이니 그 줄의 첫 값입니다.',
-     "iptables -t nat -L OUTPUT -n -v\niptables -t nat -L OUTPUT -n -v | awk '/DNAT/ {print $1}' > /tmp/pkts.txt\ncat /tmp/pkts.txt\n\n# nat 표는 연결의 첫 패킷만 본다(나머지는 conntrack 이 기억한 번역을 쓴다). 그래서 nat 카운터는 사실상 연결 수다. 패킷 수를 보려면 filter 표나 conntrack 의 카운터를 본다",
+     "iptables -t nat -L OUTPUT -n -v\niptables -t nat -L OUTPUT -n -v | awk '/DNAT/ {print $1}' > /tmp/pkts.txt\ncat /tmp/pkts.txt\n\n# nat 표는 연결의 첫 패킷만 본다(나머지는 conntrack 이 기억한 번역을 쓴다). 그래서 nat 카운터는 사실상 연결 수다. 패킷 수를 보려면 filter 표의 카운터를 본다(conntrack 의 패킷 수는 net.netfilter.nf_conntrack_acct 를 켜야 보인다)",
      ADDR + '; ' + SRV('10.50.0.3', 6432, 'pgbouncer') + ' sleep 0.5; ' + DNAT + '; for i in 1 2 3 4 5; do ' + ASK('10.50.0.2', 5432) + ' >/dev/null; done',
-     [chk('저장한 값이 맞다', "[ \"$(tr -d ' \\n' < /tmp/pkts.txt 2>/dev/null)\" = 5 ]")])
+     [chk('저장한 값이 지금의 pkts 값이다', "d=$(iptables -t nat -L OUTPUT -n -v | awk '/DNAT/ {print $1; exit}'); [ -n \"$d\" ] && [ \"$d\" -ge 5 ] && [ \"$(tr -d ' \\n' < /tmp/pkts.txt 2>/dev/null)\" = \"$d\" ]")])
 # 5
 b.choice('들어오는 포트포워딩은 어느 체인에', '바깥에서 이 서버의 `203.0.113.10:443` 으로 들어오는 연결을 안쪽 서버 `10.0.0.5:8443` 으로 보내려고 합니다. DNAT 규칙을 걸 곳으로 알맞은 것은?', '목적지를 바꾸는 일은 경로를 정하기 전에 해야 합니다.',
          ['nat 표의 PREROUTING', 'nat 표의 POSTROUTING', 'filter 표의 INPUT', 'nat 표의 OUTPUT'], 0,
