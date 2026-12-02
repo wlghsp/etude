@@ -1,0 +1,10 @@
+{
+  "setId": 844,
+  "answers": {
+    "1": "iptables -L INPUT -n -v --line-numbers\nnc -zv -w 2 -s 10.50.0.9 10.50.0.1 80     # timed out\niptables -I INPUT 1 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\nnc -zv -w 2 -s 10.50.0.9 10.50.0.1 80\n\n# 80 규칙 카운터는 SYN 으로 오르지만, 서버의 SYN-ACK 응답이 INPUT 의 기본 정책 DROP 에 버려진다. ESTABLISHED 규칙을 맨 앞에 넣으면 응답이 들어온다",
+    "2": "iptables -t nat -S OUTPUT\nss -ltn | grep 10.50.0.3\niptables -t nat -R OUTPUT 1 -d 10.50.0.2 -p tcp --dport 5432 -j DNAT --to-destination 10.50.0.3:6432\nnc -w 2 10.50.0.2 5432 </dev/null\n\n# 6543 과 6432 처럼 숫자를 뒤바꾼 오타가 흔하다. DNAT 대상 포트에서 듣는 프로그램이 없으면 앱은 refused 를 받는다",
+    "3": "ping -c 3 -i 0.2 10.50.0.1 | tail -1\ntc qdisc show dev lo\ntc qdisc del dev lo root\nping -c 3 -i 0.2 10.50.0.1 | tail -1\n\n# 시험용 netem 이 lo 에 남아 있었다. tc 설정은 재부팅 전까지 남으므로, 시험이 끝나면 지우고 확인하는 것까지가 시험이다",
+    "4": "ip route get 8.8.8.8 from 10.60.0.1     # No route to host\nip rule\nip route show table 100                 # unreachable default\nip route replace default via 198.51.100.254 table 100\nip route get 8.8.8.8 from 10.60.0.1\n\n# 점검 때 막아 둔 unreachable 경로가 표 100 에 남아 있었다. 표가 비어 있으면 main 으로 넘어가지만, unreachable 은 '여기서 끝'이라 오류가 난다",
+    "5": "iptables -S\nnft list ruleset\nnft delete table inet legacy\nnc -zv -w 2 -s 10.50.0.9 10.50.0.1 80\n\n# 예전 도구가 만든 nft 표가 남아 있었다. 이 서버의 iptables 도 nft 위에서 돌아 nft list ruleset 에 table ip filter 로 함께 보인다. 그래서 nft flush ruleset 을 하면 3306 차단까지 사라진다. 표 하나나 규칙 하나(nft -a 로 handle 을 보고 delete rule)만 지운다"
+  }
+}

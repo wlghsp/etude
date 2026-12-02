@@ -1,0 +1,11 @@
+{
+  "setId": 840,
+  "answers": {
+    "1": "iptables -L INPUT -n --line-numbers\niptables -D INPUT 3\niptables -S INPUT\n\n# 번호로 지우면 규칙 내용을 그대로 다시 적지 않아도 된다. 지운 뒤에는 아래 규칙의 번호가 하나씩 당겨지므로, 여러 개를 지울 때는 큰 번호부터 지우거나 매번 다시 본다",
+    "2": "iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT\niptables -A INPUT -d 10.50.0.1 -p tcp -m multiport --dports 22,80 -j ACCEPT\niptables -P INPUT DROP\niptables -S INPUT\nnc -z -w 2 -s 10.50.0.9 10.50.0.1 80 && echo 80 ok\n\n# 응답(SYN-ACK)도 INPUT 을 지나므로 ESTABLISHED 규칙이 없으면 허용한 포트도 접속이 안 된다. 원격 서버에서는 ssh 허용과 ESTABLISHED 를 먼저 넣고 정책을 마지막에 바꾼다(순서를 바꾸면 내 접속이 끊긴다)",
+    "3": "iptables -L INPUT -n --line-numbers\niptables -D INPUT 2\niptables -I INPUT 1 -s 10.50.0.9 -d 10.50.0.1 -p tcp --dport 3306 -j DROP\niptables -L INPUT -n --line-numbers\n\n# 넓게 여는 ACCEPT 가 먼저 맞아서 뒤의 DROP 까지 오지 않았다. 좁은 예외(특정 출발지 차단)를 넓은 규칙보다 앞에 둔다",
+    "4": "nc -zv -w 3 -s 10.50.0.9 10.50.0.1 8080   # 3초 멈춘 뒤 timed out\niptables -R INPUT 1 -d 10.50.0.1 -p tcp --dport 8080 -j REJECT --reject-with tcp-reset\nnc -zv -w 3 -s 10.50.0.9 10.50.0.1 8080   # 곧바로 Connection refused\n\n# DROP 은 아무 응답도 없어 상대가 재전송하며 기다린다(외부 스캔에는 정보를 덜 준다). 사내 클라이언트가 빨리 실패해야 하면 REJECT 가 낫다",
+    "5": "iptables -S INPUT                       # -P INPUT DROP 만 남았다\ncat /etc/iptables/rules.v4\niptables-restore < /etc/iptables/rules.v4\niptables -S INPUT\n\n# -F 는 규칙만 지우고 기본 정책은 남긴다. 정책이 DROP 인 원격 서버에서 -F 를 하면 ssh 도 끊긴다. 바꾸기 전에 iptables-save 로 저장해 두는 습관이 되살리는 길이다",
+    "6": "nft add table inet lab\nnft add chain inet lab input '{ type filter hook input priority 0; policy accept; }'\nnft add rule inet lab input ip daddr 10.50.0.1 tcp dport 3306 drop\nnft list table inet lab\n\n# nft 는 표·체인을 직접 만든다(iptables 처럼 미리 있는 체인이 없다). 이 서버의 iptables 도 nft 위에서 돌아서 nft list ruleset 에 함께 보인다"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "setId": 841,
+  "answers": {
+    "1": "iptables -t nat -A OUTPUT -d 10.50.0.1 -p tcp --dport 80 -j REDIRECT --to-ports 8080\nnc -w 2 10.50.0.1 80 </dev/null\niptables -t nat -L OUTPUT -n -v\n\n# REDIRECT 는 DNAT 의 특수한 경우로, 목적지 주소를 이 서버 자신으로 바꾼다. 바깥 손님의 80 을 돌릴 때는 같은 규칙을 PREROUTING 에 건다",
+    "2": "iptables -t nat -A OUTPUT -d 10.50.0.2 -p tcp --dport 5432 -j DNAT --to-destination 10.50.0.3:6432\nnc -w 2 10.50.0.2 5432 </dev/null\n\n# DNAT 는 연결의 첫 패킷에서 목적지를 바꾸고, 같은 연결의 나머지 패킷과 응답은 conntrack 이 기억한 대로 자동으로 바꾼다",
+    "3": "conntrack -L -p tcp --orig-dst 10.50.0.2 --state ESTABLISHED\necho 10.50.0.3:6432 > /tmp/real.txt\n\n# 한 줄에 원래 방향(dst=10.50.0.2 dport=5432)과 응답 방향(src=10.50.0.3 sport=6432)이 함께 있다. NAT 뒤의 연결이 실제로 어디로 갔는지는 ss 가 아니라 conntrack 에서 본다",
+    "4": "iptables -t nat -L OUTPUT -n -v\niptables -t nat -L OUTPUT -n -v | awk '/DNAT/ {print $1}' > /tmp/pkts.txt\ncat /tmp/pkts.txt\n\n# nat 표는 연결의 첫 패킷만 본다(나머지는 conntrack 이 기억한 번역을 쓴다). 그래서 nat 카운터는 사실상 연결 수다. 패킷 수를 보려면 filter 표나 conntrack 의 카운터를 본다"
+  }
+}
