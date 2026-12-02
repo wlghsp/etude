@@ -1,0 +1,8 @@
+{
+  "setId": 877,
+  "answers": {
+    "1": "sed -i 's#^tail .*#awk -F, -v t=\"$1\" '\"'\"'NR > 1 \\&\\& $1 == t'\"'\"' $D/orders.csv#' /srv/lab/m1/rows.sh\n/srv/lab/m1/list.sh acme; /srv/lab/m1/total.sh acme; /srv/lab/m1/total.sh beta\n\n# 고객사 조건을 화면마다 넣으면 언젠가 하나가 빠진다. 모든 조회가 지나는 한 곳(공통 층, DB 의 행 수준 보안)에서 거르면 새 화면도 자동으로 걸러진다",
+    "2": "sed -i '/^awk -F,/i own=$(awk -v k=\"$1\" '\"'\"'$1 == k {print $2}'\"'\"' $D/tokens.txt); [ \"$own\" = \"$2\" ] || { echo \"403 다른 고객사입니다\"; exit 1; }' /srv/lab/m2/api.sh\n/srv/lab/m2/api.sh tok-acme acme; /srv/lab/m2/api.sh tok-acme beta\n\n# 사용자가 바꿀 수 있는 값(주소, 쿼리, 본문)으로 고객사를 정하지 않는다. 서버가 확인한 토큰의 소속과 맞는지 보고, 아니면 거절한다",
+    "3": "sed -i '/^for t in/,$d' /srv/lab/m3/worker.sh\necho 'while :; do n=0; for t in $($R smembers tenants | sort); do j=$($R lpop \"q:$t\"); [ -n \"$j\" ] && { echo \"$t $j\" >> $D/done.log; n=1; }; done; [ $n = 0 ] && break; done' >> /srv/lab/m3/worker.sh\nfor i in 1 2 3 4 5 6; do /srv/lab/m3/enqueue.sh big j$i; done; /srv/lab/m3/enqueue.sh small s1; /srv/lab/m3/worker.sh; cat /srv/lab/m3/done.log\n\n# 고객사별 큐를 돌아가며 꺼내면 큰 고객사가 작업을 아무리 많이 넣어도 작은 고객사는 한 바퀴만 기다린다. 실제로는 요금제에 따라 한 바퀴에 꺼내는 수(가중치)를 다르게 주기도 한다"
+  }
+}
