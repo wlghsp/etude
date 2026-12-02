@@ -1,0 +1,8 @@
+{
+  "setId": 865,
+  "answers": {
+    "1": "sed -i '/^echo \"200/i n=$($R incr \"rl:$1\"); [ \"$n\" = 1 ] \\&\\& $R expire \"rl:$1\" 5 >/dev/null; [ \"$n\" -gt 5 ] \\&\\& { echo \"429 too many requests\"; exit 1; }' /srv/lab/l1/api.sh\nfor i in $(seq 1 8); do /srv/lab/l1/api.sh mina; done\n\n# 사용자마다 따로 세니 한 사람이 몰아 불러도 다른 사람은 그대로 쓴다. 이 방식(고정 창)은 창이 바뀌는 순간 앞뒤로 몰아 부르면 짧은 시간에 한도의 두 배까지 지나갈 수 있다",
+    "2": "sed -i '/^sleep 1/i n=$($R incr inflight); [ \"$n\" -gt 3 ] \\&\\& { $R decr inflight >/dev/null; echo \"503 busy\"; exit 1; }' /srv/lab/l2/report.sh\nsed -i '/^echo \"200/i $R decr inflight >/dev/null' /srv/lab/l2/report.sh\nfor i in $(seq 1 6); do /srv/lab/l2/report.sh u$i & done; wait\n\n# 초당 몇 번이 아니라 '지금 몇 개 처리 중인가' 를 센다. 요청 하나가 오래 걸리면 초당 한도로는 처리자가 바닥나는 것을 막지 못한다. 실제로는 처리 중 죽어도 자리가 돌아오게 만료나 정리 장치를 함께 둔다",
+    "3": "sed -i '/^if \\[/i [ \"$($R get \"fail:$1\")\" -ge 5 ] 2>/dev/null \\&\\& { echo \"423 잠긴 계정\"; exit 1; }' /srv/lab/l3/login.sh\nsed -i 's#^  echo \"401#  $R incr \"fail:$1\" >/dev/null; $R expire \"fail:$1\" 600 >/dev/null; echo \"401#' /srv/lab/l3/login.sh\nfor i in $(seq 1 7); do /srv/lab/l3/login.sh mina x$i; done; /srv/lab/l3/login.sh mina open-sesame\n\n# 계정마다 실패만 세어 잠그면 비밀번호 맞히기가 사실상 막힌다. 다만 남이 일부러 틀려서 내 계정을 잠글 수 있어, 실제로는 IP 기준 한도와 추가 확인(보안 문자 등)을 함께 쓴다"
+  }
+}
