@@ -7,6 +7,21 @@ import { ETUDE_BANNER } from '../banner'
 import { LoadingScreen } from './LoadingScreen'
 import { elapsedLabel } from '../waitHint'
 import { currentTheme, subscribeTheme, xtermTheme } from '../theme'
+import { withCtrl, arrowKey, type Arrow } from '../terminalKeys'
+
+// 휴대폰 보조 키 줄 (화면 키보드에 없거나 찾기 어려운 키)
+type HelperKey = 'esc' | 'tab' | 'ctrl' | Arrow | '|' | '~'
+const HELPER_KEYS: { key: HelperKey; label: string; title: string }[] = [
+    { key: 'esc', label: 'Esc', title: 'Esc' },
+    { key: 'tab', label: 'Tab', title: 'Tab (자동 완성)' },
+    { key: 'ctrl', label: 'Ctrl', title: 'Ctrl: 누른 뒤 글자 하나 (예: C 를 치면 Ctrl+C)' },
+    { key: 'left', label: '←', title: '왼쪽' },
+    { key: 'up', label: '↑', title: '위 (이전 명령)' },
+    { key: 'down', label: '↓', title: '아래 (다음 명령)' },
+    { key: 'right', label: '→', title: '오른쪽' },
+    { key: '|', label: '|', title: '파이프 |' },
+    { key: '~', label: '~', title: '홈 디렉터리 ~' },
+]
 
 export type TerminalStatus = 'connecting' | 'connected' | 'ended'
 
@@ -33,6 +48,11 @@ export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, o
     // 연결 effect는 한 번만 실행되므로, 글꼴 크기 변경은 ref로 살아 있는 터미널에 전달한다
     const termRef = useRef<XTerm | null>(null)
     const resizeRef = useRef<() => void>(() => {})
+    const sendRef = useRef<(data: string) => void>(() => {}) // 보조 키 줄이 서버로 보낸다
+    // 휴대폰 보조 키의 Ctrl: 켜 두면 다음에 친 한 글자를 Ctrl+글자로 보내고 꺼진다
+    const [ctrlOn, setCtrlOn] = useState(false)
+    const ctrlRef = useRef(false)
+    const setCtrl = (on: boolean) => { ctrlRef.current = on; setCtrlOn(on) }
     const initialFontSize = useRef(fontSize)
     const theme = useSyncExternalStore(subscribeTheme, currentTheme)
     const initialTheme = useRef(theme)
@@ -114,6 +134,7 @@ export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, o
                 if (cancelled) return
                 setLoading(false)
                 setFailed(true)
+                setCtrl(false)
                 onStatus('ended')
                 term.write('\r\n\x1b[33m연결이 끊겼어요. 아래 "다시 연결" 을 누르면 실습 환경을 새로 준비해요.\x1b[0m\r\n')
             }
@@ -129,8 +150,18 @@ export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, o
                 term.write('\r\n\x1b[33m터미널을 준비하지 못했어요. 아래 "다시 연결" 을 눌러 보세요. 계속 안 되면 다시 로그인해 주세요.\x1b[0m\r\n')
             })
 
-        term.onData((data) => {
+        const send = (data: string) => {
             if (ws && ws.readyState === WebSocket.OPEN) ws.send(data)
+        }
+        sendRef.current = send
+
+        term.onData((data) => {
+            // xterm 이 스스로 보내는 응답(포커스 보고 \x1b[I 등)은 Ctrl 을 쓰지 않고 그대로 보낸다
+            if (ctrlRef.current && !data.startsWith('\x1b')) {
+                setCtrl(false)
+                data = withCtrl(data)
+            }
+            send(data)
         })
 
         // 클립보드 접근은 보안 컨텍스트(https, localhost)에서만 되고 권한이 막힐 수 있어 실패해도 터미널은 계속 쓴다
@@ -165,6 +196,7 @@ export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, o
         return () => {
             termRef.current = null
             resizeRef.current = () => {}
+            sendRef.current = () => {}
             cancelled = true
             ws?.close()
             term.dispose()
@@ -172,7 +204,21 @@ export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, o
         }
     }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+    // 보조 키: Ctrl 이 켜져 있었으면 끈다 (Ctrl+방향키 같은 조합은 다루지 않는다)
+    const pressKey = (key: HelperKey) => {
+        if (key === 'ctrl') {
+            // 켜면 화면 키보드를 띄워 바로 글자를 칠 수 있게 터미널에 초점을 준다
+            setCtrl(!ctrlRef.current)
+            termRef.current?.focus()
+            return
+        }
+        setCtrl(false)
+        const appCursor = termRef.current?.modes.applicationCursorKeysMode ?? false
+        sendRef.current(key === 'esc' ? '\x1b' : key === 'tab' ? '\t' : key === '|' || key === '~' ? key : arrowKey(key, appCursor))
+    }
+
     return (
+        <div className="flex flex-1 min-h-0 flex-col">
         <div className="relative flex-1 min-h-0" style={{ background: xtermTheme(theme).background }}>
             {/* 터미널 칸의 남은 높이만큼만 쓴다. 화면 높이(100vh)로 두면 휴대폰처럼 칸이 낮을 때 아래 줄(입력 줄)이 잘린다 */}
             <div ref={containerRef} className="absolute inset-0" style={{ padding: '4px' }} />
@@ -188,6 +234,26 @@ export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, o
                     </button>
                 </div>
             )}
+        </div>
+        {/* 휴대폰 화면 키보드에 없는 키. 누를 때 터미널의 초점을 빼앗지 않아야 키보드가 내려가지 않는다 */}
+        {!loading && !failed && (
+            <div data-terminal-keys role="toolbar" aria-label="터미널 보조 키" className="md:hidden flex shrink-0 gap-1 border-t border-outline-variant bg-surface px-2 py-1.5">
+                {HELPER_KEYS.map((k) => {
+                    const pressed = k.key === 'ctrl' ? ctrlOn : undefined
+                    return <button
+                        key={k.key}
+                        type="button"
+                        title={k.title}
+                        aria-label={k.title}
+                        aria-pressed={pressed}
+                        onPointerDown={(e) => e.preventDefault()}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => pressKey(k.key)}
+                        className={`h-10 min-w-0 flex-1 rounded-md border font-mono text-[12px] select-none transition-colors ${pressed ? 'border-info bg-info text-white' : 'border-outline-variant bg-surface-container text-on-surface active:bg-surface-container-high'}`}
+                    >{k.label}</button>
+                })}
+            </div>
+        )}
         </div>
     )
 }
