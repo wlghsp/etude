@@ -6,7 +6,7 @@ import { buildReport, getReport, streakFromDays } from './report.js'
 import { publicSet } from './visibility.js'
 
 const members = [{ id: 1, name: '가' }, { id: 2, name: '나' }, { id: 3, name: '다' }, { id: 4, name: '라' }]
-const empty = { members, days: [], weekCounts: [], firstTry: [], perfect: [], review: [], prevWeekCounts: [], timeSlots: [], grit: [], fieldSets: [], cheer: [] }
+const empty = { members, days: [], weekCounts: [], firstTry: [], perfect: [], review: [], prevWeekCounts: [], timeSlots: [], grit: [], fieldSets: [], cheer: [], daySets: [] }
 const award = (r: ReturnType<typeof buildReport>, key: string) => r.awards.find((a) => a.key === key)!
 const minor = (r: ReturnType<typeof buildReport>, key: string) => r.minorAwards.find((a) => a.key === key)!
 
@@ -101,6 +101,24 @@ describe('buildReport — 최소 기준 (1일·1번 같은 값으로 상을 주�
 })
 
 describe('buildReport — 소박한 상', () => {
+    it('몰입상: 최근 7일 중 하루에 끝낸 서로 다른 세트 수가 가장 많은 날 기준, 10세트 이상만 (하루 19세트처럼 몰아서 푼 사람도 인정, 2026-12-02)', () => {
+        const r = buildReport({ ...empty, today: '2026-12-02', daySets: [
+            { userId: 1, day: '2026-12-01', n: 19 }, { userId: 1, day: '2026-12-02', n: 3 },
+            { userId: 2, day: '2026-12-02', n: 10 },
+            { userId: 3, day: '2026-12-02', n: 9 },               // 9세트는 기준 미만
+            { userId: 4, day: '2026-11-25', n: 30 },              // 8일 전은 세지 않는다
+        ] })
+
+        expect(names(r, 'burst')).toEqual([['가', 19], ['나', 10]])
+        expect(minor(r, 'burst').entries[0]!.display).toBe('19세트')
+    })
+
+    it('몰입상은 기준을 넘은 사람이 없으면 칸을 숨긴다', () => {
+        const r = buildReport({ ...empty, today: '2026-12-02', daySets: [{ userId: 1, day: '2026-12-02', n: 9 }] })
+
+        expect(r.minorAwards.some((a) => a.key === 'burst')).toBe(false)
+    })
+
     const names = (r: ReturnType<typeof buildReport>, key: string) => minor(r, key).entries.map((e) => [e.userName, e.value])
 
     it('꾸준상: 최근 7일 중 학습한 날 수 (8일 전은 세지 않는다)', () => {
@@ -177,7 +195,7 @@ describe('buildReport — 소박한 상', () => {
 })
 
 describe('getReport', () => {
-    beforeEach(() => vi.clearAllMocks())
+    beforeEach(() => { vi.clearAllMocks(); vi.mocked(db.query).mockResolvedValue([[]] as any) }) // 따로 정하지 않은 조회는 빈 결과
 
     it('연속 학습왕의 학습한 날은 세트를 끝낸 날과 문제를 맞힌 날을 함께 센다 (docs/specs/spec_daily_streak.md)', async () => {
         const rows: any[] = [
@@ -211,6 +229,7 @@ describe('getReport', () => {
             .mockResolvedValueOnce([[]] as any)                                 // 끈기
             .mockResolvedValueOnce([[{ user_id: 1, category: '리눅스', n: 3 }]] as any) // 분야별 세트
             .mockResolvedValueOnce([[]] as any)                                 // 응원
+            .mockResolvedValueOnce([[{ user_id: 1, d: '2026-10-30', n: 10 }]] as any) // 날마다 서로 다른 세트 수
 
         const r = await getReport()
 
@@ -223,6 +242,9 @@ describe('getReport', () => {
         expect(slotSql).toContain('HOUR((completed_at + INTERVAL 9 HOUR)) >= 22')
         expect(slotSql).toContain('DAYOFWEEK((completed_at + INTERVAL 9 HOUR))')
         expect(minor(r, 'field:리눅스').entries[0]).toMatchObject({ value: 3 })
+        expect(minor(r, 'burst').entries[0]).toMatchObject({ userName: '가', value: 10 })
+        const burstSql = vi.mocked(db.query).mock.calls.map((c) => String(c[0])).find((q) => q.includes('COUNT(DISTINCT quest_set_id)') && q.includes('GROUP BY user_id, d'))!
+        expect(burstSql).toContain('completed_at + INTERVAL 9 HOUR') // 날짜는 한국 시간
     })
 
     it('분야별 박사 상은 공개 세트·공개 분야만 센다 (비공개 분야 이름이 상 이름으로 새지 않게)', async () => {

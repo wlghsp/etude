@@ -16,6 +16,8 @@ export interface ReportEntry { userId: number; userName: string; value: number; 
 export const STEADY_MIN_DAYS = 3
 /** 연속 학습왕·MVP 연속 표시 최소 일수 */
 export const STREAK_MIN_DAYS = 3
+/** 몰입상: 하루에 끝낸 서로 다른 세트 최소 수 (2026-12-02 사용자 결정) */
+export const BURST_MIN_SETS = 10
 
 export interface ReportAward {
     key: string // 큰 상: streak | week | firstTry | perfect | review, 소박한 상: steady | dawn | owl | weekend | grit | cheer | growth | field:{분야}
@@ -45,6 +47,7 @@ export interface ReportInput {
     grit: Array<{ userId: number; n: number }> // 3번 이상 틀리고도 끝까지 푼 문제 수
     fieldSets: Array<{ userId: number; category: string; n: number }> // 분야별 완료한 서로 다른 세트 수
     cheer: Array<{ userId: number; n: number }> // 댓글을 쓴 수 + 좋아요를 누른 수
+    daySets: Array<{ userId: number; day: string; n: number }> // 날(한국 시간)마다 끝낸 서로 다른 세트 수
 }
 
 export function buildReport(input: ReportInput): Report {
@@ -112,6 +115,8 @@ export function buildReport(input: ReportInput): Report {
         minor('dawn', '🌅', '새벽형', '아침 5~8시에 세트를 끝낸 횟수가 가장 많아요', slot((t) => t.dawn), '번'),
         minor('owl', '🦉', '올빼미', '밤 10시~새벽 4시에 세트를 끝낸 횟수가 가장 많아요', slot((t) => t.owl), '번'),
         minor('weekend', '🏖️', '주말 열공', '주말에 세트를 가장 많이 끝냈어요', slot((t) => t.weekend), '번'),
+        // 하루에 몰아서 많이 푼 날도 인정한다 (꾸준상의 반대편, 2026-12-02 사용자 결정)
+        minor('burst', '🚀', '몰입상', `최근 7일 중 하루에 가장 많은 세트를 끝냈어요 (하루 ${BURST_MIN_SETS}세트 이상)`, input.members.map((m) => ({ userId: m.id, value: Math.max(0, ...input.daySets.filter((d) => d.userId === m.id && d.day >= weekStart && d.day <= input.today).map((d) => Number(d.n))) })), '세트', BURST_MIN_SETS),
         minor('grit', '🧗', '끈기상', '3번 넘게 틀리고도 끝까지 푼 문제가 가장 많아요', input.grit.map((g) => ({ userId: g.userId, value: Number(g.n) })), '문제', 2),
         ...categories.map((c) => minor(`field:${c}`, FIELD_ICON[c] ?? '📚', `${c} 박사`, `${c} 세트를 가장 많이 끝냈어요 (3세트 이상)`, input.fieldSets.filter((f) => f.category === c).map((f) => ({ userId: f.userId, value: Number(f.n) })), '세트', 3)),
         minor('cheer', '📣', '응원상', '댓글과 좋아요로 동료를 가장 많이 응원했어요', input.cheer.map((c) => ({ userId: c.userId, value: Number(c.n) })), '번'),
@@ -172,6 +177,9 @@ export async function getReport(): Promise<Report> {
             UNION ALL
             SELECT user_id, COUNT(*) AS n FROM feed_like GROUP BY user_id
         ) t GROUP BY user_id`) as any[]
+    const [daySets] = await db.query(`
+        SELECT user_id, ${kstDay('completed_at')} AS d, COUNT(DISTINCT quest_set_id) AS n
+        FROM set_completion GROUP BY user_id, d`) as any[]
 
     return buildReport({
         today: (today as any[])[0].today,
@@ -186,5 +194,6 @@ export async function getReport(): Promise<Report> {
         grit: (grit as any[]).map((r) => ({ userId: r.user_id, n: Number(r.n) })),
         fieldSets: (fieldSets as any[]).map((r) => ({ userId: r.user_id, category: r.category, n: Number(r.n) })),
         cheer: (cheer as any[]).map((r) => ({ userId: r.user_id, n: Number(r.n) })),
+        daySets: (daySets as any[]).map((r) => ({ userId: r.user_id, day: String(r.d), n: Number(r.n) })),
     })
 }
