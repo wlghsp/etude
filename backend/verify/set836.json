@@ -1,0 +1,8 @@
+{
+  "setId": 836,
+  "answers": {
+    "1": "sed -i 's#^r=$($D/reco.sh)#r=$(timeout 1 $D/reco.sh)#' /srv/lab/f1/page.sh\ntime /srv/lab/f1/page.sh\n\n# 타임아웃이 없으면 의존 서비스가 멈춘 만큼 내 요청도 멈추고, 요청이 쌓여 내 서비스 전체가 멈춘다. 1초는 추천이 평소 걸리는 시간보다 넉넉하게 잡은 값이다",
+    "2": "sed -i \"s#^r=\\$(timeout 1 \\$D/reco.sh)\\$#& || r='지금 인기 상품 보기'#\" /srv/lab/f2/page.sh\n/srv/lab/f2/page.sh\n\n# 추천처럼 없어도 되는 기능은 실패하면 기본값으로 대신해 화면 전체를 살린다. 결제 금액처럼 틀리면 안 되는 값은 기본값으로 대신하지 않고 실패를 알린다",
+    "3": "sed -i '/n=$((n+1))/a \\  [ $n -ge 3 ] \\&\\& { echo \"결제 실패: $1\"; exit 1; }' /srv/lab/f3/pay.sh\n/srv/lab/f3/pay.sh a1; echo \"종료 코드 $?\"; grep -c a1 /srv/lab/f3/calls.log\n\n# 끝없는 재시도는 멈춘 은행에 요청을 쌓아 회복을 늦추고, 결제 요청도 끝나지 않는다. 실제로는 다시 부를 때마다 기다리는 시간을 늘리고(백오프) 조금씩 흩뜨린다"
+  }
+}

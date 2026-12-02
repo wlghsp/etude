@@ -1,0 +1,7 @@
+{
+  "setId": 839,
+  "answers": {
+    "1": "for s in db views reviews; do echo \"== $s\"; time /srv/lab/k1/$s.sh 101 >/dev/null; done\necho db.sh > /tmp/slowest.txt\n\n# 원본 조회 0.6초, 조회수 쓰기 0.4초, 리뷰 0.1초. 가장 큰 몫부터 줄여야 효과가 크다. 짐작으로 리뷰부터 손댔다면 0.1초만 줄었을 것이다",
+    "2": "cat > /srv/lab/k2/page.sh <<'EOF'\n#!/bin/sh\nD=/srv/lab/k2\nR=\"redis-cli -p 6398\"\np=$($R get \"product:$1\")\nif [ -z \"$p\" ]; then p=$($D/db.sh \"$1\"); $R set \"product:$1\" \"$p\" EX 60 >/dev/null; fi\n$R lpush views:queue \"$1\" >/dev/null\nr=$(timeout 0.5 $D/reviews.sh \"$1\") || r='잠시 후 다시 확인해 주세요'\necho \"$p\"\necho \"리뷰: $r\"\nEOF\nnohup /srv/lab/k2/views_worker.sh >/dev/null 2>&1 &\ntime /srv/lab/k2/page.sh 101; time /srv/lab/k2/page.sh 101; sleep 1; cat /srv/lab/k2/views/101\n\n# 원본 조회는 캐시가 맡고(만료 60초가 '60초 안에 반영' 의 상한), 응답과 상관없는 조회수 쓰기는 큐로 빼고, 다른 팀의 리뷰는 타임아웃과 기본값으로 격리했다. 어느 도구를 쓸지는 단계의 성격(다시 읽어도 되는 값인가, 응답이 기다려야 하는 일인가, 내가 통제하지 못하는 의존인가)이 정한다"
+  }
+}

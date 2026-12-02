@@ -1,0 +1,9 @@
+{
+  "setId": 837,
+  "answers": {
+    "1": "awk '$4 >= 500 {e++} END {printf \"%.1f\\n\", e * 100 / NR}' /srv/lab/logs/api.log > /tmp/err_pct.txt\ncat /tmp/err_pct.txt\n\n# 서버 오류 44 건 / 전체 7200 건. 404(45 건)까지 세면 서버가 멀쩡해도 오류율이 두 배 넘게 보인다",
+    "2": "awk '{print $5 + 0}' /srv/lab/logs/api.log | sort -n | sed -n '6840p' > /tmp/p95.txt\ncat /tmp/p95.txt\nawk '{t += $5} END {print int(t / NR)}' /srv/lab/logs/api.log\n\n# 평균은 105ms 인데 p95 는 288ms 다. 평균은 느린 꼬리를 감추므로 SLO 는 p95·p99 같은 백분위로 잡는다",
+    "3": "awk '$4 >= 500 {print $3}' /srv/lab/logs/api.log | sort | uniq -c | sort -rn\nawk '$4 >= 500 {print $3}' /srv/lab/logs/api.log | sort | uniq -c | sort -rn | head -n 1 | awk '{print $2}' > /tmp/err_path.txt\n\n# 오류가 어디에 몰렸는지 알아야 어느 팀을 부를지, 어느 의존 서비스를 볼지 정할 수 있다. 4xx 까지 세면 엉뚱한 경로가 1등이 된다",
+    "4": "t=$(wc -l < /srv/lab/logs/api.log); e=$(awk '$4 >= 500' /srv/lab/logs/api.log | wc -l)\necho $(( t / 100 - e )) > /tmp/budget_left.txt\ncat /tmp/budget_left.txt\n\n# 허용 72 건 가운데 44 건을 썼다. 예산이 남아 있으면 배포를 이어 가고, 바닥나면 기능 출시보다 안정화를 먼저 한다"
+  }
+}

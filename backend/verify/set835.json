@@ -1,0 +1,8 @@
+{
+  "setId": 835,
+  "answers": {
+    "1": "sed -i '/^SRC=/a [ $(( $(date +%s) - $(cat $D/last_write_$1 2>/dev/null || echo 0) )) -lt 10 ] \\&\\& SRC=$D/primary' /srv/lab/r1/list.sh\n/srv/lab/r1/post.sh mina 안녕; /srv/lab/r1/list.sh mina\n\n# 방금 쓴 사람만 잠깐 주 DB 에서 읽으니, 주 DB 에 더해지는 읽기는 '최근에 쓴 사람' 만큼이다. 10초는 복제 지연보다 넉넉하게 잡은 값이다",
+    "2": "sed -i '/^SRC=/a [ $(( $(date +%s) - $(cat $D/replica/synced_at) )) -gt 30 ] \\&\\& SRC=$D/primary' /srv/lab/r2/list.sh\n/srv/lab/r2/list.sh jun\n\n# 복제가 밀린 동안은 읽기가 모두 주 DB 로 가므로 주 DB 가 그 부하를 버틸 수 있는지도 봐야 한다. 실제 DB 에서는 복제 지연 값(Seconds_Behind_Master 등)을 이 시각 대신 쓴다",
+    "3": "sed -i 's#^n=.*#n=$(( $(printf %s \"$1\" | cksum | cut -d\" \" -f1) % 2 + 1 ))#' /srv/lab/r3/list.sh\nfor i in 1 2 3 4 5; do /srv/lab/r3/list.sh mina | tail -n 1; done\n\n# 같은 사람은 같은 복제본을 보니 한 번 본 댓글이 사라지지 않는다. 그 복제본이 빠지면 다른 복제본으로 옮겨 가며 잠깐 뒤로 갈 수 있다"
+  }
+}
