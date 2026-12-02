@@ -6,7 +6,7 @@ import { assignFromPool, releaseVcluster } from './vcluster-pool.js'
 import { registerSession, removeSession } from './session-registry.js'
 import { createSessionAccess, destroySessionAccess } from './k8s-session.js'
 import { sandboxLimits } from './sandbox-limits.js'
-import { privilegedSandboxHost, dindMirrorCmd, sandboxNetworkHost } from './sandbox-runtime.js'
+import { privilegedSandboxHost, dindMirrorCmd, sandboxNetworkHost, netLabHost } from './sandbox-runtime.js'
 import { installKubeconfig, waitForKubeApi } from './container-kubeconfig.js'
 import type { TerminalTicketInfo } from './terminal-ticket.js'
 
@@ -174,6 +174,8 @@ export async function handleTerminal(
             prepared = await handleK8sIsolatedTerminal(docker, questId, ctx)
         } else if (sandboxType === 'k8s') {
             prepared = await handleK8sTerminal(docker, config, questId, ctx)
+        } else if (sandboxType === 'linux-net') {
+            prepared = await handleDefaultTerminal(docker, config, questId, ctx, netLabHost())
         } else {
             prepared = await handleDefaultTerminal(docker, config, questId, ctx)
         }
@@ -195,12 +197,13 @@ export async function handleTerminal(
     }
 }
 
-async function handleDefaultTerminal(docker: Docker, config: { image: string, binds: string[] | null }, questId: number | null, ctx: TerminalCtx): Promise<PreparedTerminal> {
+// host: 네트워크·권한. 기본은 실습 네트워크(SANDBOX_NETWORK), linux-net 은 netLabHost()
+async function handleDefaultTerminal(docker: Docker, config: { image: string, binds: string[] | null }, questId: number | null, ctx: TerminalCtx, host: object = sandboxNetworkHost()): Promise<PreparedTerminal> {
   const container = await docker.createContainer({
     Env: SANDBOX_ENV,
     Image: config.image,
     Labels: { etude: 'sandbox'},
-    HostConfig: { Binds: config.binds ?? [], ...sandboxLimits('default'), ...sandboxNetworkHost() },
+    HostConfig: { Binds: config.binds ?? [], ...sandboxLimits('default'), ...host },
     Cmd: ['/bin/bash'],
     AttachStdin: true,
     AttachStdout: true,

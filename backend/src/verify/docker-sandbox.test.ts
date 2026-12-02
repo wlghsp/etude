@@ -10,7 +10,7 @@ vi.mock('../services/vcluster-pool.js', () => ({
 }))
 vi.mock('node:fs/promises', async (orig) => ({ ...(await orig<typeof import('node:fs/promises')>()), readFile: vi.fn(async () => 'VCLUSTER-ADMIN-KUBECONFIG') }))
 
-import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE, k8sIsolatedProfile } from './docker-sandbox.js'
+import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE, NET_LAB_PROFILE, k8sIsolatedProfile } from './docker-sandbox.js'
 import { createVcluster, releaseVcluster } from '../services/vcluster-pool.js'
 import { sandboxLimits } from '../services/sandbox-limits.js'
 import { createSessionAccess, destroySessionAccess } from '../services/k8s-session.js'
@@ -186,6 +186,15 @@ describe('dockerSandboxFactory', () => {
             expect((await hostOf(undefined)).NetworkMode).toBe('etude-sandbox')
             expect((await hostOf({ ...DIND_PROFILE, readyIntervalMs: 1 })).NetworkMode).toBe('etude-sandbox')
             expect((await hostOf({ ...SYSTEMD_PROFILE, readyIntervalMs: 1 })).NetworkMode).toBe('etude-sandbox')
+        })
+
+        it('linux-net 프로필은 앱과 같게 네트워크 없이(none) NET_ADMIN 만 더한다', async () => {
+            vi.stubEnv('SANDBOX_NETWORK', 'etude-sandbox')
+            const host = await hostOf(NET_LAB_PROFILE)
+            expect(host.NetworkMode).toBe('none')
+            expect(host.CapAdd).toEqual(['NET_ADMIN'])
+            expect(host.Privileged).toBeUndefined()
+            expect(host.Memory).toBe(sandboxLimits('default').Memory)
         })
 
         it('프로필이 네트워크를 정하면(k8s) SANDBOX_NETWORK보다 프로필을 따른다', async () => {

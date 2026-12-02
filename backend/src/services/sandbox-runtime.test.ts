@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { dindMirrorCmd, privilegedSandboxHost, sandboxNetworkHost } from './sandbox-runtime.js'
+import { dindMirrorCmd, netLabHost, privilegedSandboxHost, sandboxNetworkHost } from './sandbox-runtime.js'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -54,5 +54,12 @@ describe('sandboxNetworkHost', () => {
     it('SANDBOX_NETWORK가 있으면 그 네트워크로 만든다', () => {
         vi.stubEnv('SANDBOX_NETWORK', 'etude-sandbox')
         expect(sandboxNetworkHost()).toEqual({ NetworkMode: 'etude-sandbox' })
+    })
+})
+
+describe('netLabHost', () => {
+    it('linux-net 은 NET_ADMIN 만 더하고 네트워크 없이 만든다 (docs/specs/spec_linux_net_sandbox.md)', () => {
+        vi.stubEnv('SANDBOX_NETWORK', 'etude-sandbox')
+        expect(netLabHost()).toEqual({ CapAdd: ['NET_ADMIN'], NetworkMode: 'none' })
     })
 })

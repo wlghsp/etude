@@ -40,6 +40,7 @@ jobs:
             docker build -q -f backend/docker/Dockerfile.k8s -t etude-k8s:latest backend
             docker build -q -f backend/docker/Dockerfile.ssh -t etude-ssh:latest backend
             docker build -q -f backend/docker/Dockerfile.linux-systemd -t etude-linux-systemd:latest backend
+            docker build -q -f backend/docker/Dockerfile.linux-net -t etude-linux-net:latest backend
             scripts/migrate.sh
             # 프런트: 임시 폴더에 빌드한 뒤 서빙 폴더로 옮긴다 (빌드 중에 화면이 깨지지 않게). npm ci 는 잠금 파일이 바뀌었을 때만.
             cd frontend
