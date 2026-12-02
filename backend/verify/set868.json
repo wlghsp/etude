@@ -1,0 +1,8 @@
+{
+  "setId": 868,
+  "answers": {
+    "1": "sed -i '/^cp /i [ $(stat -c %s \"$1\") -gt 5242880 ] \\&\\& { echo \"413 파일이 너무 큽니다\"; exit 1; }' /srv/lab/s1/upload.sh\nhead -c 6000000 /dev/zero > /tmp/big.bin; /srv/lab/s1/upload.sh /tmp/big.bin; ls -l /srv/lab/s1/store\n\n# 저장한 뒤 지우면 그 사이 디스크가 이미 찬다. 실제 서버는 본문을 다 받기 전에 Content-Length 를 보고, 끝까지 받으면서도 한도를 넘는 순간 끊는다",
+    "2": "sed -i 's#^n=$(basename \"$1\")#n=$(date +%s%N)-$(basename \"$1\")#' /srv/lab/s2/upload.sh\necho A > /tmp/a.jpg; /srv/lab/s2/upload.sh /tmp/a.jpg\n\n# 저장소의 키는 서버가 만든 고유한 값으로 하고, 사용자가 붙인 원래 이름은 DB 에 따로 둔다. 원래 이름을 경로에 그대로 쓰면 '../' 같은 이름으로 다른 폴더에 쓰는 문제도 생긴다",
+    "3": "sed -i 's#^echo \"/img/$1.jpg\"#echo \"/img/$1.jpg?v=$(md5sum < $D/origin/img/$1.jpg | cut -c1-8)\"#' /srv/lab/s3/photo_url.sh\necho A > /tmp/p; /srv/lab/s3/set_photo.sh mina /tmp/p; /srv/lab/s3/cdn.sh \"$(/srv/lab/s3/photo_url.sh mina)\"\necho B > /tmp/p; /srv/lab/s3/set_photo.sh mina /tmp/p; /srv/lab/s3/cdn.sh \"$(/srv/lab/s3/photo_url.sh mina)\"\n\n# 주소에 버전을 넣으면 CDN 캐시를 지우지 않아도(지우기는 느리고 비용이 든다) 새 사진이 바로 보이고, 이미지는 아주 오래 캐시해도 된다. 실제로는 해시를 파일 이름에 넣는 경우가 많다"
+  }
+}
