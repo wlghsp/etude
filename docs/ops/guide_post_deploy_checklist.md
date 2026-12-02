@@ -128,4 +128,4 @@ docker run --rm --cap-add NET_ADMIN --network none etude-linux-net sh -c '
   ip link add t0 type veth peer name t1 && echo "veth OK"'
 ```
 
-`nat OK`·`nft OK`·`tc OK`·`veth OK` 가 모두 나오고 `conntrack rc=0` 이면 된다. 하나라도 빠지면 840~844 세트를 비공개로 두고 원인을 본다.
+`nat OK`·`nft OK`·`tc OK`·`veth OK` 가 모두 나오고 `conntrack rc=0` 이면 된다. 하나라도 빠지면 `linux-net` 세트 전부(`UPDATE quest_set SET is_public = FALSE WHERE sandbox_type = 'linux-net';`, 지금 840~844·880)를 비공개로 두고 원인을 본다.
