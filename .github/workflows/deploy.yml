@@ -58,13 +58,15 @@ jobs:
             npm run build -- --outDir dist-next --emptyOutDir
             cd ..
             scripts/swap-frontend.sh frontend/dist-next frontend/dist
-            # 백엔드: 빌드 입력(backend/ 트리, compose 파일)이 지금 컨테이너를 만든 입력과 다르거나 컨테이너가 없을 때만 빌드한다.
+            # 백엔드: 빌드 입력(db·verify 를 뺀 backend/ 트리, compose 파일)이 지금 컨테이너를 만든 입력과 다르거나 컨테이너가 없을 때만 빌드한다.
             # 빌드는 캐시가 지워지면 kubectl·vcluster 최신판을 다시 받아 코드가 같아도 이미지가 달라질 수 있어서, 입력이 같으면 빌드하지 않는다.
             # 기록(~/.etude-backend-src)은 "빌드 입력 + 그때 컨테이너의 이미지 ID" 이고 백엔드 반영이 끝났을 때만 쓴다(빌드 전에 지운다).
             # 실패한 배포를 되돌리거나 손으로 컨테이너를 바꿨으면 입력이나 이미지 ID 가 달라 다시 맞춘다.
             COMPOSE="docker compose -f deploy/docker-compose.prod.yml --project-directory ."
             SRC_FILE="$HOME/.etude-backend-src"
-            SRC_TREE=$(git rev-parse HEAD:backend)   # 따로 대입해야 실패가 set -e 로 멈춘다
+            # backend/db(마이그레이션)·backend/verify(검증 파일)는 이미지에 넣지 않으므로(backend/.dockerignore) 판단에서도 뺀다. 콘텐츠만 바뀐 배포는 백엔드를 건드리지 않는다.
+            SRC_LS=$(git ls-tree HEAD:backend)   # 따로 대입해야 실패가 set -e 로 멈춘다
+            SRC_TREE=$(printf '%s\n' "$SRC_LS" | awk -F'\t' '$2 != "db" && $2 != "verify"' | git hash-object --stdin)
             SRC_COMPOSE=$(git hash-object deploy/docker-compose.prod.yml)
             SRC_NOW="$SRC_TREE $SRC_COMPOSE"
             CUR_IMG=$(docker inspect -f '{{.Image}}' etude-backend 2>/dev/null || echo "")
