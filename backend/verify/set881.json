@@ -1,0 +1,9 @@
+{
+  "setId": 881,
+  "answers": {
+    "1": "kubectl describe pod report | grep 'Exit Code'\nkubectl get pod report -o jsonpath='{.status.containerStatuses[0].state.terminated.exitCode}' > /tmp/exitcode.txt\n\n# 재시작하는 Pod 는 지난 실행이 lastState 에 남지만, Never 로 멈춘 Pod 는 지금 상태(state.terminated)에 남는다",
+    "2": "kubectl get pods -l '!team' --show-labels\nkubectl get pods -l '!team' -o name | sed 's#^pod/##' > /tmp/noteam.txt\n\n# -l team 은 라벨이 있는 것, -l '!team' 은 없는 것, -l 'team!=shop' 은 값이 shop 이 아닌 것(라벨이 없는 것도 포함)이다",
+    "3": "kubectl label pod batch-b env=prod --overwrite\nkubectl get pod batch-b --show-labels\n\n# --overwrite 없이 실행하면 'already has a value (test)' 오류가 난다. 실수로 값을 바꾸지 않게 막아 둔 것이다",
+    "4": "kubectl get pods --sort-by=.status.containerStatuses[0].restartCount\nkubectl get pods --sort-by=.status.containerStatuses[0].restartCount -o name | tail -1 | sed 's#^pod/##' > /tmp/top.txt\n\n# --sort-by 는 작은 값부터 정렬한다. 재시작이 많은 Pod 는 CrashLoopBackOff 로 보이는 경우가 많다"
+  }
+}
