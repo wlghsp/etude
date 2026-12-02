@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { reactionButtons } from './feedReactions'
 import { REACTIONS, fetchFeed, postComment, removeComment, toggleLike, type FeedEvent, type Reaction } from '../api/feed'
 import { timeAgo } from '../activity'
 import { avatarTone } from '../avatar'
@@ -42,6 +43,7 @@ export function FeedTab({ userName }: Props) {
     const [hasMore, setHasMore] = useState(false)
     const [moreLoading, setMoreLoading] = useState(false)
     const [openComments, setOpenComments] = useState<Set<number>>(new Set())
+    const [morePicker, setMorePicker] = useState<number | null>(null) // "+" 로 더 보기 반응을 펼친 소식
     const [drafts, setDrafts] = useState<Record<number, string>>({})
     const [notice, setNotice] = useState<Record<number, string>>({})
     const [deleteTarget, setDeleteTarget] = useState<{ eventId: number; commentId: number } | null>(null)
@@ -66,6 +68,7 @@ export function FeedTab({ userName }: Props) {
     }
 
     async function react(ev: FeedEvent, kind: Reaction) {
+        setMorePicker(null) // 하나를 고르면 다시 접는다 (고른 반응은 수가 생겨 계속 보인다)
         // 먼저 화면을 바꾸고, 실패하면 되돌린다 (그 반응만 켜거나 끈다)
         patch(ev.id, (e) => {
             const on = e.myReactions.includes(kind)
@@ -150,24 +153,40 @@ export function FeedTab({ userName }: Props) {
                             </div>
                         </div>
 
-                        <div className="mt-4 flex items-center gap-2 border-t border-outline-variant/60 pt-3">
-                            <div role="group" aria-label="반응" className="flex items-center gap-1.5">
-                                {REACTIONS.map((r) => {
-                                    const picked = ev.myReactions.includes(r.kind)
-                                    const count = ev.reactions[r.kind]
-                                    return (
-                                        <button
-                                            key={r.kind}
-                                            onClick={() => react(ev, r.kind)}
-                                            disabled={mine}
-                                            aria-pressed={picked}
-                                            title={mine ? '내 소식에는 반응을 남길 수 없어요' : picked ? `${r.label} 취소` : r.label}
-                                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 font-sans text-label-caps transition-all ${picked ? 'border-rose/60 bg-rose/15 text-rose' : 'border-outline-variant text-on-surface-variant hover:border-rose/50 hover:text-rose disabled:hover:border-outline-variant disabled:hover:text-on-surface-variant'} ${mine && count === 0 ? 'hidden' : ''} disabled:cursor-default`}
-                                        >
-                                            <span key={String(picked)} className={picked ? 'fx-pop' : ''}>{r.icon}</span>{count > 0 && <span className="tabular-nums">{count}</span>}
-                                        </button>
-                                    )
-                                })}
+                        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-outline-variant/60 pt-3">
+                            <div role="group" aria-label="반응" className="flex flex-wrap items-center gap-1.5">
+                                {(() => {
+                                    const shown = reactionButtons(ev.reactions, mine, morePicker === ev.id)
+                                    return <>
+                                        {REACTIONS.filter((r) => shown.kinds.includes(r.kind)).map((r) => {
+                                            const picked = ev.myReactions.includes(r.kind)
+                                            const count = ev.reactions[r.kind]
+                                            return (
+                                                <button
+                                                    key={r.kind}
+                                                    onClick={() => react(ev, r.kind)}
+                                                    disabled={mine}
+                                                    aria-pressed={picked}
+                                                    aria-label={r.label}
+                                                    title={mine ? '내 소식에는 반응을 남길 수 없어요' : picked ? `${r.label} 취소` : r.label}
+                                                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 font-sans text-label-caps transition-all ${picked ? 'border-rose/60 bg-rose/15 text-rose' : 'border-outline-variant text-on-surface-variant hover:border-rose/50 hover:text-rose disabled:hover:border-outline-variant disabled:hover:text-on-surface-variant'} disabled:cursor-default`}
+                                                >
+                                                    <span key={String(picked)} className={picked ? 'fx-pop' : ''}>{r.icon}</span>{count > 0 && <span className="tabular-nums">{count}</span>}
+                                                </button>
+                                            )
+                                        })}
+                                        {shown.plus && (
+                                            <button
+                                                onClick={() => setMorePicker(ev.id)}
+                                                title="반응 더 보기"
+                                                aria-label="반응 더 보기"
+                                                className="inline-flex items-center rounded-full border border-dashed border-outline-variant px-2.5 py-1.5 font-sans text-label-caps text-on-surface-variant hover:border-rose/50 hover:text-rose transition-colors"
+                                            >
+                                                <span className="material-symbols-outlined text-[16px] leading-none">add_reaction</span>
+                                            </button>
+                                        )}
+                                    </>
+                                })()}
                             </div>
                             <button
                                 onClick={() => toggleComments(ev.id)}

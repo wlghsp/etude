@@ -36,13 +36,24 @@ describe('toggleLike (반응)', () => {
         expect(q).not.toHaveBeenCalled()
     })
 
+    it('더 보기 반응(laugh, mindblown, party, eyes)도 남길 수 있다', async () => {
+        q.mockResolvedValueOnce([[{ user_id: 8 }]] as any) // 소식 주인
+            .mockResolvedValueOnce([[]] as any) // 아직 안 누름
+            .mockResolvedValueOnce([{}] as any) // 켜기
+            .mockResolvedValueOnce([[{ kind: 'mindblown', n: 1, mine: 1 }]] as any)
+
+        const r = await toggleLike(7, 5, 'mindblown')
+        expect(r.mine).toEqual(['mindblown'])
+        expect(r.counts.mindblown).toBe(1)
+    })
+
     it('아직 안 눌렀으면 그 반응을 켜고, 내가 단 반응 목록과 종류별 수를 돌려준다', async () => {
         q.mockResolvedValueOnce([[{ user_id: 8 }]] as any) // 소식 주인
             .mockResolvedValueOnce([[]] as any)               // 이 반응은 아직 없음
             .mockResolvedValueOnce([ok] as any)               // INSERT
             .mockResolvedValueOnce([[{ kind: 'clap', n: 2, mine: 1 }, { kind: 'like', n: 1, mine: 1 }]] as any)
 
-        expect(await toggleLike(7, 5, 'clap')).toEqual({ mine: ['like', 'clap'], counts: { like: 1, clap: 2, strong: 0, fire: 0 } })
+        expect(await toggleLike(7, 5, 'clap')).toEqual({ mine: ['like', 'clap'], counts: { like: 1, clap: 2, strong: 0, fire: 0, laugh: 0, mindblown: 0, party: 0, eyes: 0 } })
         expect(String(q.mock.calls[1]![0])).toContain('kind = ?')
         expect(String(q.mock.calls[2]![0])).toContain('INSERT')
     })
@@ -53,7 +64,7 @@ describe('toggleLike (반응)', () => {
             .mockResolvedValueOnce([ok] as any)
             .mockResolvedValueOnce([[{ kind: 'like', n: 1, mine: 1 }]] as any)
 
-        expect(await toggleLike(7, 5, 'clap')).toEqual({ mine: ['like'], counts: { like: 1, clap: 0, strong: 0, fire: 0 } })
+        expect(await toggleLike(7, 5, 'clap')).toEqual({ mine: ['like'], counts: { like: 1, clap: 0, strong: 0, fire: 0, laugh: 0, mindblown: 0, party: 0, eyes: 0 } })
         const del = String(q.mock.calls[2]![0])
         expect(del).toContain('DELETE')
         expect(del).toContain('kind = ?')
@@ -171,10 +182,10 @@ describe('getFeed', () => {
 
         const feed = await getFeed(7, 'member', {})
 
-        expect(feed[0]).toMatchObject({ id: 10, userName: '다', perfect: true, isFirst: true, isReview: false, reactions: { like: 1, clap: 1, strong: 0, fire: 0 }, myReactions: ['clap'] })
+        expect(feed[0]).toMatchObject({ id: 10, userName: '다', perfect: true, isFirst: true, isReview: false, reactions: { like: 1, clap: 1, strong: 0, fire: 0, laugh: 0, mindblown: 0, party: 0, eyes: 0 }, myReactions: ['clap'] })
         expect(feed[0]!.comments.map((c) => [c.userName, c.canDelete])).toEqual([['나', true], ['다', false]]) // 내 댓글만 지울 수 있다
         expect(feed[0]!.cheers.map((c) => c.text)).toContain("'첫 걸음' 배지를 얻었어요") // 첫 세트 완료 축하
-        expect(feed[1]).toMatchObject({ id: 9, perfect: false, isFirst: false, isReview: true, reactions: { like: 0, clap: 0, strong: 0, fire: 0 }, myReactions: [], comments: [] })
+        expect(feed[1]).toMatchObject({ id: 9, perfect: false, isFirst: false, isReview: true, reactions: { like: 0, clap: 0, strong: 0, fire: 0, laugh: 0, mindblown: 0, party: 0, eyes: 0 }, myReactions: [], comments: [] })
     })
 
     it('관리자는 모든 댓글을 지울 수 있다', async () => {

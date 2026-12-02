@@ -6,9 +6,10 @@ import { isPerfectCounts, recColumns, toRec } from './xp.js'
 // 활동 피드: 세트 완료 한 건이 소식 한 건이다. 좋아요·댓글·새 반응 알림. docs/specs/spec_activity_feed.md
 
 export const COMMENT_MAX = 300
-export const REACTIONS = ['like', 'clap', 'strong', 'fire'] as const // ❤️ 👏 💪 🔥
+// 기본 4개 ❤️ 👏 💪 🔥 + 더 보기 4개 😂 🤯 🎉 👀 (feed_like.kind 는 VARCHAR(10))
+export const REACTIONS = ['like', 'clap', 'strong', 'fire', 'laugh', 'mindblown', 'party', 'eyes'] as const
 export type Reaction = typeof REACTIONS[number]
-const emptyCounts = (): Record<Reaction, number> => ({ like: 0, clap: 0, strong: 0, fire: 0 })
+const emptyCounts = () => Object.fromEntries(REACTIONS.map((k) => [k, 0])) as Record<Reaction, number>
 const COMMENTS_PER_MINUTE = 10
 const COMMENTS_PER_EVENT = 50
 const PAGE_DEFAULT = 20

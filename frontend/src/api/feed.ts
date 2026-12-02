@@ -10,13 +10,8 @@ export interface FeedComment {
   canDelete: boolean
 }
 
-export type Reaction = 'like' | 'clap' | 'strong' | 'fire' // ❤️ 👏 💪 🔥
-export const REACTIONS: Array<{ kind: Reaction; icon: string; label: string }> = [
-  { kind: 'like', icon: '❤️', label: '좋아요' },
-  { kind: 'clap', icon: '👏', label: '박수' },
-  { kind: 'strong', icon: '💪', label: '힘내요' },
-  { kind: 'fire', icon: '🔥', label: '대단해요' },
-]
+import type { Reaction } from './reactions'
+export { REACTIONS, type Reaction } from './reactions'
 
 export interface FeedEvent {
   id: number
