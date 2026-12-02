@@ -1,0 +1,31 @@
+-- 세트 873. 여러 번 실행해도 안전하다 (NOT EXISTS 가드). 원본: scripts/content-gen 의 세트 정의(502~504 는 gen_pilot_sets.py, 그 밖은 new_sets/set873.py). 새 설치는 02_content_snapshot.sql. docs/specs/spec_pilot_gap_sets.md
+INSERT INTO quest_set (id, title, description, sandbox_type, category)
+SELECT 873, '검색 2: 엉뚱한 순서, 오타와 다른 말, 볼 수 없는 문서, 검색 엔진이 멈췄을 때', '검색 결과가 엉뚱한 순서로 나오거나, 오타나 같은 뜻의 다른 말로는 아무것도 안 나오거나, 볼 권한이 없는 문서 제목이 보이거나, 검색 엔진이 멈췄을 때 어떻게 할지 조건으로 판단합니다. n-gram 으로 잘리는 조각 수와 검색 요청 한 번이 지나는 순서도 다룹니다.', 'quiz', '시스템 설계'
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest_set WHERE id = 873);
+UPDATE quest_set SET display_order = 837, unit_id = (SELECT id FROM unit WHERE id = 90), icon = '🔎' WHERE id = 873;
+ALTER TABLE quest_set ADD COLUMN IF NOT EXISTS use_case VARCHAR(255) NULL;
+UPDATE quest_set SET use_case = '검색 결과의 순서나 빠진 결과, 권한 문제, 검색 엔진 장애를 어디서 고칠지 고를 수 있어요.' WHERE id = 873;
+
+INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
+SELECT 873, 1, '"노트북" 을 찾았는데 노트북 가방이 노트북보다 먼저 나온다', '상품 검색에서 "노트북" 을 찾으면, 설명에 "노트북" 이 여러 번 나오는 노트북 가방과 파우치가 제목이 "노트북" 인 상품보다 위에 나옵니다. 지금은 제목과 설명을 한 칸으로 합쳐 색인합니다. 어떻게 할까요?', '같은 단어라도 어디에 나왔는지가 다릅니다.', NULL, NULL, '[]', 'choice', '["제목과 설명을 따로 색인하고, 제목에서 맞은 것에 더 높은 가중치를 준다", "설명 칸을 색인에서 빼, 제목에 있는 단어로만 찾게 한다", "검색어가 나온 횟수 대신 상품 등록일 최신순으로 결과를 늘 정렬한다", "\\"가방\\"·\\"파우치\\" 가 들어간 상품을 검색 결과에서 아예 빼는 규칙을 둔다"]', 0, '칸을 나눠 색인하면 "제목에 맞음" 과 "설명에 맞음" 을 구분해 점수를 줄 수 있고, 제목에 가중치를 주면 노트북 자체가 위로 올라옵니다. 가방은 여전히 결과에 남아, 가방을 찾는 사람도 찾을 수 있습니다. 설명을 빼면 설명에만 있는 정보(사양, 다른 이름)로 찾을 수 없게 됩니다. 최신순은 관련도를 버립니다. 특정 단어를 빼는 규칙은 노트북 가방을 찾는 사람에게서 결과를 빼앗고, 비슷한 문제가 생길 때마다 규칙이 늘어납니다.', NULL, NULL, NULL, NULL
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 873 AND order_index = 1);
+
+INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
+SELECT 873, 2, '검색 결과 0건의 30% 가 "아이혼"·"핸펀" 같은 말이다', '검색 기록을 보니 결과가 0건인 검색의 30% 가 "아이혼"(오타), "핸펀"(줄임말), "티비"(다른 표기)처럼 사람은 알아보는 말입니다. 0건이 나오면 사용자 대부분이 그냥 나갑니다. 어떻게 할까요?', '사람이 쓰는 말과 상품 이름이 다를 뿐입니다.', NULL, NULL, '[]', 'choice', '["검색어가 정확히 맞지 않으면 0건을 보여 주고, 다시 입력해 달라는 안내 문구를 크게 띄운다", "0건 검색어를 사람이 매일 보고, 그 단어를 상품 이름에 하나씩 덧붙여 넣는다", "결과가 0건이면 인기 상품 20개를 대신 보여 주고, 검색어는 무시한다", "오타 허용과 같은 뜻 말 사전을 두고, 결과 0건 검색어로 사전을 키운다"]', 3, '오타 허용(편집 거리 1~2)과 같은 뜻 말 사전(핸펀 → 휴대폰, 티비 → TV)을 두면 검색 엔진이 맞는 상품을 찾아 주고, 0건 검색어 기록은 사전에 넣을 말의 목록이 됩니다. 다시 입력해 달라는 안내로는 대부분이 나갑니다. 상품 이름에 말을 덧붙이면 이름이 지저분해지고 상품마다 반복해야 합니다. 인기 상품은 0건을 피하는 보조 수단이지 찾던 것을 주지는 못합니다.', NULL, NULL, NULL, NULL
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 873 AND order_index = 2);
+
+INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
+SELECT 873, 3, '검색 엔진이 멈추자 검색을 DB 로 돌렸더니 주문까지 멈췄다', '검색 엔진이 멈췄을 때를 대비해 "검색 엔진이 안 되면 DB 에 `LIKE` 로 검색" 하도록 해 두었습니다. 실제로 멈추자 초당 2천 건의 검색이 DB 로 몰려 DB 가 느려졌고, 같은 DB 를 쓰는 주문까지 실패했습니다. 다음에는 어떻게 할까요?', '검색 엔진을 둔 까닭이 무엇이었나요?', NULL, NULL, '[]', 'choice', '["DB 로 돌릴 때 초당 2천 건을 그대로 넘기되, 시간 초과를 짧게 둔다", "검색 엔진을 두 벌 두었으니 둘 다 멈추는 일은 없다고 보고 DB 로 돌리는 길을 그대로 둔다", "검색은 \\"잠시 쓸 수 없음\\" 과 카테고리 둘러보기로 줄이고, DB 로는 보내지 않는다", "검색 엔진이 멈추면 DB 를 두 배로 늘리는 자동 확장 규칙을 두어 검색을 함께 받게 한다"]', 2, '검색 엔진을 둔 까닭이 DB 로는 검색을 감당 못 해서였으니, 멈췄을 때 그 짐을 DB 에 돌리면 더 중요한 주문까지 함께 쓰러집니다. 검색만 줄여서(안내 문구, 카테고리·인기 상품 둘러보기) 버티고 주문을 지키는 것이 우선입니다. 시간 초과를 줄여도 2천 건이 DB 연결과 CPU 를 잡는 것은 같습니다. 두 벌도 함께 멈출 수 있고(같은 설정 실수, 같은 배포), DB 확장은 몇 분이 걸리고 `LIKE` 의 전체 훑기를 해결하지 못합니다.', NULL, NULL, NULL, NULL
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 873 AND order_index = 3);
+
+INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
+SELECT 873, 4, '사내 문서 검색에 볼 권한이 없는 문서 제목이 나온다', '사내 문서 검색은 검색 엔진에서 상위 20개를 받아, 앱이 그중 사용자가 볼 수 없는 문서를 빼고 보여 줍니다. 그랬더니 "총 132건" 인데 첫 페이지에 3건만 보이거나, 검색어 자동 완성에 비공개 문서 제목이 나와 인사 문서 제목이 새었습니다. 어떻게 할까요?', '거르는 일을 검색 전에 할까요, 뒤에 할까요?', NULL, NULL, '[]', 'choice', '["검색 엔진에서 상위 20개 대신 200개를 받아, 앱에서 거른 뒤 20개를 채워 보여 준다", "문서마다 볼 수 있는 사람을 색인에 넣고, 검색 조건으로 걸어 처음부터 거른다", "비공개 문서는 검색 결과에 제목 대신 \\"비공개 문서\\" 라고만 보이게 바꾼다", "검색 결과 수를 보여 주지 않아, 첫 페이지에 몇 건만 보여도 사용자가 눈치채지 못하게 한다"]', 1, '볼 수 있는 사람 정보를 색인에 넣고 검색 조건으로 걸면, 검색 엔진이 낸 결과·개수·페이지·자동 완성이 모두 처음부터 볼 수 있는 문서만으로 만들어집니다. 권한이 바뀌면 그 문서의 색인도 고쳐야 합니다. 200개를 받아 걸러도 200개 안에 볼 수 있는 것이 적으면 같은 문제이고 개수와 자동 완성은 여전히 샙니다. "비공개 문서" 표시는 그런 문서가 있다는 사실과 개수를 드러냅니다. 결과 수를 숨기는 것은 문제를 덮을 뿐입니다.', NULL, NULL, NULL, NULL
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 873 AND order_index = 4);
+
+INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
+SELECT 873, 5, '두 글자씩 자르면 몇 조각일까', '상품 이름 **"런닝운동화"** 를 글자 **2개씩** 한 글자씩 밀며 겹쳐 자릅니다(2-gram). 조각은 몇 개일까요?', '"운동화" 는 "운동", "동화" 두 조각입니다.', NULL, NULL, '[]', 'fill', '["4", "5", "2", "10"]', NULL, '글자 5개에서 2글자 창을 한 칸씩 밀면 5 − 2 + 1 = 4개(런닝, 닝운, 운동, 동화)입니다. "운동화" 로 찾으면 검색어도 "운동", "동화" 로 잘려 두 조각이 모두 맞는 상품이 나옵니다. 5 는 글자 수, 2 는 겹치지 않게 자른 수, 10 는 글자 수에 창 크기를 곱한 값입니다. n-gram 은 조각이 많아 색인이 커지는 대가가 있습니다.', '[0]', '{0} 개', NULL, NULL
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 873 AND order_index = 5);
+
+INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
+SELECT 873, 6, '검색 요청 한 번이 지나는 순서', '상품 검색 요청 한 번이 검색 엔진과 DB 를 거쳐 화면에 나가기까지입니다. 순서대로 놓으세요.', '가격과 재고는 검색 엔진이 아니라 DB 가 정확합니다.', NULL, NULL, '[]', 'order', '["맞은 상품들의 점수를 매겨 위에서 20개를 고른다", "검색어를 색인과 같은 방식으로 단어(조각)로 나눈다", "고른 20개의 지금 가격과 재고를 DB 에서 ID 로 읽어 붙인다", "각 단어가 든 상품 목록을 역색인에서 꺼내 맞춘다"]', NULL, '검색어를 나눠야 역색인에서 단어마다 상품 목록을 꺼낼 수 있고, 맞은 상품이 있어야 점수를 매겨 위 20개를 고를 수 있습니다. 가격과 재고는 검색 색인에 몇 초 늦게 반영되므로, 보여 줄 20개만 DB 에서 ID 로 읽어 지금 값을 붙입니다.', '[1, 3, 0, 2]', NULL, NULL, NULL
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 873 AND order_index = 6);

@@ -1,0 +1,8 @@
+{
+  "setId": 874,
+  "answers": {
+    "1": "sed -i 's#^grep .*#awk -v w=\"$1\" '\"'\"'$1 == w {print $2}'\"'\"' $D/index.txt | sort#' /srv/lab/s1/search.sh\nhead /srv/lab/s1/index.txt; /srv/lab/s1/search.sh 운동화\n\n# 색인은 단어마다 문서 목록을 미리 모아 둔 것이라, 검색이 문서 수가 아니라 그 단어의 목록 길이만큼만 일한다. 검색 엔진은 이 목록을 정렬해 두고 바로 찾아간다",
+    "2": "sed -i 's#| sort -u$#| sort | uniq -d#' /srv/lab/s2/and.sh\n/srv/lab/s2/and.sh 빨간 운동화; /srv/lab/s2/and.sh 검정 방수\n\n# 검색 엔진도 단어마다 정렬된 문서 목록을 꺼내 교집합을 구한다. 목록이 정렬돼 있으면 두 목록을 한 번씩만 훑어 교집합을 낼 수 있다",
+    "3": "cat >> /srv/lab/s3/edit.sh <<'EOF'\n{ grep -v \" $1$\" $D/index.txt; tr ' ' '\\n' < $D/docs/$1.txt | grep -v '^$' | sort -u | sed \"s/$/ $1/\"; } | sort > $D/index.new && mv $D/index.new $D/index.txt\nEOF\n/srv/lab/s3/edit.sh p2 \"검정 슬리퍼 시원한\"; /srv/lab/s3/search.sh 슬리퍼; /srv/lab/s3/search.sh 운동화\n\n# 문서를 고치면 그 문서의 색인만 바꾼다. 새 파일에 쓴 뒤 mv 로 바꿔 넣으면 검색이 반쯤 쓴 색인을 보는 일이 없다. 검색 엔진도 문서 단위로 지우고 다시 넣는다"
+  }
+}
