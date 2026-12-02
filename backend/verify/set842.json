@@ -1,0 +1,8 @@
+{
+  "setId": 842,
+  "answers": {
+    "1": "tc qdisc add dev lo root netem delay 100ms\ntc qdisc show dev lo\nping -c 3 -i 0.2 127.0.0.1 | tail -1 | awk -F/ '{print $5}' > /tmp/rtt.txt\ncat /tmp/rtt.txt\n\n# 약 200ms. netem 은 장치에서 나가는 패킷에 지연을 붙이는데, lo 는 요청과 응답이 모두 lo 로 나가므로 두 번 붙는다. 실제 서버의 eth0 에 걸면 나가는 쪽에만 붙는다",
+    "2": "tc qdisc change dev lo root netem delay 50ms loss 20%\ntc qdisc show dev lo\nping -c 20 -i 0.2 -W 1 127.0.0.1 | tail -2\ntc -s qdisc show dev lo\ntc -s qdisc show dev lo | sed -n 's/.*dropped \\([0-9]*\\).*/\\1/p' | head -1 > /tmp/dropped.txt\ncat /tmp/dropped.txt\n\n# change 는 netem 설정 전체를 새로 적는다. 손실만 적으면 delay 가 0 이 된다. dropped 는 netem 이 버린 패킷 수이고, 요청과 응답이 모두 lo 를 지나므로 ping 의 손실 수와 딱 맞지 않을 수 있다",
+    "3": "tc qdisc add dev lo root handle 1: prio\ntc qdisc add dev lo parent 1:3 handle 30: netem delay 200ms\ntc filter add dev lo parent 1:0 protocol ip u32 match ip dst 10.50.0.1/32 flowid 1:3\nping -c 2 -i 0.2 10.50.0.1 | tail -1\nping -c 2 -i 0.2 127.0.0.1 | tail -1\n\n# 10.50.0.1 은 약 400ms(요청·응답 모두 목적지가 10.50.0.1 이라 두 번), 127.0.0.1 은 그대로. 운영에서는 특정 의존 서비스만 느려질 때 앱이 어떻게 버티는지 시험할 때 쓴다"
+  }
+}

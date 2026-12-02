@@ -311,6 +311,14 @@ UNIT_ORDER.update({
     69: [616, 760, 466, 467, 468, 469, 470, 471, 472],
 })
 
+# 네트워크 실전 실습(linux-net) 840~844 와 첫걸음 퀴즈 845 (2026-12-02, docs/specs/spec_linux_net_sandbox.md). 실전 실습은 심화라 단원 뒤쪽에
+UNIT_ORDER.update({
+    47: [845, 379, 826, 567, 568, 573, 378, 590],
+    85: [404, 571, 572, 588, 840, 841, 408, 409, 843],
+    68: [419, 434, 587, 565, 574, 435, 439, 438, 436, 437, 418, 615, 759, 842],
+    43: [117, 575, 576, 617, 844],
+})
+
 def q(sql):
     r = subprocess.run(['docker', 'exec', 'etude-db', 'mariadb', '-h127.0.0.1', '-uroot', '-proot', '-N', '--raw', '-e', sql, 'etude'],
                        capture_output=True, text=True)
