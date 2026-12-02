@@ -7,6 +7,7 @@
 | 결정 | 이유 | 바꿀 조건 |
 |---|---|---|
 | 비특권 샌드박스에서 못 하는 영역(iptables·NAT·tcpdump·dig·LVM·mdadm·libvirt·OpenStack)은 이미지에 도구를 넣지 않고 **샘플 출력 읽기 + 명령 적기**로 만든다 (사용자 결정, 2026-11-20) | 도구를 넣어도 `NET_ADMIN`·마운트 권한이 없어 실습이 안 되고, 이미지 재빌드·배포가 필요하다. 용량 증가(약 10~20MB)는 문제가 아니었다 | 특권 샌드박스 타입을 새로 만들 때 |
+| **네트워크만 예외 (2026-12-02, 사용자 결정):** iptables·nft·conntrack·tc·ip route/rule 은 `linux-net` 샌드박스(`NET_ADMIN`, 네트워크 none)에서 실제로 한다(840~844, 심화). 나머지 영역(tcpdump 외부 캡처·dig·LVM·mdadm·libvirt·OpenStack)은 위 결정 그대로다 | 위 결정의 '바꿀 조건'(특권 샌드박스 타입을 새로 만들 때)이 발동했다. 위험과 운영 조건은 `docs/specs/spec_linux_net_sandbox.md` | 공개 가입 전 재검토, 커널 패치를 못 하게 될 때 |
 | 되는 것은 실제로 한다: ext4 이미지 파일(`mke2fs`·`dumpe2fs`·`resize2fs`·`e2fsck`·`debugfs`), `/etc/hosts`, `/proc/<pid>/fd` 의 삭제된 파일, `tar`·`sha256sum` | 마운트 없이도 파일시스템 동작을 재현할 수 있다 | — |
 | 511(k8s RBAC 손연습)은 퀴즈로 대체 (사용자 결정) | k8s 샌드박스에서 학습자가 Role·RoleBinding 을 만들 수 없다 | k8s 격리 샌드박스에 권한이 열릴 때 |
 | 콘텐츠 세트에는 명세 선행을 적용하지 않고 문제 표를 명세에 두지 않는다 (2026-11-20) | 초기 구조 개발이 끝났고, 문제 내용은 세트 원본이 유일한 기준이라 표는 중복이다 | 구조·계약 변경 시에는 명세 먼저 |

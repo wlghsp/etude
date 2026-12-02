@@ -130,7 +130,10 @@
 - `verify:quests` 실습 23세트 142/142 통과 `검증됨`(맥북, `SANDBOX_NETWORK=etude-sandbox`). 오늘 네트워크 격리 뒤 깨진 문제 없음. 맥북 로컬 `etude-sandbox` 의 IPv6 설정이 운영(끔)과 같은지는 미확인.
 - 단원 나누기 6차(`spec_unit_split_round6_network.md`, 6474723, 미배포): 기초 21세트 → 단원 47·83·84·85, 심화 11세트, 591 quiz 샌드박스, 617 "(4)". 독립 리뷰(Sonnet) PASS. 화면 미확인. 배포는 학습자가 없는 시간에.
 - 운영 시도 기록 집계는 못 했다(맥북 자동 권한이 운영 ssh 를 막음).
-- 다음: 네트워크 실전 실습(NET_ADMIN 샌드박스 "linux-net") 계획을 사용자에게 제안 중.
+- linux-net 샌드박스 1단계(`spec_linux_net_sandbox.md`, NET_ADMIN·네트워크 none)와 심화 실습 840~844, 첫걸음 퀴즈 845 를 master 에 올렸다. **미배포.** 맥북 verify:quests 23/23 통과, 수동 점검(도구 동작·바깥 차단) `검증됨`. 독립 리뷰(Sonnet) PASS, 권고 반영.
+  - 배포 때: deploy.yml 이 `etude-linux-net` 을 빌드한다. 배포 직후 `guide_post_deploy_checklist.md` 7절(커널 모듈 확인)을 한 번 한다. 운영 반영 뒤 `scripts/seed-snapshot.sh` 로 스냅샷을 다시 뽑는다.
+  - 운영 조건: 커널 보안 업데이트 유지(`guide_kernel_updates.md`, 재부팅 절차 미검증), **공개 가입 전에 이 샌드박스 재검토**. 끄기는 840~844 `is_public = FALSE`.
+  - 2단계(netns·여러 호스트 흉내)는 sysbox 도입 뒤로 보류.
 
 ## 결정 대기·미해결
 
