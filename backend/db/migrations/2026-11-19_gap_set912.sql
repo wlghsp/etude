@@ -31,7 +31,7 @@ SELECT 912, 6, '검색 결과와 DB 가 조금씩 어긋나는데 어디인지 �
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 912 AND order_index = 6);
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
-SELECT 912, 7, '변경 기록을 행 단위로 남기기', '따라가기 작업자가 "어느 행이 어떤 값으로 바뀌었는지" 를 읽을 수 있게 MariaDB 의 변경 기록(binlog) 형식을 정하려 합니다. 빈칸에 들어갈 값을 고르세요.', '실행한 SQL 문장이 아니라 바뀐 행 자체를 남기는 형식입니다.', NULL, NULL, '[]', 'fill', '["ROW", "STATEMENT", "MIXED", "FULL"]', NULL, '`ROW` 형식은 바뀐 행의 값(바뀌기 전과 뒤)을 남기므로, 따라가는 쪽은 SQL 을 다시 해석하지 않고 행이 어떻게 바뀌었는지 압니다. 변경 기록을 따라가는 도구들은 대개 이 형식을 요구합니다. `STATEMENT` 는 실행한 SQL 문장을 남겨 어느 행이 바뀌었는지 알 수 없고, `MIXED` 는 상황에 따라 문장으로 남깁니다. `FULL` 은 이 설정의 값이 아니라 `binlog_row_image` 의 값입니다.', '[0]', 'binlog_format = {0}', NULL, NULL
+SELECT 912, 7, '변경 기록을 행 단위로 남기기', '따라가기 작업자가 "어느 행이 어떤 값으로 바뀌었는지" 를 읽을 수 있게 MariaDB 의 변경 기록(binlog) 형식을 정하려 합니다. 빈칸에 들어갈 값을 고르세요.', '실행한 SQL 문장이 아니라 바뀐 행 자체를 남기는 형식입니다.', NULL, NULL, '[]', 'fill', '["ROW", "STATEMENT", "MIXED", "FULL"]', NULL, '`ROW` 형식은 바뀐 행 자체를 남기므로, 따라가는 쪽은 SQL 을 다시 해석하지 않고 행이 어떻게 바뀌었는지 압니다. 변경 기록을 따라가는 도구들은 대개 이 형식을 요구합니다. `STATEMENT` 는 실행한 SQL 문장을 남겨 어느 행이 바뀌었는지 알 수 없고, `MIXED` 는 상황에 따라 문장으로 남깁니다. `FULL` 은 이 설정의 값이 아니라 `binlog_row_image` 의 값입니다. `ROW` 는 형식만 정하고, 행 기록에 어떤 열이 들어갈지는 `binlog_row_image` 가 정하므로 바뀌기 전과 뒤의 모든 열이 필요하면 그것을 `FULL`(기본값)로 둡니다.', '[0]', 'binlog_format = {0}', NULL, NULL
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 912 AND order_index = 7);
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
