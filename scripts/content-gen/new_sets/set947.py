@@ -34,10 +34,18 @@ SHOP = CLEAN + "\n" + pod('shop', GEN) + "\nsleep 1"
 RED = ("echo \"$l\" | awk '$1==\"path=/pay\" {c++; split($2,a,\"=\"); if (a[2]+0>=500) e++; split($3,b,\"=\"); if (b[2]+0>m) m=b[2]+0} "
        "END {print c+0, e+0, m+0}'")
 
-# 2: 지표가 잡힐 때까지 기다린다(metrics-server 는 몇십 초마다 모은다)
+# 2: 지표가 잡힐 때까지 최대 45초만 기다린다(metrics-server 는 몇십 초마다 모은다). 그래도 없으면 학습자가 직접 부를 때
+#    "아직 없음" 오류를 보게 되고, 본문이 잠시 뒤 다시 부르라고 안내한다(터미널은 setup 실패를 화면에 보여 주지 않는다)
 METER = (CLEAN + "\n" + pod('meter', 'exec sleep 7200') + "\n"
-         "ok=; for i in $(seq 30); do kubectl get --raw \"/apis/metrics.k8s.io/v1beta1/namespaces/$NS/pods/meter\" --request-timeout=5s >/dev/null 2>&1 && ok=1 && break; sleep 3; done\n"
-         "[ -n \"$ok\" ] || { echo '지표가 아직 모이지 않았습니다. 잠시 뒤 다시 시작해 주세요.' >&2; exit 1; }")
+         "end=$(( $(date +%s) + 45 )); while [ \"$(date +%s)\" -lt \"$end\" ]; do "
+         "kubectl get --raw \"/apis/metrics.k8s.io/v1beta1/namespaces/$NS/pods/meter\" --request-timeout=3s >/dev/null 2>&1 && break; sleep 3; done")
+# 원본 모양 확인: 한 줄 JSON, PodMetrics, 이 네임스페이스의 meter, 컨테이너 main 의 usage.memory 를 꺼낸다
+MEMRE = '"containers":\\[\\{"name":"main","usage":\\{"cpu":"[0-9]+n?","memory":"[0-9]+Ki"\\}\\}\\]\\}$'
+SHAPE = ('[ "$(wc -l < /tmp/meter.json 2>/dev/null)" -le 1 ] || exit 1; f=$(cat /tmp/meter.json); '
+         'case "$f" in \'{"kind":"PodMetrics",\'*) ;; *) exit 1;; esac; '
+         'echo "$f" | grep -q "\\"metadata\\":{\\"name\\":\\"meter\\",\\"namespace\\":\\"$NS\\"" || exit 1; '
+         'echo "$f" | grep -q \'"timestamp":"[^"]\' || exit 1; '
+         'v=$(echo "$f" | grep -Eo \'' + MEMRE + '\' | grep -o \'"memory":"[0-9]*Ki"\' | cut -d\'"\' -f4); [ -n "$v" ] || exit 1; ')
 
 # 3: Deployment 여섯 개에 역할을 실행마다 다르게 나눈다. 정상 셋, 0 으로 줄인 것 하나, 바로 죽는 것 하나, 준비가 안 되는 것 하나
 FLEET = CLEAN + f"""
@@ -89,13 +97,13 @@ b.nt('로그에서 한 경로의 RED 뽑기',
      "cat /tmp/red.txt\n\n"
      "# 실제 서비스에서는 \"가장 느린 값\" 대신 p95·p99 같은 백분위를 본다. 하나뿐인 아주 느린 요청보다 많은 사용자가 겪는 느림이 중요해서다",
      SHOP,
-     [chk('한 줄에 숫자 셋을 적었다', '[ "$(wc -l < /tmp/red.txt 2>/dev/null)" -eq 1 ] && [ "$(awk \'{print NF}\' /tmp/red.txt)" = 3 ]'),
-      chk('세 숫자가 로그와 맞다', 'l=$(kubectl logs shop ' + N + ' 2>/dev/null) && [ -n "$l" ] || exit 1; e=$(' + RED + '); [ -n "$e" ] && [ "$(awk \'{print $1+0, $2+0, $3+0}\' /tmp/red.txt)" = "$e" ]')])
+     [chk('한 줄에 숫자 셋을 적었다', '[ "$(wc -l < /tmp/red.txt 2>/dev/null)" -eq 1 ] && grep -Eqx \' *[0-9]+ +[0-9]+ +[0-9]+ *\' /tmp/red.txt'),
+      chk('세 숫자가 로그와 맞다', 'l=$(kubectl logs shop ' + N + ' 2>/dev/null) && [ -n "$l" ] || exit 1; e=$(' + RED + '); [ -n "$e" ] && grep -Eqx \' *[0-9]+ +[0-9]+ +[0-9]+ *\' /tmp/red.txt && [ "$(awk \'{print $1+0, $2+0, $3+0}\' /tmp/red.txt)" = "$e" ]')])
 
 # 2
 b.nt('kubectl top 이 읽는 지표 API 직접 읽기',
-     '`kubectl top` 은 metrics-server 가 모은 값을 지표 API(`metrics.k8s.io`)에서 읽어 보여 줍니다. 이 API 를 직접 불러 Pod `meter` 의 지표 원본(JSON)을 `/tmp/meter.json` 에 저장하고, 그 안에 든 컨테이너 메모리 값(`220Ki` 처럼 단위까지)을 `/tmp/mem.txt` 에 적으세요.',
-     '`kubectl get --raw "/apis/metrics.k8s.io/v1beta1/namespaces/$NS/pods/meter"` 처럼 API 경로를 그대로 부릅니다. 메모리 값은 `"memory":"…"` 부분이에요.',
+     '`kubectl top` 은 metrics-server 가 모은 값을 지표 API(`metrics.k8s.io`)에서 읽어 보여 줍니다. 이 API 를 직접 불러 Pod `meter` 의 지표 원본(JSON)을 `/tmp/meter.json` 에 저장하고, 그 안에 든 컨테이너 메모리 값(`220Ki` 처럼 단위까지)을 `/tmp/mem.txt` 에 적으세요.\n\nPod 를 막 만든 직후에는 지표가 아직 모이지 않아 `NotFound` 가 날 수 있어요. 그때는 30초쯤 뒤에 다시 불러 보세요.',
+     '`kubectl get --raw` 는 API 경로를 그대로 부릅니다. 경로는 `/apis/그룹/버전/namespaces/네임스페이스/리소스/이름` 모양이고, 그룹은 `metrics.k8s.io`, 버전은 `v1beta1`, 리소스는 `pods` 예요. 지금 네임스페이스는 `$NS` 에 들어 있습니다. 메모리 값은 `"memory":"…"` 부분이에요.',
      "kubectl get --raw \"/apis/metrics.k8s.io/v1beta1/namespaces/$NS/pods/meter\" > /tmp/meter.json\n"
      "cat /tmp/meter.json; echo\n"
      "grep -o '\"memory\": *\"[^\"]*\"' /tmp/meter.json | head -1 | sed 's/.*\"\\([^\"]*\\)\"$/\\1/' > /tmp/mem.txt\n"
@@ -103,10 +111,10 @@ b.nt('kubectl top 이 읽는 지표 API 직접 읽기',
      "kubectl top pod meter   # 같은 값을 사람이 읽기 좋게 바꿔 보여 준다\n\n"
      "# top 이 \"Metrics API not available\" 라고 하면 이 경로가 응답하는지부터 본다. HPA 도 같은 API 를 읽는다",
      METER,
-     [chk('지표 원본을 저장했다', 'f=$(cat /tmp/meter.json 2>/dev/null); for k in \'"kind":"PodMetrics"\' \'"name":"meter"\' "\\"namespace\\":\\"$NS\\"" \'"name":"main"\' \'"timestamp":"\'; do case "$f" in *"$k"*) ;; *) exit 1;; esac; done'),
-      chk('적은 메모리 값이 원본과 같다', 'v=$(grep -o \'"memory":"[0-9]*Ki"\' /tmp/meter.json 2>/dev/null | head -1 | cut -d\'"\' -f4); [ -n "$v" ] && [ "$(tr -d \' \\n\' < /tmp/mem.txt 2>/dev/null)" = "$v" ] || exit 1; '
-          # 지금 값과 크게 다르면(손으로 꾸민 값) 실패. 메모리는 조금씩 바뀌므로 절반~두 배 안이면 받는다
-          'n=$(kubectl get --raw "/apis/metrics.k8s.io/v1beta1/namespaces/$NS/pods/meter" --request-timeout=5s 2>/dev/null | grep -o \'"memory":"[0-9]*Ki"\' | head -1 | tr -dc 0-9); w=$(echo "$v" | tr -dc 0-9); '
+     [chk('지표 원본을 저장했다', SHAPE + 'true'),
+      chk('적은 메모리 값이 원본과 같다', SHAPE + '[ "$(tr -d \' \\n\' < /tmp/mem.txt 2>/dev/null)" = "$v" ] || exit 1; '
+          # 지금 값과 크게 다르면 실패. 메모리는 조금씩 바뀌므로 절반~두 배 안이면 받는다
+          'n=$(kubectl get --raw "/apis/metrics.k8s.io/v1beta1/namespaces/$NS/pods/meter" --request-timeout=5s 2>/dev/null | grep -Eo \'' + MEMRE + '\' | grep -o \'"memory":"[0-9]*Ki"\' | tr -dc 0-9); w=$(echo "$v" | tr -dc 0-9); '
           '[ -n "$n" ] && [ -n "$w" ] && [ $((w * 2)) -ge "$n" ] && [ $((n * 2)) -ge "$w" ]')])
 
 # 3

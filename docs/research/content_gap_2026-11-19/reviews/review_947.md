@@ -18,3 +18,14 @@
 2. 힌트를 READY(준비된/원하는)와 AVAILABLE 로 나눠 고쳤다.
 3. 로그 조회가 실패하거나 비면 채점 실패.
 4. 권고 반영: setup 은 지표를 90초 안에 못 받으면 안내를 내고 실패한다. 조회마다 `--request-timeout=5s`.
+
+## 재검토 1회째 (Codex, 56a9de7)
+
+- 맥 k3d verify:quests 3회 3/3 통과, 꾸민 JSON(`99999Ki`) 풀이는 실패 (`검증됨`).
+- 판정 CHANGES_REQUIRED. 차단 2: (1) 키 문자열만 맞춘 깨진 JSON 이나 main 밖의 메모리 값도 통과 (2) 지표를 못 받으면 setup 이 최대 약 240초 걸리고, 실제 터미널(`terminal.ts` runSetupCmd)은 setup 실패를 보여 주지 않는다. 권고 2: 1번 숫자 형식 검사, 2번 힌트에 완성된 명령.
+
+### 반영 결과
+
+1. 2번 채점이 한 줄 JSON, `{"kind":"PodMetrics",` 시작, `"metadata":{"name":"meter","namespace":"<학습 ns>"`, timestamp, 끝의 `"containers":[{"name":"main","usage":{"cpu":…,"memory":"…Ki"}}]}` 모양을 확인하고, 메모리는 그 자리에서만 꺼낸다(학습 이미지에 jq 가 없어 grep 으로 모양을 본다).
+2. setup 대기를 전체 45초 기한으로 줄이고 실패로 끝내지 않는다. 지표가 아직 없으면 학습자가 직접 부를 때 NotFound 를 보게 되고, 본문이 30초쯤 뒤 다시 부르라고 안내한다. setup 실패를 화면에 보여 주는 것은 플랫폼(`terminal.ts`) 변경이라 이 세트 범위 밖으로 남긴다.
+3. 권고: 1번은 숫자 셋이 모두 음이 아닌 정수인지 확인한다. 2번 힌트는 완성된 명령 대신 API 경로의 짜임을 안내한다.
