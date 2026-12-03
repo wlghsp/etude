@@ -68,13 +68,17 @@ sleep 3"""
 # 원인은 오브젝트 스펙에서 다시 계산한다(정답 파일을 남기지 않는다)
 TRUTH = ('for s in orders stock users; do '
          'sel=$(kubectl get svc $s ' + N + ' -o jsonpath=\'{.spec.selector.app}\' 2>/dev/null); '
-         'pr=$(kubectl get deploy $s ' + N + ' -o jsonpath=\'{.spec.template.spec.containers[0].readinessProbe.exec.command[1]}\' 2>/dev/null); '
-         'if [ "$sel" != "$s" ]; then c=selector; elif [ "$pr" != /tmp/ready ]; then c=readiness; else c=port; fi; '
+         'tp=$(kubectl get svc $s ' + N + ' -o jsonpath=\'{.spec.ports[0].targetPort}\' 2>/dev/null); '
+         'd=$(kubectl get deploy $s ' + N + ' -o jsonpath=\'{.spec.template.spec.containers[0].readinessProbe.exec.command[1]} {.spec.template.spec.containers[0].ports[0].containerPort}\' 2>/dev/null); '
+         'pr=${d% *}; cp=${d#* }; '
+         'if [ "$sel" != "$s" ]; then c=selector; elif [ "$pr" != /tmp/ready ]; then c=readiness; elif [ -n "$tp" ] && [ "$tp" != "$cp" ]; then c=port; else exit 1; fi; '
          'grep -qx "$s $c" /tmp/causes.txt || exit 1; done')
 
-ANSWER_ALL = ('for i in 1 2 3 4 5 6; do ok=1; for s in orders stock users; do '
-              '[ "$(kubectl exec client ' + N + ' -- wget -qO- -T 1 http://$s 2>/dev/null)" = "$s" ] || ok=; done; '
-              '[ -n "$ok" ] && exit 0; sleep 1; done; exit 1')
+# 한 번 exec 로 셋을 부르고, 전체 9초 안에서만 다시 해 본다(체크 제한 15초)
+ANSWER_ALL = ('end=$(( $(date +%s) + 9 )); want=$(printf "orders\\nstock\\nusers"); '
+              'while [ "$(date +%s)" -lt "$end" ]; do '
+              'o=$(kubectl exec client ' + N + ' -- sh -c \'for s in orders stock users; do wget -qO- -T 1 http://$s; done\' 2>/dev/null); '
+              '[ "$o" = "$want" ] && exit 0; sleep 1; done; exit 1')
 
 # 3: 복제본 셋인 echo 에서 하나를 골라 둔다
 ECHO = CLEAN + "\n" + CLIENT + f"""
@@ -109,7 +113,9 @@ kubectl get pod -l app=echo {N} -o name | awk 'BEGIN{{srand()}} {{a[NR]=$0}} END
 kubectl get pod "$(cat /tmp/target.txt)" {N} -o jsonpath='{{.metadata.uid}}' > /tmp/.s946_uid
 sleep 2"""
 TARGET = '"$(cat /tmp/target.txt)"'
-SAMPLE = "kubectl exec client " + N + " -- sh -c 'for i in $(seq 20); do wget -qO- -T 2 http://echo; done' 2>/dev/null"
+SAMPLE = "kubectl exec client " + N + " -- sh -c 'for i in 1 2 3 4 5 6; do wget -qO- -T 1 http://echo; done' 2>/dev/null"
+# 대상 Pod 의 엔드포인트(원래 UID)가 ready=true 로 남아 있으면 실패. 목록에서 빠졌거나(라벨 방법) ready=false 면 통과
+EPS = "kubectl get endpointslice -l kubernetes.io/service-name=echo " + N + " -o jsonpath='{range .items[*].endpoints[*]}{.targetRef.uid} {.conditions.ready}{\"\\n\"}{end}' 2>/dev/null"
 
 b = SetBuilder(946, 'Service 뒤의 엔드포인트 읽기: 응답 없는 원인 가려내기, 고치기, 한 Pod 만 빼기',
                '앞 퀴즈에서 읽은 Service 와 EndpointSlice 를 직접 읽어 봅니다. kube-proxy 는 EndpointSlice 에 ready 로 올라온 주소와 포트로만 요청을 보내요. 똑같이 "응답 없음"인 Service 셋의 원인을 EndpointSlice 로 가려내 고치고, Pod 하나를 지우지 않고 트래픽에서만 빼 봅니다.',
@@ -176,9 +182,9 @@ b.nt('Pod 하나를 지우지 않고 트래픽에서만 빼기',
      "#   셀렉터에서 빠져 Service 와 ReplicaSet 둘 다 이 Pod 를 놓는다. ReplicaSet 이 새 Pod 를 하나 더 만들고, 뺀 Pod 는 조사가 끝나면 직접 지워야 한다\n"
      "# 돌려놓기: kubectl exec $p -- touch /tmp/ready",
      ECHO,
-     [chk('그 Pod 가 그대로 살아 있다', 'u=$(kubectl get pod ' + TARGET + ' ' + N + ' -o jsonpath=\'{.metadata.uid}\' 2>/dev/null); [ -n "$u" ] && [ "$u" = "$(cat /tmp/.s946_uid 2>/dev/null)" ]'),
-      chk('그 Pod 로는 요청이 가지 않는다', 'sleep 2; o=$(' + SAMPLE + '); [ "$(echo "$o" | grep -c .)" -ge 18 ] && ! echo "$o" | grep -qx ' + TARGET),
-      chk('다른 Pod 들은 계속 요청을 받는다', '[ "$(kubectl get endpointslice -l kubernetes.io/service-name=echo ' + N + ' -o jsonpath=\'{range .items[*].endpoints[*]}{.conditions.ready}{"\\n"}{end}\' 2>/dev/null | grep -cx true)" -ge 2 ]')])
+     [chk('그 Pod 가 그대로 살아 있다', 'u=$(kubectl get pod ' + TARGET + ' ' + N + ' -o jsonpath=\'{.metadata.uid} {.metadata.deletionTimestamp}\' 2>/dev/null); [ -n "$u" ] && [ "$u" = "$(cat /tmp/.s946_uid 2>/dev/null) " ]'),
+      chk('그 Pod 로는 요청이 가지 않는다', 'u=$(cat /tmp/.s946_uid 2>/dev/null); [ -n "$u" ] && ! ' + EPS + ' | grep -qx "$u true"'),
+      chk('다른 Pod 들은 계속 요청을 받는다', 'sleep 1; o=$(' + SAMPLE + '); [ "$(echo "$o" | grep -c .)" -ge 5 ] && ! echo "$o" | grep -qx ' + TARGET)])
 
 b.choice('ready=false 인 엔드포인트',
          'Pod 가 준비 검사에 실패하면 그 Service 의 EndpointSlice 에는 어떻게 나타날까요?',
