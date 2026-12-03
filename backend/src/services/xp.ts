@@ -6,15 +6,18 @@ import { KST_TODAY, kstDay } from './kst.js'
 // docs/specs/spec_report.md "이번 주 XP 순위"
 
 // terminalCount·choiceCount·firstTry 는 완료할 때 저장한 값 (없는 옛 기록은 0 으로 본다). docs/specs/spec_xp_rules_v2.md, spec_xp_rules_v3.md
-// categoryWeight·advanced 는 읽을 때의 세트 분야 배율·심화 표시 (없으면 1·false)
-export interface CompletionRec { id: number; questSetId: number; day: string; questCount: number; hintFree: number; solutionFree: number; terminalCount?: number; choiceCount?: number; firstTry?: number; categoryWeight?: number; advanced?: boolean }
+// categoryWeight·advanced 는 읽을 때의 세트 분야 배율·심화 표시 (없으면 1·false). questions 는 완료 detail 의 문제별 유형·틀린 적·스스로 풀기 (없으면 유형 수로 계산)
+export interface QuestionStat { kind: string; wrong: boolean; selfSolved: boolean }
+export interface CompletionRec { id: number; questSetId: number; day: string; questCount: number; hintFree: number; solutionFree: number; terminalCount?: number; choiceCount?: number; firstTry?: number; categoryWeight?: number; advanced?: boolean; questions?: QuestionStat[] | undefined }
 
 const TOP = 10
 
 // XP 규칙 2판 (docs/specs/spec_xp_rules_v2.md), 기본은 3판 (spec_xp_rules_v3.md). 레벨·주간·월간·배지·소식 축하가 모두 이 규칙을 쓴다.
-const XP_TERMINAL = 20 // 실습(터미널) 문제, 처음 끝낼 때
+const XP_TERMINAL = 30 // 실습(터미널) 문제, 처음 끝낼 때
 const XP_OTHER = 10 // 빈칸·순서 문제, 처음 끝낼 때
 const XP_CHOICE = 6 // 객관식 문제, 처음 끝낼 때
+const SELF_SOLVED_10 = 15 // 힌트·풀이 없이 푼 문제 ×1.5 (10분율)
+const QUIZ_WRONG_10 = 5 // 틀린 적 있는 퀴즈(실습 아닌) 문제 ×0.5 (10분율). 실습은 채점하며 고치는 게 정상이라 감점하지 않는다
 const ADVANCED_WEIGHT_10 = 13 // 심화 세트 배율 ×1.3 을 10분율 정수로 (분야 배율은 DB 표 category_xp_weight, 소수 둘째 자리라 100분율 정수로 계산)
 const XP_PERFECT = 5 // 퍼펙트, 세트마다 처음 한 번, 문제당
 const XP_FIRST_TRY = 2 // 처음 끝낼 때 첫 시도에 맞힌 문제당
@@ -35,15 +38,21 @@ export const isPerfect = (r: CompletionRec) => isPerfectCounts(r.questCount, r.h
 export const xpForLevel = (n: number) => n <= LEVEL_XP.length ? LEVEL_XP[n - 1]! : LEVEL_XP[LEVEL_XP.length - 1]! + (n - LEVEL_XP.length) * LEVEL_STEP
 export const levelOf = (xp: number) => { let l = 1; while (xpForLevel(l + 1) <= xp) l++; return l }
 
-export interface FirstXpInput { questCount: number; terminalCount?: number; choiceCount?: number; categoryWeight?: number; advanced?: boolean }
+export interface FirstXpInput { questCount: number; terminalCount?: number; choiceCount?: number; categoryWeight?: number; advanced?: boolean; questions?: QuestionStat[] | undefined }
+const kindXp = (kind: string) => (kind === 'terminal' ? XP_TERMINAL : kind === 'choice' ? XP_CHOICE : XP_OTHER)
 /** 세트를 처음 끝낼 때의 기본 XP (세트 목록의 "첫 완료 +N XP" 와 같은 값). 유형별 XP 합 × 분야 배율 × 심화 배율, 한 번 반올림 */
-export const firstXp = ({ questCount, terminalCount = 0, choiceCount = 0, categoryWeight = 1, advanced = false }: FirstXpInput) => {
-    const t = Math.max(0, Math.min(terminalCount, questCount))
-    const c = Math.max(0, Math.min(choiceCount, questCount - t))
-    const raw = t * XP_TERMINAL + c * XP_CHOICE + (questCount - t - c) * XP_OTHER
+export const firstXp = ({ questCount, terminalCount = 0, choiceCount = 0, categoryWeight = 1, advanced = false, questions }: FirstXpInput) => {
+    let raw100: number // 문제 XP 합 × 100
+    if (questions?.length) {
+        raw100 = questions.reduce((sum, q) => sum + kindXp(q.kind) * (q.selfSolved ? SELF_SOLVED_10 : 10) * (q.wrong && q.kind !== 'terminal' ? QUIZ_WRONG_10 : 10), 0)
+    } else { // 문제별 내역이 없는 옛 기록: 유형 수로, 보너스·감점 없이
+        const t = Math.max(0, Math.min(terminalCount, questCount))
+        const c = Math.max(0, Math.min(choiceCount, questCount - t))
+        raw100 = (t * XP_TERMINAL + c * XP_CHOICE + (questCount - t - c) * XP_OTHER) * 100
+    }
     // 부동소수 곱(예: 50 × 0.57 = 28.499…)이 반올림 경계에서 내려가지 않게 정수로 곱하고 마지막에 한 번 반올림한다
-    const scaled = raw * Math.round(categoryWeight * 100) * (advanced ? ADVANCED_WEIGHT_10 : 10)
-    return Math.floor((scaled + 500) / 1000)
+    const scaled = raw100 * Math.round(categoryWeight * 100) * (advanced ? ADVANCED_WEIGHT_10 : 10)
+    return Math.floor((scaled + 50000) / 100000)
 }
 
 export type XpPartKey = 'base' | 'perfect' | 'firstTry' | 'review' | 'streak' | 'daily'
@@ -93,12 +102,21 @@ export const recColumns = (a: string) => `${a}.id, ${a}.quest_set_id, ${kstDay(`
     COALESCE(${a}.choice_count, ${choiceEstimate(a)}) AS choice_count,
     COALESCE((SELECT w.xp_weight FROM quest_set ws JOIN category_xp_weight w ON w.category = ws.category WHERE ws.id = ${a}.quest_set_id), 1) AS category_weight,
     (SELECT aqs.is_advanced FROM quest_set aqs WHERE aqs.id = ${a}.quest_set_id) AS is_advanced,
+    (SELECT JSON_ARRAYAGG(JSON_OBJECT('k', COALESCE(d.kind, q.kind), 'w', IF(COALESCE(d.wrong, d.attempts > 1), 1, 0), 's', IF(COALESCE(d.h, 0) OR COALESCE(d.s, 0), 0, 1)))
+       FROM JSON_TABLE(IF(JSON_VALID(${a}.detail), ${a}.detail, '[]'), '$[*]' COLUMNS (qid INT PATH '$.questId', kind VARCHAR(10) PATH '$.kind', attempts INT PATH '$.attempts',
+         wrong BOOLEAN PATH '$.wrong', h BOOLEAN PATH '$.hintUsed', s BOOLEAN PATH '$.solutionUsed')) AS d LEFT JOIN quest q ON q.id = d.qid) AS question_stats,
     COALESCE(${a}.first_try_count, IF(JSON_VALID(${a}.detail), (SELECT COUNT(*) FROM JSON_TABLE(${a}.detail, '$[*]' COLUMNS (attempts INT PATH '$.attempts')) AS ft WHERE ft.attempts = 1), 0)) AS first_try_count`
 export const toRec = (r: any): CompletionRec => ({
     id: r.id, questSetId: r.quest_set_id, day: r.day, questCount: Number(r.quest_count), hintFree: Number(r.hint_free_count), solutionFree: Number(r.solution_free_count),
     terminalCount: Number(r.terminal_count ?? 0), choiceCount: Number(r.choice_count ?? 0), firstTry: Number(r.first_try_count ?? 0),
-    categoryWeight: Number(r.category_weight ?? 1), advanced: Boolean(Number(r.is_advanced ?? 0)),
+    categoryWeight: Number(r.category_weight ?? 1), advanced: Boolean(Number(r.is_advanced ?? 0)), questions: toQuestions(r.question_stats),
 })
+// 문제별 내역 (문자열 또는 이미 풀린 JSON). 없거나 비면 undefined: 유형 수로 계산한다. 옛 기록에서 유형을 모르면(문제가 지워짐) 빈칸·순서로 본다
+const toQuestions = (v: unknown): QuestionStat[] | undefined => {
+    const list = typeof v === 'string' ? JSON.parse(v) : v
+    if (!Array.isArray(list) || list.length === 0) return undefined
+    return list.map((q: any) => ({ kind: String(q.k ?? ''), wrong: Number(q.w) === 1, selfSolved: Number(q.s) === 1 }))
+}
 
 /** 이 세트를 지금 문제 수로 퍼펙트로 다시 끝낼 때 늘어나는 XP (복습·퍼펙트만, 날마다 다른 연속·하루 보너스는 뺀다).
  *  규칙을 따로 적지 않고 xpGains 에 가상의 완료를 넣어 계산한다. pastCount: 지난 완료 수, perfectBefore: 퍼펙트로 끝낸 적이 있나 */

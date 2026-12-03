@@ -12,7 +12,7 @@ describe('getQuestSets', () => {
 
         const [s] = await getQuestSets(7, 'member')
 
-        expect(s).toMatchObject({ id: 1, is_review: false, is_advanced: true, quest_count: 12, terminal_count: 4, first_xp: Math.round((4 * 20 + 3 * 10 + 5 * 6) * 1.3 * 1.3) }) // 실습 20, 빈칸·순서 10, 객관식 6 × 분야 × 심화 (XP 3판)
+        expect(s).toMatchObject({ id: 1, is_review: false, is_advanced: true, quest_count: 12, terminal_count: 4, first_xp: Math.round((4 * 30 + 3 * 10 + 5 * 6) * 1.3 * 1.3) }) // 실습 30, 빈칸·순서 10, 객관식 6 × 분야 × 심화 (XP 3판)
         expect(String(vi.mocked(db.query).mock.calls[0]![0])).toContain('quest_count')
     })
 })
