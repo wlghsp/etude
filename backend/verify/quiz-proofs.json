@@ -507,8 +507,8 @@
     "set": 918,
     "order": 5,
     "image": "etude-linux",
-    "cmd": "redis-server --port 6403 --save '' --daemonize yes >/dev/null; redis-server --port 6404 --save '' --daemonize yes >/dev/null; sleep 0.5; redis-cli -p 6403 REPLICAOF 127.0.0.1 6404 >/dev/null; redis-cli -p 6403 role | head -1",
-    "expect": "slave"
+    "cmd": "redis-server --port 6403 --save '' --daemonize yes >/dev/null; sleep 0.5; (redis-cli -p 6403 debug sleep 3 >/dev/null &); sleep 0.2; s=$(date +%s); timeout 1 redis-cli -p 6403 ping >/dev/null; c=$?; e=$(date +%s); [ $((e - s)) -le 2 ] && echo code=$c",
+    "expect": "code=124"
   },
   {
     "set": 919,

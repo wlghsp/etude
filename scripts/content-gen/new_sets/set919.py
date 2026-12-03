@@ -68,7 +68,7 @@ b.nt('전환 스크립트가 늘 같은 복제본을 올려 쓰기를 잃는다'
      f'`{W1}` 를 고쳐서 **두 복제본 중 복제를 더 많이 따라잡은 쪽을 새 주인으로 올리게** 하세요. 다른 복제본은 새 주인을 따라가게 하고, 새 주인의 포트를 `primary` 에 남기는 것은 지금과 같습니다.\n\n'
      f'- 지금 상태 확인: `for p in {PA} {PB}; do redis-cli -p $p dbsize; redis-cli -p $p info replication | grep master_repl_offset; done; grep ^new= {W1}` ({PB} 가 더 많이 받았는데 스크립트는 늘 {PA} 를 올립니다. 고치기 전에 스크립트를 돌리면 이 상태가 바뀌니 먼저 고치세요)\n'
      '- 채점은 어느 복제본이 먼저 끊길지 바꿔 가며 주 서버를 죽이고 스크립트를 돌립니다.',
-     '각 복제본의 `INFO replication` 에 있는 `master_repl_offset` 이 그 복제본이 받은 복제 위치입니다. 줄 끝의 `\\r` 을 지운 뒤(`tr -d \'\\r\'`) 숫자를 비교해 `new` 를 정하세요.',
+     '각 복제본의 `INFO replication` 에 있는 `master_repl_offset` 이 그 복제본이 받은 복제 위치입니다. 같은 주 서버를 따라가던 복제본끼리(같은 복제 이력)만 이 숫자를 비교할 수 있습니다. 줄 끝의 `\\r` 을 지운 뒤(`tr -d \'\\r\'`) 숫자를 비교해 `new` 를 정하세요.',
      f"sed -i 's/^new={PA}$/best=-1; for p in {PA} {PB}; do o=$(redis-cli -p $p info replication | tr -d \"\\\\r\" | grep \"^master_repl_offset:\" | cut -d: -f2); [ \"$o\" -gt $best ] \\&\\& {{ best=$o; new=$p; }}; done/' {W1}\n"
      f"cat {W1}; {W1}; cat {G1}/primary\n\n"
      "# 새 주인은 복제를 가장 많이 따라잡은 복제본이어야 잃는 쓰기가 가장 적다. 복제본마다 받은 위치(master_repl_offset)를 비교하면 고를 수 있다",
@@ -155,7 +155,7 @@ b.choice('가장 앞선 복제본이 앱과 먼 곳에 있다',
 # 5
 b.fill('복제본이 받은 위치 보기', '1번 실습처럼 복제본마다 어디까지 받았는지 비교하려 합니다. `INFO replication` 에서 볼 필드를 고르세요.', '복제 흐름에서 지금까지 받은 위치(바이트 수)입니다.',
        f'redis-cli -p {PA} info replication | grep {{0}}', ['master_repl_offset', 'repl_backlog_size', 'connected_slaves', 'master_link_down_since_seconds'], [0],
-       '`master_repl_offset` 은 그 서버가 복제 흐름에서 지금까지 처리한 위치이고, 복제본끼리 비교하면 큰 쪽이 더 많이 받은 것입니다. '
+       '`master_repl_offset` 은 그 서버가 복제 흐름에서 지금까지 처리한 위치이고, 같은 주 서버를 따라가던 복제본끼리(같은 복제 이력, `master_replid` 가 같거나 이어진 경우) 비교하면 큰 쪽이 더 많이 받은 것입니다. 서로 다른 주 서버의 이력을 가진 서버끼리는 숫자를 비교해도 뜻이 없습니다. '
        '`repl_backlog_size` 는 끊겼다 다시 붙을 때 이어받을 기록의 크기 설정, `connected_slaves` 는 붙어 있는 복제본 수, `master_link_down_since_seconds` 는 주 서버와 끊긴 지 몇 초인지입니다.')
 
 if __name__ == '__main__':
