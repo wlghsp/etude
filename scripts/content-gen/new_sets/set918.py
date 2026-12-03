@@ -113,14 +113,16 @@ S3 = up('f3', [('approve.sh', APPROVE3)])
 W3 = '/srv/lab/f3/approve.sh'
 RELINK3 = LINK
 b.nt('복제본이 받았는지 모른 채 승인을 끝낸다',
-     f'`{W3}` 를 고쳐서 **승인 쓰기를 복제본 하나가 200ms 안에 받았을 때만 `승인 번호` 를 출력하게** 하세요. 받지 못했으면 `확인 필요 번호` 를 출력하고 종료 코드 1 로 끝냅니다. 쓴 값은 지우지 않습니다.\n\n'
+     f'`{W3}` 를 고쳐서 **승인 쓰기를 복제본 하나가 200ms 안에 받았을 때만 `승인 번호` 를 출력하게** 하세요. 받지 못했으면 `확인 필요 번호` 를 출력하고 종료 코드 1 로 끝냅니다. 쓴 값은 지우지 않습니다. `HSET` 자체가 실패하면 `쓰기 실패 번호` 를 출력하고 종료 코드 2 로 끝냅니다.\n\n'
      f'- 지금 상태 확인: `{R2} debug sleep 2 & sleep 0.2; {W3} 7` (복제본이 멈춰 있어도 `승인 7` 입니다)\n'
-     '- 채점은 복제본이 붙어 있을 때, 잠깐 멈췄을 때, 떨어졌을 때 돌려 봅니다.',
-     '`WAIT 1 200` 은 같은 연결에서 앞서 보낸 쓰기를 받은 복제본 수를 돌려줍니다. 두 명령을 한 연결로 보내려면 `printf \'HSET ...\\nWAIT 1 200\\n\' | redis-cli -p 6410` 처럼 이어서 보내고 마지막 줄을 봅니다.',
+     '- 채점은 복제본이 붙어 있을 때, 잠깐 멈췄을 때, 떨어졌을 때, 같은 이름의 키가 해시가 아닐 때 돌려 봅니다.',
+     '`WAIT 1 200` 은 같은 연결에서 앞서 보낸 쓰기를 받은 복제본 수를 돌려줍니다. 두 명령을 한 연결로 보내려면 `printf \'HSET ...\\nWAIT 1 200\\n\' | redis-cli -p 6410` 처럼 이어서 보내면 첫 줄이 `HSET` 의 답(0 이나 1), 둘째 줄이 `WAIT` 의 답입니다.',
      f"cat > {W3} <<'EOF'\n"
      "#!/bin/sh\n"
      f"R=\"{R1}\"\n"
-     "n=$(printf 'HSET pay:%s state approved\\nWAIT 1 200\\n' \"$1\" | $R | tail -1)\n"
+     "out=$(printf 'HSET pay:%s state approved\\nWAIT 1 200\\n' \"$1\" | $R)\n"
+     "h=$(echo \"$out\" | sed -n 1p); n=$(echo \"$out\" | sed -n 2p)\n"
+     "case \"$h\" in 0|1) ;; *) echo \"쓰기 실패 $1\"; exit 2;; esac\n"
      "[ \"$n\" -ge 1 ] 2>/dev/null || { echo \"확인 필요 $1\"; exit 1; }\n"
      "echo \"승인 $1\"\n"
      "EOF\n"
@@ -131,7 +133,9 @@ b.nt('복제본이 받았는지 모른 채 승인을 끝낸다',
           chk('복제본이 잠깐 멈춰 받지 못하면 확인 필요로 끝내고 값은 남긴다',
               RELINK3 + f'p=$(date +%N); {{ {R2} debug sleep 1 >/dev/null 2>&1 & }}; sleep 0.2; o=$({W3} $p 2>&1); c=$?; wait; [ $c = 1 ] && [ "$o" = "확인 필요 $p" ] && [ "$({R1} hget pay:$p state)" = approved ]'),
           chk('복제본이 떨어져 있으면 확인 필요로 끝낸다',
-              RELINK3 + f'{R2} replicaof no one >/dev/null; p=$(date +%N); o=$({W3} $p 2>&1); c=$?; ' + RELINK3 + f'[ $c = 1 ] && [ "$o" = "확인 필요 $p" ]')])
+              RELINK3 + f'{R2} replicaof no one >/dev/null; p=$(date +%N); o=$({W3} $p 2>&1); c=$?; ' + RELINK3 + f'[ $c = 1 ] && [ "$o" = "확인 필요 $p" ] && [ "$({R1} hget pay:$p state)" = approved ]'),
+          chk('같은 이름의 키가 해시가 아니라 쓰기가 실패하면 승인을 출력하지 않는다',
+              RELINK3 + f'p=$(date +%N); {R1} set pay:$p old >/dev/null; o=$({W3} $p 2>&1); c=$?; [ $c = 2 ] && [ "$o" = "쓰기 실패 $p" ] && [ "$({R1} get pay:$p)" = old ]')])
 
 # 4
 b.choice('WAIT 가 0 을 돌려준 승인 쓰기',

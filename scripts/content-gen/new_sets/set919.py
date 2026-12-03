@@ -118,7 +118,7 @@ STUB3 = "#!/bin/sh\necho \"전환 $(date +%s)\" >> /srv/lab/g3/failover.log\n"
 W3 = '/srv/lab/g3/auto.sh'
 G3 = '/srv/lab/g3'
 S3 = up('g3', [('auto.sh', AUTO3), ('failover.sh', STUB3)], f"rm -f {G3}/failover.log {G3}/alert.log; echo $(( $(date +%s) - 120 )) > {G3}/last_failover")
-RESET3 = f'rm -f {G3}/failover.log {G3}/alert.log; touch {G3}/failover.log; '
+RESET3 = f'rm -f {G3}/failover.log {G3}/alert.log; touch {G3}/failover.log; echo 이전알림 > {G3}/alert.log; '
 b.nt('자동 전환이 몇 분마다 다시 주 서버를 넘긴다',
      f'`{W3}` 를 고쳐서 **마지막 전환 뒤 600초가 지나지 않았으면 넘기지 말고, `{G3}/alert.log` 에 한 줄을 더한 뒤 종료 코드 1 로 끝내게** 하세요. 600초가 지났거나 전환한 적이 없으면(`last_failover` 가 없으면) 지금처럼 넘깁니다.\n\n'
      f'- 지금 상태 확인: `cat {G3}/last_failover; date +%s; {W3}; cat {G3}/failover.log` (2분 전에 넘겼는데 또 넘깁니다)\n'
@@ -130,14 +130,17 @@ b.nt('자동 전환이 몇 분마다 다시 주 서버를 넘긴다',
      "# 짧은 시간에 거듭되는 장애는 전환으로 풀리지 않는다는 신호다. 한 번 넘긴 뒤 일정 시간은 자동으로 넘기지 않고 사람을 부른다",
      S3, [chk('마지막 전환 뒤 600초가 안 지났으면 넘기지 않고 알림을 남기고 1 로 끝낸다',
               RESET3 + f't=$(( $(date +%s) - 100 )); echo $t > {G3}/last_failover; {W3} >/dev/null 2>&1; c=$?; '
-              f'[ $c = 1 ] && [ ! -s {G3}/failover.log ] && [ -s {G3}/alert.log ] && [ "$(cat {G3}/last_failover)" = $t ]'),
+              f'[ $c = 1 ] && [ ! -s {G3}/failover.log ] && [ "$(wc -l < {G3}/alert.log)" = 2 ] && [ "$(head -1 {G3}/alert.log)" = 이전알림 ] && [ "$(cat {G3}/last_failover)" = $t ]'),
+          chk('600초에 조금 못 미치면 넘기지 않고, 조금 넘으면 넘긴다',
+              RESET3 + f'echo $(( $(date +%s) - 590 )) > {G3}/last_failover; {W3} >/dev/null 2>&1; c1=$?; n1=$(wc -l < {G3}/failover.log); '
+              f'echo $(( $(date +%s) - 605 )) > {G3}/last_failover; {W3} >/dev/null 2>&1; c2=$?; [ $c1 = 1 ] && [ $n1 = 0 ] && [ $c2 = 0 ] && [ "$(wc -l < {G3}/failover.log)" = 1 ]'),
           chk('600초가 지났으면 넘기고 전환 시각을 새로 남긴다',
               RESET3 + f'echo $(( $(date +%s) - 700 )) > {G3}/last_failover; {W3} >/dev/null 2>&1; c=$?; n=$(date +%s); '
-              f'[ $c = 0 ] && [ "$(wc -l < {G3}/failover.log)" = 1 ] && [ ! -s {G3}/alert.log ] && [ $(( n - $(cat {G3}/last_failover) )) -le 2 ]'),
+              f'[ $c = 0 ] && [ "$(wc -l < {G3}/failover.log)" = 1 ] && [ "$(wc -l < {G3}/alert.log)" = 1 ] && [ $(( n - $(cat {G3}/last_failover) )) -le 2 ]'),
           chk('전환한 적이 없으면 넘긴다',
               RESET3 + f'rm -f {G3}/last_failover; {W3} >/dev/null 2>&1; c=$?; [ $c = 0 ] && [ "$(wc -l < {G3}/failover.log)" = 1 ] && [ -f {G3}/last_failover ]'),
           chk('넘긴 직후 다시 돌리면 이번에는 넘기지 않는다',
-              RESET3 + f'rm -f {G3}/last_failover; {W3} >/dev/null 2>&1; {W3} >/dev/null 2>&1; c=$?; [ $c = 1 ] && [ "$(wc -l < {G3}/failover.log)" = 1 ] && [ -s {G3}/alert.log ]')])
+              RESET3 + f'rm -f {G3}/last_failover; {W3} >/dev/null 2>&1; {W3} >/dev/null 2>&1; c=$?; [ $c = 1 ] && [ "$(wc -l < {G3}/failover.log)" = 1 ] && [ "$(wc -l < {G3}/alert.log)" = 2 ]')])
 
 # 4
 b.choice('가장 앞선 복제본이 앱과 먼 곳에 있다',
