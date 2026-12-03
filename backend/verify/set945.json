@@ -1,0 +1,8 @@
+{
+  "setId": 945,
+  "answers": {
+    "1": "kubectl patch deploy scheduler -p '{\"spec\":{\"strategy\":{\"type\":\"Recreate\",\"rollingUpdate\":null}}}'\nkubectl get deploy scheduler -o jsonpath='{.spec.strategy}'; echo\n\n# Recreate 는 업데이트 때 잠깐 Pod 가 하나도 없는 시간이 생기는 대신 둘이 겹치지 않는다. 노드 장애 같은 상황까지 막으려면 앱이 Lease 같은 잠금을 함께 쓴다",
+    "2": "kubectl get lease report-leader -o yaml\nnow=$(date -u +%Y-%m-%dT%H:%M:%S.000000Z)\nkubectl patch lease report-leader --type=merge -p \"{\\\"spec\\\":{\\\"holderIdentity\\\":\\\"pod-b\\\",\\\"renewTime\\\":\\\"$now\\\",\\\"acquireTime\\\":\\\"$now\\\",\\\"leaseTransitions\\\":4}}\"\n\n# 리더 선출 라이브러리(client-go 의 leaderelection 등)는 이 일을 자동으로 한다: 주인이 기간 안에 갱신하지 못하면 다른 후보가 resourceVersion 을 맞춰 넘겨받고, 동시에 둘이 고치면 한쪽만 성공한다",
+    "3": "kubectl get lease sync-leader -o jsonpath='{.spec.holderIdentity}'; echo\nkubectl delete pod $(kubectl get lease sync-leader -o jsonpath='{.spec.holderIdentity}') --grace-period=1\nkubectl get pods -l app=sync\n\n# 실제 앱이라면 남은 Pod 중 하나가 Lease 기간이 지난 뒤 넘겨받는다. 기간이 길수록 장애 뒤 공백이 길고, 짧을수록 갱신 요청이 잦다"
+  }
+}
