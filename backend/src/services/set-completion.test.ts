@@ -116,6 +116,23 @@ describe('recordSetCompletion', () => {
         expect(JSON.parse(params[10]).map((d: any) => [d.kind, d.wrong])).toEqual([['terminal', true], ['choice', false]])
     })
 
+    it('다시 읽은 문제별 내역(question_stats)이 있으면 응답의 기본 XP 가 스스로 풀기·퀴즈 오답을 따른다 (XP 3판, Codex 재점검 권고)', async () => {
+        vi.mocked(db.query)
+            .mockResolvedValueOnce([[{ id: 11, order_index: 1, title: 'q1', kind: 'terminal' }, { id: 12, order_index: 2, title: 'q2', kind: 'choice' }]] as any)
+            .mockResolvedValueOnce([[
+                { quest_id: 11, passed: 1, elapsed_sec: 30, hint_used: 1, solution_used: 0 },
+                { quest_id: 12, passed: 0, elapsed_sec: 5, hint_used: 0, solution_used: 0 }, { quest_id: 12, passed: 1, elapsed_sec: 6, hint_used: 0, solution_used: 0 },
+            ]] as any)
+            .mockResolvedValueOnce([{ affectedRows: 1, insertId: 9 }] as any)
+            .mockResolvedValueOnce([[{ id: 9, quest_set_id: 3, day: '2026-10-30', quest_count: 2, hint_free_count: 1, solution_free_count: 2, terminal_count: 1, choice_count: 1, first_try_count: 1,
+                category_weight: '1.20', is_advanced: 0, question_stats: '[{"k": "terminal", "w": 0, "s": 0}, {"k": "choice", "w": 1, "s": 1}]' }]] as any)
+
+        const r: any = await recordSetCompletion(7, 3, 'sess-1')
+
+        // 실습(힌트 봄) 30 + 객관식(스스로, 틀림) 6 × 1.5 × 0.5 = 34.5, × 분야 1.2 = 41.4 → 41
+        expect(r.xp.parts.find((p: any) => p.key === 'base')).toEqual({ key: 'base', label: '기본', xp: 41 })
+    })
+
     it('같은 사람의 다른 세션이 바로 뒤에 저장돼도, 방금 저장한 완료(insertId)의 XP 를 돌려준다', async () => {
         // 이력: 5(방금 저장, 처음 + 퍼펙트), 6(다른 세션이 뒤에 저장, 복습)
         savedWith([row(5, 1, 1), row(6, 0, 0)], 5)
