@@ -1,0 +1,11 @@
+{
+  "setId": 982,
+  "answers": {
+    "1": "ss -tin 'dport = :5201'\nss -Htin 'dport = :5201' | awk '!/^ESTAB/{print $1; exit}' > /tmp/cc.txt\n\n# 같은 줄의 rtt:평균/편차, rto, cwnd(세그먼트 수), retrans:현재/누적 이 981 퀴즈의 값들이다. 기본 알고리즘은 /proc/sys/net/ipv4/tcp_congestion_control 에서 읽을 수 있다",
+    "2": "ss -tn '( sport = :9600 or dport = :9600 )'\nss -Htn 'sport = :9600' | awk '/^ESTAB/{print $2}' > /tmp/recvq.txt\nss -Htn 'dport = :9600' | awk '/^ESTAB/{print $3}' > /tmp/sendq.txt\nss -tin 'dport = :9600'\n\n# 수신 버퍼가 차면 받는 쪽은 창을 0 으로 광고하고(흐름 제어), 보내는 쪽은 송신 버퍼에 쌓다가 write 가 막힌다. 손실이 아니라서 재전송 수는 늘지 않는다",
+    "3": "iptables -A INPUT -p tcp --dport 5201 -m statistic --mode random --probability 0.05 -j DROP\niperf3 -c 127.0.0.1 -t 3\niperf3 -c 127.0.0.1 -t 3 | awk '/sender/{print $(NF-1)}' > /tmp/retr.txt\niptables -L INPUT -v -n\nnstat -az TcpRetransSegs\n\n# 두 번째 iperf3 는 숫자만 뽑으려고 한 번 더 돌린 것이다. 눈으로 읽은 값을 적어도 된다. 버린 패킷만큼 보내는 쪽이 다시 보내고(Retr), 손실을 혼잡 신호로 보아 창을 줄여 처리량이 크게 떨어진다",
+    "4": "iptables -A INPUT -p tcp --dport 5201 -m statistic --mode random --probability 0.05 -j DROP\niperf3 -c 127.0.0.1 -t 3 -J > /tmp/lossy.json\niptables -D INPUT -p tcp --dport 5201 -m statistic --mode random --probability 0.05 -j DROP\niperf3 -c 127.0.0.1 -t 3 -J > /tmp/clean.json\ngrep -A8 '\"sum_sent\"' /tmp/lossy.json /tmp/clean.json | grep -E 'bits_per_second|retransmits'\n\n# 5% 만 버려도 손실 기반 혼잡 제어(CUBIC)는 창을 거듭 줄여 처리량이 몇 분의 일로 떨어진다. 손실이 있는 경로에서 BBR 이 덜 느려지는 이유다(981)",
+    "5": "iptables -A INPUT -p tcp --dport 9700 -j DROP\nsleep 10\nss -tin 'dport = :9700'\nss -Htin 'dport = :9700' | grep -o 'backoff:[0-9]*' | cut -d: -f2 > /tmp/backoff.txt\n\n# 확인이 안 오면 RTO 를 두 배씩 늘려 다시 보낸다(200ms → 400ms → 800ms …). 이 횟수가 tcp_retries2(기본 15, 약 15분)에 닿으면 연결을 끊는다. 상대가 사라진 연결이 한참 뒤에야 오류가 나는 이유다",
+    "6": "iperf3 -c 127.0.0.1 -C reno -b 1M -t 600 > /dev/null &\nsleep 2\nss -tin 'dport = :5201'\n\n# 쓸 수 있는 목록은 /proc/sys/net/ipv4/tcp_available_congestion_control 에 있다. 시스템 기본값을 바꾸는 sysctl 은 이 실습 환경에서 읽기 전용이지만, 프로그램이 소켓 옵션(TCP_CONGESTION)으로 연결마다 고르는 것은 된다"
+  }
+}

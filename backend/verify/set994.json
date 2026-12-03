@@ -1,0 +1,8 @@
+{
+  "setId": 994,
+  "answers": {
+    "1": "cat /srv/lab/tracking.txt\ngrep '^System time' /srv/lab/tracking.txt\nsed -n 's/^System time *: [0-9.]* seconds \\([a-z]*\\) of NTP time/\\1/p' /srv/lab/tracking.txt > /tmp/dir.txt\nsed -n 's/^System time *: 0\\.\\([0-9][0-9][0-9]\\).*/\\1/p' /srv/lab/tracking.txt | sed 's/^0*//' > /tmp/ms.txt\ncat /tmp/dir.txt /tmp/ms.txt\n\n# chrony 는 이 차이를 조금씩 줄여 나간다(slew). Last offset 은 마지막으로 잰 차이, RMS offset 은 그 평균 크기, Leap status 가 Not synchronised 면 아직 기준을 못 잡은 것이다",
+    "2": "cat /srv/lab/sources.txt\nawk '$1 == \"^?\" && $5 == 0 {print $2}' /srv/lab/sources.txt > /tmp/dead.txt\nawk '$1 == \"^x\" {print $2}' /srv/lab/sources.txt > /tmp/liar.txt\ncat /tmp/dead.txt /tmp/liar.txt\n\n# Reach 377(8진수) 은 2진수 11111111 로 최근 8번 모두 응답, 0 은 모두 무응답이다. 방화벽(UDP 123)·이름 풀이·서버 장애를 본다. x(falseticker)는 다수결에서 진 서버로, 서버가 셋 이상이어야 가려낼 수 있다. 그래서 하나가 응답하지 않아도 가려낼 수 있게 NTP 서버는 넷 이상 두는 것을 권한다",
+    "3": "cat /srv/lab/freq.txt\nawk '/^Frequency/{printf \"%d\\n\", $3 * 86400 / 1000000}' /srv/lab/freq.txt > /tmp/day.txt\ncat /tmp/day.txt\n\n# 예: 35 ppm × 86400초 ÷ 1,000,000 ≈ 3초/일, 한 달이면 1.5분이다. 가상 머신은 호스트 부하에 따라 더 크게 흔들린다. Kerberos 의 기본 허용 차이가 5분이니 동기화가 끊기면 몇 주 만에 로그인이 막힐 수 있다"
+  }
+}

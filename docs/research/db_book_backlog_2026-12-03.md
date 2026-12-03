@@ -15,13 +15,26 @@
 | 2 | 큰 로그 표를 파티션으로 관리: 월별 RANGE 파티션, DELETE 대신 파티션 삭제, 파티션 가지치기, 유일 키 제약 | Effective MySQL Optimizing SQL Statements 3장 | 실습 | 46 | `PARTITION BY RANGE` 0건 | 세트 961 (2026-12-03) |
 | 3 | performance_schema 로 가장 비싼 쿼리 찾기: 쿼리 유형별 총 시간, 읽은 행 vs 돌려준 행, 안 쓰는 인덱스 | High Performance MySQL 3장 | 실습 | 20 | `events_statements` 0건 | 세트 962 (2026-12-03) |
 | 6 | 데이터 모델링 3, 나쁜 설계 고치기: 쉼표로 묶은 값, 반복 열, 계산값 저장, 업무 규칙을 제약으로 | Database Design for Mere Mortals 9~11·14·15장 | 실습 | 46 | 모델링은 525·526 뿐 | 세트 963 (2026-12-03) |
-| 4 | 저장 엔진 원리: B-트리와 LSM, 페이지 분할, 쓰기·읽기 증폭, 컴팩션, 블룸 필터, 툼스톤 | Database Internals 1부, Cassandra: The Definitive Guide 6장 | 퀴즈 | 20 | 엔진 내부는 87 퀴즈 일부뿐 | 대기 |
+| 4 | 저장 엔진 원리: B-트리와 LSM, 페이지 분할, 쓰기·읽기 증폭, 컴팩션, 블룸 필터, 툼스톤 | Database Internals 1부, Cassandra: The Definitive Guide 6장 | 실습(LSM 을 정렬 파일로 흉내) | 46 | 엔진 내부는 87 퀴즈 일부뿐 | 세트 965 (2026-12-03) |
 | 5 | Redis 고급 자료형: 비트맵, HyperLogLog, 정렬 집합 순위표, Stream 소비자 그룹 | Redis Essentials 2~4장 | 실습 | 31 | `XREAD`·`SETBIT` 0건 | 세트 964 (2026-12-03) |
-| 7 | NoSQL 모델링 판단: Cassandra 쿼리 먼저 설계·파티션 키·일관성 수준, MongoDB 넣기 vs 참조 | Cassandra 5·6장, MongoDB Applied Design Patterns 1~3장 | 퀴즈 | 미정 | NoSQL 0건 | 대기(회사 사용 여부 확인) |
-| 8 | PostgreSQL 입문: psql, VACUUM, 인덱스 종류, 실행 계획 | PostgreSQL 13 Cookbook, Effective Indexing in Postgres, pganalyze 백서 | 실습 | 미정 | PostgreSQL 0건 | 대기(새 샌드박스 이미지라 명세 선행) |
+| 7 | NoSQL 모델링 판단: Cassandra 쿼리 먼저 설계·파티션 키·일관성 수준, MongoDB 넣기 vs 참조 | Cassandra 5·6장, MongoDB Applied Design Patterns 1~3장 | 퀴즈 | 미정 | NoSQL 0건 | 제외(2026-12-03, 사용자: 회사에서 NoSQL 안 씀) |
+| 8 | PostgreSQL 은 MariaDB 와 무엇이 다른가: VACUUM, 힙 표, 격리 수준, DDL, 연결, 문법 | PostgreSQL 13 Cookbook, Effective Indexing in Postgres, pganalyze 백서 | 퀴즈(사용자: 차이점 위주) | 20 | PostgreSQL 0건 | 세트 966 (2026-12-03). 실습은 꼭 필요해지면 새 이미지 명세부터 |
 
 ## 기록
 
 세트를 만들 때마다 상태 칸에 세트 번호를 적는다. 세트 번호는 960~979 를 쓴다(시스템 설계 900~939, k8s 940~959). 새 단원 id 가 필요하면 110~119.
 사용자 방침(2026-12-03): 깊은 주제는 퀴즈만 두지 말고 실습으로 만들 수 있으면 실습을 더한다. 4번(저장 엔진)·7번(NoSQL)도 실습 가능 범위를 먼저 본다.
 점검 기록: `content_gap_2026-11-19/reviews/review_960~964.md`.
+
+## 2차: 기존 단원 안 빈틈 (2026-12-03)
+
+사용자: "DB쪽에 빈틈 보강을 하던가 새로운 단원이 아니고". 새 단원은 만들지 않고 기존 단원 안의 빈 자리만 채운다. 기준은 단원별 세트 목록(퀴즈·실습 수)과 세트 원본 키워드 검색(`코드상 확인됨`).
+
+| # | 빈틈 | 단원 | 근거 | 형식 | 상태 |
+|---|---|---|---|---|---|
+| A | 뷰·저장 프로시저·트리거를 기능으로 쓰기 | 46 | `CREATE VIEW`·`CREATE PROCEDURE`·`CREATE TRIGGER` 는 707·742 등 덤프·정의자 문제로만 나옴 | 쉬운 실습 | 세트 967 (2026-12-03) |
+| B | Redis Sentinel 장애 조치 | 31 | 401 퀴즈(Sentinel·Cluster) 뒤에 실습 없음, `sentinel` 0건 | 실습 | 세트 968 (2026-12-03) |
+| C | Redis Cluster 해시 슬롯·MOVED·해시 태그 | 31 | 같은 401 뒤, `cluster-enabled` 0건 | 실습 | 세트 969 (2026-12-03) |
+| D | 반동기 복제와 타임아웃 뒤 비동기로 내려가기 | 74 | 415 퀴즈 뒤 실습 없음, `rpl_semi_sync` 0건 | 실습 | 세트 970 (2026-12-03, 810 뒤) |
+| E | JSON 열: 값 꺼내기, JSON_TABLE, JSON 경로에 인덱스 | 46 | JSON 은 722 의 한 문제뿐 | 실습 | 세트 971 (2026-12-03, 747 뒤) |
+| F | 시스템 버전 표로 바뀌기 전 값 보기 | 45 | `WITH SYSTEM VERSIONING` 0건 | 실습 | 세트 972 (2026-12-03, 732 뒤) |

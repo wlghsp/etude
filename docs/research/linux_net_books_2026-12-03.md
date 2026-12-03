@@ -67,4 +67,18 @@
 
 | 세트 | 후보 | 상태 |
 |---|---|---|
-| 980 | 1 서버 소켓 대기열 (단원 68, 565 뒤) | 독립 점검 반영, verify 3회 6/6 |
+| 980 | 1 서버 소켓 대기열 (단원 68, 565 뒤) | 독립 점검 반영, verify 3회 6/6, master f31b3f0 |
+| 981·982 | 2 TCP 신뢰 전송 퀴즈 + 손실·흐름 제어 심화 실습(linux-net, 손실은 iptables statistic) | 독립 점검 반영, verify 3회 6/6, master 1ae529d |
+| 983 | 3 유닉스 도메인 소켓 (단원 69, 880 뒤). 남은 소켓 파일은 760 과 겹쳐 빼고 폴더 권한으로 | 독립 점검 PASS, verify 3회 5/5, master e94330d |
+| 984 | 3 systemd 소켓 활성화 (리눅스 단원 58, 547 뒤) | 독립 점검 PASS 반영, verify 3회 5/5(기반 Rocky 이미지) |
+| 985 | 4 HTTP 캐시·조건부 요청 (네트워크 단원 84, 569 뒤) | 독립 점검 지적 반영, verify 3회 6/6 |
+| 986 | 5 스레드와 열린 파일 (리눅스 단원 53, 652 뒤). 681·728·548 과 겹치는 각도는 빼고 TID↔덤프, 한도 대비 사용률, fd 누수로 | 재검토 PASS, verify 3회 4/4, master c15c80c |
+| 987 | 6 경로 MTU 블랙홀 (네트워크 단원 43, 844 뒤, 심화, linux-net). INPUT `-m length` 로 블랙홀, lo TSO·GSO 끔 | 독립 점검 PASS 반영, verify 3회 3/3, master ecd4484 |
+| 988 | 7 대역폭 제한과 큐 지연 (네트워크 단원 68, 842 뒤, 심화, linux-net). tbf·htb 로 shaping, hashlimit 로 policing | 독립 점검 PASS 반영, verify 3회 4/4, master 1a28109 |
+| 989 | 8 systemd 타이머 운영 (리눅스 단원 58, 984 뒤). 실패한 예약 작업, 달력 표현식, Unit= 오타, 임시 예약 취소 | 재검토 PASS, verify 4/4(기반 Rocky 이미지), master 01f51f4 |
+| 990 | 9 장치 파일과 sysfs (리눅스 단원 59, 761 뒤). 장치 번호, /sys 보고 스크립트, /dev/full 쓰기 실패, udev 규칙 읽기 | 독립 점검 PASS 반영, verify 4/4, master 9f5d38b |
+| 991 | 10 스위치·링크 운영 읽기 (네트워크 단원 47, 378 뒤). 본딩·LACP·이중 모드·MAC 플래핑 표본 + STP·스톰·네이티브 VLAN 퀴즈 | 독립 점검 PASS 반영, verify 4/4, master 139d1f8 |
+| 992 | 11 라우팅 프로토콜 퀴즈 (네트워크 단원 47, 573 뒤) | 독립 점검 PASS 반영, master 343134e |
+| 993 | 12 부팅 깊게 (리눅스 단원 59, 541 뒤). 루트 장치 추적, fstab nofail, initramfs 빠진 모듈 + GRUB(grubby)·rd.break 퀴즈 | 재검토 PASS, verify 3/3 |
+| 994 | 13 시간 동기화 읽기 (리눅스 단원 59, 993 뒤). tracking 앞섬·늦음, sources 의 Reach 0·거짓 시계, ppm 하루 오차 + slew/step·Kerberos·timedatectl 퀴즈 | 점검 PASS, verify 3/3 |
+| 995 | 14 데이터센터 망 설계 퀴즈 (네트워크 단원 47, 992 뒤). spine-leaf, 오버서브스크립션 계산, ECMP 흐름 해시, spine 점검 순서, 이중 연결, BFD, DC 의 BGP | 점검 PASS(권고 3 반영) |

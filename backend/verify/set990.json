@@ -1,0 +1,9 @@
+{
+  "setId": 990,
+  "answers": {
+    "1": "cat /srv/lab/want.txt\nls -l /dev/$(cat /srv/lab/want.txt)\nls -l /srv/lab/devs/\nw=$(cat /srv/lab/want.txt); for f in /srv/lab/devs/*; do [ -c \"$f\" ] && [ \"$(stat -c '%t:%T' \"$f\")\" = \"$(stat -c '%t:%T' /dev/$w)\" ] && echo ${f##*/}; done > /tmp/same.txt\n\n# 커널은 장치 파일을 이름이 아니라 종류와 major(드라이버)·minor(그 드라이버 안의 번호)로 찾는다. major 1 은 메모리 장치 드라이버(/proc/devices 의 mem)라 null·zero·full·random·urandom 이 모두 1 번이다. 이름이 null 인 일반 파일은 장치가 아니다",
+    "2": "ls /sys/class/net/\nls /sys/class/net/lo/\ncat > /srv/lab/ifreport.sh <<'EOF'\nfor d in /sys/class/net/*; do\n  n=${d##*/}\n  echo \"$n $(cat $d/operstate) $(cat $d/mtu) $(cat $d/address)\"\ndone\nEOF\nsh /srv/lab/ifreport.sh\n\n# /sys 는 디스크의 파일이 아니라 커널이 지금 상태를 파일 모양으로 보여 주는 창이다. lo 의 operstate 는 unknown 으로 나온다. statistics/ 폴더에는 rx_bytes·tx_errors 같은 카운터가 있다",
+    "3": "OUT=/dev/full sh /srv/lab/report.sh; echo \"exit=$?\"\nsed -i 's|^{ echo \"report $(date +%F)\"; seq 1 200; } > \"$OUT\"$|{ echo \"report $(date +%F)\"; seq 1 200; } > \"$OUT\" \\|\\| { echo \"write failed: $OUT\" >\\&2; exit 1; }|' /srv/lab/report.sh\ncat /srv/lab/report.sh\nOUT=/dev/full sh /srv/lab/report.sh; echo \"exit=$?\"\nsh /srv/lab/report.sh; echo \"exit=$?\"\n\n# /dev/full 은 읽으면 0 바이트를 주고, 쓰면 늘 ENOSPC(No space left on device)로 실패한다. 디스크를 실제로 채우지 않고도 \"꽉 찼을 때\" 를 시험할 수 있다. /dev/null 은 반대로 쓰기를 늘 성공시킨다",
+    "4": "cat /srv/lab/udev/device.txt\ncat /srv/lab/udev/rules.d/*.rules\nprintf 'backup_part2\\nusb_vendor\\n' > /tmp/links.txt\ncat /tmp/links.txt\n\n# 10-usb: 부모의 idVendor 가 0781 이라 맞음 → usb_vendor. 60-backup 첫 줄은 DEVTYPE 이 disk 라 아니고, 둘째 줄이 partition 이라 맞음 → backup_part2. 셋째 줄은 serial 이 달라 아님. 90-net 은 net 장치용. SYMLINK+= 는 쌓이고 NAME= 은 덮어쓴다(블록 장치는 NAME 을 바꿀 수 없다)"
+  }
+}

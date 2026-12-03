@@ -1,0 +1,8 @@
+{
+  "setId": 987,
+  "answers": {
+    "1": "for a in 11 12 13; do echo \"10.50.0.$a small=$(curl -s -m 3 -o /dev/null -w '%{size_download}' http://10.50.0.$a:8080/small) big=$(curl -s -m 3 -o /dev/null -w '%{size_download}' http://10.50.0.$a:8080/big)\"; done\nfor a in 11 12 13; do [ \"$(curl -s -m 3 -o /dev/null -w '%{size_download}' http://10.50.0.$a:8080/big)\" = 2000000 ] || echo 10.50.0.$a; done > /tmp/host.txt\n\n# 연결(3-way handshake)과 짧은 응답은 작은 패킷이라 지나가고, 데이터를 MSS 크기로 꽉 채운 큰 세그먼트만 버려진다. 그래서 \"접속은 되는데 멈춘다\" 로 보인다",
+    "2": "h=$(for a in 11 12 13; do [ \"$(curl -s -m 3 -o /dev/null -w '%{size_download}' http://10.50.0.$a:8080/big)\" = 2000000 ] || echo 10.50.0.$a; done)\nlo=1000; hi=1472\nwhile [ $lo -lt $hi ]; do m=$(( (lo + hi + 1) / 2 )); if ping -c1 -W1 -M do -s $m $h >/dev/null 2>&1; then lo=$m; else hi=$((m - 1)); fi; done\necho \"payload $lo, packet $((lo + 28))\"\necho $((lo + 28)) > /tmp/pmtu.txt\n\n# tracepath 은 경로의 장비가 보내는 ICMP(Frag needed)로 pmtu 를 알려 주지만, 블랙홀은 그 ICMP 가 없으니 이렇게 직접 재야 한다",
+    "3": "h=$(for a in 11 12 13; do [ \"$(curl -s -m 3 -o /dev/null -w '%{size_download}' http://10.50.0.$a:8080/big)\" = 2000000 ] || echo 10.50.0.$a; done)\nlo=1000; hi=1472\nwhile [ $lo -lt $hi ]; do m=$(( (lo + hi + 1) / 2 )); if ping -c1 -W1 -M do -s $m $h >/dev/null 2>&1; then lo=$m; else hi=$((m - 1)); fi; done\nip route show table local | grep \"$h\"\nip route replace local $h dev lo table local mtu $((lo + 28))\nip route get $h\ncurl -s -m 5 -o /dev/null -w '%{size_download}\\n' http://$h:8080/big\n\n# 운영에서는 보통 VPN·터널 장비에서 TCP SYN 의 MSS 를 줄이거나(iptables TCPMSS, clamping), 그 대역으로 가는 route 에 mtu 를 준다. 인터페이스 MTU 를 통째로 내리면 다른 목적지까지 손해를 본다"
+  }
+}
