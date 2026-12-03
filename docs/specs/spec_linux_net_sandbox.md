@@ -30,14 +30,14 @@ DB: `sandbox` 행 `('linux-net', 'etude-linux-net', NULL, FALSE, …)` 을 마�
 
 ## 위험과 대응
 
-- **커널 공격면.** `NET_ADMIN` 은 학습자에게 nf_tables·tc·netlink 코드를 직접 열어 준다. 이 코드에서는 컨테이너 탈출로 이어진 권한 상승 취약점이 여러 번 나왔다(예: CVE-2022-1015, CVE-2023-32233, CVE-2024-1086. 보통은 사용자 네임스페이스로 이 권한을 얻는 경로였는데, 여기서는 처음부터 준다). 사용자 네임스페이스 리매핑이 없으므로 이 `NET_ADMIN` 은 호스트의 초기 네임스페이스 기준 권한이고, 학습자의 명령이 호스트 커널 모듈 자동 로드(`nf_tables`·`nft_*`·`sch_*`·`cls_*`·`act_*`·`veth`·`nf_conntrack` 등)를 일으킬 수 있다. 평소 쓰지 않던 모듈의 공격면까지 열린다는 뜻이다(`SYS_MODULE` 이 없어 직접 올리거나 내리지는 못한다). `NET_RAW` 는 도커 기본 capability 라 다른 실습 컨테이너에도 이미 있어 새 위험이 아니다. 탈출하면 같은 호스트의 DB·`.env.prod`·다른 컨테이너가 노출된다([Privileged 격리 명세](spec_privileged_sandbox_isolation.md)의 위험과 같은 결과).
+- **커널 공격면.** `NET_ADMIN` 은 학습자에게 nf_tables·tc·netlink 코드를 직접 열어 준다. 이 코드에서는 컨테이너 탈출로 이어진 권한 상승 취약점이 여러 번 나왔다(예: CVE-2022-1015, CVE-2023-32233, CVE-2024-1086. 보통은 사용자 네임스페이스로 이 권한을 얻는 경로였는데, 여기서는 처음부터 준다). 사용자 네임스페이스 리매핑이 없으므로 이 `NET_ADMIN` 은 호스트의 초기 네임스페이스 기준 권한이고, 학습자의 명령이 호스트 커널 모듈 자동 로드(`nf_tables`·`nft_*`·`sch_*`·`cls_*`·`act_*`·`veth`·`nf_conntrack`·`xt_statistic`(982 의 무작위 버리기) 등)를 일으킬 수 있다. 평소 쓰지 않던 모듈의 공격면까지 열린다는 뜻이다(`SYS_MODULE` 이 없어 직접 올리거나 내리지는 못한다). `NET_RAW` 는 도커 기본 capability 라 다른 실습 컨테이너에도 이미 있어 새 위험이 아니다. 탈출하면 같은 호스트의 DB·`.env.prod`·다른 컨테이너가 노출된다([Privileged 격리 명세](spec_privileged_sandbox_isolation.md)의 위험과 같은 결과).
 - **위협 모델.** 사용자는 사내 구성원이고 현실적인 위험은 악의보다 실수와 호기심이다([k8s 세션 권한 명세](spec_k8s_session_permissions.md)와 같음). 알려진 취약점을 일부러 쓰는 공격은 이 모델 밖이다. 다만 패치하지 않은 커널은 그 문턱을 크게 낮추므로 아래 운영 조건을 둔다.
 - **자원 상한의 한계.** 512MiB·1 CPU·512 pids 는 학습자 한 명의 폭주를 막지만, conntrack 표·nft 규칙 같은 커널 메모리는 커널 버전에 따라 cgroup 에 다 잡히지 않을 수 있다. 위협 모델상 참고로 둔다.
 - **운영 조건.**
   1. 서버 커널 보안 업데이트를 유지한다. 절차: [`docs/ops/guide_kernel_updates.md`](../ops/guide_kernel_updates.md). 최소 월 1회, 그리고 netfilter 관련 커널 취약점 공지가 있을 때.
   2. **공개 가입(사외 사용자)을 열기 전에 이 샌드박스를 다시 검토한다.** 선택지: sysbox(사용자 네임스페이스 안의 root) 또는 gVisor 로 옮기기, 아니면 `linux-net` 세트를 닫기.
-  3. 문제가 생기면 끄는 방법: 운영 DB 에서 이 샌드박스를 쓰는 세트 전부를 비공개로 한다: `UPDATE quest_set SET is_public = FALSE WHERE sandbox_type = 'linux-net';` (지금 840~844, 880). 코드 배포는 필요 없다. (`sandbox` 행은 세트가 외래 키로 참조해 지울 수 없다.) 비공개로 해도 admin 과 `quest_set_access` 에 등록된 사용자는 계속 들어갈 수 있고, 이미 열린 터미널은 끊기지 않는다.
-  4. 첫 배포 직후 운영 서버에서 실습 컨테이너를 하나 띄워 `iptables -t nat -S`, `nft list ruleset`, `tc qdisc add dev lo root handle 1: prio` 와 netem·u32 필터, `conntrack -L`, veth 쌍 만들기를 한 번씩 확인한다. 필요한 모듈이 호스트에 없으면 실습이 조용히 실패한다(dummy 에서 이미 겪었다). 점검 명령은 [배포 후 점검표](../ops/guide_post_deploy_checklist.md)에 있다.
+  3. 문제가 생기면 끄는 방법: 운영 DB 에서 이 샌드박스를 쓰는 세트 전부를 비공개로 한다: `UPDATE quest_set SET is_public = FALSE WHERE sandbox_type = 'linux-net';` (지금 840~844, 880, 982). 코드 배포는 필요 없다. (`sandbox` 행은 세트가 외래 키로 참조해 지울 수 없다.) 비공개로 해도 admin 과 `quest_set_access` 에 등록된 사용자는 계속 들어갈 수 있고, 이미 열린 터미널은 끊기지 않는다.
+  4. 첫 배포 직후 운영 서버에서 실습 컨테이너를 하나 띄워 `iptables -t nat -S`, `nft list ruleset`, `tc qdisc add dev lo root handle 1: prio` 와 netem·u32 필터, `conntrack -L`, veth 쌍 만들기, `iptables -m statistic` 규칙 넣기(982)를 한 번씩 확인한다. 필요한 모듈이 호스트에 없으면 실습이 조용히 실패한다(dummy 에서 이미 겪었다). 점검 명령은 [배포 후 점검표](../ops/guide_post_deploy_checklist.md)에 있다.
 
 ## 수용 조건
 
@@ -45,7 +45,7 @@ DB: `sandbox` 행 `('linux-net', 'etude-linux-net', NULL, FALSE, …)` 을 마�
 2. 앱이 `linux-net` 세트의 터미널을 열면 위 HostConfig 와 기본 자원 상한, `etude=sandbox` 라벨로 컨테이너를 만든다. `SANDBOX_NETWORK` 가 있어도 `none` 이다(단위 테스트).
 3. 검증 러너가 `linux-net` 을 지원하고 같은 HostConfig 를 쓴다(단위 테스트).
 4. 이미지 안에서 `iptables -S`, `nft list ruleset`, `tc qdisc add dev lo root netem delay 10ms`, `ip link add t0 type veth peer name t1`, `conntrack -L` 이 된다. 실습 컨테이너에서 바깥(게이트웨이·인터넷)으로 나가지 못한다. `검증됨` 은 로컬 도커 실측으로 적는다.
-5. `linux-net` 세트(840~844, 880)의 정답이 `verify:quests` 를 통과하고, 아무것도 하지 않으면 실패한다.
+5. `linux-net` 세트(840~844, 880, 982)의 정답이 `verify:quests` 를 통과하고, 아무것도 하지 않으면 실패한다.
 
 ## 2단계 (보류)
 
