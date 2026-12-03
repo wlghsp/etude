@@ -71,7 +71,10 @@ TRUTH = ('for s in orders stock users; do '
          'tp=$(kubectl get svc $s ' + N + ' -o jsonpath=\'{.spec.ports[0].targetPort}\' 2>/dev/null); '
          'd=$(kubectl get deploy $s ' + N + ' -o jsonpath=\'{.spec.template.spec.containers[0].readinessProbe.exec.command[1]} {.spec.template.spec.containers[0].ports[0].containerPort}\' 2>/dev/null); '
          'pr=${d% *}; cp=${d#* }; '
-         'if [ "$sel" != "$s" ]; then c=selector; elif [ "$pr" != /tmp/ready ]; then c=readiness; elif [ -n "$tp" ] && [ "$tp" != "$cp" ]; then c=port; else exit 1; fi; '
+         'if [ "$sel" != "$s" ]; then c=selector; elif [ "$pr" != /tmp/ready ]; then c=readiness; '
+         'e=$(kubectl get endpointslice -l kubernetes.io/service-name=$s ' + N + ' -o jsonpath=\'{range .items[*].endpoints[*]}{.conditions.ready} {end}\' 2>/dev/null) || exit 1; '
+         '[ -n "$e" ] && ! echo "$e" | grep -q true || exit 1; '
+         'elif [ -n "$tp" ] && [ "$tp" != "$cp" ]; then c=port; else exit 1; fi; '
          'grep -qx "$s $c" /tmp/causes.txt || exit 1; done')
 
 # 한 번 exec 로 셋을 부르고, 전체 9초 안에서만 다시 해 본다(체크 제한 15초)
@@ -111,6 +114,7 @@ kubectl rollout status deploy/echo {N} --timeout=90s >/dev/null 2>&1
 kubectl wait --for=condition=Ready pod/client {N} --timeout=90s >/dev/null 2>&1
 kubectl get pod -l app=echo {N} -o name | awk 'BEGIN{{srand()}} {{a[NR]=$0}} END{{print a[int(rand()*NR)+1]}}' | cut -d/ -f2 > /tmp/target.txt
 kubectl get pod "$(cat /tmp/target.txt)" {N} -o jsonpath='{{.metadata.uid}}' > /tmp/.s946_uid
+kubectl get pod -l app=echo {N} -o jsonpath='{{range .items[*]}}{{.metadata.uid}}{{"\\n"}}{{end}}' | grep -vx "$(cat /tmp/.s946_uid)" > /tmp/.s946_others
 sleep 2"""
 TARGET = '"$(cat /tmp/target.txt)"'
 SAMPLE = "kubectl exec client " + N + " -- sh -c 'for i in 1 2 3 4 5 6; do wget -qO- -T 1 http://echo; done' 2>/dev/null"
@@ -183,8 +187,9 @@ b.nt('Pod 하나를 지우지 않고 트래픽에서만 빼기',
      "# 돌려놓기: kubectl exec $p -- touch /tmp/ready",
      ECHO,
      [chk('그 Pod 가 그대로 살아 있다', 'u=$(kubectl get pod ' + TARGET + ' ' + N + ' -o jsonpath=\'{.metadata.uid} {.metadata.deletionTimestamp}\' 2>/dev/null); [ -n "$u" ] && [ "$u" = "$(cat /tmp/.s946_uid 2>/dev/null) " ]'),
-      chk('그 Pod 로는 요청이 가지 않는다', 'u=$(cat /tmp/.s946_uid 2>/dev/null); [ -n "$u" ] && ! ' + EPS + ' | grep -qx "$u true"'),
-      chk('다른 Pod 들은 계속 요청을 받는다', 'sleep 1; o=$(' + SAMPLE + '); [ "$(echo "$o" | grep -c .)" -ge 5 ] && ! echo "$o" | grep -qx ' + TARGET)])
+      chk('그 Pod 로는 요청이 가지 않는다', 'u=$(cat /tmp/.s946_uid 2>/dev/null); [ -n "$u" ] && e=$(' + EPS + ') && [ -n "$e" ] && ! echo "$e" | grep -qx "$u true"'),
+      chk('다른 Pod 들은 계속 요청을 받는다', '[ "$(grep -c . /tmp/.s946_others 2>/dev/null)" = 2 ] || exit 1; e=$(' + EPS + ') || exit 1; '
+          'for x in $(cat /tmp/.s946_others); do echo "$e" | grep -qx "$x true" || exit 1; done; sleep 1; o=$(' + SAMPLE + '); [ "$(echo "$o" | grep -c .)" -ge 5 ] && ! echo "$o" | grep -qx ' + TARGET)])
 
 b.choice('ready=false 인 엔드포인트',
          'Pod 가 준비 검사에 실패하면 그 Service 의 EndpointSlice 에는 어떻게 나타날까요?',
