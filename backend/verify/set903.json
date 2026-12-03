@@ -1,0 +1,8 @@
+{
+  "setId": 903,
+  "answers": {
+    "1": "sed -i '/^  echo \"멈춘 주문/a \\  case $step in PAYING) continue ;; STOCK) $D/stock.sh release $item ;; esac\\n  $R hset order:$id status CANCELLED >/dev/null\\n  $R srem running $id >/dev/null' /srv/lab/r1/resume.sh\ncat /srv/lab/r1/resume.sh\n\n# 흐름의 진행 위치를 저장해 두면, 다시 뜬 쪽이 어디까지 했는지 보고 남은 일을 고른다. 결제를 부르지 않은 주문은 되돌리고, 결제를 불렀을 수 있는 주문은 조회 전까지 두며, 정리한 주문은 목록에서 빼서 두 번 되돌리지 않는다",
+    "2": "sed -i '/^rc=\\$?$/a [ $rc -eq 124 ] \\&\\& [ \"$($D/pay.sh status $1)\" = PAID ] \\&\\& rc=0' /srv/lab/r2/order.sh\ncat /srv/lab/r2/order.sh\n\n# 시간 초과는 \"실패\" 가 아니라 \"모름\" 이다. 결과를 조회해 확정한 뒤에 진행이나 되돌리기를 고른다. 거절처럼 결과가 확실한 실패는 바로 되돌린다",
+    "3": "sed -i '/^$R hset order:$1 status PAID/i [ \"$($R hget order:$1 status)\" = CANCELLED ] \\&\\& { $D/refund.sh $1; exit 0; }' /srv/lab/r3/webhook.sh\nredis-cli -p 6383 hset order:o6 status CANCELLED; /srv/lab/r3/webhook.sh o6; redis-cli -p 6383 hget order:o6 status; cat /srv/lab/r3/refund.log\n\n# 흐름이 한 번 취소로 끝났으면 늦게 온 성공도 그 결정을 따른다. 되살리면 이미 돌려놓은 재고와 부딪히니, 늦게 온 결제는 되돌릴 일(환불)로 받는다"
+  }
+}

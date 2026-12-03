@@ -1,0 +1,8 @@
+{
+  "setId": 902,
+  "answers": {
+    "1": "sed -i '/402 결제 거절/i \\  $D/stock.sh release $2' /srv/lab/s1/order.sh\nredis-cli -p 6384 set stock:pen 5; /srv/lab/s1/order.sh o1 pen 90000; redis-cli -p 6384 get stock:pen\n\n# 서비스마다 DB 가 따로라 한 트랜잭션으로 묶을 수 없으니, 앞 단계(재고 잡기)마다 되돌리는 동작(재고 돌려놓기)을 짝으로 두고 뒤 단계가 실패하면 실행한다. 품절로 실패한 경우는 잡은 재고가 없으니 돌려놓지 않는다",
+    "2": "sed -i '/mail.sh/d' /srv/lab/s2/order.sh\nsed -i '/status PAID/a $D/mail.sh $1' /srv/lab/s2/order.sh\n/srv/lab/s2/order.sh o2 pen 90000; /srv/lab/s2/order.sh o3 pen 1000; cat /srv/lab/s2/mail.log\n\n# 되돌릴 수 없는 단계는 실패할 수 있는 단계가 모두 끝난 뒤에 둔다. 그러면 메일을 보낼 때는 주문이 이미 확정되어 되돌릴 일이 없다",
+    "3": "sed -i 's#|| echo \"재고 돌려놓기 실패 $2\" >&2#|| $R rpush todo $2 >/dev/null#' /srv/lab/s3/order.sh\ngrep release /srv/lab/s3/order.sh\n\n# 되돌리는 동작은 실패해도 포기할 수 없다. 할 일로 남겨 두고, 서비스가 돌아온 뒤 성공할 때까지 다시 한다. 성공했을 때까지 남기면 두 번 돌려놓아 재고가 실제보다 많아진다"
+  }
+}
