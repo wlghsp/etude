@@ -1,0 +1,9 @@
+{
+  "setId": 941,
+  "answers": {
+    "1": "kubectl auth can-i delete pods > /tmp/can.txt\nkubectl auth can-i delete resourcequotas >> /tmp/can.txt\nkubectl auth can-i list nodes >> /tmp/can.txt\n\n# 학습 계정은 자기 네임스페이스를 고칠 수 있지만, 자원 상한(쿼터)은 관리자만 바꾼다. 노드는 읽기만 열려 있다. 실제로 해 보기 전에 묻는 습관이 공유 클러스터에서 안전하다",
+    "2": "kubectl get deployments -o name > /tmp/deploys.txt\ncat /tmp/deploys.txt\n\n# -o name 의 결과는 kubectl delete, kubectl rollout restart 처럼 이름을 받는 명령에 그대로 넘길 수 있다",
+    "3": "kubectl get pods --sort-by=.metadata.creationTimestamp\nkubectl get pods --sort-by=.metadata.creationTimestamp -o name | tail -1 | sed 's#^pod/##' > /tmp/newest.txt\n\n# AGE 열은 반올림한 값이라 몇 초 차이는 눈으로 가리기 어렵다. 만든 시각으로 정렬하면 정확하다",
+    "4": "kubectl scale deployment web --replicas=0\nkubectl get deployment web\nkubectl get pods -l app=web\n\n# Pod 를 직접 지우면 Deployment 가 곧 새로 만든다. 개수를 0 으로 정해야 내려간 채로 있다"
+  }
+}
