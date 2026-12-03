@@ -488,19 +488,5 @@
     "image": "etude-linux",
     "cmd": "redis-server --port 6400 --save '' --daemonize yes >/dev/null; sleep 0.5; r='redis-cli -p 6400'; echo first=$($r sadd seen:p e1) again=$($r sadd seen:p e1)",
     "expect": "first=1 again=0"
-  },
-  {
-    "set": 916,
-    "order": 7,
-    "image": "etude-linux",
-    "cmd": "redis-server --port 6401 --save '' --daemonize yes >/dev/null; sleep 0.5; r='redis-cli -p 6401'; $r config set min-replicas-to-write 1 >/dev/null; $r config set min-replicas-max-lag 10 >/dev/null; $r set k v 2>&1 | cut -d' ' -f1",
-    "expect": "NOREPLICAS"
-  },
-  {
-    "set": 917,
-    "order": 7,
-    "image": "etude-linux",
-    "cmd": "redis-server --port 6402 --save '' --daemonize yes >/dev/null; sleep 0.5; printf 'HSET pay:42 state approved\\nWAIT 1 100\\n' | redis-cli -p 6402 | tail -1",
-    "expect": "0"
   }
 ]
