@@ -90,6 +90,11 @@ CREATE TABLE category_setting (
   category  VARCHAR(50) PRIMARY KEY,
   is_public BOOLEAN NOT NULL DEFAULT TRUE
 );
+-- 분야별 XP 배율 (docs/specs/spec_xp_rules_v3.md). 표에 없는 분야는 1.0. 콘텐츠 규칙이라 새 설치용 스냅샷에 들어간다.
+CREATE TABLE category_xp_weight (
+  category  VARCHAR(50) PRIMARY KEY,
+  xp_weight DECIMAL(3,2) NOT NULL DEFAULT 1.00
+);
 CREATE TABLE category_access (
   category   VARCHAR(50) NOT NULL,
   user_id    INT NOT NULL,
@@ -152,6 +157,7 @@ CREATE TABLE IF NOT EXISTS set_completion (
   solution_free_count INT NOT NULL,
   terminal_count      INT NULL COMMENT '완료할 때 세트의 실습(터미널) 문제 수 (XP 2판)',
   first_try_count     INT NULL COMMENT '첫 시도에 맞힌 문제 수 (XP 2판)',
+  choice_count        INT NULL COMMENT '완료할 때 세트의 객관식 문제 수 (XP 3판)',
   detail              JSON,
   UNIQUE KEY uq_set_completion_session (user_id, quest_set_id, session_id),
   KEY idx_set_completion_set (quest_set_id)

@@ -5,14 +5,17 @@ import { KST_TODAY, kstDay } from './kst.js'
 // 경험치(XP)·레벨 규칙의 기준(서버 한 곳). 화면은 GET /gamification 값을 그대로 보여 준다. 배지·레벨 정보는 gamification.ts.
 // docs/specs/spec_report.md "이번 주 XP 순위"
 
-// terminalCount·firstTry 는 완료할 때 저장한 값 (없는 옛 기록은 0 으로 본다). docs/specs/spec_xp_rules_v2.md
-export interface CompletionRec { id: number; questSetId: number; day: string; questCount: number; hintFree: number; solutionFree: number; terminalCount?: number; firstTry?: number }
+// terminalCount·choiceCount·firstTry 는 완료할 때 저장한 값 (없는 옛 기록은 0 으로 본다). docs/specs/spec_xp_rules_v2.md, spec_xp_rules_v3.md
+// categoryWeight·advanced 는 읽을 때의 세트 분야 배율·심화 표시 (없으면 1·false)
+export interface CompletionRec { id: number; questSetId: number; day: string; questCount: number; hintFree: number; solutionFree: number; terminalCount?: number; choiceCount?: number; firstTry?: number; categoryWeight?: number; advanced?: boolean }
 
 const TOP = 10
 
-// XP 규칙 2판 (docs/specs/spec_xp_rules_v2.md). 레벨·주간·월간·배지·소식 축하가 모두 이 규칙을 쓴다.
-const XP_TERMINAL = 15 // 실습(터미널) 문제, 처음 끝낼 때
-const XP_OTHER = 10 // 객관식·빈칸·순서 문제, 처음 끝낼 때
+// XP 규칙 2판 (docs/specs/spec_xp_rules_v2.md), 기본은 3판 (spec_xp_rules_v3.md). 레벨·주간·월간·배지·소식 축하가 모두 이 규칙을 쓴다.
+const XP_TERMINAL = 20 // 실습(터미널) 문제, 처음 끝낼 때
+const XP_OTHER = 10 // 빈칸·순서 문제, 처음 끝낼 때
+const XP_CHOICE = 6 // 객관식 문제, 처음 끝낼 때
+const ADVANCED_WEIGHT = 1.3 // 심화 세트 배율 (분야 배율은 DB 표 category_xp_weight)
 const XP_PERFECT = 5 // 퍼펙트, 세트마다 처음 한 번, 문제당
 const XP_FIRST_TRY = 2 // 처음 끝낼 때 첫 시도에 맞힌 문제당
 const XP_REVIEW = 2 // 다시 끝낼 때 문제당
@@ -32,10 +35,13 @@ export const isPerfect = (r: CompletionRec) => isPerfectCounts(r.questCount, r.h
 export const xpForLevel = (n: number) => n <= LEVEL_XP.length ? LEVEL_XP[n - 1]! : LEVEL_XP[LEVEL_XP.length - 1]! + (n - LEVEL_XP.length) * LEVEL_STEP
 export const levelOf = (xp: number) => { let l = 1; while (xpForLevel(l + 1) <= xp) l++; return l }
 
-/** 세트를 처음 끝낼 때의 기본 XP (세트 목록의 "첫 완료 +N XP" 와 같은 값) */
-export const firstXp = (questCount: number, terminalCount: number) => {
+export interface FirstXpInput { questCount: number; terminalCount?: number; choiceCount?: number; categoryWeight?: number; advanced?: boolean }
+/** 세트를 처음 끝낼 때의 기본 XP (세트 목록의 "첫 완료 +N XP" 와 같은 값). 유형별 XP 합 × 분야 배율 × 심화 배율, 한 번 반올림 */
+export const firstXp = ({ questCount, terminalCount = 0, choiceCount = 0, categoryWeight = 1, advanced = false }: FirstXpInput) => {
     const t = Math.max(0, Math.min(terminalCount, questCount))
-    return t * XP_TERMINAL + (questCount - t) * XP_OTHER
+    const c = Math.max(0, Math.min(choiceCount, questCount - t))
+    const raw = t * XP_TERMINAL + c * XP_CHOICE + (questCount - t - c) * XP_OTHER
+    return Math.round(raw * categoryWeight * (advanced ? ADVANCED_WEIGHT : 1))
 }
 
 export type XpPartKey = 'base' | 'perfect' | 'firstTry' | 'review' | 'streak' | 'daily'
@@ -52,7 +58,7 @@ export function xpGains(recs: CompletionRec[]): XpGain[] {
         const add = (key: XpPartKey, label: string, xp: number) => { if (xp > 0) parts.push({ key, label, xp }) }
         const set = seen.get(r.questSetId)
         if (!set) {
-            add('base', '기본', firstXp(r.questCount, r.terminalCount ?? 0))
+            add('base', '기본', firstXp(r))
             add('firstTry', '한 번에 맞히기', Math.min(r.firstTry ?? 0, r.questCount) * XP_FIRST_TRY)
         } else if (set.reviews < REVIEW_LIMIT) {
             add('review', '복습', r.questCount * XP_REVIEW)
@@ -75,13 +81,19 @@ export function xpGains(recs: CompletionRec[]): XpGain[] {
 }
 
 /** 완료 기록을 XP 계산용으로 읽는 열 (모든 곳이 같은 열을 쓴다). alias 는 set_completion 의 별칭.
- *  실습 수·첫 시도 수가 비어 있으면(배포 중 옛 백엔드가 저장한 기록 등) 읽을 때 채운다: 실습 수는 지금 세트 구성(완료 때 문제 수 이하), 첫 시도는 detail 의 attempts = 1. */
+ *  실습 수·객관식 수·첫 시도 수가 비어 있으면(배포 중 옛 백엔드가 저장한 기록 등) 읽을 때 채운다: 실습 수는 지금 세트 구성(완료 때 문제 수 이하),
+ *  객관식 수는 지금 세트 구성(실습 뒤 남은 문제 수 이하), 첫 시도는 detail 의 attempts = 1. 분야 배율(표에 없으면 1)과 심화 표시는 지금 값을 읽는다 (3판). */
+const terminalCol = (a: string) => `COALESCE(${a}.terminal_count, LEAST(${a}.quest_count, (SELECT COUNT(*) FROM quest tq WHERE tq.quest_set_id = ${a}.quest_set_id AND tq.kind = 'terminal')))`
 export const recColumns = (a: string) => `${a}.id, ${a}.quest_set_id, ${kstDay(`${a}.completed_at`)} AS day, ${a}.quest_count, ${a}.hint_free_count, ${a}.solution_free_count,
-    COALESCE(${a}.terminal_count, LEAST(${a}.quest_count, (SELECT COUNT(*) FROM quest tq WHERE tq.quest_set_id = ${a}.quest_set_id AND tq.kind = 'terminal'))) AS terminal_count,
+    ${terminalCol(a)} AS terminal_count,
+    COALESCE(${a}.choice_count, LEAST(${a}.quest_count - ${terminalCol(a)}, (SELECT COUNT(*) FROM quest cq WHERE cq.quest_set_id = ${a}.quest_set_id AND cq.kind = 'choice'))) AS choice_count,
+    COALESCE((SELECT w.xp_weight FROM quest_set ws JOIN category_xp_weight w ON w.category = ws.category WHERE ws.id = ${a}.quest_set_id), 1) AS category_weight,
+    (SELECT aqs.is_advanced FROM quest_set aqs WHERE aqs.id = ${a}.quest_set_id) AS is_advanced,
     COALESCE(${a}.first_try_count, IF(JSON_VALID(${a}.detail), (SELECT COUNT(*) FROM JSON_TABLE(${a}.detail, '$[*]' COLUMNS (attempts INT PATH '$.attempts')) AS ft WHERE ft.attempts = 1), 0)) AS first_try_count`
 export const toRec = (r: any): CompletionRec => ({
     id: r.id, questSetId: r.quest_set_id, day: r.day, questCount: Number(r.quest_count), hintFree: Number(r.hint_free_count), solutionFree: Number(r.solution_free_count),
-    terminalCount: Number(r.terminal_count ?? 0), firstTry: Number(r.first_try_count ?? 0),
+    terminalCount: Number(r.terminal_count ?? 0), choiceCount: Number(r.choice_count ?? 0), firstTry: Number(r.first_try_count ?? 0),
+    categoryWeight: Number(r.category_weight ?? 1), advanced: Boolean(Number(r.is_advanced ?? 0)),
 })
 
 /** 이 세트를 지금 문제 수로 퍼펙트로 다시 끝낼 때 늘어나는 XP (복습·퍼펙트만, 날마다 다른 연속·하루 보너스는 뺀다).
