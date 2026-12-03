@@ -66,7 +66,7 @@ b.nt('사흘 멈췄던 작업자가 지워진 변경 기록을 건너뛰고 따�
      f'`{W1}` 를 고쳐서, **`pos` 다음 번호가 `changes.log` 에 더는 없으면(기록에 틈이 생겼으면) 원본 `db/` 로 `price` 를 다시 채운 뒤 이어서 따라가게** 하세요. 틈이 없으면 지금처럼 이어서만 반영하고 다시 채우지 않습니다.\n\n'
      f'- 지금 상태 확인: `head -1 {G1}/changes.log; cat {G1}/pos; {W1}; {RC} hgetall price` (12 다음인 13~40 이 지워졌는데 그대로 이어 가서, 원본과 다른 `p2` 와 원본에 없는 `p5` 가 남습니다)\n'
      '- 다시 채운 뒤의 `pos` 는 이미 원본에 반영된 기록을 다시 반영하지 않을 만큼 앞으로 옮겨야 합니다. 이후 붙는 기록은 이어서 반영해야 합니다.\n'
-     '- 원본 상품이 모두 지워졌다면 다시 채운 `price` 도 비어야 합니다. 다시 채우기가 끝난 뒤에만 위치를 옮깁니다.\n'
+     '- 원본 상품이 모두 지워졌다면 다시 채운 `price` 도 비어야 합니다. 다시 채우기가 끝난 뒤에만 위치를 옮깁니다. 도중에 Redis 명령이 실패하면 `price` 와 `pos` 를 그대로 두고 멈춥니다.\n'
      '- 채점은 틈이 있을 때·없을 때·딱 이어질 때·원본이 빈 때를 만들어 돌리고, 다시 채웠다면 사라질 표시 필드로 다시 채웠는지 봅니다.',
      '틈은 기록의 첫 번호와 `pos` 를 비교하면 알 수 있습니다. 원본은 기록의 마지막 줄까지 반영된 상태라는 점에서, 다시 채운 뒤의 위치가 정해집니다.',
      f"cat > /tmp/g1.fix <<'EOF'\n"
@@ -75,7 +75,8 @@ b.nt('사흘 멈췄던 작업자가 지워진 변경 기록을 건너뛰고 따�
      "  last=$(tail -1 $D/changes.log | cut -d' ' -f1)\n"
      "  $R del price:new >/dev/null || exit 1\n"
      "  for f in $D/db/*; do [ -f \"$f\" ] || continue; $R hset price:new ${f##*/} $(cat $f) >/dev/null || exit 1; done\n"
-     "  if [ \"$($R exists price:new)\" = 1 ]; then $R rename price:new price >/dev/null || exit 1; else $R del price >/dev/null || exit 1; fi\n"
+     "  e=$($R exists price:new) || exit 1\n"
+     "  if [ \"$e\" = 1 ]; then $R rename price:new price >/dev/null || exit 1; elif [ \"$e\" = 0 ]; then $R del price >/dev/null || exit 1; else exit 1; fi\n"
      "  pos=$last; echo $pos > $D/pos\n"
      "fi\n"
      "EOF\n"
@@ -92,6 +93,9 @@ b.nt('사흘 멈췄던 작업자가 지워진 변경 기록을 건너뛰고 따�
           chk('원본이 모두 지워졌으면 다시 채운 price 도 비고 위치를 옮긴다',
               f'rm -f {G1}/db/*; k=$(date +%N); for s in 50 51 52; do echo "$s d x$((s - 49)) -"; done > {G1}/changes.log; echo 20 > {G1}/pos; {RC} del price >/dev/null; {RC} hset price x1 1 keep$k 2 >/dev/null; '
               f'{W1} >/dev/null 2>&1; [ "$({RC} hlen price)" = 0 ] && [ "$(cat {G1}/pos)" = 52 ]'),
+          chk('다시 채우는 도중 Redis 조회가 실패하면 price 와 위치를 그대로 둔다',
+              'mkdir -p /tmp/g1.fake; r=$(command -v redis-cli); printf \'#!/bin/sh\\ncase " $* " in *" price:new"*) case " $* " in *" hset "*|*" del "*) ;; *) echo fail >&2; exit 1;; esac;; esac\\nexec %s "$@"\\n\' "$r" > /tmp/g1.fake/redis-cli; chmod +x /tmp/g1.fake/redis-cli; '
+              + state1(30) + f'PATH=/tmp/g1.fake:$PATH {W1} >/dev/null 2>&1; [ "$({RC} hexists price keep$k)" = 1 ] && [ "$({RC} hget price x2)" = 2 ] && [ "$(cat {G1}/pos)" = 30 ]'),
           chk('기록이 pos 바로 다음 번호부터 이어지면 틈이 아니다',
               state1(49) + f'{W1} >/dev/null 2>&1; [ "$({RC} hexists price keep$k)" = 1 ] && [ "$({RC} hget price x1)" = "$(cat {G1}/db/x1)" ] && [ "$(cat {G1}/pos)" = 55 ]')])
 
@@ -163,7 +167,7 @@ b.nt('어긋남 검사가 개수만 세서 틀린 가격을 놓친다',
      "D=/srv/lab/g3\n"
      f"R=\"{RC}\"\n"
      "$R hgetall price | paste - - | sort > /tmp/g3.cache\n"
-     "for f in $D/db/*; do printf '%s\\t%s\\n' \"${f##*/}\" \"$(cat $f)\"; done | sort > /tmp/g3.src\n"
+     "for f in $D/db/*; do [ -f \"$f\" ] || continue; printf '%s\\t%s\\n' \"${f##*/}\" \"$(cat $f)\"; done | sort > /tmp/g3.src\n"
      "sort /tmp/g3.cache /tmp/g3.src | uniq -u | cut -f1 | sort -u > $D/drift.txt\n"
      "while read id; do\n"
      "  if [ -f $D/db/$id ]; then $R hset price $id $(cat $D/db/$id) >/dev/null; else $R hdel price $id >/dev/null; fi\n"
@@ -186,14 +190,14 @@ b.nt('어긋남 검사가 개수만 세서 틀린 가격을 놓친다',
 
 # 4
 b.choice('이미 센 이벤트로 기록한 직후 작업자가 죽었다',
-         '2번 실습처럼 `SADD` 로 이벤트 ID 를 기억한 뒤 `HINCRBY` 로 1 을 더합니다. 그런데 `SADD` 가 끝나고 `HINCRBY` 를 보내기 전에 작업자가 죽으면, 다시 받은 그 이벤트는 "이미 센 이벤트" 로 건너뛰어 좋아요 하나가 영영 빠집니다. 어떻게 고칠까요?',
+         '2번 실습처럼 `SADD` 로 이벤트 ID 를 기억한 뒤 `HINCRBY` 로 1 을 더합니다. 작업자 여러 개가 이벤트를 나눠 받고, 같은 이벤트가 두 작업자에게 갈 때도 있습니다. 그런데 `SADD` 가 끝나고 `HINCRBY` 를 보내기 전에 작업자가 죽으면, 다시 받은 그 이벤트는 "이미 센 이벤트" 로 건너뛰어 좋아요 하나가 영영 빠집니다. 어떻게 고칠까요?',
          '두 명령 사이에 틈이 있다는 것이 문제입니다.',
          ['`SADD` 가 1 일 때만 `HINCRBY` 하는 판단까지 Lua 스크립트(EVAL)에 넣는다',
           '`HINCRBY` 를 먼저 하고 `SADD` 를 나중에 해서, 죽어도 좋아요가 빠지지 않게 한다',
-          '작업자가 죽지 않도록 메모리를 넉넉히 주고, 작업자를 언제나 하나만 돌린다',
-          '`MULTI` 로 감싸고 `SADD` 의 결과를 본 뒤 `HINCRBY` 를 보낼지 정해 `EXEC` 한다'], 0,
+          '작업자가 죽지 않도록 메모리를 넉넉히 주고, 죽으면 바로 다시 띄운다',
+          '`SISMEMBER` 로 처음 보는지 확인한 뒤 `SADD`·`HINCRBY` 를 `MULTI` 로 묶어 보낸다'], 0,
          'Redis 는 Lua 스크립트 하나를 실행하는 동안 다른 명령을 끼우지 않고, 작업자가 스크립트를 보낸 뒤 죽어도 Redis 안에서 끝까지 실행됩니다. `SADD` 가 1 을 돌려줄 때만 `HINCRBY` 하는 분기까지 스크립트 안에 두면, 작업자가 죽어서 "기억했는데 세지 않은" 상태가 생기지 않습니다. 다만 스크립트 안의 뒤 명령이 오류를 내도 앞 명령을 되돌리지는 않으니(롤백 없음), 오류가 날 수 없는 명령으로 짭니다. '
-         '순서를 바꾸면 이번에는 더한 뒤 죽은 이벤트가 다시 와서 두 번 셉니다. 작업자가 하나여도 죽는 일은 막을 수 없습니다. `MULTI` 안의 명령은 `EXEC` 때 한꺼번에 실행되어 중간에 `SADD` 의 결과를 볼 수 없으니, 결과에 따라 다음 명령을 정하는 일에는 맞지 않습니다(결과와 상관없이 늘 함께 실행할 명령을 묶을 때 씁니다).')
+         '순서를 바꾸면 이번에는 더한 뒤 죽은 이벤트가 다시 와서 두 번 셉니다. 메모리를 넉넉히 주면 메모리 부족으로 죽는 일은 줄지만, 배포나 서버 고장으로 죽는 순간의 틈은 그대로 남습니다. `SISMEMBER` 로 확인하고 `MULTI` 로 묶는 방법은 작업자가 하나일 때는 맞습니다(`EXEC` 전에 죽으면 아무것도 쓰이지 않아 다시 받은 이벤트를 셉니다). 하지만 작업자가 여럿이면 같은 이벤트를 받은 두 작업자가 모두 "처음 본다" 고 확인한 뒤 각자 1 을 더할 수 있습니다(`WATCH` 를 더하면 막을 수 있지만 충돌 때 다시 시도해야 합니다).')
 # 5
 b.fill('처음 보는 이벤트일 때만 세기', '2번 실습에서 `SADD` 는 새로 넣었으면 1, 이미 있었으면 0 을 돌려줍니다. 처음 보는 이벤트일 때만 다음 줄로 가게 빈칸을 채우세요.', '`SADD` 가 새로 넣었을 때 돌려주는 값입니다.',
        '[ "$($R sadd seen:$post $eid)" = {0} ] || continue', ['1', '0', 'OK', 'true'], [0],
