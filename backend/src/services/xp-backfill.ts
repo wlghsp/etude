@@ -13,11 +13,12 @@ const FILL_FIRST_TRY = `
     SET sc.first_try_count = IF(JSON_VALID(sc.detail),
         (SELECT COUNT(*) FROM JSON_TABLE(sc.detail, '$[*]' COLUMNS (attempts INT PATH '$.attempts')) AS d WHERE d.attempts = 1), 0)
     WHERE sc.first_try_count IS NULL`
-// XP 3판 (docs/specs/spec_xp_rules_v3.md): 객관식 수는 읽을 때와 같은 추정식 (실습 수가 비어도, 실습 채우기가 실패해도 같은 값)
+// XP 3판 (docs/specs/spec_xp_rules_v3.md): 객관식 수는 읽을 때와 같은 추정식. 실습 수가 저장된 행만 채운다(실습 채우기가 실패하면 다음 시도로 미뤄
+// 두 값이 같은 시점의 세트 구성을 따르게 한다)
 export const FILL_CHOICE = `
     UPDATE set_completion sc
     SET sc.choice_count = ${choiceEstimate('sc')}
-    WHERE sc.choice_count IS NULL`
+    WHERE sc.choice_count IS NULL AND sc.terminal_count IS NOT NULL`
 
 /** 빈 칸을 채운다. UPDATE 는 하나씩 따로 실행한다(하나가 실패해도 다른 하나는 채운다). 모두 성공하면 true. */
 export async function fillXpColumns(): Promise<boolean> {

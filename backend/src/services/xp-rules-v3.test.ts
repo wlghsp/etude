@@ -14,7 +14,10 @@ describe('XP 3판 마이그레이션과 스키마', () => {
     it('완료 기록에 객관식 수 칸을 더하고, 옛 기록은 지금 세트 구성으로(실습 뒤 남은 문제 수 이하) 채운다', () => {
         const sql = flat(code(read(MIGRATION)))
         expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS choice_count INT NULL/)
-        expect(sql).toMatch(/UPDATE set_completion sc SET sc\.choice_count = LEAST\(.*WHERE sc\.choice_count IS NULL/)
+        expect(sql).toMatch(/UPDATE set_completion sc SET sc\.choice_count = LEAST\(.*WHERE sc\.choice_count IS NULL AND sc\.terminal_count IS NOT NULL/)
+        // 실습 수를 먼저 같은 방법으로 저장해, 두 값이 같은 시점의 세트 구성을 따른다 (Codex 재점검 권고)
+        expect(sql.indexOf('SET sc.terminal_count = LEAST')).toBeGreaterThan(-1)
+        expect(sql.indexOf('SET sc.terminal_count = LEAST')).toBeLessThan(sql.indexOf('SET sc.choice_count'))
     })
 
     it('분야 배율 표를 만들고 네트워크 1.3, k8s·데이터베이스 1.2, Git 0.8 을 넣는다 (다시 실행해도 된다)', () => {
@@ -39,8 +42,8 @@ describe('객관식 수 추정이 세 경로에서 같다 (Codex 점검 차단 1
         const { FILL_CHOICE } = await import('./xp-backfill.js')
         const expr = flat(choiceEstimate('sc'))
         expect(expr).toContain("COALESCE(sc.terminal_count, LEAST(sc.quest_count, (SELECT COUNT(*) FROM quest tq WHERE tq.quest_set_id = sc.quest_set_id AND tq.kind = 'terminal')))")
-        expect(flat(code(read(MIGRATION)))).toContain(`SET sc.choice_count = ${expr} WHERE sc.choice_count IS NULL`)
-        expect(flat(FILL_CHOICE)).toContain(`SET sc.choice_count = ${expr} WHERE sc.choice_count IS NULL`)
+        expect(flat(code(read(MIGRATION)))).toContain(`SET sc.choice_count = ${expr} WHERE sc.choice_count IS NULL AND sc.terminal_count IS NOT NULL`)
+        expect(flat(FILL_CHOICE)).toContain(`SET sc.choice_count = ${expr} WHERE sc.choice_count IS NULL AND sc.terminal_count IS NOT NULL`)
         expect(flat(recColumns('sc'))).toContain(`COALESCE(sc.choice_count, ${expr}) AS choice_count`)
     })
 })
