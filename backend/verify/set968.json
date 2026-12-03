@@ -1,0 +1,9 @@
+{
+  "setId": 968,
+  "answers": {
+    "1": "cd /srv/lab\nfor p in 26379 26380 26381; do\n  cat > sentinel-$p.conf <<EOF\nport $p\ndaemonize yes\nsentinel monitor shop 127.0.0.1 6379 2\nsentinel down-after-milliseconds shop 2000\nEOF\n  redis-server sentinel-$p.conf --sentinel\ndone\nsleep 3\nredis-cli -p 26379 sentinel ckquorum shop\nredis-cli -p 26379 sentinel get-master-addr-by-name shop\n\n# Sentinel 은 주인의 INFO 에서 복제본을, 주인에 올라오는 hello 메시지로 다른 Sentinel 을 스스로 찾는다. 그래서 설정에는 주인만 적는다.\n# ckquorum 이 'OK 3 usable Sentinels' 면 장애를 판단(quorum 2)하고 실행을 허가(과반수 2)할 수 있다",
+    "2": "redis-cli -p 26379 sentinel failover shop\nsleep 5\nredis-cli -p 26379 sentinel get-master-addr-by-name shop\nredis-cli -p 6379 info replication | head -4\n\n# SENTINEL FAILOVER 는 다른 Sentinel 의 동의 없이 바로 장애 조치를 한다(사람이 시킨 것이므로).\n# 6380 을 주인으로 올리고, 살아 있는 옛 주인 6379 에는 REPLICAOF 127.0.0.1 6380 을 보내 복제본으로 돌린다. 이제 6379 를 내려도 쓰기는 끊기지 않는다",
+    "3": "cat > /srv/lab/master.sh <<'EOF'\n#!/bin/sh\n# Sentinel 을 차례로 물어 처음 답한 곳의 주인 주소를 쓴다\nfor p in 26379 26380 26381; do\n  a=$(redis-cli -p $p sentinel get-master-addr-by-name shop 2>/dev/null | paste -sd' ')\n  if [ -n \"$a\" ]; then echo \"$a\"; exit 0; fi\ndone\nexit 1\nEOF\nsh /srv/lab/master.sh\n\n# 앱은 주인 주소 대신 Sentinel 주소 목록을 갖고, 연결할 때마다(또는 연결이 끊기면) 주인을 다시 묻는다. Sentinel 지원 클라이언트 라이브러리가 하는 일이 이것이다",
+    "4": "redis-cli -p 26379 sentinel ckquorum shop      # NOQUORUM 1 usable Sentinels ...\nps -ef | grep [s]entinel                        # 26379 만 떠 있다\nredis-server /srv/lab/sentinel-26380.conf --sentinel\nredis-server /srv/lab/sentinel-26381.conf --sentinel\nsleep 8\nredis-cli -p 26379 sentinel get-master-addr-by-name shop\n\n# Sentinel 하나만으로는 '주관적으로 죽음(sdown)' 까지만 판단한다. quorum(2) 이 동의해야 '객관적으로 죽음(odown)' 이 되고,\n# 장애 조치를 실행할 대표는 전체 Sentinel 의 과반수(3 중 2)가 뽑아야 한다. 그래서 Sentinel 은 서로 다른 장애 영역에 셋 이상 둔다"
+  }
+}
