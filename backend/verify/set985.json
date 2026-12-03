@@ -1,0 +1,11 @@
+{
+  "setId": 985,
+  "answers": {
+    "1": "curl -sI http://127.0.0.1:8080/static/app.js\ncurl -sI http://127.0.0.1:8080/static/app.js | grep -io 'max-age=[0-9]*' | cut -d= -f2 > /tmp/maxage.txt\n\n# 이 기간 안에는 브라우저·CDN 이 서버에 묻지 않고 저장한 응답을 쓴다. 그래서 정적 파일은 이름에 버전(app.3f2a.js)을 넣어 바꿀 때 주소 자체를 바꾸는 방법을 많이 쓴다",
+    "2": "curl -sI http://127.0.0.1:8080/static/app.js\netag=$(curl -sI http://127.0.0.1:8080/static/app.js | awk -F': ' 'tolower($1)==\"etag\"{print $2}' | tr -d '\\r')\ncurl -s -o /dev/null -w '%{http_code}\\n' -H \"If-None-Match: $etag\" http://127.0.0.1:8080/static/app.js\ntail -n 1 /var/log/webd.log\n\n# 304 는 '네가 가진 것이 아직 맞다' 는 답이라 본문을 다시 보내지 않는다. 왕복은 한 번 들지만 큰 파일일수록 아끼는 양이 크다",
+    "3": "old=$(cat /root/old-etag.txt)\ncurl -s -D - -o /dev/null -H \"If-None-Match: $old\" http://127.0.0.1:8080/static/app.js\ncurl -s -D - -o /dev/null -H \"If-None-Match: $old\" http://127.0.0.1:8080/static/app.js | awk -F': ' 'tolower($1)==\"etag\"{print $2}' | tr -d '\\r' > /tmp/new-etag.txt\n\n# 조건부 요청은 '바뀌었으면 새것을, 아니면 304 를' 한 번에 묻는다. 그래서 max-age 가 끝난 뒤에도 바뀌지 않은 파일은 304 로 싸게 갱신된다",
+    "4": "lm=$(curl -sI http://127.0.0.1:8080/index.html | awk -F': ' 'tolower($1)==\"last-modified\"{print $2}' | tr -d '\\r')\ncurl -s -o /dev/null -w '%{http_code}\\n' -H \"If-Modified-Since: $lm\" http://127.0.0.1:8080/index.html\n\n# 서버는 파일 수정 시각이 보낸 시각보다 늦지 않으면 304 를 준다. 시각은 초 단위라 1초 안에 두 번 바뀌면 못 가린다. 둘 다 보내면 표준(RFC 9110)에 따라 더 정밀한 If-None-Match 를 먼저 본다",
+    "5": "for p in /static/app.js /index.html /api/me; do echo \"$p $(curl -sI http://127.0.0.1:8080$p | grep -i '^cache-control')\"; done\nfor p in /static/app.js /index.html /api/me; do curl -sI http://127.0.0.1:8080$p | grep -iq '^cache-control:.*no-store' && echo $p; done > /tmp/nostore.txt\n\n# no-cache 는 저장해도 되지만 쓸 때마다 조건부 요청으로 확인하라는 뜻이고, no-store 는 디스크·메모리 어디에도 남기지 말라는 뜻이다. private 는 브라우저만 저장하고 공유 캐시(프록시·CDN)는 저장하지 말라는 뜻이다",
+    "6": "curl -sv -o /dev/null -o /dev/null http://127.0.0.1:8080/index.html http://127.0.0.1:8080/static/app.js 2>&1 | grep -i 're-us'\ncat /var/log/webd.log\n\n# 연결을 다시 쓰면 TCP 핸드셰이크(와 TLS 협상)를 요청마다 하지 않아도 된다. curl 을 두 번 따로 실행하면 연결도 둘이라 통과하지 못한다"
+  }
+}
