@@ -1,0 +1,8 @@
+{
+  "setId": 919,
+  "answers": {
+    "1": "sed -i 's/^new=6413$/best=-1; for p in 6413 6414; do o=$(redis-cli -p $p info replication | tr -d \"\\\\r\" | grep \"^master_repl_offset:\" | cut -d: -f2); [ \"$o\" -gt $best ] \\&\\& { best=$o; new=$p; }; done/' /srv/lab/g1/failover.sh\ncat /srv/lab/g1/failover.sh; /srv/lab/g1/failover.sh; cat /srv/lab/g1/primary\n\n# 새 주인은 복제를 가장 많이 따라잡은 복제본이어야 잃는 쓰기가 가장 적다. 복제본마다 받은 위치(master_repl_offset)를 비교하면 고를 수 있다",
+    "2": "sed -i '/replicaof/i for k in $(redis-cli -p 6412 --scan); do [ \"$(redis-cli -p 6413 exists $k)\" = 0 ] \\&\\& echo \"$k $(redis-cli -p 6412 get $k)\"; done | sort > $D/orphans.txt' /srv/lab/g2/rejoin.sh\n/srv/lab/g2/rejoin.sh; cat /srv/lab/g2/orphans.txt\n\n# 옛 주인을 새 주인의 복제본으로 붙이면 옛 주인의 데이터는 새 주인 것으로 바뀐다. 옛 주인에만 있던 쓰기는 붙이기 전에 뽑아 두어야 나중에 확인해 넣을 수 있다",
+    "3": "sed -i '/failover.sh ||/i last=$(cat $D/last_failover 2>/dev/null || echo 0)\\nif [ $(( $(date +%s) - last )) -lt 600 ]; then echo \"사람 호출 $(date +%s)\" >> $D/alert.log; exit 1; fi' /srv/lab/g3/auto.sh\ncat /srv/lab/g3/auto.sh; /srv/lab/g3/auto.sh; echo $?; cat /srv/lab/g3/alert.log\n\n# 짧은 시간에 거듭되는 장애는 전환으로 풀리지 않는다는 신호다. 한 번 넘긴 뒤 일정 시간은 자동으로 넘기지 않고 사람을 부른다"
+  }
+}
