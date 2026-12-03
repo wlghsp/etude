@@ -1,0 +1,9 @@
+{
+  "setId": 988,
+  "answers": {
+    "1": "r=$(cat /srv/target_mbit)\ntc qdisc add dev lo root tbf rate ${r}mbit burst 32k latency 50ms\ntc qdisc show dev lo\niperf3 -c 127.0.0.1 -p 5201 -t 3 -f m\niperf3 -c 127.0.0.1 -p 5201 -t 3 -f m | awk '/sender/{print $7}' > /tmp/rate.txt\n\n# tbf 는 토큰이 rate 속도로 쌓이고 패킷은 토큰만큼만 나간다. burst 가 MTU 보다 작으면 패킷이 아예 못 나가고, 너무 크면 순간적으로 속도를 넘는다",
+    "2": "tc -s qdisc show dev lo\nping -c 5 -i 0.2 127.0.0.1 | tail -1\nping -c 5 -i 0.2 127.0.0.1 | awk -F/ '/^rtt/{print int($5)}' > /tmp/rtt.txt\n\n# 부하가 없으면 lo 의 ping 은 0.1ms 도 안 된다. 큐(limit 1MB)가 가득 차 있어 ping 도 그 뒤에 줄을 서므로 1MB ÷ 10Mbit/s ≈ 0.8초까지 늦어진다. 이것이 bufferbloat 다",
+    "3": "tc qdisc show dev lo\nping -c 5 -i 0.2 127.0.0.1 | tail -1\ntc qdisc replace dev lo root tbf rate 10mbit burst 16k latency 20ms\nsleep 1\nping -c 5 -i 0.2 127.0.0.1 | tail -1\n\n# 큐를 짧게 하면 넘치는 패킷은 버려지고, TCP 는 손실을 보고 속도를 줄인다. 대신 지연이 짧게 유지된다. 실무에서는 tbf 아래에 fq_codel 처럼 대기 시간을 보고 버리는 큐를 두기도 한다",
+    "4": "iperf3 -c 127.0.0.1 -p 5201 -t 3 | grep sender\niperf3 -c 127.0.0.1 -p 5202 -t 3 | grep sender\nfor p in 5201 5202; do echo \"$(iperf3 -c 127.0.0.1 -p $p -t 3 | awk '/sender/{print $9}') $p\"; done | sort -n | tail -1 > /tmp/m.txt\nawk '{print $2}' /tmp/m.txt > /tmp/police.txt; awk '{print $1}' /tmp/m.txt > /tmp/retr.txt\n\n# 속도는 비슷해도 policing 쪽은 재전송이 수백 개다. TCP 는 손실을 보고 속도를 확 줄였다가 다시 올리기를 반복하므로 속도도 들쭉날쭉하다. 통신사 회선 계약 속도는 보통 policing 으로 지키므로, 보내는 쪽에서 미리 shaping 해 두면 버려지지 않는다"
+  }
+}

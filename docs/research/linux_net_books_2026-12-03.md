@@ -73,4 +73,5 @@
 | 984 | 3 systemd 소켓 활성화 (리눅스 단원 58, 547 뒤) | 독립 점검 PASS 반영, verify 3회 5/5(기반 Rocky 이미지) |
 | 985 | 4 HTTP 캐시·조건부 요청 (네트워크 단원 84, 569 뒤) | 독립 점검 지적 반영, verify 3회 6/6 |
 | 986 | 5 스레드와 열린 파일 (리눅스 단원 53, 652 뒤). 681·728·548 과 겹치는 각도는 빼고 TID↔덤프, 한도 대비 사용률, fd 누수로 | 재검토 PASS, verify 3회 4/4, master c15c80c |
-| 987 | 6 경로 MTU 블랙홀 (네트워크 단원 43, 844 뒤, 심화, linux-net). INPUT `-m length` 로 블랙홀, lo TSO·GSO 끔 | 독립 점검 PASS 반영, verify 3회 3/3 |
+| 987 | 6 경로 MTU 블랙홀 (네트워크 단원 43, 844 뒤, 심화, linux-net). INPUT `-m length` 로 블랙홀, lo TSO·GSO 끔 | 독립 점검 PASS 반영, verify 3회 3/3, master ecd4484 |
+| 988 | 7 대역폭 제한과 큐 지연 (네트워크 단원 68, 842 뒤, 심화, linux-net). tbf·htb 로 shaping, hashlimit 로 policing | 독립 점검 PASS 반영, verify 3회 4/4 |
