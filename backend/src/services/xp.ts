@@ -15,7 +15,7 @@ const TOP = 10
 const XP_TERMINAL = 20 // 실습(터미널) 문제, 처음 끝낼 때
 const XP_OTHER = 10 // 빈칸·순서 문제, 처음 끝낼 때
 const XP_CHOICE = 6 // 객관식 문제, 처음 끝낼 때
-const ADVANCED_WEIGHT = 1.3 // 심화 세트 배율 (분야 배율은 DB 표 category_xp_weight)
+const ADVANCED_WEIGHT_10 = 13 // 심화 세트 배율 ×1.3 을 10분율 정수로 (분야 배율은 DB 표 category_xp_weight, 소수 둘째 자리라 100분율 정수로 계산)
 const XP_PERFECT = 5 // 퍼펙트, 세트마다 처음 한 번, 문제당
 const XP_FIRST_TRY = 2 // 처음 끝낼 때 첫 시도에 맞힌 문제당
 const XP_REVIEW = 2 // 다시 끝낼 때 문제당
@@ -41,7 +41,9 @@ export const firstXp = ({ questCount, terminalCount = 0, choiceCount = 0, catego
     const t = Math.max(0, Math.min(terminalCount, questCount))
     const c = Math.max(0, Math.min(choiceCount, questCount - t))
     const raw = t * XP_TERMINAL + c * XP_CHOICE + (questCount - t - c) * XP_OTHER
-    return Math.round(raw * categoryWeight * (advanced ? ADVANCED_WEIGHT : 1))
+    // 부동소수 곱(예: 50 × 0.57 = 28.499…)이 반올림 경계에서 내려가지 않게 정수로 곱하고 마지막에 한 번 반올림한다
+    const scaled = raw * Math.round(categoryWeight * 100) * (advanced ? ADVANCED_WEIGHT_10 : 10)
+    return Math.floor((scaled + 500) / 1000)
 }
 
 export type XpPartKey = 'base' | 'perfect' | 'firstTry' | 'review' | 'streak' | 'daily'
@@ -84,9 +86,11 @@ export function xpGains(recs: CompletionRec[]): XpGain[] {
  *  실습 수·객관식 수·첫 시도 수가 비어 있으면(배포 중 옛 백엔드가 저장한 기록 등) 읽을 때 채운다: 실습 수는 지금 세트 구성(완료 때 문제 수 이하),
  *  객관식 수는 지금 세트 구성(실습 뒤 남은 문제 수 이하), 첫 시도는 detail 의 attempts = 1. 분야 배율(표에 없으면 1)과 심화 표시는 지금 값을 읽는다 (3판). */
 const terminalCol = (a: string) => `COALESCE(${a}.terminal_count, LEAST(${a}.quest_count, (SELECT COUNT(*) FROM quest tq WHERE tq.quest_set_id = ${a}.quest_set_id AND tq.kind = 'terminal')))`
+/** 비어 있는 객관식 수의 추정 (지금 세트 구성, 실습 뒤 남은 문제 수 이하). 읽을 때·시작 때 채우기·마이그레이션이 모두 이 식을 쓴다 */
+export const choiceEstimate = (a: string) => `LEAST(${a}.quest_count - ${terminalCol(a)}, (SELECT COUNT(*) FROM quest cq WHERE cq.quest_set_id = ${a}.quest_set_id AND cq.kind = 'choice'))`
 export const recColumns = (a: string) => `${a}.id, ${a}.quest_set_id, ${kstDay(`${a}.completed_at`)} AS day, ${a}.quest_count, ${a}.hint_free_count, ${a}.solution_free_count,
     ${terminalCol(a)} AS terminal_count,
-    COALESCE(${a}.choice_count, LEAST(${a}.quest_count - ${terminalCol(a)}, (SELECT COUNT(*) FROM quest cq WHERE cq.quest_set_id = ${a}.quest_set_id AND cq.kind = 'choice'))) AS choice_count,
+    COALESCE(${a}.choice_count, ${choiceEstimate(a)}) AS choice_count,
     COALESCE((SELECT w.xp_weight FROM quest_set ws JOIN category_xp_weight w ON w.category = ws.category WHERE ws.id = ${a}.quest_set_id), 1) AS category_weight,
     (SELECT aqs.is_advanced FROM quest_set aqs WHERE aqs.id = ${a}.quest_set_id) AS is_advanced,
     COALESCE(${a}.first_try_count, IF(JSON_VALID(${a}.detail), (SELECT COUNT(*) FROM JSON_TABLE(${a}.detail, '$[*]' COLUMNS (attempts INT PATH '$.attempts')) AS ft WHERE ft.attempts = 1), 0)) AS first_try_count`
