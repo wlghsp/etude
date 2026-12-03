@@ -14,7 +14,7 @@ describe('fillXpColumns', () => {
 
         expect(sqls).toHaveLength(3)
         expect(sqls[0]).toMatch(/SET sc\.terminal_count = LEAST\(sc\.quest_count, \(SELECT COUNT\(\*\) FROM quest q WHERE q\.quest_set_id = sc\.quest_set_id AND q\.kind = 'terminal'\)\) WHERE sc\.terminal_count IS NULL/)
-        expect(sqls[2]).toMatch(/SET sc\.choice_count = LEAST\(sc\.quest_count - COALESCE\(sc\.terminal_count, LEAST\(sc\.quest_count, \(SELECT COUNT\(\*\) FROM quest tq WHERE tq\.quest_set_id = sc\.quest_set_id AND tq\.kind = 'terminal'\)\)\), \(SELECT COUNT\(\*\) FROM quest cq WHERE cq\.quest_set_id = sc\.quest_set_id AND cq\.kind = 'choice'\)\) WHERE sc\.choice_count IS NULL/)
+        expect(sqls[2]).toMatch(/SET sc\.choice_count = LEAST\(sc\.quest_count - COALESCE\(sc\.terminal_count, LEAST\(sc\.quest_count, \(SELECT COUNT\(\*\) FROM quest tq WHERE tq\.quest_set_id = sc\.quest_set_id AND tq\.kind = 'terminal'\)\)\), \(SELECT COUNT\(\*\) FROM quest cq WHERE cq\.quest_set_id = sc\.quest_set_id AND cq\.kind = 'choice'\)\) WHERE sc\.choice_count IS NULL AND sc\.terminal_count IS NOT NULL/)
         expect(sqls[1]).toMatch(/SET sc\.first_try_count = .*JSON_TABLE.*WHERE sc\.first_try_count IS NULL/)
     })
 
