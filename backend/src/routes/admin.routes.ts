@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify"
 import { adminMiddleware } from "../plugins/auth-guard.js";
 import { createUser, getAllUsers, resetPassword } from "../services/user.js";
-import { getFeedbackList } from "../services/feedback.js";
+import { FEEDBACK_STATUSES, getFeedbackList, setFeedbackStatus, type FeedbackStatus } from "../services/feedback.js";
 import { deleteAttachment, deleteFeedbackAttachments, getAttachment } from "../services/feedback-attachments.js";
 import { categoryExists, getCategoriesForAdmin, grantCategoryAccess, revokeCategoryAccess, setCategoryPublic } from "../services/category-access.js";
 import { getQuestSetsForAdmin, grantQuestSetAccess, revokeQuestSetAccess, setQuestSetPublic } from "../services/quest.js";
@@ -22,6 +22,16 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     })
 
     app.get('/admin/feedback', { preHandler: adminMiddleware }, async () => getFeedbackList())
+
+    // 피드백 처리 상태 바꾸기 (docs/specs/spec_admin_feedback.md)
+    app.patch<{ Params: { id: string } }>('/admin/feedback/:id/status', { preHandler: adminMiddleware }, async (request, reply) => {
+        const id = Number(request.params.id)
+        if (!Number.isInteger(id)) return reply.code(400).send({ error: '잘못된 번호입니다.' })
+        const { status } = (request.body ?? {}) as { status?: unknown }
+        if (!FEEDBACK_STATUSES.includes(status as FeedbackStatus)) return reply.code(400).send({ error: '상태 값이 올바르지 않습니다.' })
+        if (!(await setFeedbackStatus(id, status as FeedbackStatus))) return reply.code(404).send({ error: '피드백을 찾을 수 없습니다.' })
+        return { ok: true }
+    })
 
     app.get<{ Params: { id: string } }>('/admin/feedback/attachments/:id', { preHandler: adminMiddleware }, async (request, reply) => {
         const id = Number(request.params.id)

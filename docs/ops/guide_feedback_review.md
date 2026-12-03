@@ -56,7 +56,9 @@ bash backend/http/fetch-feedback.sh https://{서버 도메인} {관리자 이메
 - 저장 위치를 바꾸려면 `FEEDBACK_OUT=경로`를 앞에 붙인다.
 - 건수가 `0`이면 아직 피드백이 없는 것이고, 로그인 실패 메시지가 나오면 주소·계정을 확인한다.
 
-피드백 한 건의 필드: `id`, `userName`, `page`(제출 시점 화면), `questSetTitle`, `questTitle`, `body`, `createdAt`, `attachments`(첨부 이미지 목록), `localFiles`(내려받은 이미지의 로컬 경로).
+피드백 한 건의 필드: `id`, `userName`, `page`(제출 시점 화면), `questSetTitle`, `questTitle`, `body`, `createdAt`, `attachments`(첨부 이미지 목록), `localFiles`(내려받은 이미지의 로컬 경로), `questSetId`·`questId`, `status`(처리 상태 `new`·`checked`·`fixing`·`done`), `statusChangedAt`. 이미 `done` 인 글은 다시 분석하지 않아도 된다.
+
+**관리자 화면 (2026-12-03):** 스크립트 없이 관리자 화면의 "피드백" 탭에서 목록·첨부 이미지를 보고 처리 상태를 바꿀 수 있다 (`docs/specs/spec_admin_feedback.md`).
 
 **첨부 이미지:** 로그인한 사용자는 피드백에 스크린샷을 최대 3장 붙일 수 있다. 스크립트가 이미지를 `feedback_images/` 에 함께 내려받고(`.gitignore` 로 커밋되지 않는다. 저장 위치는 `FEEDBACK_IMAGES_OUT=경로`), `localFiles` 에 경로를 적어 둔다. Claude Code 에게 그 파일을 열어 보게 하면 된다. 스크린샷에 개인 정보가 있을 수 있으니 로컬에서만 읽는다.
 

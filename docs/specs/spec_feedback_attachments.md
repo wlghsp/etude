@@ -8,7 +8,7 @@
 
 - 제출: `FeedbackButton.tsx` → `POST /feedback` (JSON: page, questId, questSetId, body). 토큰이 있으면 user_id 를 붙이고 **없어도 접수한다** (`feedback.routes.ts`).
 - 저장: `feedback` 테이블(body TEXT, 1000자 제한은 화면에서만). 이미지 저장소 없음.
-- 회수: 관리자가 `bash backend/http/fetch-feedback.sh` 로 `GET /admin/feedback` 결과를 `feedback.json` 으로 받아 Claude Code 와 분석한다 (`docs/ops/guide_feedback_review.md`). 관리자 화면에는 피드백 목록이 없다.
+- 회수: 관리자가 `bash backend/http/fetch-feedback.sh` 로 `GET /admin/feedback` 결과를 `feedback.json` 으로 받아 Claude Code 와 분석한다 (`docs/ops/guide_feedback_review.md`). 관리자 화면에는 피드백 목록이 없다. (2026-12-03 추가: 관리자 화면 "피드백" 탭에서 목록·첨부·처리 상태를 본다, `docs/specs/spec_admin_feedback.md`)
 - 운영 환경: backend 컨테이너에 **영속 볼륨이 없고**(소켓·kubeconfig 마운트뿐), nginx 에 `client_max_body_size` 설정이 없어 기본 1MB 를 넘는 요청은 413 으로 거부된다.
 
 ## 목표

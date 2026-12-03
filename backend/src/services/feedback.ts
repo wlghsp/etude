@@ -26,15 +26,19 @@ export async function getFeedbackList() {
             f.id,
             u.name AS userName,
             f.page,
+            f.quest_set_id AS questSetId,
+            f.quest_id AS questId,
             qs.title AS questSetTitle,
             q.title AS questTitle,
             f.body,
-            f.created_at AS createdAt
+            f.created_at AS createdAt,
+            f.status,
+            f.status_changed_at AS statusChangedAt
         FROM feedback f
         LEFT JOIN user u ON f.user_id = u.id
         LEFT JOIN quest_set qs ON f.quest_set_id = qs.id
         LEFT JOIN quest q ON f.quest_id = q.id
-        ORDER BY f.created_at DESC
+        ORDER BY f.created_at DESC, f.id DESC
     `)
     const byFeedback = new Map<number, { id: number; mime: string; sizeBytes: number }[]>()
     for (const a of await listAttachments()) {
@@ -43,4 +47,14 @@ export async function getFeedbackList() {
         byFeedback.set(a.feedback_id, list)
     }
     return (rows as { id: number }[]).map((r) => ({ ...r, attachments: byFeedback.get(r.id) ?? [] }))
+}
+
+// 처리 상태 (docs/specs/spec_admin_feedback.md). 순서는 강제하지 않는다
+export const FEEDBACK_STATUSES = ['new', 'checked', 'fixing', 'done'] as const
+export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number]
+
+// 바꾼 행이 없으면(없는 피드백) false
+export async function setFeedbackStatus(id: number, status: FeedbackStatus): Promise<boolean> {
+    const [result] = await db.query('UPDATE feedback SET status = ?, status_changed_at = NOW() WHERE id = ?', [status, id])
+    return (result as { affectedRows: number }).affectedRows > 0
 }
