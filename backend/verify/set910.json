@@ -1,0 +1,8 @@
+{
+  "setId": 910,
+  "answers": {
+    "1": "sed -i 's|>> $D/report/$d.txt|>> $D/report/$d.tmp|; s|^for shop|rm -f $D/report/$d.tmp\\nfor shop|' /srv/lab/b1/daily.sh\necho 'mv $D/report/$d.tmp $D/report/$d.txt' >> /srv/lab/b1/daily.sh\nrm -f /srv/lab/b1/report/2026-11-30.txt; /srv/lab/b1/daily.sh 2026-11-30; /srv/lab/b1/daily.sh 2026-11-30; cat /srv/lab/b1/report/2026-11-30.txt\n\n# 결과를 다 만든 뒤에 한 번에 옮기면, 중간에 죽어도 이전 결과가 남고 다시 돌리면 처음부터 같은 결과가 만들어진다. 같은 파일 시스템 안의 mv 는 이름만 바꾸므로 읽는 쪽이 반쯤 쓴 파일을 보지 않는다",
+    "2": "sed -i 's/^d=.*/d=${1:-$(date -d yesterday +%F)}/' /srv/lab/b2/daily.sh\n/srv/lab/b2/daily.sh 2026-11-28; cat /srv/lab/b2/report/2026-11-28.txt\n\n# 날짜를 입력으로 받으면 언제 돌려도 같은 날을 처리한다. 실패한 날을 다시 돌리거나 지난 날짜를 채울 수 있고, 예약 실행은 입력 없이 어제를 처리한다",
+    "3": "sed -i \"s|^last=.*|last=\\$(grep ' ok\\$' \\$D/status.log 2>/dev/null \\| tail -1 \\| cut -c1-19)|\" /srv/lab/b3/check.sh\n/srv/lab/b3/check.sh\n\n# 실패 기록도 \"작업이 돌았다\" 는 신호일 뿐 일이 끝났다는 뜻이 아니다. 감시는 성공 기록의 시각만 보고, 작업이 죽었든 실패했든 아예 돌지 않았든 같은 방법으로 알아차린다"
+  }
+}
