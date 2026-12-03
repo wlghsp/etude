@@ -1,0 +1,8 @@
+{
+  "setId": 907,
+  "answers": {
+    "1": "sed -i '/^  if \\[ \"$ver\" != 2 \\]/i \\  if [ \"$ver\" = 1 ]; then amount=$((price * 1000)); ver=2; fi' /srv/lab/g1/rebuild.sh\n/srv/lab/g1/rebuild.sh; cat /srv/lab/g1/total.txt\n\n# 이벤트에 형식 버전이 있으면, 원본을 고쳐 쓰지 않고 읽을 때 옛 버전을 지금 형식으로 올려 읽는다. 이름만이 아니라 단위처럼 뜻이 바뀐 것도 이 변환에서 맞춘다",
+    "2": "cat >> /srv/lab/g2/check.sh <<'EOF'\nfail=0\nfor f in $D/contracts/*.txt; do\n  team=$(basename $f .txt)\n  while read -r field; do\n    case \" $msg \" in *\" $field=\"*) ;; *) echo \"$team $field\"; fail=1 ;; esac\n  done < $f\ndone\nexit $fail\nEOF\n/srv/lab/g2/check.sh; echo $?\n\n# 받는 쪽이 실제로 쓰는 필드를 계약으로 적어 두면, 보내는 쪽은 바꾸기 전에 누가 깨지는지 알 수 있다. 검사는 배포 전에 자동으로 돌린다",
+    "3": "awk '$1 >= \"2026-11-26T00:00:00\" && $4 ~ /^\\/v1\\// { sub(/^key=/, \"\", $2); print $2 }' /srv/lab/g3/access.log | sort -u > /srv/lab/g3/remaining.txt\ncat /srv/lab/g3/remaining.txt\n\n# 옛 버전을 끄는 날의 영향은 지금 그것을 부르는 호출자로 정해진다. 공지 대상이 아니라 실제 호출 기록에서 남은 호출자를 뽑아 직접 연락하고, 다시 세어 0 이 된 뒤에 끈다"
+  }
+}

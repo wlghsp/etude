@@ -1,0 +1,8 @@
+{
+  "setId": 906,
+  "answers": {
+    "1": "sed -i 's/^      \\*) .*/      *) ;;/' /srv/lab/f1/worker.sh\nredis-cli -p 6382 rpush orders \"id=1 amount=500 currency=KRW\" \"id=2 amount=700\"; /srv/lab/f1/worker.sh; cat /srv/lab/f1/ledger.txt\n\n# 읽는 쪽이 모르는 필드를 무시하면, 쓰는 쪽이 필드를 더해도 배포 중인 옛 작업자가 멈추지 않는다. 그래서 필드를 더할 때는 이런 읽는 쪽을 먼저 배포한다",
+    "2": "sed -i 's/^  id=; amount=$/  id=; amount=; price=/; /^      amount)/a \\      price) price=${kv#*=} ;;' /srv/lab/f2/worker.sh\nsed -i '/^  done$/a \\  amount=${amount:-$price}' /srv/lab/f2/worker.sh\nredis-cli -p 6382 rpush orders \"id=1 price=500\" \"id=2 amount=700\"; /srv/lab/f2/worker.sh; cat /srv/lab/f2/ledger.txt\n\n# 이름을 바꾸는 동안에는 읽는 쪽이 두 이름을 모두 읽어야 큐에 남은 옛 메시지와 배포 중인 옛 생산자의 메시지를 처리한다. 옛 이름 읽기는 옛 메시지가 더 나오지 않고 큐에서 사라진 뒤에 지운다",
+    "3": "sed -i 's/member:\\$1/member:v2:$1/g' /srv/lab/f3/new.sh\nredis-cli -p 6382 del member:42 member:v2:42; /srv/lab/f3/new.sh 42; /srv/lab/f3/old.sh 42\n\n# 형식이 다른 값을 같은 키에 두면 두 버전이 서로의 값을 읽다 깨진다. 키에 형식 버전을 넣으면 각자 자기 키만 읽고, 옛 키는 옛 서버가 사라진 뒤 만료로 없어진다"
+  }
+}
