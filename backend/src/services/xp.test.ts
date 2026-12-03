@@ -77,12 +77,30 @@ describe('XP 규칙 2판', () => {
         ({ id: nid++, questSetId: setId, day, questCount: 10, hintFree: 0, solutionFree: 0, terminalCount: 0, firstTry: 0, ...o })
     const parts = (recs: CompletionRec[], i: number) => Object.fromEntries(xpGains(recs)[i]!.parts.map((p) => [p.key, p.xp]))
 
-    it('기본: 처음 끝내면 실습 문제 15, 그 밖 10 (실습 수가 없는 옛 기록은 0 으로 본다)', () => {
+    // XP 규칙 3판 (docs/specs/spec_xp_rules_v3.md 수용 조건 1)
+    it('기본(3판): 처음 끝내면 실습 20, 빈칸·순서 10, 객관식 6 (유형 수가 없는 옛 기록은 0 으로 본다)', () => {
         nid = 1
-        expect(parts([r(1, '2026-11-01', { terminalCount: 4 })], 0)).toEqual({ base: 4 * 15 + 6 * 10 })
-        expect(parts([r(1, '2026-11-01', { terminalCount: undefined })], 0)).toEqual({ base: 100 })
-        expect(firstXp(10, 4)).toBe(120)
-        expect(firstXp(3, 9)).toBe(45) // 실습 수가 문제 수보다 클 수 없다
+        expect(parts([r(1, '2026-11-01', { terminalCount: 4, choiceCount: 3 })], 0)).toEqual({ base: 4 * 20 + 3 * 10 + 3 * 6 })
+        expect(parts([r(1, '2026-11-01', { terminalCount: undefined, choiceCount: undefined })], 0)).toEqual({ base: 100 })
+        expect(firstXp({ questCount: 10, terminalCount: 4, choiceCount: 3 })).toBe(128)
+        expect(firstXp({ questCount: 3, terminalCount: 9, choiceCount: 2 })).toBe(60) // 실습 수가 문제 수보다 클 수 없다
+        expect(firstXp({ questCount: 5, terminalCount: 2, choiceCount: 9 })).toBe(2 * 20 + 3 * 6) // 객관식 수는 남은 문제 수를 넘지 않는다
+    })
+
+    it('기본(3판): 분야 배율과 심화 ×1.3 을 곱하고 완료마다 한 번 반올림한다', () => {
+        nid = 1
+        expect(parts([r(1, '2026-11-01', { questCount: 1, terminalCount: 1, categoryWeight: 1.3, advanced: true })], 0)).toEqual({ base: 34 }) // 33.8
+        expect(parts([r(1, '2026-11-01', { questCount: 1, choiceCount: 1, categoryWeight: 0.8 })], 0)).toEqual({ base: 5 }) // 4.8
+        expect(firstXp({ questCount: 3, terminalCount: 0, choiceCount: 3, categoryWeight: 0.8 })).toBe(14) // 14.4: 문제마다 반올림하면 15
+        expect(firstXp({ questCount: 2, terminalCount: 2, choiceCount: 0, advanced: true })).toBe(52)
+    })
+
+    it('배율은 기본에만 붙고 복습·퍼펙트·한 번에 맞히기에는 붙지 않는다 (수용 조건 2)', () => {
+        nid = 1
+        const w = { categoryWeight: 1.3, advanced: true, hintFree: 10, solutionFree: 10 }
+        const recs = [r(1, '2026-11-01', { ...w, firstTry: 10 }), r(1, '2026-11-01', w)]
+        expect(parts(recs, 0)).toEqual({ base: 169, firstTry: 20, perfect: 50 })
+        expect(parts(recs, 1)).toEqual({ review: 20 })
     })
 
     it('퍼펙트는 세트마다 처음 한 번 문제당 5, 한 번에 맞히기는 처음 끝낼 때만 문제당 2', () => {

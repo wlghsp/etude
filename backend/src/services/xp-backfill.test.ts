@@ -12,8 +12,9 @@ describe('fillXpColumns', () => {
         await fillXpColumns()
         const sqls = vi.mocked(db.query).mock.calls.map((c) => String(c[0]).replace(/\s+/g, ' '))
 
-        expect(sqls).toHaveLength(2)
+        expect(sqls).toHaveLength(3)
         expect(sqls[0]).toMatch(/SET sc\.terminal_count = LEAST\(sc\.quest_count, \(SELECT COUNT\(\*\) FROM quest q WHERE q\.quest_set_id = sc\.quest_set_id AND q\.kind = 'terminal'\)\) WHERE sc\.terminal_count IS NULL/)
+        expect(sqls[2]).toMatch(/SET sc\.choice_count = LEAST\(sc\.quest_count - COALESCE\(sc\.terminal_count, 0\), \(SELECT COUNT\(\*\) FROM quest q WHERE q\.quest_set_id = sc\.quest_set_id AND q\.kind = 'choice'\)\) WHERE sc\.choice_count IS NULL/)
         expect(sqls[1]).toMatch(/SET sc\.first_try_count = .*JSON_TABLE.*WHERE sc\.first_try_count IS NULL/)
     })
 
@@ -22,7 +23,7 @@ describe('fillXpColumns', () => {
         const err = vi.spyOn(console, 'error').mockImplementation(() => {})
 
         await expect(fillXpColumns()).resolves.toBe(false)
-        expect(vi.mocked(db.query)).toHaveBeenCalledTimes(2)
+        expect(vi.mocked(db.query)).toHaveBeenCalledTimes(3)
         expect(err).toHaveBeenCalled()
     })
 
@@ -31,12 +32,12 @@ describe('fillXpColumns', () => {
         vi.spyOn(console, 'error').mockImplementation(() => {})
         vi.mocked(db.query).mockRejectedValueOnce(new Error('boom')) // 첫 시도의 첫 UPDATE 실패
         await scheduleXpFill(1000, 3)
-        expect(vi.mocked(db.query)).toHaveBeenCalledTimes(2)
+        expect(vi.mocked(db.query)).toHaveBeenCalledTimes(3)
 
         await vi.advanceTimersByTimeAsync(1000) // 두 번째 시도: 성공
-        expect(vi.mocked(db.query)).toHaveBeenCalledTimes(4)
+        expect(vi.mocked(db.query)).toHaveBeenCalledTimes(6)
         await vi.advanceTimersByTimeAsync(5000) // 더 시도하지 않는다
-        expect(vi.mocked(db.query)).toHaveBeenCalledTimes(4)
+        expect(vi.mocked(db.query)).toHaveBeenCalledTimes(6)
         vi.useRealTimers()
     })
 })

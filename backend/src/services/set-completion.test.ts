@@ -63,9 +63,9 @@ describe('recordSetCompletion', () => {
         expect(vi.mocked(db.query).mock.calls[1]![1]).toEqual([7, 3, 'sess-1'])
         const [insertSql, params] = vi.mocked(db.query).mock.calls[2] as any
         expect(insertSql).toContain('INSERT IGNORE INTO set_completion')
-        // 사용자, 세트, 세션, 문제 수, 시간, 힌트 없이, 풀이 없이, 실습 문제 수(kind 없음 → 0), 첫 시도에 맞힌 수
-        expect(params.slice(0, 9)).toEqual([7, 3, 'sess-1', 1, 30, 1, 1, 0, 1])
-        expect(JSON.parse(params[9])[0]).toMatchObject({ questId: 11, seconds: 30 })
+        // 사용자, 세트, 세션, 문제 수, 시간, 힌트 없이, 풀이 없이, 실습 문제 수(kind 없음 → 0), 객관식 수, 첫 시도에 맞힌 수
+        expect(params.slice(0, 10)).toEqual([7, 3, 'sess-1', 1, 30, 1, 1, 0, 0, 1])
+        expect(JSON.parse(params[10])[0]).toMatchObject({ questId: 11, seconds: 30 })
     })
 
     const row = (id: number, hintFree: number, solFree: number, o: object = {}) =>
@@ -96,7 +96,7 @@ describe('recordSetCompletion', () => {
         expect(r.xp.gain).toBe(2)
     })
 
-    it('실습 수·첫 시도 수를 저장하고, 응답의 기본·한 번에 맞히기가 그 값을 따른다', async () => {
+    it('실습 수·객관식 수·첫 시도 수를 저장하고, 응답의 기본·한 번에 맞히기가 그 값을 따른다 (XP 3판)', async () => {
         vi.mocked(db.query)
             .mockResolvedValueOnce([[{ id: 11, order_index: 1, title: 'q1', kind: 'terminal' }, { id: 12, order_index: 2, title: 'q2', kind: 'choice' }]] as any)
             .mockResolvedValueOnce([[
@@ -104,14 +104,14 @@ describe('recordSetCompletion', () => {
                 { quest_id: 12, passed: 1, elapsed_sec: 5, hint_used: 0, solution_used: 0 },
             ]] as any)
             .mockResolvedValueOnce([{ affectedRows: 1, insertId: 9 }] as any)
-            .mockResolvedValueOnce([[{ id: 9, quest_set_id: 3, day: '2026-10-30', quest_count: 2, hint_free_count: 2, solution_free_count: 2, terminal_count: 1, first_try_count: 1 }]] as any)
+            .mockResolvedValueOnce([[{ id: 9, quest_set_id: 3, day: '2026-10-30', quest_count: 2, hint_free_count: 2, solution_free_count: 2, terminal_count: 1, choice_count: 1, first_try_count: 1, category_weight: '1.20', is_advanced: 0 }]] as any)
 
         const r: any = await recordSetCompletion(7, 3, 'sess-1')
 
         const params = (vi.mocked(db.query).mock.calls[2] as any)[1]
-        expect(params.slice(7, 9)).toEqual([1, 1]) // 실습 1(q1), 첫 시도에 맞힌 문제 1(q2)
-        expect(r.xp.parts).toEqual([{ key: 'base', label: '기본', xp: 15 + 10 }, { key: 'firstTry', label: '한 번에 맞히기', xp: 2 }, { key: 'perfect', label: '퍼펙트', xp: 10 }])
-        expect(r.xp.gain).toBe(37)
+        expect(params.slice(7, 10)).toEqual([1, 1, 1]) // 실습 1(q1), 객관식 1(q2), 첫 시도에 맞힌 문제 1(q2)
+        expect(r.xp.parts).toEqual([{ key: 'base', label: '기본', xp: 31 }, { key: 'firstTry', label: '한 번에 맞히기', xp: 2 }, { key: 'perfect', label: '퍼펙트', xp: 10 }])
+        expect(r.xp.gain).toBe(43)
     })
 
     it('같은 사람의 다른 세션이 바로 뒤에 저장돼도, 방금 저장한 완료(insertId)의 XP 를 돌려준다', async () => {

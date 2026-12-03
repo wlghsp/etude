@@ -12,11 +12,16 @@ const FILL_FIRST_TRY = `
     SET sc.first_try_count = IF(JSON_VALID(sc.detail),
         (SELECT COUNT(*) FROM JSON_TABLE(sc.detail, '$[*]' COLUMNS (attempts INT PATH '$.attempts')) AS d WHERE d.attempts = 1), 0)
     WHERE sc.first_try_count IS NULL`
+// XP 3판 (docs/specs/spec_xp_rules_v3.md): 객관식 수는 지금 세트 구성으로, 실습 뒤 남은 문제 수를 넘지 않게 (실습 수를 먼저 채운다)
+const FILL_CHOICE = `
+    UPDATE set_completion sc
+    SET sc.choice_count = LEAST(sc.quest_count - COALESCE(sc.terminal_count, 0), (SELECT COUNT(*) FROM quest q WHERE q.quest_set_id = sc.quest_set_id AND q.kind = 'choice'))
+    WHERE sc.choice_count IS NULL`
 
-/** 빈 칸을 채운다. 두 UPDATE 는 따로 실행한다(하나가 실패해도 다른 하나는 채운다). 모두 성공하면 true. */
+/** 빈 칸을 채운다. UPDATE 는 하나씩 따로 실행한다(하나가 실패해도 다른 하나는 채운다). 모두 성공하면 true. */
 export async function fillXpColumns(): Promise<boolean> {
     let ok = true, n = 0
-    for (const sql of [FILL_TERMINAL, FILL_FIRST_TRY]) {
+    for (const sql of [FILL_TERMINAL, FILL_FIRST_TRY, FILL_CHOICE]) {
         try {
             const [r] = await db.query(sql) as any[]
             n += Number(r?.affectedRows ?? 0)

@@ -14,7 +14,7 @@ DB 를 만드는 길이 둘이다. 운영 서버는 처음 한 번 시드(`backe
 
 새 설치의 콘텐츠를 **운영 DB 의 덤프 한 파일**(`backend/db/02_content_snapshot.sql`)로 만든다.
 
-- 스냅샷에 담는 것: `unit`, `sandbox`, `quest_set`, `quest` 의 모든 행(문제 id 포함)과 `schema_migrations`(그 시점까지 적용된 마이그레이션 이름).
+- 스냅샷에 담는 것: `unit`, `sandbox`, `quest_set`, `quest`, `category_xp_weight`(분야별 XP 배율, 2026-12-03 XP 3판) 의 모든 행(문제 id 포함)과 `schema_migrations`(그 시점까지 적용된 마이그레이션 이름).
 - `schema_migrations` 를 담으므로 새 DB 는 자기가 어느 마이그레이션까지 반영됐는지 안다. 새 DB 에서 평소처럼 `scripts/migrate.sh` 를 실행하면 스냅샷 뒤에 추가된 마이그레이션만 적용된다. `--baseline` 은 더 쓰지 않는다(옛 DB 를 위해 남겨 두되 가이드에서 뺀다).
 - 콘텐츠 변경은 지금처럼 마이그레이션(빈틈 세트는 원본 `setNNN.py` → 생성기)으로만 한다. **시드 파일은 고치지 않는다.** 스냅샷은 배포 뒤 필요할 때 다시 뽑는다(덤프 명령 하나).
 - 시드로 남는 파일: `00_schema.sql`(스키마), `02_content_snapshot.sql`(콘텐츠), `04_users.sql`(계정, 민감 파일이라 저장소에 없음). `01_sandbox.sql`, `02_quest_set.sql`, `03_quest_set*.sql`, `05`~`12`, `update_*.sql` 은 지운다(내용은 git 기록과 마이그레이션에 남는다).

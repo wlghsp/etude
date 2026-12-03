@@ -99,14 +99,15 @@ export async function recordSetCompletion(userId: number, questSetId: number, se
     const completion = buildCompletion(quests, attempts)
     if (!completion) return { recorded: false }
     const terminalCount = (questRows as any[]).filter((q) => q.kind === 'terminal').length // 완료할 때의 실습 문제 수 (XP 기본값)
+    const choiceCount = (questRows as any[]).filter((q) => q.kind === 'choice').length // 완료할 때의 객관식 문제 수 (XP 3판)
 
     return withUserLock(userId, async (): Promise<CompleteResult> => {
     const [inserted] = await db.query(
         `INSERT IGNORE INTO set_completion
-           (user_id, quest_set_id, session_id, quest_count, total_seconds, hint_free_count, solution_free_count, terminal_count, first_try_count, detail)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (user_id, quest_set_id, session_id, quest_count, total_seconds, hint_free_count, solution_free_count, terminal_count, choice_count, first_try_count, detail)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [userId, questSetId, sessionId, completion.questCount, completion.totalSeconds,
-         completion.hintFreeCount, completion.solutionFreeCount, terminalCount, completion.firstTryCount, JSON.stringify(completion.detail)]) as any[]
+         completion.hintFreeCount, completion.solutionFreeCount, terminalCount, choiceCount, completion.firstTryCount, JSON.stringify(completion.detail)]) as any[]
     if (!inserted?.affectedRows) return { recorded: true, completion }
 
     // 이 사람의 전체 기록을 규칙대로 훑어 방금 저장한 완료가 얻은 XP 를 항목별로 본다 (XP 규칙의 기준은 xp.ts)
