@@ -78,4 +78,5 @@
 | 989 | 8 systemd 타이머 운영 (리눅스 단원 58, 984 뒤). 실패한 예약 작업, 달력 표현식, Unit= 오타, 임시 예약 취소 | 재검토 PASS, verify 4/4(기반 Rocky 이미지), master 01f51f4 |
 | 990 | 9 장치 파일과 sysfs (리눅스 단원 59, 761 뒤). 장치 번호, /sys 보고 스크립트, /dev/full 쓰기 실패, udev 규칙 읽기 | 독립 점검 PASS 반영, verify 4/4, master 9f5d38b |
 | 991 | 10 스위치·링크 운영 읽기 (네트워크 단원 47, 378 뒤). 본딩·LACP·이중 모드·MAC 플래핑 표본 + STP·스톰·네이티브 VLAN 퀴즈 | 독립 점검 PASS 반영, verify 4/4, master 139d1f8 |
-| 992 | 11 라우팅 프로토콜 퀴즈 (네트워크 단원 47, 573 뒤) | 독립 점검 PASS 반영 |
+| 992 | 11 라우팅 프로토콜 퀴즈 (네트워크 단원 47, 573 뒤) | 독립 점검 PASS 반영, master 343134e |
+| 993 | 12 부팅 깊게 (리눅스 단원 59, 541 뒤). 루트 장치 추적, fstab nofail, initramfs 빠진 모듈 + GRUB(grubby)·rd.break 퀴즈 | 재검토 PASS, verify 3/3 |

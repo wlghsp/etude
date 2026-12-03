@@ -1,0 +1,8 @@
+{
+  "setId": 993,
+  "answers": {
+    "1": "cat /srv/lab/cmdline\ntr ' ' '\\n' < /srv/lab/cmdline\nu=$(tr ' ' '\\n' < /srv/lab/cmdline | sed -n 's/^root=UUID=//p')\ngrep \"$u\" /srv/lab/blkid.txt | cut -d: -f1 > /tmp/rootdev.txt\n\n# 장치 이름(sda·nvme0n1)은 디스크를 꽂은 순서나 드라이버가 뜨는 순서에 따라 바뀔 수 있어 UUID 로 적는다. 디스크를 복제하면 UUID 까지 같아져 엉뚱한 쪽이 루트로 올라갈 수 있다",
+    "2": "cat /srv/lab/fstab\ncat /srv/lab/blkid.txt\nwhile read -r f m t o r; do case \"$f\" in UUID=*) u=${f#UUID=}; grep -q \"$u\" /srv/lab/blkid.txt || echo \"없음: $m\";; esac; done < /srv/lab/fstab\nm=$(while read -r f m t o r; do case \"$f\" in UUID=*) u=${f#UUID=}; grep -q \"$u\" /srv/lab/blkid.txt || echo \"$m\";; esac; done < /srv/lab/fstab)\nawk -v m=\"$m\" '$2 == m { $4 = $4 \",nofail\" } { print }' /srv/lab/fstab > /tmp/fstab.new && cat /tmp/fstab.new > /srv/lab/fstab\ncat /srv/lab/fstab\n\n# 기본은 fstab 의 모든 마운트가 local-fs.target 의 필수 조건이라, 하나라도 실패하면 emergency 로 떨어진다. nofail 을 주면 그 마운트는 실패해도 부팅을 계속한다. 네트워크 디스크라면 _netdev 도 함께 준다. 고친 뒤에는 findmnt --verify 로 문법을 확인한다",
+    "3": "cat /srv/lab/server.txt\ngrep '\\.ko' /srv/lab/lsinitrd.txt\nfor m in xfs md-mod raid1 nvme nvme-core; do grep -q \"/$m.ko\" /srv/lab/lsinitrd.txt || echo $m; done > /tmp/missing.txt\ncat /tmp/missing.txt\n\n# initramfs 는 진짜 루트를 올리기 전에 쓰는 작은 루트다. 루트까지 가는 데 필요한 드라이버가 없으면 커널은 루트를 못 찾는다. 고칠 때는 이전 커널로 부팅해 dracut -f --kver 새버전 (필요하면 --add-drivers) 으로 다시 만들고 lsinitrd 로 확인한다"
+  }
+}
