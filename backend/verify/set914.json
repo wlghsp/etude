@@ -1,0 +1,8 @@
+{
+  "setId": 914,
+  "answers": {
+    "1": "sed -i '/^    i|u)/a \\    d) $R hdel price $id >/dev/null ;;' /srv/lab/e1/follow.sh\necho 0 > /srv/lab/e1/pos; /srv/lab/e1/follow.sh; redis-cli -p 6385 hgetall price\n\n# 파생 저장소는 원본의 추가·수정만이 아니라 삭제도 따라가야 한다. 삭제를 놓치면 원본에 없는 것이 계속 보인다",
+    "2": "sed -i 's/hincrby likes $post 1/hset likes $post $count/' /srv/lab/e2/follow.sh\nredis-cli -p 6385 del likes; echo 0 > /srv/lab/e2/pos; /srv/lab/e2/follow.sh; echo 0 > /srv/lab/e2/pos; /srv/lab/e2/follow.sh; redis-cli -p 6385 hgetall likes\n\n# 받은 것을 다시 받는 일은 막을 수 없으니, 다시 반영해도 결과가 같게 만든다. 더하기는 받은 횟수만큼 커지고, 실려 온 값을 그대로 쓰면 몇 번 받아도 같다",
+    "3": "sed -i 's/hset price /hset price:new /; s/^for f/$R del price:new >\\/dev\\/null\\nfor f/' /srv/lab/e3/rebuild.sh\necho '$R rename price:new price >/dev/null' >> /srv/lab/e3/rebuild.sh\n/srv/lab/e3/rebuild.sh; redis-cli -p 6385 hgetall price\n\n# 다시 만들 때는 원본만으로 새 곳에 만들고 한 번에 바꿔 단다. 원본에서 사라진 것은 새 곳에 없으니 같이 사라지고, 화면은 다 만들어진 옛 값이나 새 값만 본다"
+  }
+}
