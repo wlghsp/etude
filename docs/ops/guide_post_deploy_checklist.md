@@ -116,7 +116,7 @@ sysctl fs.inotify.max_user_instances fs.inotify.max_user_watches   # 1024, 52428
 
 ## 7. linux-net 커널 모듈 확인 (linux-net 첫 배포 뒤 한 번, 커널을 바꾼 뒤에도)
 
-`linux-net` 실습은 호스트 커널의 nf_tables·conntrack·tc(netem·prio·u32)·veth 모듈과 iptables 무작위 버리기(`xt_statistic`, 세트 982)를 쓴다. 모듈이 없으면 실습이 조용히 실패하므로 운영 서버에서 한 번 확인한다 (명세: `docs/specs/spec_linux_net_sandbox.md`).
+`linux-net` 실습은 호스트 커널의 nf_tables·conntrack·tc(netem·prio·u32)·veth 모듈과 iptables 무작위 버리기(`xt_statistic`, 세트 982)·길이 일치(`xt_length`, 세트 987)와 lo 의 TSO·GSO 끄기(ethtool, 세트 987)를 쓴다. 모듈이 없으면 실습이 조용히 실패하므로 운영 서버에서 한 번 확인한다 (명세: `docs/specs/spec_linux_net_sandbox.md`).
 
 ```bash
 docker run --rm --cap-add NET_ADMIN --network none etude-linux-net sh -c '
@@ -126,7 +126,8 @@ docker run --rm --cap-add NET_ADMIN --network none etude-linux-net sh -c '
   tc filter add dev lo parent 1:0 protocol ip u32 match ip dst 10.50.0.1/32 flowid 1:3 && echo "tc OK"
   conntrack -L >/dev/null 2>&1; echo "conntrack rc=$?"
   ip link add t0 type veth peer name t1 && echo "veth OK"
-  iptables -A INPUT -p tcp --dport 5201 -m statistic --mode random --probability 0.05 -j DROP && echo "statistic OK"'
+  iptables -A INPUT -p tcp --dport 5201 -m statistic --mode random --probability 0.05 -j DROP && echo "statistic OK"
+  ethtool -K lo tso off gso off && iptables -A INPUT -d 10.50.0.12 -m length --length 1338:65535 -j DROP && echo "length OK"'
 ```
 
-`nat OK`·`nft OK`·`tc OK`·`veth OK`·`statistic OK` 가 모두 나오고 `conntrack rc=0` 이면 된다. `statistic OK` 만 빠지면 그 모듈을 쓰는 982 만 비공개로 둔다(`UPDATE quest_set SET is_public = FALSE WHERE id = 982;`). 다른 것이 빠지면 `linux-net` 세트 전부(`UPDATE quest_set SET is_public = FALSE WHERE sandbox_type = 'linux-net';`, 지금 840~844·880·982)를 비공개로 두고 원인을 본다.
+`nat OK`·`nft OK`·`tc OK`·`veth OK`·`statistic OK`·`length OK` 가 모두 나오고 `conntrack rc=0` 이면 된다. `statistic OK` 만 빠지면 982 만, `length OK` 만 빠지면 987 만 비공개로 둔다(`UPDATE quest_set SET is_public = FALSE WHERE id = 982;` 처럼 번호만 바꿔서). 다른 것이 빠지면 `linux-net` 세트 전부(`UPDATE quest_set SET is_public = FALSE WHERE sandbox_type = 'linux-net';`, 지금 840~844·880·982·987)를 비공개로 두고 원인을 본다.
