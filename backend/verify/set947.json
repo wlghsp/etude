@@ -1,0 +1,8 @@
+{
+  "setId": 947,
+  "answers": {
+    "1": "kubectl logs shop | head -5\nkubectl logs shop | awk '$1==\"path=/pay\" {c++; split($2,a,\"=\"); if (a[2]+0>=500) e++; split($3,b,\"=\"); if (b[2]+0>m) m=b[2]+0}\n  END {print c+0, e+0, m+0}' > /tmp/red.txt\ncat /tmp/red.txt\n\n# 실제 서비스에서는 \"가장 느린 값\" 대신 p95·p99 같은 백분위를 본다. 하나뿐인 아주 느린 요청보다 많은 사용자가 겪는 느림이 중요해서다",
+    "2": "kubectl get --raw \"/apis/metrics.k8s.io/v1beta1/namespaces/$NS/pods/meter\" > /tmp/meter.json\ncat /tmp/meter.json; echo\ngrep -o '\"memory\": *\"[^\"]*\"' /tmp/meter.json | head -1 | sed 's/.*\"\\([^\"]*\\)\"$/\\1/' > /tmp/mem.txt\ncat /tmp/mem.txt\nkubectl top pod meter   # 같은 값을 사람이 읽기 좋게 바꿔 보여 준다\n\n# top 이 \"Metrics API not available\" 라고 하면 이 경로가 응답하는지부터 본다. HPA 도 같은 API 를 읽는다",
+    "3": "kubectl get deploy\nkubectl get deploy -o jsonpath='{range .items[*]}{.metadata.name} {.spec.replicas} {.status.availableReplicas}{\"\\n\"}{end}' \\\n  | awk '$3+0 < $2+0 {print $1}' > /tmp/alert.txt\ncat /tmp/alert.txt\n\n# kube-state-metrics 는 이 두 값을 kube_deployment_spec_replicas, kube_deployment_status_replicas_available 지표로 내보낸다.\n# 경보 규칙도 \"앞이 뒤보다 큰 상태가 몇 분 넘게 이어지면\" 으로 쓴다. 롤아웃 중 잠깐 생기는 차이까지 울리지 않게 하려는 것이다"
+  }
+}
