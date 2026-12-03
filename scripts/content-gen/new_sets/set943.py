@@ -104,7 +104,8 @@ b.nt('카나리에 요청 몫 나눠 주기',
      'Service 는 Pod 마다 고르게 나누므로 몫은 Pod 수의 비율입니다. stable 4개에 canary 몇 개를 더하면 5개 중 1개가 될까요? `kubectl scale deploy/api-canary --replicas=…` 를 쓰고 `rollout status` 로 기다리세요.',
      "kubectl scale deploy/api-canary --replicas=1\n"
      "kubectl rollout status deploy/api-canary\n"
-     "kubectl exec client -- sh -c 'for i in $(seq 20); do wget -qO- http://api; done' | sort | uniq -c\n\n"
+     "sleep 3   # 새 Pod 가 Service 대상에 반영될 때까지 잠깐\n"
+     "kubectl exec client -- sh -c 'for i in $(seq 40); do wget -qO- http://api; done' | sort | uniq -c\n\n"
      "# 4:1 이라 v2 는 대략 다섯 번에 한 번 나온다(정확히 20% 는 아니다). 더 잘게 나누려면 Pod 수를 늘리거나 Ingress·서비스 메시의 가중치 기능을 쓴다",
      CAN,
      [chk('canary 복제본 수를 정했다', '[ "$(' + REP('api-canary') + ')" = 1 ] && [ "$(' + READYREP('api-canary') + ')" = 1 ]'),
