@@ -1,0 +1,8 @@
+{
+  "setId": 942,
+  "answers": {
+    "1": "kubectl cp logger:/var/log/app/app.log /tmp/app.log\ncat /tmp/app.log\n\n# 앞뒤 순서만 바꾸면 내 파일을 Pod 로 올린다. Pod 쪽 경로가 / 로 시작하면 tar 가 앞의 / 를 뗐다는 안내를 낼 수 있지만 복사는 된다",
+    "2": "kubectl wait --for=condition=complete job/report --timeout=60s\nkubectl logs job/report > /tmp/report.txt\ncat /tmp/report.txt\n\n# sleep 으로 어림잡아 기다리면 느린 날에는 덜 끝난 결과를 읽는다. wait 은 조건이 맞을 때 바로 돌아오고, 시간 안에 안 되면 실패로 끝나 스크립트가 알아챈다",
+    "3": "kubectl apply -f /tmp/worker.yaml || true   # 거부되는 것을 먼저 본다\nkubectl replace --force -f /tmp/worker.yaml\nkubectl wait --for=condition=Ready pod/worker --timeout=60s\nkubectl logs worker\n\n# replace --force 는 지우고 만드는 것이라 Pod 이름은 같아도 다른 Pod(새 UID)다. Deployment 가 관리하는 Pod 라면 템플릿을 고치는 것이 맞다"
+  }
+}
