@@ -33,7 +33,7 @@
 | # | 빈틈 | 단원 | 근거 | 형식 | 상태 |
 |---|---|---|---|---|---|
 | A | 뷰·저장 프로시저·트리거를 기능으로 쓰기 | 46 | `CREATE VIEW`·`CREATE PROCEDURE`·`CREATE TRIGGER` 는 707·742 등 덤프·정의자 문제로만 나옴 | 쉬운 실습 | 세트 967 (2026-12-03) |
-| B | Redis Sentinel 장애 조치 | 31 | 401 퀴즈(Sentinel·Cluster) 뒤에 실습 없음, `sentinel` 0건 | 실습 | 대기 |
+| B | Redis Sentinel 장애 조치 | 31 | 401 퀴즈(Sentinel·Cluster) 뒤에 실습 없음, `sentinel` 0건 | 실습 | 세트 968 (2026-12-03) |
 | C | Redis Cluster 해시 슬롯·MOVED·해시 태그 | 31 | 같은 401 뒤, `cluster-enabled` 0건 | 실습 | 대기 |
 | D | 반동기 복제와 타임아웃 뒤 비동기로 내려가기 | 74 | 415 퀴즈 뒤 실습 없음, `rpl_semi_sync` 0건 | 실습 | 대기 |
 | E | JSON 열: 값 꺼내기, JSON_TABLE, JSON 경로에 인덱스 | 46 | JSON 은 722 의 한 문제뿐 | 실습 | 대기 |
