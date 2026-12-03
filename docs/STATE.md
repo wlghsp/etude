@@ -49,7 +49,7 @@
 - 945(65 싱글톤: Recreate·만료된 Lease 넘겨받기·리더 Pod 지우기). 학습 계정은 자기 네임스페이스 Lease 를 만들고 바꿀 수 있다. 배치 `_books_3.sql`. 맥 k3d 3회 통과 `검증됨`, 미배포.
 - 946(62 Service 뒤의 엔드포인트 읽기: 원인 가려내기·고치기·한 Pod 만 빼기, 배치 `_books_4.sql`), 947(9 무엇을 지켜볼까: 로그로 RED·지표 API 직접 읽기·경보 대상 Deployment, 배치 `_books_5.sql`). 맥 k3d 3회 통과 `검증됨`. 둘 다 Codex 재검토 상한까지 갔고 남은 지적은 `reviews/review_946.md`·`review_947.md` 에 기록. master 푸시는 Jiho 결정 대기(작업 브랜치 `claude/project-thread-skaz9v`).
 - 독립 점검은 이제 맥 스튜디오 Codex(`scripts/review/codex-review.sh`, Remote Control 로 실행). 학습 터미널은 setup 실패를 화면에 보여 주지 않는다(`terminal.ts` runSetupCmd, 플랫폼 과제 후보).
-- 다음 후보: 10 Service 뒤 패킷 경로(946 으로 대부분 채움), 11 모니터링 관점. 격리 실습(6 노드 유지보수, 8 CRD·컨트롤러, 9 어드미션 정책)은 vcluster 공개와 함께.
+- 공용 실습으로 할 수 있는 후보는 940~947 로 끝났다(master, 미배포). 격리 실습 후보(6 노드 유지보수, 8 CRD·컨트롤러, 9 어드미션 정책)는 사용자 결정(2026-12-03)으로 격리 실습 풀 공개 때까지 보류.
 
 ## 리눅스·네트워크 책으로 보강 (2026-12-03)
 
