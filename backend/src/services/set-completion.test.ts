@@ -110,8 +110,10 @@ describe('recordSetCompletion', () => {
 
         const params = (vi.mocked(db.query).mock.calls[2] as any)[1]
         expect(params.slice(7, 10)).toEqual([1, 1, 1]) // 실습 1(q1), 객관식 1(q2), 첫 시도에 맞힌 문제 1(q2)
-        expect(r.xp.parts).toEqual([{ key: 'base', label: '기본', xp: 31 }, { key: 'firstTry', label: '한 번에 맞히기', xp: 2 }, { key: 'perfect', label: '퍼펙트', xp: 10 }])
-        expect(r.xp.gain).toBe(43)
+        expect(r.xp.parts).toEqual([{ key: 'base', label: '기본', xp: 43 }, { key: 'firstTry', label: '한 번에 맞히기', xp: 2 }, { key: 'perfect', label: '퍼펙트', xp: 10 }])
+        expect(r.xp.gain).toBe(55)
+        // 문제별 내역에 유형과 틀린 적 여부를 남긴다 (XP 3판: 지난 완료도 그때 유형으로 계산)
+        expect(JSON.parse(params[10]).map((d: any) => [d.kind, d.wrong])).toEqual([['terminal', true], ['choice', false]])
     })
 
     it('같은 사람의 다른 세션이 바로 뒤에 저장돼도, 방금 저장한 완료(insertId)의 XP 를 돌려준다', async () => {

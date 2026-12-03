@@ -55,11 +55,16 @@ describe('recColumns / toRec (3판)', () => {
         expect(cols).toMatch(/category_xp_weight/)
         expect(cols).toMatch(/AS category_weight/)
         expect(cols).toMatch(/AS is_advanced/)
+        expect(cols).toMatch(/COALESCE\(d\.kind, q\.kind\).*COALESCE\(d\.wrong, d\.attempts > 1\).*JSON_TABLE\(IF\(JSON_VALID\(c\.detail\), c\.detail, '\[\]'\).*AS question_stats/)
     })
 
     it('문자열로 온 배율·0/1 심화 표시를 숫자·boolean 으로 바꾸고, 없으면 1·false', () => {
         const base = { id: 1, quest_set_id: 2, day: '2026-12-03', quest_count: 3, hint_free_count: 0, solution_free_count: 0 }
         expect(toRec({ ...base, choice_count: '2', category_weight: '1.30', is_advanced: 1 })).toMatchObject({ choiceCount: 2, categoryWeight: 1.3, advanced: true })
         expect(toRec(base)).toMatchObject({ choiceCount: 0, categoryWeight: 1, advanced: false })
+        expect(toRec(base).questions).toBeUndefined()
+        expect(toRec({ ...base, question_stats: '[{"k": "terminal", "w": 1, "s": 0}, {"k": "choice", "w": 0, "s": 1}]' }).questions)
+            .toEqual([{ kind: 'terminal', wrong: true, selfSolved: false }, { kind: 'choice', wrong: false, selfSolved: true }])
+        expect(toRec({ ...base, question_stats: [{ k: 'fill', w: 0, s: 0 }] }).questions).toEqual([{ kind: 'fill', wrong: false, selfSolved: false }])
     })
 })
