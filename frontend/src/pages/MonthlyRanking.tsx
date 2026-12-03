@@ -53,7 +53,7 @@ export function MonthlyRanking({ isAdmin = false }: { isAdmin?: boolean }) {
             {!data && !error && <div className="h-24 rounded-xl bg-surface-container animate-pulse" aria-label="불러오는 중" />}
             {data && (
                 <p className="font-sans text-body-md text-on-surface">🎁 {data.final ? '선물 받는 사람' : '지금 선물 순위'}: {data.winners.length > 0
-                    ? data.winners.map((w) => `${MEDALS[w.prizeRank! - 1]} ${w.userName}${isAdmin ? ` (#${w.userId})` : ''}`).join('  ')
+                    ? data.winners.map((w) => `${MEDALS[w.prizeRank! - 1]} ${w.userName}${isAdmin && w.email ? ` (${w.email})` : ''}`).join('  ')
                     : <span className="text-on-surface-variant">아직 자격({data.threshold}세트)을 채운 사람이 없어요</span>}</p>
             )}
             {data && data.entries.length === 0 && (

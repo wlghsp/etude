@@ -30,7 +30,14 @@ describe('월간 종합 순위 라우트', () => {
         const res = await app.inject({ method: 'GET', url: '/leaderboard/monthly?month=2026-10', headers: auth() })
 
         expect(res.statusCode).toBe(200)
-        expect(getMonthlyLeaderboard).toHaveBeenCalledWith(7, '2026-10')
+        expect(getMonthlyLeaderboard).toHaveBeenCalledWith(7, '2026-10', false)
+    })
+
+    it('관리자가 부르면 이메일을 함께 달라고 한다 (수용 조건 6)', async () => {
+        vi.mocked(getMonthlyLeaderboard).mockResolvedValueOnce({ month: '2026-10' } as any)
+        await app.inject({ method: 'GET', url: '/leaderboard/monthly', headers: auth('admin') })
+
+        expect(getMonthlyLeaderboard).toHaveBeenCalledWith(7, undefined, true)
     })
 
     it('달 형식 오류·미래 달(MonthError)은 400 이다', async () => {

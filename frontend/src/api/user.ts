@@ -119,7 +119,7 @@ export interface MonthlyLeaderboard {
   current: string // 서버 기준 이번 달
   prevHasRecords: boolean // 지난달에 기록이 있는지 (없으면 지난달 버튼을 숨긴다)
   entries: MonthlyEntry[]
-  winners: MonthlyEntry[] // 상 순위 1~3 전원 (상위 20명 밖이어도)
+  winners: Array<MonthlyEntry & { email?: string }> // 상 순위 1~3 전원 (상위 20명 밖이어도). email 은 관리자에게만
   me: { xp: number; completions: number; rank: number | null; eligible: boolean; prizeRank: number | null }
 }
 

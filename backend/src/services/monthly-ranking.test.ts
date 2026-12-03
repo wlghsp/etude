@@ -169,6 +169,26 @@ describe('getMonthlyLeaderboard', () => {
         await expect(getMonthlyLeaderboard(1, '2026-12')).rejects.toBeInstanceOf(MonthError)
     })
 
+    it('관리자가 부르면 winners 에 이메일이 있고, 회원 응답에는 없다 (수용 조건 6)', async () => {
+        const members = [{ id: 1, name: '가', email: 'ga@example.com' }, { id: 2, name: '나', email: 'na@example.com' }]
+        const rows = Array.from({ length: MONTHLY_THRESHOLD }, (_, k) => row(k + 1, 1, k + 1, '2026-11-10'))
+        const mock = () => vi.mocked(db.query)
+            .mockResolvedValueOnce([[{ m: '2026-11' }]] as any)
+            .mockResolvedValueOnce([members] as any)
+            .mockResolvedValueOnce([rows] as any)
+
+        mock()
+        const admin = await getMonthlyLeaderboard(99, undefined, true)
+        expect(admin.winners).toEqual([expect.objectContaining({ userName: '가', email: 'ga@example.com', prizeRank: 1 })])
+        expect(admin.entries.every((e) => !('email' in e))).toBe(true) // 순위 줄에는 붙이지 않는다
+
+        mock()
+        const member = await getMonthlyLeaderboard(2)
+        expect(member.winners).toHaveLength(1)
+        expect(member.winners.every((e) => !('email' in e))).toBe(true)
+        expect(JSON.stringify(member)).not.toContain('@example.com')
+    })
+
     it('상위 20명만 내려 주고, 내가 그 밖이면 rank 는 null 이다', async () => {
         const members = Array.from({ length: 22 }, (_, i) => ({ id: i + 1, name: `m${String(i + 1).padStart(2, '0')}` }))
         // 1~21번은 세트 2개(80 XP), 22번(나)은 세트 1개(40 XP)
