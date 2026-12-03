@@ -1,0 +1,11 @@
+{
+  "setId": 980,
+  "answers": {
+    "1": "ss -ltn 'sport = :9200'\nss -Hltn 'sport = :9200' | awk '{print $3}' > /tmp/backlog.txt\n\n# 서버가 listen(소켓, 백로그) 로 정한 값이 보인다. 단, 커널 한도 net.core.somaxconn 보다 크면 그 한도로 잘린다",
+    "2": "ss -ltn 'sport = :9200'\nss -Hltn 'sport = :9200' | awk '{print $2}' > /tmp/waiting.txt\n\n# 정상 서버는 바로 꺼내 가므로 0 근처에 머문다. 0 이 아닌 값이 계속 남거나 Send-Q 에 닿으면 앱이 바쁘거나 멈춘 것이다",
+    "3": "for i in 1 2 3 4 5 6; do sleep 300 | nc 127.0.0.1 9201 & done\nsleep 3\nss -tan | grep 9201\nnstat -az TcpExtListenOverflows\nnstat -az TcpExtListenOverflows | awk '$1==\"TcpExtListenOverflows\"{print $2}' > /tmp/overflow.txt\n\n# 대기열이 차면 리눅스는 새 연결의 SYN 을 조용히 버린다(거부 RST 를 보내지 않는다). 클라이언트는 SYN-SENT 로 남아 다시 보내므로 접속이 '느리다'·'타임아웃' 으로 보이고, 다시 보낼 때마다 카운터가 오른다",
+    "4": "/root/start.sh\nss -ltnp 'sport = :9300'\nkill $(ss -Hltnp 'sport = :9300' | grep -o 'pid=[0-9]*' | cut -d= -f2)\nsleep 1\n/root/start.sh\nnc 127.0.0.1 9300 </dev/null\n\n# 이름만으로는 옛 것과 새 것이 구별되지 않는다(둘 다 shopd). 그래서 이름으로 pkill 하기보다 포트를 쥔 pid 를 ss -ltnp 로 찾는 편이 정확하다",
+    "5": "ss -tan | grep 9400\nss -Htan | awk '$4 ~ /:9400$/{print $1}' | head -1 > /tmp/state.txt\nsed -i 's/LocalPort => \\$port)/LocalPort => $port, ReuseAddr => 1)/' /root/echo.pl\ngrep ReuseAddr /root/echo.pl\n\n# 먼저 닫은 쪽에 TIME-WAIT 이 약 60초 남고, 그동안 SO_REUSEADDR 없이는 같은 포트에 bind 할 수 없다. 주의: 지금 남은 TIME-WAIT 은 옵션 없던 옛 소켓이라 고친 서버도 이번 한 번은 60초를 기다려야 한다. 다음 재시작부터는 바로 뜬다",
+    "6": "ss -ltn '( sport >= :9501 and sport <= :9503 )'\nss -Hltn '( sport >= :9501 and sport <= :9503 )' | awk '$2>0{sub(/.*:/, \"\", $4); print $4}' > /tmp/stuck.txt\n\n# 프로세스가 살아 있고 포트가 열려 있어도 앱이 accept 를 못 하면(스레드 고갈, 잠금 대기 등) Recv-Q 가 쌓인다. 상태 점검이 포트 열림만 보면 이런 장애를 놓친다"
+  }
+}
