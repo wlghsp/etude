@@ -31,12 +31,13 @@ kubectl wait --for=condition=Ready pod/{name} {N} --timeout=90s >/dev/null 2>&1"
 GEN = ('awk "BEGIN{srand(); split(\\"/pay /cart /home\\",p,\\" \\"); for(i=1;i<=60;i++){x=p[int(rand()*3)+1]; '
        's=200; r=rand(); if(r<0.2)s=503; else if(r<0.3)s=404; printf \\"path=%s status=%d ms=%d\\\\n\\",x,s,int(rand()*900)+20}}"; exec sleep 7200')
 SHOP = CLEAN + "\n" + pod('shop', GEN) + "\nsleep 1"
-RED = ("kubectl logs shop " + N + " 2>/dev/null | awk '$1==\"path=/pay\" {c++; split($2,a,\"=\"); if (a[2]+0>=500) e++; split($3,b,\"=\"); if (b[2]+0>m) m=b[2]+0} "
+RED = ("echo \"$l\" | awk '$1==\"path=/pay\" {c++; split($2,a,\"=\"); if (a[2]+0>=500) e++; split($3,b,\"=\"); if (b[2]+0>m) m=b[2]+0} "
        "END {print c+0, e+0, m+0}'")
 
 # 2: 지표가 잡힐 때까지 기다린다(metrics-server 는 몇십 초마다 모은다)
 METER = (CLEAN + "\n" + pod('meter', 'exec sleep 7200') + "\n"
-         "for i in $(seq 30); do kubectl get --raw \"/apis/metrics.k8s.io/v1beta1/namespaces/$NS/pods/meter\" >/dev/null 2>&1 && break; sleep 3; done")
+         "ok=; for i in $(seq 30); do kubectl get --raw \"/apis/metrics.k8s.io/v1beta1/namespaces/$NS/pods/meter\" --request-timeout=5s >/dev/null 2>&1 && ok=1 && break; sleep 3; done\n"
+         "[ -n \"$ok\" ] || { echo '지표가 아직 모이지 않았습니다. 잠시 뒤 다시 시작해 주세요.' >&2; exit 1; }")
 
 # 3: Deployment 여섯 개에 역할을 실행마다 다르게 나눈다. 정상 셋, 0 으로 줄인 것 하나, 바로 죽는 것 하나, 준비가 안 되는 것 하나
 FLEET = CLEAN + f"""
@@ -89,7 +90,7 @@ b.nt('로그에서 한 경로의 RED 뽑기',
      "# 실제 서비스에서는 \"가장 느린 값\" 대신 p95·p99 같은 백분위를 본다. 하나뿐인 아주 느린 요청보다 많은 사용자가 겪는 느림이 중요해서다",
      SHOP,
      [chk('한 줄에 숫자 셋을 적었다', '[ "$(wc -l < /tmp/red.txt 2>/dev/null)" -eq 1 ] && [ "$(awk \'{print NF}\' /tmp/red.txt)" = 3 ]'),
-      chk('세 숫자가 로그와 맞다', 'e=$(' + RED + '); [ -n "$e" ] && [ "$(awk \'{print $1+0, $2+0, $3+0}\' /tmp/red.txt)" = "$e" ]')])
+      chk('세 숫자가 로그와 맞다', 'l=$(kubectl logs shop ' + N + ' 2>/dev/null) && [ -n "$l" ] || exit 1; e=$(' + RED + '); [ -n "$e" ] && [ "$(awk \'{print $1+0, $2+0, $3+0}\' /tmp/red.txt)" = "$e" ]')])
 
 # 2
 b.nt('kubectl top 이 읽는 지표 API 직접 읽기',
@@ -102,14 +103,17 @@ b.nt('kubectl top 이 읽는 지표 API 직접 읽기',
      "kubectl top pod meter   # 같은 값을 사람이 읽기 좋게 바꿔 보여 준다\n\n"
      "# top 이 \"Metrics API not available\" 라고 하면 이 경로가 응답하는지부터 본다. HPA 도 같은 API 를 읽는다",
      METER,
-     [chk('지표 원본을 저장했다', 'grep -q \'"kind": *"PodMetrics"\' /tmp/meter.json 2>/dev/null && grep -q \'"name": *"meter"\' /tmp/meter.json'),
-      chk('적은 메모리 값이 원본과 같다', 'v=$(grep -o \'"memory": *"[^"]*"\' /tmp/meter.json 2>/dev/null | head -1 | sed \'s/.*"\\([^"]*\\)"$/\\1/\'); [ -n "$v" ] && [ "$(tr -d \' \\n\' < /tmp/mem.txt 2>/dev/null)" = "$v" ]')])
+     [chk('지표 원본을 저장했다', 'f=$(cat /tmp/meter.json 2>/dev/null); for k in \'"kind":"PodMetrics"\' \'"name":"meter"\' "\\"namespace\\":\\"$NS\\"" \'"name":"main"\' \'"timestamp":"\'; do case "$f" in *"$k"*) ;; *) exit 1;; esac; done'),
+      chk('적은 메모리 값이 원본과 같다', 'v=$(grep -o \'"memory":"[0-9]*Ki"\' /tmp/meter.json 2>/dev/null | head -1 | cut -d\'"\' -f4); [ -n "$v" ] && [ "$(tr -d \' \\n\' < /tmp/mem.txt 2>/dev/null)" = "$v" ] || exit 1; '
+          # 지금 값과 크게 다르면(손으로 꾸민 값) 실패. 메모리는 조금씩 바뀌므로 절반~두 배 안이면 받는다
+          'n=$(kubectl get --raw "/apis/metrics.k8s.io/v1beta1/namespaces/$NS/pods/meter" --request-timeout=5s 2>/dev/null | grep -o \'"memory":"[0-9]*Ki"\' | head -1 | tr -dc 0-9); w=$(echo "$v" | tr -dc 0-9); '
+          '[ -n "$n" ] && [ -n "$w" ] && [ $((w * 2)) -ge "$n" ] && [ $((n * 2)) -ge "$w" ]')])
 
 # 3
 b.nt('경보를 울려야 할 Deployment 만 가려내기',
      '이 네임스페이스의 Deployment 여섯 개 가운데 "원하는 복제본 수보다 실제로 쓸 수 있는(available) 복제본이 적은" 것만 골라, 이름을 `/tmp/alert.txt` 에 한 줄에 하나씩 적으세요. 순서는 상관없습니다.\n\n'
      '일부러 0 으로 줄여 둔 Deployment 는 원하는 수와 실제 수가 같으니 경보 대상이 아니에요.',
-     '`kubectl get deploy` 의 `READY` 열은 `가용/원하는` 모양입니다. 스크립트로 하려면 `-o jsonpath` 로 `.spec.replicas` 와 `.status.availableReplicas` 를 뽑아 비교하세요. 가용이 0 이면 그 필드가 아예 비어 있어요.',
+     '`kubectl get deploy` 의 `READY` 열은 `준비된/원하는` 수이고, 경보에 쓸 수는 `AVAILABLE` 열(준비된 뒤 `minReadySeconds` 만큼 버틴 수)입니다. 스크립트로 하려면 `-o jsonpath` 로 `.spec.replicas` 와 `.status.availableReplicas` 를 뽑아 비교하세요. 가용이 0 이면 그 필드가 아예 비어 있어요.',
      "kubectl get deploy\n"
      "kubectl get deploy -o jsonpath='{range .items[*]}{.metadata.name} {.spec.replicas} {.status.availableReplicas}{\"\\n\"}{end}' \\\n"
      "  | awk '$3+0 < $2+0 {print $1}' > /tmp/alert.txt\n"
