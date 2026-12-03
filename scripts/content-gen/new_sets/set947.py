@@ -37,7 +37,7 @@ RED = ("echo \"$l\" | awk '$1==\"path=/pay\" {c++; split($2,a,\"=\"); if (a[2]+0
 # 2: 지표가 잡힐 때까지 최대 45초만 기다린다(metrics-server 는 몇십 초마다 모은다). 그래도 없으면 학습자가 직접 부를 때
 #    "아직 없음" 오류를 보게 되고, 본문이 잠시 뒤 다시 부르라고 안내한다(터미널은 setup 실패를 화면에 보여 주지 않는다)
 METER = (CLEAN + "\n" + pod('meter', 'exec sleep 7200') + "\n"
-         "end=$(( $(date +%s) + 45 )); while [ \"$(date +%s)\" -lt \"$end\" ]; do "
+         "end=$(( $(date +%s) + 45 )); while [ $(( end - $(date +%s) )) -ge 6 ]; do "
          "kubectl get --raw \"/apis/metrics.k8s.io/v1beta1/namespaces/$NS/pods/meter\" --request-timeout=3s >/dev/null 2>&1 && break; sleep 3; done")
 # 원본 모양 확인: 한 줄 JSON, PodMetrics, 이 네임스페이스의 meter, 컨테이너 main 의 usage.memory 를 꺼낸다
 MEMRE = '"containers":\\[\\{"name":"main","usage":\\{"cpu":"[0-9]+n?","memory":"[0-9]+Ki"\\}\\}\\]\\}$'
