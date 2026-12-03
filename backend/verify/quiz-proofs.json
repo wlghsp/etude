@@ -502,5 +502,12 @@
     "image": "etude-linux",
     "cmd": "redis-server --port 6402 --save '' --daemonize yes >/dev/null; sleep 0.5; printf 'HSET pay:42 state approved\\nWAIT 1 100\\n' | redis-cli -p 6402 | tail -1",
     "expect": "0"
+  },
+  {
+    "set": 918,
+    "order": 5,
+    "image": "etude-linux",
+    "cmd": "redis-server --port 6403 --save '' --daemonize yes >/dev/null; redis-server --port 6404 --save '' --daemonize yes >/dev/null; sleep 0.5; redis-cli -p 6403 REPLICAOF 127.0.0.1 6404 >/dev/null; redis-cli -p 6403 role | head -1",
+    "expect": "slave"
   }
 ]
