@@ -143,22 +143,26 @@ export function weeklyXp(recs: CompletionRec[], today: string): number {
 export interface WeeklyEntry { userId: number; userName: string; xp: number }
 export interface WeeklyLeaderboard { entries: WeeklyEntry[]; me: { xp: number; rank: number | null } }
 
-export async function getWeeklyLeaderboard(userId: number): Promise<WeeklyLeaderboard> {
-    const [members] = await db.query("SELECT id, name FROM user WHERE role = 'member'") as any[]
-    const [todayRows] = await db.query(`SELECT ${KST_TODAY} AS today`) as any[]
+/** 회원마다 최근 7일(today 포함) XP. 랭킹의 이번 주 XP 와 명예의 전당 열공상·MVP 가 같은 값을 쓴다 (2026-12-03) */
+export async function weeklyXpByUser(today: string): Promise<Map<number, number>> {
     const [rows] = await db.query(`
         SELECT c.user_id, ${recColumns('c')}
         FROM set_completion c JOIN user u ON u.id = c.user_id WHERE u.role = 'member' ORDER BY c.id`) as any[]
-    const today = (todayRows as any[])[0].today as string
-
     const byUser = new Map<number, CompletionRec[]>()
     for (const r of rows as any[]) {
         const list = byUser.get(r.user_id) ?? []
         list.push(toRec(r))
         byUser.set(r.user_id, list)
     }
+    return new Map([...byUser].map(([id, recs]) => [id, weeklyXp(recs, today)]))
+}
+
+export async function getWeeklyLeaderboard(userId: number): Promise<WeeklyLeaderboard> {
+    const [members] = await db.query("SELECT id, name FROM user WHERE role = 'member'") as any[]
+    const [todayRows] = await db.query(`SELECT ${KST_TODAY} AS today`) as any[]
+    const xpByUser = await weeklyXpByUser((todayRows as any[])[0].today as string)
     const all = (members as any[])
-        .map((m) => ({ userId: m.id as number, userName: m.name as string, xp: weeklyXp(byUser.get(m.id) ?? [], today) }))
+        .map((m) => ({ userId: m.id as number, userName: m.name as string, xp: xpByUser.get(m.id) ?? 0 }))
         .filter((e) => e.xp > 0)
         .sort((a, b) => b.xp - a.xp || a.userName.localeCompare(b.userName))
     const entries = all.slice(0, TOP)

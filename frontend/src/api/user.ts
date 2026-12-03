@@ -62,7 +62,7 @@ export interface ReportAward { key: string; icon: string; title: string; desc: s
 export interface Report {
   awards: ReportAward[]
   minorAwards: ReportAward[]
-  mvp: { userId: number; userName: string; weekCount: number; streak: number } | null
+  mvp: { userId: number; userName: string; weekXp: number; weekCount: number; streak: number } | null // 최근 7일 XP 가 가장 많은 사람
 }
 
 export async function fetchReport(): Promise<Report> {

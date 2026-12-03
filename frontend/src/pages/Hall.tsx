@@ -47,7 +47,7 @@ export function Hall({ onHome, onProgress, onLeaderboard, onReview, onFeed, onAd
                                                 <div className="min-w-0">
                                                     <p className="font-sans text-label-caps text-on-surface-variant">이번 주 MVP</p>
                                                     <p className="font-sans text-headline-lg"><span className="fx-shine-text font-extrabold">{report.mvp.userName}</span> 님{report.mvp.userName === userName && ' (나!)'}</p>
-                                                    <p className="font-sans text-body-md text-on-surface-variant">최근 7일 동안 세트 {report.mvp.weekCount}개를 끝냈어요{report.mvp.streak > 0 && ` · 🔥 ${report.mvp.streak}일 연속`}</p>
+                                                    <p className="font-sans text-body-md text-on-surface-variant">최근 7일 동안 {report.mvp.weekXp} XP를 얻었어요 · 세트 {report.mvp.weekCount}개{report.mvp.streak > 0 && ` · 🔥 ${report.mvp.streak}일 연속`}</p>
                                                 </div>
                                             </div>
                                         ) : (
