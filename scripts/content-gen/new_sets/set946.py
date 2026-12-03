@@ -67,9 +67,9 @@ sleep 3"""
 
 # 원인은 오브젝트 스펙에서 다시 계산한다(정답 파일을 남기지 않는다)
 TRUTH = ('for s in orders stock users; do '
-         'sel=$(kubectl get svc $s ' + N + ' -o jsonpath=\'{.spec.selector.app}\' 2>/dev/null); '
-         'tp=$(kubectl get svc $s ' + N + ' -o jsonpath=\'{.spec.ports[0].targetPort}\' 2>/dev/null); '
-         'd=$(kubectl get deploy $s ' + N + ' -o jsonpath=\'{.spec.template.spec.containers[0].readinessProbe.exec.command[1]} {.spec.template.spec.containers[0].ports[0].containerPort}\' 2>/dev/null); '
+         'sel=$(kubectl get svc $s ' + N + ' -o jsonpath=\'{.spec.selector.app}\' 2>/dev/null) || exit 1; '
+         'tp=$(kubectl get svc $s ' + N + ' -o jsonpath=\'{.spec.ports[0].targetPort}\' 2>/dev/null) || exit 1; '
+         'd=$(kubectl get deploy $s ' + N + ' -o jsonpath=\'{.spec.template.spec.containers[0].readinessProbe.exec.command[1]} {.spec.template.spec.containers[0].ports[0].containerPort}\' 2>/dev/null) || exit 1; '
          'pr=${d% *}; cp=${d#* }; '
          'if [ "$sel" != "$s" ]; then c=selector; elif [ "$pr" != /tmp/ready ]; then c=readiness; '
          'e=$(kubectl get endpointslice -l kubernetes.io/service-name=$s ' + N + ' -o jsonpath=\'{range .items[*].endpoints[*]}{.conditions.ready} {end}\' 2>/dev/null) || exit 1; '
