@@ -55,7 +55,7 @@ describe('recColumns / toRec (3판)', () => {
         expect(cols).toMatch(/category_xp_weight/)
         expect(cols).toMatch(/AS category_weight/)
         expect(cols).toMatch(/AS is_advanced/)
-        expect(cols).toMatch(/COALESCE\(d\.kind, q\.kind\).*COALESCE\(d\.wrong, d\.attempts > 1\).*JSON_TABLE\(IF\(JSON_VALID\(c\.detail\), c\.detail, '\[\]'\).*AS question_stats/)
+        expect(cols).toMatch(/COALESCE\(d\.kind, q\.kind\).*COALESCE\(d\.wrong, d\.attempts > 1\).*'x', IF\(d\.wrong IS NULL, 0, 1\).*JSON_TABLE\(IF\(JSON_VALID\(c\.detail\), c\.detail, '\[\]'\).*AS question_stats/)
     })
 
     it('문자열로 온 배율·0/1 심화 표시를 숫자·boolean 으로 바꾸고, 없으면 1·false', () => {
@@ -63,8 +63,8 @@ describe('recColumns / toRec (3판)', () => {
         expect(toRec({ ...base, choice_count: '2', category_weight: '1.30', is_advanced: 1 })).toMatchObject({ choiceCount: 2, categoryWeight: 1.3, advanced: true })
         expect(toRec(base)).toMatchObject({ choiceCount: 0, categoryWeight: 1, advanced: false })
         expect(toRec(base).questions).toBeUndefined()
-        expect(toRec({ ...base, question_stats: '[{"k": "terminal", "w": 1, "s": 0}, {"k": "choice", "w": 0, "s": 1}]' }).questions)
-            .toEqual([{ kind: 'terminal', wrong: true, selfSolved: false }, { kind: 'choice', wrong: false, selfSolved: true }])
-        expect(toRec({ ...base, question_stats: [{ k: 'fill', w: 0, s: 0 }] }).questions).toEqual([{ kind: 'fill', wrong: false, selfSolved: false }])
+        expect(toRec({ ...base, question_stats: '[{"k": "terminal", "w": 1, "s": 0, "x": 1}, {"k": "choice", "w": 0, "s": 1}]' }).questions)
+            .toEqual([{ kind: 'terminal', wrong: true, selfSolved: false, strict: true }, { kind: 'choice', wrong: false, selfSolved: true, strict: false }])
+        expect(toRec({ ...base, question_stats: [{ k: 'fill', w: 0, s: 0 }] }).questions).toEqual([{ kind: 'fill', wrong: false, selfSolved: false, strict: false }])
     })
 })

@@ -125,12 +125,12 @@ describe('recordSetCompletion', () => {
             ]] as any)
             .mockResolvedValueOnce([{ affectedRows: 1, insertId: 9 }] as any)
             .mockResolvedValueOnce([[{ id: 9, quest_set_id: 3, day: '2026-10-30', quest_count: 2, hint_free_count: 1, solution_free_count: 2, terminal_count: 1, choice_count: 1, first_try_count: 1,
-                category_weight: '1.20', is_advanced: 0, question_stats: '[{"k": "terminal", "w": 0, "s": 0}, {"k": "choice", "w": 1, "s": 1}]' }]] as any)
+                category_weight: '1.20', is_advanced: 0, question_stats: '[{"k": "terminal", "w": 0, "s": 0, "x": 1}, {"k": "choice", "w": 1, "s": 1, "x": 1}]' }]] as any)
 
         const r: any = await recordSetCompletion(7, 3, 'sess-1')
 
-        // 실습(힌트 봄) 30 + 객관식(스스로, 틀림) 6 × 1.5 × 0.5 = 34.5, × 분야 1.2 = 41.4 → 41
-        expect(r.xp.parts.find((p: any) => p.key === 'base')).toEqual({ key: 'base', label: '기본', xp: 41 })
+        // 실습(힌트 봄) 30 + 객관식(찍어서 통과) 0 = 30, × 분야 1.2 = 36
+        expect(r.xp.parts.find((p: any) => p.key === 'base')).toEqual({ key: 'base', label: '기본', xp: 36 })
     })
 
     it('같은 사람의 다른 세션이 바로 뒤에 저장돼도, 방금 저장한 완료(insertId)의 XP 를 돌려준다', async () => {

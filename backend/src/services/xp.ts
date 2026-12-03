@@ -7,7 +7,8 @@ import { KST_TODAY, kstDay } from './kst.js'
 
 // terminalCount·choiceCount·firstTry 는 완료할 때 저장한 값 (없는 옛 기록은 0 으로 본다). docs/specs/spec_xp_rules_v2.md, spec_xp_rules_v3.md
 // categoryWeight·advanced 는 읽을 때의 세트 분야 배율·심화 표시 (없으면 1·false). questions 는 완료 detail 의 문제별 유형·틀린 적·스스로 풀기 (없으면 유형 수로 계산)
-export interface QuestionStat { kind: string; wrong: boolean; selfSolved: boolean }
+/** strict: 완료 때 틀림(wrong)을 저장한 새 기록. 찍기 방지(찍은 퀴즈 0, 퍼펙트·복습·하루 3세트·연속 제외)는 이 기록에만 적용한다 */
+export interface QuestionStat { kind: string; wrong: boolean; selfSolved: boolean; strict?: boolean }
 export interface CompletionRec { id: number; questSetId: number; day: string; questCount: number; hintFree: number; solutionFree: number; terminalCount?: number; choiceCount?: number; firstTry?: number; categoryWeight?: number; advanced?: boolean; questions?: QuestionStat[] | undefined }
 
 const TOP = 10
@@ -17,7 +18,18 @@ const XP_TERMINAL = 30 // 실습(터미널) 문제, 처음 끝낼 때
 const XP_OTHER = 10 // 빈칸·순서 문제, 처음 끝낼 때
 const XP_CHOICE = 6 // 객관식 문제, 처음 끝낼 때
 const SELF_SOLVED_10 = 15 // 힌트·풀이 없이 푼 문제 ×1.5 (10분율)
-const QUIZ_WRONG_10 = 5 // 틀린 적 있는 퀴즈(실습 아닌) 문제 ×0.5 (10분율). 실습은 채점하며 고치는 게 정상이라 감점하지 않는다
+const QUIZ_WRONG_10 = 0 // 틀린 적 있는 퀴즈(실습 아닌) 문제는 0: 보기를 바꿔 가며 찍으면 결국 통과하므로. 실습은 채점하며 고치는 게 정상이라 감점하지 않는다
+const QUIZ_WRONG_OLD_10 = 5 // 틀림을 저장하지 않은 옛 기록(시도 수로 추정, 오타 포함)은 ×0.5 (사용자 결정 2026-12-04: 지난 기록으로 레벨을 깎지 않는다)
+const GUESS_ACCURACY_10 = 7 // 퀴즈를 첫 시도에 맞힌 비율이 70% 미만인 완료는 찍은 완료로 보고 하루 3세트·연속 학습에 세지 않는다
+/** 찍어서 통과한 퀴즈 문제 */
+const quizWrong = (q: QuestionStat) => q.wrong && q.kind !== 'terminal'
+/** 찍기 방지를 적용하는 찍은 퀴즈 (새 기록만) */
+const strictWrong = (q: QuestionStat) => quizWrong(q) && q.strict === true
+/** 퀴즈 정답률이 낮은(찍은) 완료. 문제별 내역이나 퀴즈가 없으면 아니다 */
+const isGuessed = (r: CompletionRec) => {
+    const quiz = r.questions?.filter((q) => q.kind !== 'terminal' && q.strict) ?? []
+    return quiz.length > 0 && quiz.filter((q) => !q.wrong).length * 10 < quiz.length * GUESS_ACCURACY_10
+}
 const ADVANCED_WEIGHT_10 = 13 // 심화 세트 배율 ×1.3 을 10분율 정수로 (분야 배율은 DB 표 category_xp_weight, 소수 둘째 자리라 100분율 정수로 계산)
 const XP_PERFECT = 5 // 퍼펙트, 세트마다 처음 한 번, 문제당
 const XP_FIRST_TRY = 2 // 처음 끝낼 때 첫 시도에 맞힌 문제당
@@ -44,7 +56,7 @@ const kindXp = (kind: string) => (kind === 'terminal' ? XP_TERMINAL : kind === '
 export const firstXp = ({ questCount, terminalCount = 0, choiceCount = 0, categoryWeight = 1, advanced = false, questions }: FirstXpInput) => {
     let raw100: number // 문제 XP 합 × 100
     if (questions?.length) {
-        raw100 = questions.reduce((sum, q) => sum + kindXp(q.kind) * (q.selfSolved ? SELF_SOLVED_10 : 10) * (q.wrong && q.kind !== 'terminal' ? QUIZ_WRONG_10 : 10), 0)
+        raw100 = questions.reduce((sum, q) => sum + kindXp(q.kind) * (q.selfSolved ? SELF_SOLVED_10 : 10) * (quizWrong(q) ? (q.strict ? QUIZ_WRONG_10 : QUIZ_WRONG_OLD_10) : 10), 0)
     } else { // 문제별 내역이 없는 옛 기록: 유형 수로, 보너스·감점 없이
         const t = Math.max(0, Math.min(terminalCount, questCount))
         const c = Math.max(0, Math.min(choiceCount, questCount - t))
@@ -72,13 +84,15 @@ export function xpGains(recs: CompletionRec[]): XpGain[] {
             add('base', '기본', firstXp(r))
             add('firstTry', '한 번에 맞히기', Math.min(r.firstTry ?? 0, r.questCount) * XP_FIRST_TRY)
         } else if (set.reviews < REVIEW_LIMIT) {
-            add('review', '복습', r.questCount * XP_REVIEW)
+            add('review', '복습', Math.max(0, r.questCount - (r.questions?.filter(strictWrong).length ?? 0)) * XP_REVIEW) // 찍은 퀴즈는 빼고
             set.reviews++
         }
         const state = set ?? { perfect: false, reviews: 0 }
-        if (isPerfect(r) && !state.perfect) { add('perfect', '퍼펙트', r.questCount * XP_PERFECT); state.perfect = true }
+        // 찍은 퀴즈가 있으면 퍼펙트 XP 없음
+        if (isPerfect(r) && !r.questions?.some(strictWrong) && !state.perfect) { add('perfect', '퍼펙트', r.questCount * XP_PERFECT); state.perfect = true }
         seen.set(r.questSetId, state)
 
+        if (isGuessed(r)) return { id: r.id, parts, total: parts.reduce((sum, p) => sum + p.xp, 0) } // 찍은 완료는 하루 3세트·연속 학습에 세지 않는다
         const nth = (perDay.get(r.day) ?? 0) + 1
         perDay.set(r.day, nth)
         if (nth === 1) {
@@ -102,7 +116,7 @@ export const recColumns = (a: string) => `${a}.id, ${a}.quest_set_id, ${kstDay(`
     COALESCE(${a}.choice_count, ${choiceEstimate(a)}) AS choice_count,
     COALESCE((SELECT w.xp_weight FROM quest_set ws JOIN category_xp_weight w ON w.category = ws.category WHERE ws.id = ${a}.quest_set_id), 1) AS category_weight,
     (SELECT aqs.is_advanced FROM quest_set aqs WHERE aqs.id = ${a}.quest_set_id) AS is_advanced,
-    (SELECT JSON_ARRAYAGG(JSON_OBJECT('k', COALESCE(d.kind, q.kind), 'w', IF(COALESCE(d.wrong, d.attempts > 1), 1, 0), 's', IF(COALESCE(d.h, 0) OR COALESCE(d.s, 0), 0, 1)))
+    (SELECT JSON_ARRAYAGG(JSON_OBJECT('k', COALESCE(d.kind, q.kind), 'w', IF(COALESCE(d.wrong, d.attempts > 1), 1, 0), 's', IF(COALESCE(d.h, 0) OR COALESCE(d.s, 0), 0, 1), 'x', IF(d.wrong IS NULL, 0, 1)))
        FROM JSON_TABLE(IF(JSON_VALID(${a}.detail), ${a}.detail, '[]'), '$[*]' COLUMNS (qid INT PATH '$.questId', kind VARCHAR(10) PATH '$.kind', attempts INT PATH '$.attempts',
          wrong BOOLEAN PATH '$.wrong', h BOOLEAN PATH '$.hintUsed', s BOOLEAN PATH '$.solutionUsed')) AS d LEFT JOIN quest q ON q.id = d.qid) AS question_stats,
     COALESCE(${a}.first_try_count, IF(JSON_VALID(${a}.detail), (SELECT COUNT(*) FROM JSON_TABLE(${a}.detail, '$[*]' COLUMNS (attempts INT PATH '$.attempts')) AS ft WHERE ft.attempts = 1), 0)) AS first_try_count`
@@ -115,7 +129,7 @@ export const toRec = (r: any): CompletionRec => ({
 const toQuestions = (v: unknown): QuestionStat[] | undefined => {
     const list = typeof v === 'string' ? JSON.parse(v) : v
     if (!Array.isArray(list) || list.length === 0) return undefined
-    return list.map((q: any) => ({ kind: String(q.k ?? ''), wrong: Number(q.w) === 1, selfSolved: Number(q.s) === 1 }))
+    return list.map((q: any) => ({ kind: String(q.k ?? ''), wrong: Number(q.w) === 1, selfSolved: Number(q.s) === 1, strict: Number(q.x) === 1 }))
 }
 
 /** 이 세트를 지금 문제 수로 퍼펙트로 다시 끝낼 때 늘어나는 XP (복습·퍼펙트만, 날마다 다른 연속·하루 보너스는 뺀다).
