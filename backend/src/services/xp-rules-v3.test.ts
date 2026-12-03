@@ -14,7 +14,7 @@ describe('XP 3판 마이그레이션과 스키마', () => {
     it('완료 기록에 객관식 수 칸을 더하고, 옛 기록은 지금 세트 구성으로(실습 뒤 남은 문제 수 이하) 채운다', () => {
         const sql = flat(code(read(MIGRATION)))
         expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS choice_count INT NULL/)
-        expect(sql).toMatch(/SET sc\.choice_count = LEAST\(sc\.quest_count - COALESCE\(sc\.terminal_count, 0\), \(SELECT COUNT\(\*\) FROM quest q WHERE q\.quest_set_id = sc\.quest_set_id AND q\.kind = 'choice'\)\) WHERE sc\.choice_count IS NULL/)
+        expect(sql).toMatch(/UPDATE set_completion sc SET sc\.choice_count = LEAST\(.*WHERE sc\.choice_count IS NULL/)
     })
 
     it('분야 배율 표를 만들고 네트워크 1.3, k8s·데이터베이스 1.2, Git 0.8 을 넣는다 (다시 실행해도 된다)', () => {
@@ -30,6 +30,18 @@ describe('XP 3판 마이그레이션과 스키마', () => {
         expect(schema).toMatch(/choice_count INT NULL/)
         expect(schema).toMatch(/CREATE TABLE (IF NOT EXISTS )?category_xp_weight \( category VARCHAR\(50\) PRIMARY KEY, xp_weight DECIMAL\(3,2\) NOT NULL DEFAULT 1\.00/)
         expect(read('scripts/seed-snapshot.sh')).toMatch(/quest_set quest category_xp_weight schema_migrations/)
+    })
+})
+
+describe('객관식 수 추정이 세 경로에서 같다 (Codex 점검 차단 1)', () => {
+    it('마이그레이션·시작 때 채우기·읽을 때 계산이 같은 식(실습 수가 비면 지금 구성으로 추정한 값을 뺀 상한)을 쓴다', async () => {
+        const { choiceEstimate } = await import('./xp.js')
+        const { FILL_CHOICE } = await import('./xp-backfill.js')
+        const expr = flat(choiceEstimate('sc'))
+        expect(expr).toContain("COALESCE(sc.terminal_count, LEAST(sc.quest_count, (SELECT COUNT(*) FROM quest tq WHERE tq.quest_set_id = sc.quest_set_id AND tq.kind = 'terminal')))")
+        expect(flat(code(read(MIGRATION)))).toContain(`SET sc.choice_count = ${expr} WHERE sc.choice_count IS NULL`)
+        expect(flat(FILL_CHOICE)).toContain(`SET sc.choice_count = ${expr} WHERE sc.choice_count IS NULL`)
+        expect(flat(recColumns('sc'))).toContain(`COALESCE(sc.choice_count, ${expr}) AS choice_count`)
     })
 })
 

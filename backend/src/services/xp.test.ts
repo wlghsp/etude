@@ -93,6 +93,8 @@ describe('XP 규칙 2판', () => {
         expect(parts([r(1, '2026-11-01', { questCount: 1, choiceCount: 1, categoryWeight: 0.8 })], 0)).toEqual({ base: 5 }) // 4.8
         expect(firstXp({ questCount: 3, terminalCount: 0, choiceCount: 3, categoryWeight: 0.8 })).toBe(14) // 14.4: 문제마다 반올림하면 15
         expect(firstXp({ questCount: 2, terminalCount: 2, choiceCount: 0, advanced: true })).toBe(52)
+        expect(firstXp({ questCount: 5, categoryWeight: 0.57 })).toBe(29) // 50 × 0.57 = 28.5: 부동소수 곱(28.4999…)으로 내림되지 않는다
+        expect(firstXp({ questCount: 1, terminalCount: 1, categoryWeight: 0.75, advanced: true })).toBe(20) // 20 × 0.75 × 1.3 = 19.5
     })
 
     it('배율은 기본에만 붙고 복습·퍼펙트·한 번에 맞히기에는 붙지 않는다 (수용 조건 2)', () => {

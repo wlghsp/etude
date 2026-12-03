@@ -36,9 +36,9 @@ DB 를 만드는 길이 둘이다. 운영 서버는 처음 한 번 시드(`backe
 
 ## 수용 조건
 
-1. `00_schema.sql` + 스냅샷만으로 만든 DB 의 `unit`·`sandbox`·`quest_set`·`quest` 가 운영 덤프와 열 단위로 같다(`check-seed-drift.sh` 를 운영 덤프를 넣은 DB 기준으로 실행해 통과).
+1. `00_schema.sql` + 스냅샷만으로 만든 DB 의 `unit`·`sandbox`·`quest_set`·`quest`·`category_xp_weight`(2026-12-03 추가) 가 운영 덤프와 열 단위로 같다(`check-seed-drift.sh` 를 운영 덤프를 넣은 DB 기준으로 실행해 통과).
 2. 그 새 DB 에서 `scripts/migrate.sh` 를 실행하면 0개가 적용되고, 스냅샷 뒤에 추가된 마이그레이션이 있으면 그것만 적용된다.
 3. `scripts/check-migrations.sh <이 변경의 커밋>` 이 통과한다.
-4. 스냅샷 파일에 콘텐츠 4개 표와 `schema_migrations` 외의 표가 없다.
+4. 스냅샷 파일에 콘텐츠 표(`unit`·`sandbox`·`quest_set`·`quest`·`category_xp_weight`)와 `schema_migrations` 외의 표가 없다.
 5. 생성기에 시드 파일을 쓰는 코드가 없다.
 6. 새 DB 에서 공개 분야 실습 세트 일부(리눅스·k8s·systemd 각 1개 이상)가 `verify:quests` 를 통과한다.

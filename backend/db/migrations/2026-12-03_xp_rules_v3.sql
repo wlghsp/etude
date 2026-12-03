@@ -3,9 +3,9 @@
 ALTER TABLE set_completion
   ADD COLUMN IF NOT EXISTS choice_count INT NULL COMMENT '완료할 때 세트의 객관식 문제 수 (XP 3판)' AFTER first_try_count;
 
--- 옛 기록: 객관식 수는 지금 세트 구성으로, 실습 뒤 남은 문제 수를 넘지 않게 (xp-backfill.ts 와 같은 계산)
+-- 옛 기록: 객관식 수는 지금 세트 구성으로, 실습 뒤 남은 문제 수를 넘지 않게. 실습 수가 비어 있으면 지금 구성으로 추정한다 (xp.ts choiceEstimate 와 같은 식)
 UPDATE set_completion sc
-SET sc.choice_count = LEAST(sc.quest_count - COALESCE(sc.terminal_count, 0), (SELECT COUNT(*) FROM quest q WHERE q.quest_set_id = sc.quest_set_id AND q.kind = 'choice'))
+SET sc.choice_count = LEAST(sc.quest_count - COALESCE(sc.terminal_count, LEAST(sc.quest_count, (SELECT COUNT(*) FROM quest tq WHERE tq.quest_set_id = sc.quest_set_id AND tq.kind = 'terminal'))), (SELECT COUNT(*) FROM quest cq WHERE cq.quest_set_id = sc.quest_set_id AND cq.kind = 'choice'))
 WHERE sc.choice_count IS NULL;
 
 -- 분야별 XP 배율. 표에 없는 분야는 1.0 (xp.ts)
