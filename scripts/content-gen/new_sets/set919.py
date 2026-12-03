@@ -66,7 +66,7 @@ def won(win, lose):
 S1 = up('g1', [('failover.sh', FAIL1)], lagstate(PA))
 b.nt('전환 스크립트가 늘 같은 복제본을 올려 쓰기를 잃는다',
      f'`{W1}` 를 고쳐서 **두 복제본 중 복제를 더 많이 따라잡은 쪽을 새 주인으로 올리게** 하세요. 다른 복제본은 새 주인을 따라가게 하고, 새 주인의 포트를 `primary` 에 남기는 것은 지금과 같습니다.\n\n'
-     f'- 지금 상태 확인: `for p in {PA} {PB}; do redis-cli -p $p dbsize; done; {W1}; cat {G1}/primary` (주 서버가 죽기 전에 먼저 끊긴 {PA} 를 올려, {PB} 에만 있던 키를 잃습니다)\n'
+     f'- 지금 상태 확인: `for p in {PA} {PB}; do redis-cli -p $p dbsize; redis-cli -p $p info replication | grep master_repl_offset; done; grep ^new= {W1}` ({PB} 가 더 많이 받았는데 스크립트는 늘 {PA} 를 올립니다. 고치기 전에 스크립트를 돌리면 이 상태가 바뀌니 먼저 고치세요)\n'
      '- 채점은 어느 복제본이 먼저 끊길지 바꿔 가며 주 서버를 죽이고 스크립트를 돌립니다.',
      '각 복제본의 `INFO replication` 에 있는 `master_repl_offset` 이 그 복제본이 받은 복제 위치입니다. 줄 끝의 `\\r` 을 지운 뒤(`tr -d \'\\r\'`) 숫자를 비교해 `new` 를 정하세요.',
      f"sed -i 's/^new={PA}$/best=-1; for p in {PA} {PB}; do o=$(redis-cli -p $p info replication | tr -d \"\\\\r\" | grep \"^master_repl_offset:\" | cut -d: -f2); [ \"$o\" -gt $best ] \\&\\& {{ best=$o; new=$p; }}; done/' {W1}\n"
@@ -96,7 +96,7 @@ JOINED2 = f'redis-cli -p {P0} role | head -1 | grep -qx slave && [ "$(redis-cli 
 b.nt('옛 주인을 붙이는 순간 그쪽에만 있던 주문이 사라진다',
      f'`{W2}` 를 고쳐서, **붙이기 전에 옛 주인(6412)에만 있고 새 주인(6413)에는 없는 키를 `{G2}/orphans.txt` 에 남긴 뒤** 붙이게 하세요.\n\n'
      '- `orphans.txt` 에는 한 줄에 `키 값` 을 적고 `sort` 순서로 둡니다. 그런 키가 없으면 빈 파일로 둡니다. 키는 모두 문자열 값입니다.\n'
-     f'- 지금 상태 확인: `redis-cli -p {P0} keys \'o*\'; {W2}; sleep 1; redis-cli -p {P0} keys \'o*\'` (붙이고 나면 옛 주인에만 있던 `o` 키들이 사라집니다)\n'
+     f'- 지금 상태 확인: `redis-cli -p {P0} dbsize; redis-cli -p {PA} dbsize; cat {W2}` (옛 주인에 키가 더 있는데, 스크립트는 바로 붙여 그 키들을 지웁니다. 고치기 전에 스크립트를 돌리면 키가 사라지니 먼저 고치세요)\n'
      '- 채점은 옛 주인에만 있는 키의 이름과 수를 바꿔 가며 돌립니다.',
      '`redis-cli --scan` 으로 옛 주인의 키를 하나씩 받아, 새 주인에서 `EXISTS` 가 0 인 것만 `키 값` 으로 적으면 됩니다. 붙이는 줄보다 앞에 넣어야 합니다.',
      f"sed -i '/replicaof/i for k in $(redis-cli -p {P0} --scan); do [ \"$(redis-cli -p {PA} exists $k)\" = 0 ] \\&\\& echo \"$k $(redis-cli -p {P0} get $k)\"; done | sort > $D/orphans.txt' {W2}\n"
