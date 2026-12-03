@@ -4,7 +4,7 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 # 주 서버 6410, 복제본 6411 (Redis 6.0). 샌드박스 etude-linux: sh=dash, redis-server 있음, python3·jq 없음.
 # 비교한 세트:
 #  - 916·917(판단 퀴즈): 1 연달아 실패할 때만 판정(916:1), 2 돌아온 옛 주인을 복제본으로(917:2·8), 3 쓰기 하나를 복제본에 확인받기(917:6·7)를 손으로 한다. 퀴즈 보기 문장은 다시 쓰지 않는다.
-#  - 564(Redis 수동 승격 실습): REPLICAOF NO ONE 으로 승격하는 것. 2번은 반대로 돌아온 옛 주인을 새 주인 밑에 붙이는 것이다.
+#  - 564(Redis 수동 승격 실습, 564:6 은 돌아온 옛 서버를 REPLICAOF 로 붙임): 2번은 켠 뒤 붙이는 사이 주인으로 쓰기를 받는 틈을 없애, 켜는 순간부터 복제본이게 하는 것이 중심이다(Codex 재검토 1: 564:6 과 겹침).
 #  - 968(Sentinel 실습): Sentinel 설정·투표는 다루지 않는다. 1번은 판정 스크립트의 연속 실패 수만 다룬다.
 # 새 각도: 1 연속 실패 수로 판정 2 돌아온 옛 주인을 새 주인의 복제본으로 3 WAIT 로 쓰기 하나 확인
 # 학습자는 root. 경로는 모두 절대 경로.
@@ -57,15 +57,15 @@ RUN1 = f'{W1} >/dev/null 2>&1; '
 ST1 = f'"$(cat {F1}/status)"'
 b.nt('주 서버가 한 번만 응답하지 않아도 죽었다고 판정한다',
      f'`{W1}` 를 고쳐서 **응답 없음이 3번 연달아 나올 때만 `DOWN` 으로 바꾸게** 하세요. 한 번이라도 응답하면 `UP` 이고 연속 실패 수는 0 으로 돌아갑니다.\n\n'
-     f'- 연속 실패 수는 `{F1}/fails` 파일에 숫자로 둡니다(처음에는 0).\n'
+     f'- 연속 실패 수는 `{F1}/fails` 파일에 숫자로 둡니다(처음에는 0). 1초 안에 `PONG` 이 오지 않으면 실패로 셉니다. 서버가 연결은 받고 응답만 멈춘 경우도 있습니다.\n'
      f'- 지금 상태 확인: `{R1} shutdown nosave; {W1}; cat {F1}/status` (한 번 만에 `DOWN` 입니다. 다시 켜기: `redis-server --port {P1} --save \'\' --daemonize yes`)\n'
-     '- 채점은 주 서버를 껐다 켜 가며 감시를 여러 번 돌려 봅니다.',
-     '실패하면 `fails` 의 숫자에 1 을 더해 다시 쓰고(`n=$(( $(cat 파일) + 1 ))`), 3 이상일 때만 `DOWN` 을 씁니다. 성공하면 `fails` 에 0 을 씁니다.',
+     '- 채점은 주 서버를 껐다 켜거나 몇 초 멈추게 하며 감시를 여러 번 돌려 봅니다.',
+     '실패하면 `fails` 의 숫자에 1 을 더해 다시 쓰고(`n=$(( $(cat 파일) + 1 ))`), 3 이상일 때만 `DOWN` 을 씁니다. 성공하면 `fails` 에 0 을 씁니다. 응답을 1초만 기다리려면 `timeout 1 redis-cli ...` 처럼 앞에 `timeout` 을 붙입니다.',
      f"cat > {W1} <<'EOF'\n"
      "#!/bin/sh\n"
      "D=/srv/lab/f1\n"
      f"R=\"{R1}\"\n"
-     "if [ \"$($R ping 2>/dev/null)\" = PONG ]; then\n"
+     "if [ \"$(timeout 1 $R ping 2>/dev/null)\" = PONG ]; then\n"
      "  echo 0 > $D/fails; echo UP > $D/status\n"
      "else\n"
      "  n=$(( $(cat $D/fails 2>/dev/null || echo 0) + 1 )); echo $n > $D/fails\n"
@@ -78,6 +78,8 @@ b.nt('주 서버가 한 번만 응답하지 않아도 죽었다고 판정한다'
               INIT1 + stop(P1) + RUN1 + RUN1 + f'[ {ST1} = UP ]'),
           chk('세 번 연달아 응답이 없으면 DOWN 이다',
               INIT1 + stop(P1) + RUN1 + RUN1 + RUN1 + f'[ {ST1} = DOWN ]'),
+          chk('연결은 되지만 응답이 멈춘 주 서버도 1초 만에 실패로 세어 세 번이면 DOWN 이다',
+              INIT1 + f'{{ {R1} debug sleep 6 >/dev/null 2>&1 & }}; sleep 0.3; s=$(date +%s); ' + RUN1 + RUN1 + RUN1 + f'e=$(date +%s); s3={ST1}; wait; [ "$s3" = DOWN ] && [ $((e - s)) -le 5 ]'),
           chk('중간에 한 번 응답하면 연속 실패 수를 다시 센다',
               INIT1 + stop(P1) + RUN1 + RUN1 + start(P1) + RUN1 + f's1={ST1}; ' + stop(P1) + RUN1 + RUN1 + f's2={ST1}; ' + RUN1 + f's3={ST1}; ' + start(P1) + RUN1
               + f'[ "$s1" = UP ] && [ "$s2" = UP ] && [ "$s3" = DOWN ] && [ {ST1} = UP ]')])
@@ -90,16 +92,19 @@ FAILED2 = (f"{R2} replicaof no one >/dev/null; " + stop(P1))
 S2 = up('f2', [('rejoin.sh', REJOIN2)], FAILED2)
 W2 = '/srv/lab/f2/rejoin.sh'
 b.nt('전환 뒤 다시 켠 옛 주 서버가 주인으로 돌아온다',
-     f'`{W2}` 를 고쳐서 **다시 켠 옛 주 서버(6410)가 새 주인(6411)의 복제본으로 붙게** 하세요.\n\n'
+     f'`{W2}` 를 고쳐서 **옛 주 서버(6410)가 켜지는 순간부터 새 주인(6411)의 복제본이게** 하세요. 주인으로 먼저 켜진 뒤 붙이면, 그 사이 옛 주소로 오는 쓰기를 받아 두 주인이 잠깐 생깁니다.\n\n'
      f'- 지금 상태 확인: `{W2}; {R1} role; {R2} role` (둘 다 `master` 라 두 주인이 생깁니다)\n'
-     '- 채점은 6410 을 끄고 스크립트를 돌린 뒤, 6411 에 쓴 값이 6410 에 따라오는지 봅니다.',
-     '서버를 켤 때 `--replicaof 주소 포트` 를 붙이거나, 켠 뒤 `REPLICAOF 127.0.0.1 6411` 을 보내면 됩니다.',
+     '- 채점은 6410 을 끄고 스크립트를 돌린 뒤, 6411 에 쓴 값이 6410 에 따라오는지, 6410 이 켜진 뒤 `REPLICAOF` 명령을 받은 적이 있는지(`INFO commandstats`) 봅니다.',
+     '켠 뒤에 `REPLICAOF` 를 보내지 말고, 켜는 명령에 `--replicaof 주소 포트` 를 붙이면 처음부터 복제본으로 켜집니다.',
      f"sed -i 's/--daemonize yes$/--daemonize yes --replicaof 127.0.0.1 {P2}/' {W2}\n"
      f"{R1} shutdown nosave; {W2}; sleep 1; {R1} role | head -3\n\n"
      "# 전환 뒤 돌아온 옛 주인은 주인으로 켜지면 안 되고, 새 주인을 따라가는 복제본으로 붙어야 한다. 그래야 쓰기가 한 곳으로만 간다",
      S2, [chk('다시 켠 6410 이 6411 의 복제본이다',
               FAILED2 + f'{W2} >/dev/null 2>&1; i=0; until {R1} ping >/dev/null 2>&1 || [ $i -gt 50 ]; do sleep 0.1; i=$((i+1)); done; '
               f'{R1} role | head -1 | grep -qx slave && {R1} role | sed -n 3p | grep -qx {P2}'),
+          chk('켜진 뒤 REPLICAOF 로 붙이지 않고 처음부터 복제본으로 켠다',
+              FAILED2 + f'{W2} >/dev/null 2>&1; i=0; until {R1} ping >/dev/null 2>&1 || [ $i -gt 50 ]; do sleep 0.1; i=$((i+1)); done; sleep 0.3; '
+              f'{R1} role | head -1 | grep -qx slave && ! {R1} info commandstats | grep -qE "^cmdstat_(replicaof|slaveof):"'),
           chk('6411 에 쓴 값이 6410 에 따라온다',
               FAILED2 + f'{W2} >/dev/null 2>&1; k=v$(date +%N); i=0; until {R1} info replication 2>/dev/null | grep -q "master_link_status:up" || [ $i -gt 100 ]; do sleep 0.1; i=$((i+1)); done; '
               f'{R2} set rj $k >/dev/null; i=0; until [ "$({R1} get rj)" = "$k" ] || [ $i -gt 50 ]; do sleep 0.1; i=$((i+1)); done; [ "$({R1} get rj)" = "$k" ]')])

@@ -85,10 +85,10 @@ W2 = '/srv/lab/g2/rejoin.sh'
 G2 = '/srv/lab/g2'
 
 def rejoinstate(n):
-    # 둘 다 주인인 상태: 6413(새 주인)에 c 키들, 6412(옛 주인)에 같은 c 키들과 6413 에 없는 키 n 개
+    # 둘 다 주인인 상태: 6413(새 주인)에 c·o 키들, 6412(옛 주인)에 같은 키들과 6413 에 없는 키 n 개(이름 앞부분이 o·c 로 번갈아, 이름만으로 고를 수 없게)
     return (ALL + start(P0) + start(PA) + f"rm -f {G2}/orphans.txt; k=$(date +%N); "
-            + f"for i in 1 2 3 4 5 6; do redis-cli -p {PA} set c$i $k >/dev/null; redis-cli -p {P0} set c$i $k >/dev/null; done; redis-cli -p {PA} set newonly $k >/dev/null; "
-            + f": > /tmp/g2.want; for i in $(seq 1 {n}); do o=o$i$k; redis-cli -p {P0} set $o v$i >/dev/null; echo \"$o v$i\" >> /tmp/g2.want; done; sort -o /tmp/g2.want /tmp/g2.want; ")
+            + f"for i in 1 2 3 4 5 6; do redis-cli -p {PA} set c$i $k >/dev/null; redis-cli -p {P0} set c$i $k >/dev/null; done; redis-cli -p {PA} set newonly $k >/dev/null; for i in 1 2; do redis-cli -p {PA} set o0$i$k s$i >/dev/null; redis-cli -p {P0} set o0$i$k s$i >/dev/null; done; "
+            + f": > /tmp/g2.want; for i in $(seq 1 {n}); do o=o$i$k; [ $((i % 2)) = 0 ] && o=c$i$k; redis-cli -p {P0} set $o v$i >/dev/null; echo \"$o v$i\" >> /tmp/g2.want; done; sort -o /tmp/g2.want /tmp/g2.want; ")
 
 S2 = up('g2', [('rejoin.sh', REJOIN2)], rejoinstate(3))
 WAIT2 = f'i=0; until redis-cli -p {P0} info replication | grep -q "master_link_status:up" || [ $i -gt 100 ]; do sleep 0.1; i=$((i+1)); done; '
@@ -144,14 +144,14 @@ b.nt('자동 전환이 몇 분마다 다시 주 서버를 넘긴다',
 
 # 4
 b.choice('가장 앞선 복제본이 앱과 먼 곳에 있다',
-         '주 서버가 죽었을 때 1번 실습처럼 복제 위치를 비교했더니, 가장 많이 따라잡은 복제본은 다른 지역에 있어 앱과 왕복 30ms 가 걸리고, 같은 지역의 복제본은 2초 뒤처져 있었습니다. 쓰기를 잃지 않는 것이 가장 중요하지만, 30ms 가 오래 이어지면 화면이 느려집니다. 어떻게 할까요?',
+         '주 서버가 죽었을 때 1번 실습처럼 복제 위치를 비교했더니, 가장 많이 따라잡은 복제본은 다른 지역에 있어 앱과 왕복 30ms 가 걸리고, 같은 지역의 복제본은 2초 뒤처져 있었습니다. 쓰기를 잃지 않는 것이 가장 중요하지만, 30ms 가 오래 이어지면 화면이 느려집니다. 옛 주 서버는 전원 장치가 고장 나 언제 돌아올지 모르고, 쓰기 멈춤은 10분을 넘으면 안 됩니다. 어떻게 할까요?',
          '지금 정해야 하는 것과 나중에 바꿀 수 있는 것을 나눠 보세요.',
          ['앞선 복제본을 올리고, 같은 지역 복제본이 따라잡으면 계획된 전환으로 옮긴다',
           '같은 지역 복제본을 올리고, 2초 동안의 쓰기는 앞선 복제본에서 나중에 옮겨 온다',
           '두 복제본을 함께 주인으로 올리고, 앱이 가까운 쪽에 쓰게 해서 지연을 줄인다',
           '옛 주 서버가 돌아올 때까지 기다렸다가, 옛 주 서버를 다시 주인으로 쓴다'], 0,
          '장애 때의 전환은 쓰기를 잃지 않는 쪽을 고르고, 위치나 성능은 그다음에 계획된 전환(쓰기를 잠깐 멈추고 따라잡게 한 뒤 넘기는 것)으로 맞춥니다. 계획된 전환은 잃는 것 없이 할 수 있습니다. '
-         '같은 지역 복제본을 올리고 나중에 옮겨 오는 방법은 2초 사이 쓰기가 적고 겹치지 않는지 확인할 수 있을 때 쓰지만, 그 사이 새 주인이 받은 쓰기와 부딪칠 수 있습니다. 둘 다 주인으로 올리면 두 주인이 되고, 옛 주 서버를 기다리는 것은 언제 돌아올지 모를 때 멈춤만 길게 합니다.')
+         '같은 지역 복제본을 올리고 나중에 옮겨 오는 방법은 2초 사이 쓰기가 적고 겹치지 않는지 확인할 수 있을 때 쓰지만, 그 사이 새 주인이 받은 쓰기와 부딪칠 수 있습니다. 둘 다 주인으로 올리면 두 주인이 되고, 옛 주 서버를 기다리는 것은 몇 분 안에 다시 켤 수 있다는 것을 알고 그만큼의 멈춤이 괜찮을 때 쓰지만, 여기서는 언제 돌아올지 몰라 10분 한도를 넘길 수 있습니다.')
 # 5
 b.fill('복제본이 받은 위치 보기', '1번 실습처럼 복제본마다 어디까지 받았는지 비교하려 합니다. `INFO replication` 에서 볼 필드를 고르세요.', '복제 흐름에서 지금까지 받은 위치(바이트 수)입니다.',
        f'redis-cli -p {PA} info replication | grep {{0}}', ['master_repl_offset', 'repl_backlog_size', 'connected_slaves', 'master_link_down_since_seconds'], [0],
