@@ -17,8 +17,8 @@
 | 6 | 데이터 모델링 3, 나쁜 설계 고치기: 쉼표로 묶은 값, 반복 열, 계산값 저장, 업무 규칙을 제약으로 | Database Design for Mere Mortals 9~11·14·15장 | 실습 | 46 | 모델링은 525·526 뿐 | 세트 963 (2026-12-03) |
 | 4 | 저장 엔진 원리: B-트리와 LSM, 페이지 분할, 쓰기·읽기 증폭, 컴팩션, 블룸 필터, 툼스톤 | Database Internals 1부, Cassandra: The Definitive Guide 6장 | 실습(LSM 을 정렬 파일로 흉내) | 46 | 엔진 내부는 87 퀴즈 일부뿐 | 세트 965 (2026-12-03) |
 | 5 | Redis 고급 자료형: 비트맵, HyperLogLog, 정렬 집합 순위표, Stream 소비자 그룹 | Redis Essentials 2~4장 | 실습 | 31 | `XREAD`·`SETBIT` 0건 | 세트 964 (2026-12-03) |
-| 7 | NoSQL 모델링 판단: Cassandra 쿼리 먼저 설계·파티션 키·일관성 수준, MongoDB 넣기 vs 참조 | Cassandra 5·6장, MongoDB Applied Design Patterns 1~3장 | 퀴즈 | 미정 | NoSQL 0건 | 대기(회사 사용 여부 확인) |
-| 8 | PostgreSQL 입문: psql, VACUUM, 인덱스 종류, 실행 계획 | PostgreSQL 13 Cookbook, Effective Indexing in Postgres, pganalyze 백서 | 실습 | 미정 | PostgreSQL 0건 | 대기(새 샌드박스 이미지라 명세 선행) |
+| 7 | NoSQL 모델링 판단: Cassandra 쿼리 먼저 설계·파티션 키·일관성 수준, MongoDB 넣기 vs 참조 | Cassandra 5·6장, MongoDB Applied Design Patterns 1~3장 | 퀴즈 | 미정 | NoSQL 0건 | 제외(2026-12-03, 사용자: 회사에서 NoSQL 안 씀) |
+| 8 | PostgreSQL 은 MariaDB 와 무엇이 다른가: VACUUM, 힙 표, 격리 수준, DDL, 연결, 문법 | PostgreSQL 13 Cookbook, Effective Indexing in Postgres, pganalyze 백서 | 퀴즈(사용자: 차이점 위주) | 20 | PostgreSQL 0건 | 세트 966 (2026-12-03). 실습은 꼭 필요해지면 새 이미지 명세부터 |
 
 ## 기록
 
