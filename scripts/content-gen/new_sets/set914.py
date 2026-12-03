@@ -118,7 +118,7 @@ SAME3 = f'[ "$({RC} hlen price)" = 5 ] && for f in {DB3}/*; do [ "$({RC} hget pr
 b.nt('원본으로 다시 만들었는데 원본에서 사라진 상품이 남는다',
      f'`{W3}` 를 고쳐서 **가격을 새 키 `price:new` 에 다 만든 뒤 `price` 와 한 번에 바꿔 달게** 하세요. 다 만든 `price` 에는 원본(`{DB3}/`)에 있는 상품만 있어야 합니다.\n\n'
      f'- 지금 상태 확인: `{W3}; {RC} hgetall price` (원본에 없는 `p9` 가 남습니다)\n'
-     '- 화면은 다시 만드는 동안에도 `price` 를 읽습니다. 그래서 `price` 를 먼저 지우거나 `price` 에 바로 쓰면 안 됩니다. 채점은 그동안 `price` 에 가는 명령을 지켜봅니다.\n'
+     '- 화면은 다시 만드는 동안에도 `price` 를 읽습니다. 그래서 `price` 를 먼저 지우거나 다른 이름으로 옮기거나 `price` 에 바로 쓰면 안 됩니다. 채점은 그동안 `price` 에 가는 명령을 지켜봅니다.\n'
      '- 앞선 실행이 도중에 죽어 `price:new` 가 남아 있을 수도 있습니다.',
      '반복문 앞에서 `DEL price:new` 로 남은 것을 비우고, 반복문의 `hset price` 를 `hset price:new` 로 바꾸고, 끝에 `RENAME price:new price` 를 하면 됩니다. `RENAME` 은 기존 `price` 를 한 번에 새 것으로 바꿉니다.',
      f"sed -i 's/hset price /hset price:new /; s/^for f/$R del price:new >\\/dev\\/null\\nfor f/' {W3}\n"
@@ -130,19 +130,19 @@ b.nt('원본으로 다시 만들었는데 원본에서 사라진 상품이 남�
           chk('앞선 실행이 남긴 price:new 의 상품이 섞이지 않는다',
               SET3 + f'{RC} hset price:new left$k 3 >/dev/null; {W3} >/dev/null 2>&1; [ "$({RC} hexists price left$k)" = 0 ] && {SAME3}'),
           chk('다시 만드는 동안 price 를 지우거나 price 에 바로 쓰지 않는다',
-              SET3 + f'{RC} monitor > /tmp/e3.mon & m=$!; i=0; until grep -q "^OK" /tmp/e3.mon || [ $i -gt 50 ]; do sleep 0.1; i=$((i+1)); done; {RC} ping >/dev/null; {W3} >/dev/null 2>&1; {RC} echo e3done >/dev/null; '
+              SET3 + f'{RC} monitor > /tmp/e3.mon & m=$!; i=0; until grep -q "^OK" /tmp/e3.mon || [ $i -gt 50 ]; do sleep 0.1; i=$((i+1)); done; grep -q "^OK" /tmp/e3.mon || {{ kill $m; exit 1; }}; {RC} ping >/dev/null; {W3} >/dev/null 2>&1; {RC} echo e3done >/dev/null; '
               f'i=0; until grep -q e3done /tmp/e3.mon || [ $i -gt 50 ]; do sleep 0.1; i=$((i+1)); done; kill $m; grep -q e3done /tmp/e3.mon && '
-              f'! grep -iqE \'"(del|unlink)".* "price"( |$)\' /tmp/e3.mon && ! grep -iqE \'"(hset|hmset|hdel)" "price"\' /tmp/e3.mon && grep -iq \'"rename" "price:new" "price"\' /tmp/e3.mon')])
+              f'! grep -iqE \'"(del|unlink)".* "price"( |$)\' /tmp/e3.mon && ! grep -iqE \'"(hset|hmset|hdel)" "price"\' /tmp/e3.mon && ! grep -iqE \'"(rename|renamenx|move)" "price"( |$)\' /tmp/e3.mon && grep -iq \'"rename" "price:new" "price"\' /tmp/e3.mon')])
 
 # 4
 b.choice('다시 만드는 동안에도 따라가기 작업자가 price 를 고친다',
          '3번처럼 `price:new` 에 다시 만들어 `price` 와 바꿔 답니다. 다시 만드는 10분 **동안에도** 1번 같은 따라가기 작업자는 변경 기록을 읽어 `price` 를 계속 고칩니다. 다시 만들기는 원본 상품을 차례로 읽습니다. 바꿔 단 뒤에도 그 10분 사이의 변경이 빠지지 않게 하려면 어떻게 할까요?',
          '어떤 상품을 읽은 뒤에 그 상품이 바뀌면 그 변경은 어디에만 남을까요?',
-         ['시작 전 기록 위치를 적고, 그 위치부터의 변경을 `price:new` 에도 따라잡게 한 뒤 바꿔 단다',
+         ['시작 전 위치부터 새 키도 따라잡게 하고, 작업자를 잠깐 멈춰 같은 위치까지 맞춘 뒤 바꾸고 다시 켠다',
           '바꿔 단 뒤에 시작 전 기록 위치부터 `price` 에 다시 따라가게 해, 빠진 변경을 메운다',
           '`RENAME` 은 두 키의 내용을 하나로 합치므로, 그 사이 들어온 변경도 새 `price` 에 함께 남는다',
           '다시 만들기는 원본을 읽으므로, 그 사이 들어온 변경은 언제나 새 `price` 에 이미 들어 있다'], 0,
-         '다시 만들기가 어떤 상품을 읽은 뒤에 그 상품이 바뀌면, 그 변경은 옛 `price` 에만 쓰이고 바꿔 달 때 사라집니다. 그래서 시작 전 기록 위치를 적고, 그 위치부터의 변경을 새 키에도 반영해 따라잡은 뒤에 바꿔 답니다. 바꿔 단 다음에는 따라가기 작업자가 새 `price` 를 이어서 고칩니다. 같은 값을 덮어쓰는 반영이라 겹쳐 다시 반영해도 괜찮습니다. '
+         '다시 만들기가 어떤 상품을 읽은 뒤에 그 상품이 바뀌면, 그 변경은 옛 `price` 에만 쓰이고 바꿔 달 때 사라집니다. 그래서 시작 전 기록 위치를 적고 그 위치부터의 변경을 새 키에도 반영합니다. 바꿔 다는 순간에는 따라가기 작업자를 잠깐 멈춰 마지막 위치를 확정하고, 새 키도 그 위치까지 맞춘 뒤 바꿔 달고 작업자를 다시 켭니다. 멈추지 않으면 새 키가 따라잡은 직후 작업자가 옛 `price` 에 쓴 변경이 바꿔 달 때 사라집니다. '
          '바꿔 단 뒤에 메우면 그동안 화면에 옛 값이 다시 보이고, 다시 따라가는 쪽이 작업자의 더 새 쓰기를 옛 값으로 덮을 수 있습니다. `RENAME` 은 내용을 합치지 않고 기존 키를 통째로 바꾸며, 원본을 읽은 뒤의 변경은 새 키에 없습니다.')
 # 5
 b.fill('다 만든 새 키로 바꿔 달기', '3번 실습처럼 `price:new` 를 다 만들었습니다. 기존 `price` 를 한 번에 새 내용으로 바꾸는 명령을 고르세요.', '키의 이름을 바꾸는 명령입니다. 바꿀 이름의 키가 있으면 덮어씁니다.',

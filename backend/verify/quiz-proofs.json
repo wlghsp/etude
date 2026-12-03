@@ -467,5 +467,26 @@
     "image": "etude-linux",
     "cmd": "mkdir -p /tmp/h/user/project/src; echo A > /tmp/h/user/notes.txt; echo B > /tmp/h/user/project/notes.txt; echo C > /tmp/h/user/project/src/notes.txt; cd /tmp/h/user/project/src && cat ../../notes.txt",
     "expect": "A"
+  },
+  {
+    "set": 913,
+    "order": 7,
+    "image": "etude-linux",
+    "cmd": "redis-server --port 6400 --save '' --daemonize yes >/dev/null; sleep 0.5; r='redis-cli -p 6400'; $r hset post:42 likes 17 >/dev/null; $r hset post:42 likes 17 >/dev/null; echo likes=$($r hget post:42 likes)",
+    "expect": "likes=17"
+  },
+  {
+    "set": 914,
+    "order": 5,
+    "image": "etude-linux",
+    "cmd": "redis-server --port 6400 --save '' --daemonize yes >/dev/null; sleep 0.5; r='redis-cli -p 6400'; $r hset price a 1 >/dev/null; $r hset price:new b 2 >/dev/null; $r rename price:new price >/dev/null; echo fields=$($r hkeys price | tr '\\n' ,)new=$($r exists price:new)",
+    "expect": "fields=b,new=0"
+  },
+  {
+    "set": 915,
+    "order": 5,
+    "image": "etude-linux",
+    "cmd": "redis-server --port 6400 --save '' --daemonize yes >/dev/null; sleep 0.5; r='redis-cli -p 6400'; echo first=$($r sadd seen:p e1) again=$($r sadd seen:p e1)",
+    "expect": "first=1 again=0"
   }
 ]

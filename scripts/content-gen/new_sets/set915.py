@@ -171,11 +171,11 @@ b.nt('어긋남 검사가 개수만 세서 틀린 가격을 놓친다',
      S3, [chk('어긋난 상품을 모두 찾아 남기고 원본대로 고친다',
               SET3 + f'{W3} >/dev/null 2>&1; cmp -s /tmp/g3.want {DR3} && {SAME3} && cat {G3}/db/* | md5sum | cmp -s - /tmp/g3.dbsum'),
           chk('어긋난 것이 없으면 빈 목록을 남기고 아무것도 고치지 않는다',
-              SET3 + f'{W3} >/dev/null 2>&1; {RC} monitor > /tmp/g3.mon & m=$!; i=0; until grep -q "^OK" /tmp/g3.mon || [ $i -gt 50 ]; do sleep 0.1; i=$((i+1)); done; {W3} >/dev/null 2>&1; {RC} echo g3done >/dev/null; '
+              SET3 + f'{W3} >/dev/null 2>&1; {RC} monitor > /tmp/g3.mon & m=$!; i=0; until grep -q "^OK" /tmp/g3.mon || [ $i -gt 50 ]; do sleep 0.1; i=$((i+1)); done; grep -q "^OK" /tmp/g3.mon || {{ kill $m; exit 1; }}; {W3} >/dev/null 2>&1; {RC} echo g3done >/dev/null; '
               'i=0; until grep -q g3done /tmp/g3.mon || [ $i -gt 50 ]; do sleep 0.1; i=$((i+1)); done; kill $m; grep -q g3done /tmp/g3.mon && '
               f'[ -f {DR3} ] && [ ! -s {DR3} ] && ! grep -iqE \'"(hset|hmset|hdel|del|unlink|rename)"\' /tmp/g3.mon'),
           chk('어긋나지 않은 상품은 쓰지 않고 price 를 통째로 바꾸지 않는다',
-              SET3 + f'{RC} monitor > /tmp/g3.mon & m=$!; i=0; until grep -q "^OK" /tmp/g3.mon || [ $i -gt 50 ]; do sleep 0.1; i=$((i+1)); done; {W3} >/dev/null 2>&1; {RC} echo g3done >/dev/null; '
+              SET3 + f'{RC} monitor > /tmp/g3.mon & m=$!; i=0; until grep -q "^OK" /tmp/g3.mon || [ $i -gt 50 ]; do sleep 0.1; i=$((i+1)); done; grep -q "^OK" /tmp/g3.mon || {{ kill $m; exit 1; }}; {W3} >/dev/null 2>&1; {RC} echo g3done >/dev/null; '
               'i=0; until grep -q g3done /tmp/g3.mon || [ $i -gt 50 ]; do sleep 0.1; i=$((i+1)); done; kill $m; grep -q g3done /tmp/g3.mon && '
               '{ grep -iE \'"(hset|hmset|hdel|del|unlink|rename|restore)"\' /tmp/g3.mon > /tmp/g3.w || true; } && ! grep -iqE \'"(del|unlink|rename|restore)"\' /tmp/g3.w && '
               'for id in $(cut -d" " -f1 /tmp/g3.all); do grep -qx "$id" /tmp/g3.want && continue; grep -q "\\"$id\\"" /tmp/g3.w && exit 1 || :; done')])
@@ -187,9 +187,9 @@ b.choice('이미 센 이벤트로 기록한 직후 작업자가 죽었다',
          ['두 명령을 Lua 스크립트(EVAL) 하나로 묶어 Redis 안에서 함께 실행한다',
           '`HINCRBY` 를 먼저 하고 `SADD` 를 나중에 해서, 죽어도 좋아요가 빠지지 않게 한다',
           '작업자가 죽지 않도록 메모리를 넉넉히 주고, 작업자를 언제나 하나만 돌린다',
-          '`SADD` 를 보내기 전에 0.1초 쉬어, 두 명령 사이에 죽을 틈을 줄인다'], 0,
-         'Redis 는 Lua 스크립트 하나를 실행하는 동안 다른 명령을 끼우지 않고, 스크립트는 통째로 실행됩니다. 두 명령을 한 스크립트로 묶으면 "기억했는데 세지 않은" 상태가 생기지 않습니다. `MULTI`·`EXEC` 로 묶어도 되지만, 이미 있던 ID 인지에 따라 더할지를 정하는 판단은 스크립트 안에서 하는 편이 간단합니다. '
-         '순서를 바꾸면 이번에는 더한 뒤 죽은 이벤트가 다시 와서 두 번 셉니다. 작업자가 하나여도 죽는 일은 막을 수 없고, 쉬는 시간은 틈을 없애지 못합니다.')
+          '`MULTI` 로 감싸고 `SADD` 의 결과를 본 뒤 `HINCRBY` 를 보낼지 정해 `EXEC` 한다'], 0,
+         'Redis 는 Lua 스크립트 하나를 실행하는 동안 다른 명령을 끼우지 않고, 스크립트는 통째로 실행됩니다. 두 명령을 한 스크립트로 묶으면 "기억했는데 세지 않은" 상태가 생기지 않습니다. '
+         '순서를 바꾸면 이번에는 더한 뒤 죽은 이벤트가 다시 와서 두 번 셉니다. 작업자가 하나여도 죽는 일은 막을 수 없습니다. `MULTI` 안의 명령은 `EXEC` 때 한꺼번에 실행되어 중간에 `SADD` 의 결과를 볼 수 없으니, 결과에 따라 다음 명령을 정하는 일에는 맞지 않습니다(결과와 상관없이 늘 함께 실행할 명령을 묶을 때 씁니다).')
 # 5
 b.fill('처음 보는 이벤트일 때만 세기', '2번 실습에서 `SADD` 는 새로 넣었으면 1, 이미 있었으면 0 을 돌려줍니다. 처음 보는 이벤트일 때만 다음 줄로 가게 빈칸을 채우세요.', '`SADD` 가 새로 넣었을 때 돌려주는 값입니다.',
        '[ "$($R sadd seen:$post $eid)" = {0} ] || continue', ['1', '0', 'OK', 'true'], [0],
