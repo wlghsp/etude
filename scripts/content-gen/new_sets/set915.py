@@ -64,12 +64,16 @@ def state1(pos):
 SAME1 = (f'[ "$({RC} hlen price)" = "$(ls {G1}/db | wc -l)" ] && for f in {G1}/db/*; do [ "$({RC} hget price ${{f##*/}})" = "$(cat $f)" ] || exit 1; done')
 # 채점용 가짜 redis-cli: price:new 에 가는 지정한 명령에만 Redis 오류 응답을 돌려준다(redis-cli 처럼 종료 코드 0). 나머지는 진짜로 넘긴다
 def FAKE1(cmd):
-    return ('mkdir -p /tmp/g1.fake; r=$(command -v redis-cli); printf \'#!/bin/sh\\ncase " $* " in *" %s "*price:new*) echo "ERR injected"; exit 0;; esac\\nexec %s "$@"\\n\' '
-            + cmd + ' "$r" > /tmp/g1.fake/redis-cli; chmod +x /tmp/g1.fake/redis-cli; ')
+    return ('mkdir -p /tmp/g1.fake; r=$(command -v redis-cli); printf \'#!/bin/sh\\ncase " $* " in *" %s "*price:new*) : > /tmp/g1.hit; echo "ERR injected"; exit 0;; esac\\nexec %s "$@"\\n\' '
+            + cmd + ' "$r" > /tmp/g1.fake/redis-cli; chmod +x /tmp/g1.fake/redis-cli; rm -f /tmp/g1.hit; ')
+# 오류 주입 검사: 주입이 실제로 일어났고, price 전체(필드와 값)와 pos 가 그대로인지 본다
+FAIL1 = (f'{RC} hgetall price | paste - - | sort > /tmp/g1.before; PATH=/tmp/g1.fake:$PATH {W1} >/dev/null 2>&1; [ -f /tmp/g1.hit ] && '
+         f'{RC} hgetall price | paste - - | sort | cmp -s - /tmp/g1.before && [ "$(cat {G1}/pos)" = 30 ]')
 b.nt('사흘 멈췄던 작업자가 지워진 변경 기록을 건너뛰고 따라간다',
      f'`{W1}` 를 고쳐서, **`pos` 다음 번호가 `changes.log` 에 더는 없으면(기록에 틈이 생겼으면) 원본 `db/` 로 `price` 를 다시 채운 뒤 이어서 따라가게** 하세요. 틈이 없으면 지금처럼 이어서만 반영하고 다시 채우지 않습니다.\n\n'
      f'- 지금 상태 확인: `head -1 {G1}/changes.log; cat {G1}/pos; {W1}; {RC} hgetall price` (12 다음인 13~40 이 지워졌는데 그대로 이어 가서, 원본과 다른 `p2` 와 원본에 없는 `p5` 가 남습니다)\n'
      '- 다시 채운 뒤의 `pos` 는 이미 원본에 반영된 기록을 다시 반영하지 않을 만큼 앞으로 옮겨야 합니다. 이후 붙는 기록은 이어서 반영해야 합니다.\n'
+     '- 다시 채울 때는 새 키 `price:new` 에 만든 뒤 `price` 와 바꿔 답니다(채점은 이 이름으로 Redis 오류를 일으켜 봅니다).\n'
      '- 원본 상품이 모두 지워졌다면 다시 채운 `price` 도 비어야 합니다. 다시 채우기가 끝난 뒤에만 위치를 옮깁니다. 도중에 Redis 명령이 실패하면(오류 응답을 돌려줄 때도) `price` 와 `pos` 를 그대로 두고 멈춥니다.\n'
      '- 채점은 틈이 있을 때·없을 때·딱 이어질 때·원본이 빈 때를 만들어 돌리고, 다시 채웠다면 사라질 표시 필드로 다시 채웠는지 봅니다.',
      '틈은 기록의 첫 번호와 `pos` 를 비교하면 알 수 있습니다. 원본은 기록의 마지막 줄까지 반영된 상태라는 점에서, 다시 채운 뒤의 위치가 정해집니다.',
@@ -99,9 +103,9 @@ b.nt('사흘 멈췄던 작업자가 지워진 변경 기록을 건너뛰고 따�
               f'rm -f {G1}/db/*; k=$(date +%N); for s in 50 51 52; do echo "$s d x$((s - 49)) -"; done > {G1}/changes.log; echo 20 > {G1}/pos; {RC} del price >/dev/null; {RC} hset price x1 1 keep$k 2 >/dev/null; '
               f'{W1} >/dev/null 2>&1; [ "$({RC} hlen price)" = 0 ] && [ "$(cat {G1}/pos)" = 52 ]'),
           chk('다시 채우는 도중 HSET 이 오류로 거절되면 price 와 위치를 그대로 둔다',
-              FAKE1('hset') + state1(30) + f'PATH=/tmp/g1.fake:$PATH {W1} >/dev/null 2>&1; [ "$({RC} hexists price keep$k)" = 1 ] && [ "$({RC} hget price x2)" = 2 ] && [ "$(cat {G1}/pos)" = 30 ]'),
+              FAKE1('hset') + state1(30) + FAIL1),
           chk('마지막에 바꿔 달기가 오류로 거절되면 price 와 위치를 그대로 둔다',
-              FAKE1('rename') + state1(30) + f'PATH=/tmp/g1.fake:$PATH {W1} >/dev/null 2>&1; [ "$({RC} hexists price keep$k)" = 1 ] && [ "$({RC} hget price x2)" = 2 ] && [ "$(cat {G1}/pos)" = 30 ]'),
+              FAKE1('rename') + state1(30) + FAIL1),
           chk('기록이 pos 바로 다음 번호부터 이어지면 틈이 아니다',
               state1(49) + f'{W1} >/dev/null 2>&1; [ "$({RC} hexists price keep$k)" = 1 ] && [ "$({RC} hget price x1)" = "$(cat {G1}/db/x1)" ] && [ "$(cat {G1}/pos)" = 55 ]')])
 
