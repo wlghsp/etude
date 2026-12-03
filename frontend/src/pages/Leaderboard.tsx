@@ -33,17 +33,17 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
 
     useEffect(() => {
         fetchLeaderboard().then((data) =>
-            setRows(data.map(u => ({ ...u, total: Number(u.total), completed: Number(u.completed) })))
+            setRows(data.map(u => ({ ...u, total: Number(u.total), completed: Number(u.completed), xp: Number(u.xp) })))
         ).catch(() => setRowsError(true))
     }, [])
 
-    // 세트를 하나라도 끝낸 사람만 순위에 올린다. 시작 전인 사람은 이름 없이 수만 보인다 (docs/specs/spec_progress_dashboard.md)
+    // 순위는 서버가 누적 XP 순으로 준다. 세트를 하나라도 끝낸 사람만 순위에 올린다. 시작 전인 사람은 이름 없이 수만 보인다 (docs/specs/spec_progress_dashboard.md)
     const ranked = (rows ?? []).filter((u) => u.completed > 0)
     const notStarted = (rows ?? []).length - ranked.length
     // 내 줄은 회원 번호로 찾는다 (이름은 겹칠 수 있다)
     const meIndex = ranked.findIndex((u) => u.userId === userId)
     const meKnown = (rows ?? []).some((u) => u.userId === userId)
-    const topCompleted = ranked[0]?.completed ?? 0 // 막대는 1등 기준 상대 길이 (전체 세트 수 기준이면 거의 움직이지 않는다)
+    const topXp = ranked[0]?.xp ?? 0 // 막대는 1등 XP 기준 상대 길이
     const MEDALS = ['🥇', '🥈', '🥉']
     // 시상대는 2등 · 1등 · 3등 순서로 놓고, 1등을 가장 높게 세운다
     const podium = [1, 0, 2].map((i) => ({ u: ranked[i], rank: i })).filter((p) => p.u) // 기록이 있는 사람만 시상대에 오른다
@@ -71,10 +71,10 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                             <span className="text-[34px] leading-none">{meIndex >= 0 ? (MEDALS[meIndex] ?? '🏃') : '🌱'}</span>
                             <div className="min-w-0">
                                 <p className="font-sans text-label-caps text-on-surface-variant">내 순위</p>
-                                <p className="font-sans text-headline-md text-on-surface">{meIndex >= 0 ? `${ranked.length}명 중 ${meIndex + 1}위 · 완료 ${ranked[meIndex]!.completed}세트` : '아직 시작 전이에요'}</p>
+                                <p className="font-sans text-headline-md text-on-surface">{meIndex >= 0 ? `${ranked.length}명 중 ${meIndex + 1}위 · ${ranked[meIndex]!.xp} XP` : '아직 시작 전이에요'}</p>
                             </div>
                             {/* 시작 전이면 첫 세트 안내는 좁은 화면에서도 보인다 */}
-                            <p className={`font-sans text-body-md text-on-surface-variant ${meIndex < 0 ? 'basis-full md:basis-auto md:ml-auto' : 'ml-auto hidden md:block'}`}>{meIndex < 0 ? '첫 세트를 끝내면 순위에 이름이 올라가요' : meIndex === 0 ? '1등이에요! 👑' : '한 세트만 더 끝내면 순위가 올라가요'}</p>
+                            <p className={`font-sans text-body-md text-on-surface-variant ${meIndex < 0 ? 'basis-full md:basis-auto md:ml-auto' : 'ml-auto hidden md:block'}`}>{meIndex < 0 ? '첫 세트를 끝내면 순위에 이름이 올라가요' : meIndex === 0 ? '1등이에요! 👑' : '세트를 더 끝내 XP를 모으면 순위가 올라가요'}</p>
                         </div>
                     )}
 
@@ -84,7 +84,8 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                                 <div key={u!.userId} className="flex flex-col items-center w-40">
                                     <span className={`fx-pop text-[34px] leading-none mb-1 ${rank === 0 ? 'fx-bounce' : ''}`}>{MEDALS[rank]}</span>
                                     <span className={`font-sans text-body-md font-bold truncate max-w-full ${podiumStyle[rank]!.text}`}>{u!.userName}</span>
-                                    <span className="font-sans text-code-sm text-on-surface-variant mb-2">{u!.completed}세트</span>
+                                    <span className="font-sans text-code-sm font-bold text-gold tabular-nums">{u!.xp} XP</span>
+                                    <span className="font-sans text-code-sm text-on-surface-variant mb-2 tabular-nums">{u!.completed}세트</span>
                                     <div className={`w-full ${podiumStyle[rank]!.h} rounded-t-lg border border-b-0 ${podiumStyle[rank]!.ring} bg-gradient-to-b ${podiumStyle[rank]!.bg} flex items-start justify-center pt-2`}>
                                         <span className={`font-sans text-headline-lg font-extrabold ${podiumStyle[rank]!.text}`}>{rank + 1}</span>
                                     </div>
@@ -94,10 +95,10 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                     )}
 
                     <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-6 items-start">
-                        <section aria-label="누적 세트 순위">
+                        <section aria-label="누적 XP 순위">
                         <div className="bg-surface-container border border-outline-variant overflow-hidden">
                             <div className="p-4 border-b border-outline-variant bg-surface-container-high flex justify-between items-center">
-                                <h3 className="font-sans text-label-caps uppercase tracking-widest text-on-surface">누적 세트 · 팀원 랭킹</h3>
+                                <h3 className="font-sans text-label-caps uppercase tracking-widest text-on-surface">누적 XP · 팀원 랭킹</h3>
                             </div>
 
                             {rowsError && <p className="px-4 py-6 font-sans text-body-md text-error">순위를 불러오지 못했어요. 잠시 후 다시 열어 주세요.</p>}
@@ -106,7 +107,7 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                                 <p className="px-4 py-6 font-sans text-body-md text-on-surface-variant">아직 세트를 끝낸 사람이 없어요. 첫 주인공이 되어 보세요! 🌱</p>
                             )}
                             {ranked.map((u, idx) => {
-                                const width = topCompleted > 0 ? (u.completed / topCompleted) * 100 : 0 // 완료 수 비율 그대로
+                                const width = topXp > 0 ? (u.xp / topXp) * 100 : 0 // XP 비율 그대로
                                 return (
                                     <div key={u.userId} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 border-b border-outline-variant last:border-0 ${idx === meIndex ? 'bg-info/10 ring-1 ring-inset ring-info/50' : ''}`}>
                                         <span className="font-sans text-headline-md text-on-surface-variant w-8 shrink-0">{MEDALS[idx] ?? idx + 1}</span>
@@ -117,7 +118,10 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                                         <div className="order-last basis-full h-2 bg-surface-container-highest sm:order-none sm:basis-0 sm:flex-1">
                                             <div className="h-full bg-gradient-to-r from-info to-accent transition-all duration-500" style={{ width: `${width}%` }} />
                                         </div>
-                                        <span className="ml-auto font-sans text-body-md font-bold text-primary w-24 text-right shrink-0 tabular-nums sm:ml-0">완료 {u.completed}세트</span>
+                                        <span className="ml-auto w-28 text-right shrink-0 sm:ml-0">
+                                            <span className="block font-sans text-body-md font-bold text-gold tabular-nums">{u.xp} XP</span>
+                                            <span className="block font-sans text-code-sm text-on-surface-variant tabular-nums">완료 {u.completed}세트</span>
+                                        </span>
                                     </div>
                                 )
                             })}

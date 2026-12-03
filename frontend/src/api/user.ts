@@ -41,6 +41,7 @@ export interface MemberProgress {
   userName: string
   total: number
   completed: number
+  xp: number // 누적 XP (순위 기준)
 }
 
 export async function fetchProgress(): Promise<SetProgress[]> {

@@ -123,30 +123,54 @@ describe('retryHint (다시 풀기 추천)', () => {
 describe('getLeaderboard', () => {
     beforeEach(() => vi.clearAllMocks())
 
-    it('완료한 세트 수로 순위를 매기고, 같은 세트를 여러 번 완료해도 한 번으로 센다. 같으면 이름순', async () => {
+    // 완료 기록 한 줄 (recColumns 모양). 첫 완료 XP 는 문제 수·유형으로 정해진다
+    const rec = (id: number, user_id: number, quest_set_id: number, quest_count: number, terminal_count = 0) => ({
+        id, user_id, quest_set_id, day: '2026-12-01', quest_count, hint_free_count: 0, solution_free_count: 0,
+        terminal_count, choice_count: quest_count - terminal_count, category_weight: 1, is_advanced: 0, question_stats: null, first_try_count: 0,
+    })
+
+    it('누적 XP 로 순위를 매기고(세트 수가 많아도 XP 가 적으면 뒤), 완료 세트 수는 같은 세트를 여러 번 끝내도 한 번으로 센다. 같으면 세트 수, 그다음 이름순', async () => {
         vi.mocked(db.query)
             .mockResolvedValueOnce([[{ id: 1 }, { id: 2 }, { id: 3 }]] as any)
             .mockResolvedValueOnce([[{ id: 10, name: '나' }, { id: 13, name: '라' }, { id: 11, name: '가' }, { id: 12, name: '다' }]] as any)
             .mockResolvedValueOnce([[
-                { user_id: 11, quest_set_id: 1 }, { user_id: 11, quest_set_id: 2 }, { user_id: 11, quest_set_id: 2 },
-                { user_id: 13, quest_set_id: 3 }, { user_id: 12, quest_set_id: 1 },
+                rec(1, 11, 1, 1), rec(2, 11, 2, 1), rec(3, 11, 2, 1), // 객관식 세트 2개(한 번은 다시 끝냄)
+                rec(4, 13, 3, 3, 3), // 실습 세트 1개: 세트 수는 적어도 XP 가 더 많다
+                rec(5, 12, 3, 3, 3),
             ]] as any)
 
         const r = await getLeaderboard()
 
-        expect(r.map((u) => [u.userName, u.completed, u.total])).toEqual([['가', 2, 3], ['다', 1, 3], ['라', 1, 3], ['나', 0, 3]])
-        expect(Object.keys(r[0]!).sort()).toEqual(['completed', 'total', 'userId', 'userName']) // 세트별 목록은 담지 않는다
+        expect(r.map((u) => [u.userName, u.completed, u.total])).toEqual([['다', 1, 3], ['라', 1, 3], ['가', 2, 3], ['나', 0, 3]])
+        expect(r[0]!.xp).toBeGreaterThan(r[2]!.xp)
+        expect(r[0]!.xp).toBe(r[1]!.xp)
+        expect(r[3]!.xp).toBe(0)
+        expect(Object.keys(r[0]!).sort()).toEqual(['completed', 'total', 'userId', 'userName', 'xp']) // 세트별 목록은 담지 않는다
+    })
+
+    it('XP 는 내 레벨에 쓰는 누적 XP(xpOf)와 같은 값이고, 회원 기록만 읽는다', async () => {
+        vi.mocked(db.query)
+            .mockResolvedValueOnce([[{ id: 1 }]] as any)
+            .mockResolvedValueOnce([[{ id: 10, name: '가' }]] as any)
+            .mockResolvedValueOnce([[rec(1, 10, 1, 3, 3), rec(2, 10, 1, 3, 3)]] as any)
+
+        const r = await getLeaderboard()
+
+        const { xpOf, toRec } = await import('./xp.js')
+        expect(r[0]!.xp).toBe(xpOf([toRec(rec(1, 10, 1, 3, 3)), toRec(rec(2, 10, 1, 3, 3))]))
+        expect(vi.mocked(db.query).mock.calls[2]![0]).toMatch(/role = 'member'/)
+        expect(vi.mocked(db.query).mock.calls[2]![0]).toMatch(/ORDER BY c\.id/)
     })
 
     it('세트 제목·분야는 응답에 담지 않고(비공개 분야가 새지 않는다), 완료 수·순위는 모든 세트로 센다', async () => {
         vi.mocked(db.query)
             .mockResolvedValueOnce([[{ id: 1 }, { id: 2 }]] as any)
             .mockResolvedValueOnce([[{ id: 10, name: '가' }]] as any)
-            .mockResolvedValueOnce([[{ user_id: 10, quest_set_id: 2 }]] as any)
+            .mockResolvedValueOnce([[rec(1, 10, 2, 1)]] as any)
 
         const r = await getLeaderboard()
 
         expect(vi.mocked(db.query).mock.calls[0]![0]).not.toMatch(/title|category/)
-        expect(r[0]).toEqual({ userId: 10, userName: '가', completed: 1, total: 2 })
+        expect(r[0]).toMatchObject({ userId: 10, userName: '가', completed: 1, total: 2 })
     })
 })
