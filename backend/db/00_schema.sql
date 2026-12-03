@@ -123,6 +123,8 @@ CREATE TABLE IF NOT EXISTS feedback (
   quest_set_id INT,
   body         TEXT NOT NULL,
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  status       VARCHAR(10) NOT NULL DEFAULT 'new' COMMENT '처리 상태 new/checked/fixing/done (docs/specs/spec_admin_feedback.md)',
+  status_changed_at DATETIME NULL COMMENT '상태를 마지막으로 바꾼 시각',
   FOREIGN KEY (user_id) REFERENCES user(id)
 );
 

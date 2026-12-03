@@ -7,6 +7,7 @@ import {
   type AdminUser, type AdminQuestSet, type AdminCategory,
 } from "../api/admin"
 import { AdminStats } from "./AdminStats"
+import { AdminFeedback } from "./AdminFeedback"
 import { ConfirmModal } from "../components/ConfirmModal"
 
 const CATEGORY_ORDER = ['리눅스', '도커', 'k8s', 'Git', '미들웨어', '데이터베이스', '가상화', '스토리지', '네트워크', 'OpenStack', '시스템 설계']
@@ -38,7 +39,7 @@ export function Admin({ onHome, onProgress, onLeaderboard, onHall, onReview, onF
     const [onlyPrivate, setOnlyPrivate] = useState(false)
     // 분야는 접어 두고 필요한 것만 펼친다 (세트가 수십 개라 한 줄 목록은 찾기 어렵다)
     const [open, setOpen] = useState<Record<string, boolean>>({})
-    const [tab, setTab] = useState<'stats' | 'access'>('stats')
+    const [tab, setTab] = useState<'stats' | 'access' | 'feedback'>('stats')
 
     const reload = () => {
         fetchAllUsers().then(setUsers)
@@ -104,7 +105,7 @@ export function Admin({ onHome, onProgress, onLeaderboard, onHall, onReview, onF
         <main className="flex-1 min-w-0 md:ml-60 flex flex-col items-center px-gutter py-8 bg-surface">
           <div className="w-full max-w-[900px] flex flex-col gap-8">
             <div className="flex gap-2 border-b border-outline-variant" role="tablist">
-              {([['stats', '이용 통계'], ['access', '접근 관리']] as const).map(([key, label]) => (
+              {([['stats', '이용 통계'], ['access', '접근 관리'], ['feedback', '피드백']] as const).map(([key, label]) => (
                 <button
                   key={key}
                   role="tab"
@@ -115,7 +116,7 @@ export function Admin({ onHome, onProgress, onLeaderboard, onHall, onReview, onF
               ))}
             </div>
 
-            {tab === 'stats' ? <AdminStats /> : (<>
+            {tab === 'stats' ? <AdminStats /> : tab === 'feedback' ? <AdminFeedback /> : (<>
             <h1 className="font-sans text-headline-lg text-on-surface">퀘스트 세트 접근 관리</h1>
 
             <div className="flex flex-wrap items-center gap-3">
