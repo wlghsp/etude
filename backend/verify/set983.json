@@ -1,0 +1,10 @@
+{
+  "setId": 983,
+  "answers": {
+    "1": "ss -xlp | grep appd\nss -Hxlp | grep appd | awk '{print $5}' > /tmp/sock.txt\n\n# 유닉스 소켓은 파일 시스템의 경로가 주소다. ls -l 로 보면 권한 맨 앞이 s(소켓)로 나온다",
+    "2": "echo ping | nc -U -N /run/app/app.sock > /tmp/reply.txt\ncat /tmp/reply.txt\n\n# TCP 의 nc 주소 포트 자리에 경로가 들어간다고 보면 된다. curl 도 --unix-socket 경로 로 HTTP 를 소켓 파일에 보낼 수 있다(도커 API 가 이렇게 열린다)",
+    "3": "ls -l /run/app/app.sock\nchgrp app /run/app/app.sock\nchmod 660 /run/app/app.sock\necho ping | su -s /bin/sh web -c 'nc -U -N /run/app/app.sock'\necho ping | su -s /bin/sh guest -c 'nc -U -N /run/app/app.sock'\n\n# 도커 소켓(/var/run/docker.sock)이 root:docker 660 인 것과 같은 원리다. 그래서 docker 그룹에 넣는 것은 그 데몬에 대한 root 권한을 주는 것과 같다",
+    "4": "su -s /bin/sh web -c 'nc -U -N /run/app/app.sock' </dev/null\nnamei -l /run/app/app.sock\nchgrp app /run/app\nchmod 750 /run/app\necho ping | su -s /bin/sh web -c 'nc -U -N /run/app/app.sock'\necho ping | su -s /bin/sh guest -c 'nc -U -N /run/app/app.sock'\n\n# 폴더의 x 는 '안으로 지나가기' 권한이다. 소켓 파일이 666 이어도 폴더가 700 이면 소유자 말고는 닿지 못한다. 그룹에 x 만 주는 710 도 된다(목록은 못 보고 지나가기만)",
+    "5": "ss -xp state connected src /run/app/app.sock\nss -Hxp state connected src /run/app/app.sock | grep -c appd > /tmp/clients.txt\n\n# 유닉스 소켓의 클라이언트 쪽은 보통 경로 없이(*) 나온다. 그래서 서버 쪽 경로로 걸러 세는 편이 쉽다"
+  }
+}
