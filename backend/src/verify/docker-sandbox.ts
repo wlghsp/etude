@@ -5,6 +5,7 @@ import { installKubeconfig, waitForKubeApi } from '../services/container-kubecon
 import { createVcluster, releaseVcluster } from '../services/vcluster-pool.js'
 import { readFile } from 'node:fs/promises'
 import { sandboxLimits, type SandboxClass } from '../services/sandbox-limits.js'
+import { newOsSessionName, createOsSession, installOsCredentials, endOsSession } from '../services/openstack-session.js'
 import { privilegedSandboxHost, dindMirrorCmd, sandboxNetworkHost, netLabHost } from '../services/sandbox-runtime.js'
 
 const DEFAULT_EXEC_TIMEOUT_MS = 120_000
@@ -21,6 +22,7 @@ export interface SandboxProfile {
     networkMode?: string
     namespacePrefix?: string
     netLab?: boolean // linux-net: 앱과 같은 netLabHost()(NET_ADMIN, 네트워크 none)
+    openstack?: boolean // openstack: 앱과 같은 함수로 문제마다 etude-v- 프로젝트를 받아 자격 파일을 넣고, 끝나면 지운다
     vcluster?: boolean // k8s-isolated: 운영과 같은 함수로 vcluster 를 만들어 그 관리자 kubeconfig 를 쓰고, 끝나면 지운다
     readyCmd?: string[]
     readyTimeoutMs?: number
@@ -48,6 +50,9 @@ export function k8sIsolatedProfile(networkMode: string): SandboxProfile {
 // linux-net: 네트워크 실전 실습 (docs/specs/spec_linux_net_sandbox.md). 앱은 기본 핸들러에 netLabHost() 를 준다
 export const NET_LAB_PROFILE: SandboxProfile = { netLab: true }
 
+// openstack: OpenStack 실습 (docs/specs/spec_openstack_lab.md 5절). 실습망·기본 상한은 앱과 같다
+export const OPENSTACK_PROFILE: SandboxProfile = { openstack: true }
+
 export const DIND_PROFILE: SandboxProfile = { limitClass: 'dind', privileged: true, readyCmd: ['docker', 'info'], readyTimeoutMs: 90_000, readyIntervalMs: 500 }
 const TIMEOUT_EXIT_CODE = -1
 
@@ -55,12 +60,16 @@ const TIMEOUT_EXIT_CODE = -1
 // 라벨은 etude=verify: 실행 중인 backend의 기동·종료 정리(etude=sandbox)가 검증 컨테이너를 지우지 않게 한다.
 export function dockerSandboxFactory(docker: Docker, config: { image: string; binds: string[] | null }, profile: SandboxProfile = {}): SandboxFactory {
     return async () => {
+        // openstack 은 컨테이너보다 먼저 세션을 받는다. 실패하면 만든 것을 지운다(endOsSession 은 부분 생성에도 안전하다)
+        const osName = profile.openstack ? newOsSessionName('v') : null
+        const osCreds = osName ? await createOsSession(osName).catch(async (err) => { await endOsSession(osName, null); throw err }) : null
         // 특권 프로필의 격리 방식은 앱과 같은 헬퍼(SANDBOX_RUNTIME)가 정한다
         const { binds: isoBinds, ...isoHost } = profile.privileged ? privilegedSandboxHost(profile.limitClass === 'systemd' ? 'systemd' : 'dind') : { binds: [] as string[] }
         // dind 는 앱과 같게 Docker Hub 대신 미러를 쓴다 (DOCKER_REGISTRY_MIRROR). 한도(429)에 걸리면 검증이 가짜로 실패한다.
         const mirror = profile.privileged && profile.limitClass !== 'systemd' ? dindMirrorCmd() : []
         const container = await docker.createContainer({
             Image: config.image,
+            ...(osName ? { Env: ['LANG=C.UTF-8', 'OS_CLOUD=etude'] } : {}),
             ...(mirror.length > 0 ? { Cmd: mirror } : {}),
             Labels: { etude: 'verify' },
             HostConfig: {
@@ -73,6 +82,9 @@ export function dockerSandboxFactory(docker: Docker, config: { image: string; bi
             } as Docker.ContainerCreateOptions['HostConfig'],
             // dind 같은 서비스형 이미지는 기본 entrypoint가 본체라 Cmd를 덮어쓰지 않는다
             ...(profile.readyCmd ? {} : { Cmd: ['/bin/bash'], OpenStdin: true, Tty: true }),
+        }).catch(async (err) => {
+            if (osName) await endOsSession(osName, null)
+            throw err
         })
         // 네임스페이스와 권한은 컨테이너가 시작된 뒤에 만든다. 이름은 컨테이너 ID에서 정한다.
         const ns = profile.namespacePrefix ? `${profile.namespacePrefix}-${container.id.slice(0, 8)}` : null
@@ -81,6 +93,7 @@ export function dockerSandboxFactory(docker: Docker, config: { image: string; bi
         let accessStarted = false
         let vc: Awaited<ReturnType<typeof createVcluster>> | null = null
         const discard = async () => {
+            if (osName) return endOsSession(osName, container) // 중지 → 프로젝트 정리 → 컨테이너 삭제 (앱과 같은 순서)
             // 권한(ClusterRoleBinding)과 네임스페이스를 먼저 지운다. 일부만 만들어진 상태에서도 안전하다.
             if (ns && accessStarted) await destroySessionAccess(ns).catch(() => {})
             if (vc) await releaseVcluster(vc).catch(() => {})
@@ -116,6 +129,7 @@ export function dockerSandboxFactory(docker: Docker, config: { image: string; bi
                 accessStarted = true // 중간에 실패해도 정리 대상이 되도록 먼저 표시한다
                 await installKubeconfig(container, await createSessionAccess(ns))
             }
+            if (osCreds) await installOsCredentials(container, osCreds)
             if (profile.vcluster) {
                 vc = await createVcluster('verify') // 만들다 실패하면 createVcluster 가 스스로 지운다. 앱의 고아 정리와 겹치지 않게 verify 접두어
                 await installKubeconfig(container, await readFile(vc.kubeconfigPath, 'utf8'))

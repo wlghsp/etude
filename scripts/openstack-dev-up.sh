@@ -20,7 +20,7 @@ case "${1:-}" in
     "${COMPOSE[@]}" rm -sfv $(os_services)
     # 이 compose 프로젝트의 OpenStack 볼륨만 지운다(다른 프로젝트의 같은 이름 볼륨은 건드리지 않는다)
     PROJECT=$("${COMPOSE[@]}" config | sed -n 's/^name: //p' | head -1)
-    for v in etude-os-db-data etude-os-glance-images etude-os-keystone-keys; do
+    for v in etude-os-db-data etude-os-glance-images etude-os-keystone-keys etude-os-nova-state; do
       docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.volume=$v" | xargs -r docker volume rm
     done
     exit 0 ;;
@@ -46,6 +46,8 @@ echo "==> 이미지 빌드 (etude-openstack)"
 SECRET=()
 [ -n "${PIP_CA:-}" ] && SECRET=(--secret "id=pipca,src=$PIP_CA")
 docker build -q ${SECRET[@]+"${SECRET[@]}"} -t etude-openstack "$ROOT/deploy/openstack" >/dev/null
+# 학습자 이미지 (샌드박스 openstack)
+docker build -q ${SECRET[@]+"${SECRET[@]}"} -f "$ROOT/deploy/openstack/Dockerfile.client" -t etude-openstack-client "$ROOT/deploy/openstack" >/dev/null
 
 echo "==> 기동 (처음은 약 2분)"
 "${COMPOSE[@]}" up -d --wait --wait-timeout 600 $(os_services)

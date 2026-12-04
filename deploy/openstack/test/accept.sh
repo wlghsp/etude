@@ -55,6 +55,15 @@ BEFORE=$(counts)
   && AFTER=$(counts) && [ "$BEFORE" = "$AFTER" ] && [ "$BEFORE" != "0,0,0,0" ] \
   && pass "1 다시 돌림 (endpoint,flavor,image,network = $AFTER)" || { fail "1 (전 $BEFORE, 후 ${AFTER:-실패})"; tail -5 "$TMP/dbsync.log" "$TMP/reg.log"; }
 
+echo "== 조건 1-2: compute 를 다시 만들어도(재배포·재시작) 뜬다"
+"${COMPOSE[@]}" up -d --force-recreate --no-deps etude-os-nova-compute >"$TMP/recreate.log" 2>&1
+UP=""; for i in $(seq 1 45); do
+  sleep 2
+  docker inspect -f '{{.State.Restarting}}' etude-os-nova-compute 2>/dev/null | grep -q false || continue
+  adm compute service list --service nova-compute -f value -c State 2>/dev/null | grep -qx up && { UP=1; break; }
+done
+[ -n "$UP" ] && [ "$(docker inspect -f '{{.RestartCount}}' etude-os-nova-compute)" = 0 ] && pass "1-2 compute 재생성 뒤 up" || fail "1-2 compute 가 다시 뜨지 않음 ($(docker logs --tail 3 etude-os-nova-compute 2>&1 | tail -1 | cut -c1-160))"
+
 echo "== 이름 검사"
 if session create "bad-name" >/dev/null 2>&1 || session create "etude-x-12345678" >/dev/null 2>&1; then fail "5 잘못된 이름을 받았다"; else pass "5 잘못된 이름 거부"; fi
 

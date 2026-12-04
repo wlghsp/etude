@@ -10,6 +10,13 @@ vi.mock('./k8s-session.js', () => ({
     createSessionAccess: vi.fn(async () => 'apiVersion: v1\nkind: Config\n# limited-learner-kubeconfig\n'),
     destroySessionAccess: vi.fn(async () => {}),
 }))
+vi.mock('./openstack-session.js', () => ({
+    newOsSessionName: vi.fn(() => 'etude-s-abcdef12'),
+    createOsSession: vi.fn(async () => ({ cloudsYaml: 'clouds: OSPASS', openrc: "export OS_PASSWORD='OSPASS'" })),
+    installOsCredentials: vi.fn(async () => {}),
+    endOsSession: vi.fn(async () => {}),
+    OS_SESSION_LABEL: 'etude.os-session',
+}))
 vi.mock('./vcluster-pool.js', () => ({
     assignFromPool: vi.fn(async () => ({ id: 'pool-1', kubeconfigPath: '/tmp/pool-1-kubeconfig.yaml' })),
     releaseVcluster: vi.fn(async () => {}),
@@ -21,6 +28,7 @@ import { getSandboxConfig } from './sandbox.js'
 import { sandboxLimits } from './sandbox-limits.js'
 import { createSessionAccess, destroySessionAccess } from './k8s-session.js'
 import { assignFromPool, releaseVcluster } from './vcluster-pool.js'
+import { createOsSession, installOsCredentials, endOsSession } from './openstack-session.js'
 
 const info = { userId: 7, questId: 101, questSetId: 11, sandboxType: 'docker-persistent' }
 
@@ -468,4 +476,114 @@ describe('normalizeSetupCmd — 잘못된 setup_cmd 로 터미널이 죽지 않�
         expect(normalizeSetupCmd([])).toBeNull()
         expect(normalizeSetupCmd(null)).toBeNull()
     })
+})
+
+// 명세: docs/specs/spec_openstack_lab.md 4절, 수용 조건 5
+describe('openstack 샌드박스', () => {
+    const sockets: Array<ReturnType<typeof fakeSocket>> = []
+    const openSocket = () => { const s = fakeSocket(); sockets.push(s); return s }
+    afterEach(() => { sockets.splice(0).forEach((s) => s.emit('close')) })
+    const osInfo = { ...info, sandboxType: 'openstack' }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        vi.mocked(getSandboxConfig).mockResolvedValue({ image: 'etude-openstack-client', binds: null, persistent: false })
+    })
+
+    it('정리를 먼저 등록하므로, 세션 발급이 실패하면 컨테이너를 만들지 않고 delete 를 부른 뒤 소켓을 닫는다', async () => {
+        const { docker } = fakeDocker('os1')
+        const socket = openSocket()
+        vi.mocked(createOsSession).mockRejectedValueOnce(new Error('timeout'))
+
+        await handleTerminal(socket as any, docker, osInfo)
+
+        expect(docker.createContainer).not.toHaveBeenCalled()
+        expect(endOsSession).toHaveBeenCalledWith('etude-s-abcdef12', null)
+        expect(socket.send).not.toHaveBeenCalled()
+        expect(socket.close).toHaveBeenCalled()
+    })
+
+    it('컨테이너는 실습망·기본 상한·세션 라벨·OS_CLOUD=etude 로 만들고, Env·Cmd 에 비밀번호가 없다', async () => {
+        const { docker } = fakeDocker('os2')
+        const prev = process.env.SANDBOX_NETWORK
+        process.env.SANDBOX_NETWORK = 'etude-sandbox'
+        try {
+            await handleTerminal(openSocket() as any, docker, osInfo)
+        } finally {
+            if (prev === undefined) delete process.env.SANDBOX_NETWORK; else process.env.SANDBOX_NETWORK = prev
+        }
+        const opts = docker.createContainer.mock.calls[0][0]
+        expect(opts.Image).toBe('etude-openstack-client')
+        expect(opts.Labels).toEqual({ etude: 'sandbox', 'etude.os-session': 'etude-s-abcdef12' })
+        expect(opts.Env).toContain('OS_CLOUD=etude')
+        expect(opts.Env).toContain('LANG=C.UTF-8')
+        expect(opts.HostConfig.NetworkMode).toBe('etude-sandbox')
+        expect(opts.HostConfig).toMatchObject(sandboxLimits('default'))
+        expect(JSON.stringify(opts)).not.toContain('OSPASS')
+    })
+
+    it('발급 → 컨테이너 시작 → 자격 파일 주입 뒤에 connected 를 보낸다', async () => {
+        const { docker, container } = fakeDocker('os3')
+        const socket = openSocket()
+        const order: string[] = []
+        vi.mocked(createOsSession).mockImplementationOnce(async () => { order.push('create'); return { cloudsYaml: 'c', openrc: 'o' } })
+        container.start.mockImplementationOnce(async () => { order.push('start') })
+        vi.mocked(installOsCredentials).mockImplementationOnce(async () => { order.push('install') })
+        socket.send.mockImplementation((m: string) => order.push(`send:${JSON.parse(m).type}`))
+
+        await handleTerminal(socket as any, docker, osInfo)
+
+        expect(createOsSession).toHaveBeenCalledWith('etude-s-abcdef12')
+        expect(installOsCredentials).toHaveBeenCalledWith(container, { cloudsYaml: 'c', openrc: 'o' })
+        expect(order).toEqual(['create', 'start', 'install', 'send:connected'])
+    })
+
+    it('소켓이 닫히면 세션 이름과 컨테이너로 종료 정리를 부른다 (중지 → delete → 삭제는 endOsSession 이 한다)', async () => {
+        const { docker, container } = fakeDocker('os4')
+        const socket = openSocket()
+        await handleTerminal(socket as any, docker, osInfo)
+
+        socket.emit('close')
+        await flush()
+
+        expect(endOsSession).toHaveBeenCalledWith('etude-s-abcdef12', container)
+    })
+
+    it('발급 응답 전에 소켓이 닫히면, 늦게 끝난 발급 뒤에 컨테이너를 만들지 않거나 만든 컨테이너까지 정리한다', async () => {
+        const { docker, container } = fakeDocker('os5')
+        const socket = openSocket()
+        let release!: () => void
+        const gate = new Promise<void>((r) => { release = r })
+        vi.mocked(createOsSession).mockImplementationOnce(async () => { await gate; return { cloudsYaml: 'c', openrc: 'o' } })
+
+        const run = handleTerminal(socket as any, docker, osInfo)
+        await flush()
+        socket.emit('close')
+        release()
+        await run
+
+        expect(socket.send).not.toHaveBeenCalled()
+        expect(docker.createContainer).not.toHaveBeenCalled()
+        // 닫힐 때 한 번, 늦게 끝난 발급 뒤에 다시 (닫힐 때의 delete 가 발급과 엇갈렸을 수 있다). delete 는 여러 번 불러도 안전하다
+        const calls = vi.mocked(endOsSession).mock.calls
+        expect(calls.length).toBeGreaterThanOrEqual(2)
+        expect(calls.every((c) => c[0] === 'etude-s-abcdef12' && c[1] === null)).toBe(true)
+        void container
+    })
+
+    for (const step of ['createContainer', 'start', 'install'] as const) {
+        it(`준비 중 ${step} 가 실패하면 연결하지 않고, 만든 컨테이너까지 넘겨 종료 정리를 부른다`, async () => {
+            const { docker, container } = fakeDocker(`os-${step}`)
+            const socket = openSocket()
+            if (step === 'createContainer') docker.createContainer.mockRejectedValueOnce(new Error('create failed'))
+            if (step === 'start') container.start.mockRejectedValueOnce(new Error('start failed'))
+            if (step === 'install') vi.mocked(installOsCredentials).mockRejectedValueOnce(new Error('write failed'))
+
+            await handleTerminal(socket as any, docker, osInfo)
+
+            expect(socket.send).not.toHaveBeenCalled()
+            expect(socket.close).toHaveBeenCalled()
+            expect(endOsSession).toHaveBeenCalledWith('etude-s-abcdef12', step === 'createContainer' ? null : container)
+        })
+    }
 })

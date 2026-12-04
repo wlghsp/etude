@@ -1,0 +1,16 @@
+# OpenStack 실습 학습자 이미지 (샌드박스 openstack). 명세: docs/specs/spec_openstack_lab.md 4절
+# openstack CLI 2026.2 는 파이썬 3.10(우분투 22.04, etude-linux)을 지원하지 않아 우분투 24.04(파이썬 3.12)에 기본 도구를 더한다.
+# 버전은 제어부와 같은 upper-constraints.txt 로 고정한다. 사설 CA 가 필요한 빌드 환경만 --secret id=pipca,src=<CA 파일> 을 준다.
+FROM ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    python3-venv vim less procps iproute2 iputils-ping netcat-openbsd curl jq bash-completion ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY upper-constraints.txt /opt/etude-os/upper-constraints.txt
+RUN --mount=type=secret,id=pipca sh -c 'set -e; if [ -f /run/secrets/pipca ]; then export PIP_CERT=/run/secrets/pipca; fi; \
+    python3 -m venv /opt/osc; \
+    /opt/osc/bin/pip install --no-cache-dir --prefer-binary -c /opt/etude-os/upper-constraints.txt python-openstackclient; \
+    ln -s /opt/osc/bin/openstack /usr/local/bin/openstack; \
+    openstack complete > /usr/share/bash-completion/completions/openstack 2>/dev/null' \
+    && echo '. /usr/share/bash-completion/bash_completion' >> /root/.bashrc
+WORKDIR /root
+CMD ["/bin/bash"]

@@ -187,6 +187,8 @@ services:
     <<: *os
     container_name: etude-os-nova-compute
     command: ["etude-os-run", "nova", "nova-compute"]
+    volumes:
+      - etude-os-nova-state:/var/lib/nova   # 노드 UUID(compute_id). 없으면 다시 만든 compute 가 기동을 거부한다
     depends_on:
       <<: *after-register
       etude-os-mq: {condition: service_healthy}
@@ -214,6 +216,7 @@ volumes:
   etude-os-db-data:
   etude-os-glance-images:
   etude-os-keystone-keys:
+  etude-os-nova-state:
 
 networks:
   # 서비스끼리만 쓰는 내부망. 인터넷·학습자 컨테이너와 닿지 않는다.

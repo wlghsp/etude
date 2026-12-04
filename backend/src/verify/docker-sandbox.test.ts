@@ -8,9 +8,16 @@ vi.mock('../services/vcluster-pool.js', () => ({
     createVcluster: vi.fn(async () => ({ id: 'pool-aaaa1111', kubeconfigPath: '/tmp/pool-aaaa1111-kubeconfig.yaml' })),
     releaseVcluster: vi.fn(async () => {}),
 }))
+vi.mock('../services/openstack-session.js', () => ({
+    newOsSessionName: vi.fn(() => 'etude-v-abcdef12'),
+    createOsSession: vi.fn(async () => ({ cloudsYaml: 'c', openrc: 'o' })),
+    installOsCredentials: vi.fn(async () => {}),
+    endOsSession: vi.fn(async () => {}),
+}))
 vi.mock('node:fs/promises', async (orig) => ({ ...(await orig<typeof import('node:fs/promises')>()), readFile: vi.fn(async () => 'VCLUSTER-ADMIN-KUBECONFIG') }))
 
-import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE, NET_LAB_PROFILE, k8sIsolatedProfile } from './docker-sandbox.js'
+import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE, NET_LAB_PROFILE, OPENSTACK_PROFILE, k8sIsolatedProfile } from './docker-sandbox.js'
+import { createOsSession, installOsCredentials, endOsSession } from '../services/openstack-session.js'
 import { createVcluster, releaseVcluster } from '../services/vcluster-pool.js'
 import { sandboxLimits } from '../services/sandbox-limits.js'
 import { createSessionAccess, destroySessionAccess } from '../services/k8s-session.js'
@@ -362,5 +369,49 @@ describe('dockerSandboxFactory', () => {
             expect(releaseVcluster).toHaveBeenCalled()
             expect(container.remove).toHaveBeenCalled()
         })
+    })
+})
+
+// 명세: docs/specs/spec_openstack_lab.md 5절, 수용 조건 8
+describe('openstack 프로필', () => {
+    beforeEach(() => vi.clearAllMocks())
+    const ok = [{ Running: false, ExitCode: 0 }]
+
+    it('검증 세션(etude-v-)을 먼저 받고, OS_CLOUD=etude 로 만든 컨테이너에 자격 파일을 넣는다', async () => {
+        const { docker, container } = fakeDocker(ok)
+        await dockerSandboxFactory(docker, { image: 'etude-openstack-client', binds: null }, OPENSTACK_PROFILE)()
+        expect(createOsSession).toHaveBeenCalledWith('etude-v-abcdef12')
+        const opts = docker.createContainer.mock.calls[0][0]
+        expect(opts.Env).toContain('OS_CLOUD=etude')
+        expect(opts.Labels).toEqual({ etude: 'verify' })
+        expect(installOsCredentials).toHaveBeenCalledWith(container, { cloudsYaml: 'c', openrc: 'o' })
+    })
+
+    it('끝나면 세션 이름과 컨테이너로 종료 정리를 부른다 (중지 → delete → 삭제)', async () => {
+        const { docker, container } = fakeDocker(ok)
+        const sandbox = await dockerSandboxFactory(docker, { image: 'x', binds: null }, OPENSTACK_PROFILE)()
+        await sandbox.dispose()
+        expect(endOsSession).toHaveBeenCalledWith('etude-v-abcdef12', container)
+    })
+
+    it('발급이 실패하면 컨테이너를 만들지 않고 부분 생성을 정리한 뒤 실패한다', async () => {
+        const { docker } = fakeDocker(ok)
+        vi.mocked(createOsSession).mockRejectedValueOnce(new Error('timeout'))
+        await expect(dockerSandboxFactory(docker, { image: 'x', binds: null }, OPENSTACK_PROFILE)()).rejects.toThrow()
+        expect(docker.createContainer).not.toHaveBeenCalled()
+        expect(endOsSession).toHaveBeenCalledWith('etude-v-abcdef12', null)
+    })
+
+    it('컨테이너 생성이나 자격 주입이 실패해도 세션을 정리한다', async () => {
+        const a = fakeDocker(ok)
+        a.docker.createContainer.mockRejectedValueOnce(new Error('no image'))
+        await expect(dockerSandboxFactory(a.docker, { image: 'x', binds: null }, OPENSTACK_PROFILE)()).rejects.toThrow()
+        expect(endOsSession).toHaveBeenCalledWith('etude-v-abcdef12', null)
+
+        vi.clearAllMocks()
+        const b = fakeDocker(ok)
+        vi.mocked(installOsCredentials).mockRejectedValueOnce(new Error('write failed'))
+        await expect(dockerSandboxFactory(b.docker, { image: 'x', binds: null }, OPENSTACK_PROFILE)()).rejects.toThrow()
+        expect(endOsSession).toHaveBeenCalledWith('etude-v-abcdef12', b.container)
     })
 })

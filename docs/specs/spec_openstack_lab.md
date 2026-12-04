@@ -57,7 +57,7 @@ PoC 에서 겪은 함정 (구현에서 그대로 쓴다):
 | 기동 순서 | ① db·mq healthy → ② `etude-os-db-sync`(DB·DB 계정 생성, 각 서비스 `db sync`, Fernet·credential 키, Keystone bootstrap, cell0·cell1) 완료 → ③ API 서비스들(healthcheck: 각자 `/` 버전 문서 200) → ④ `etude-os-register`(서비스 사용자·역할·카탈로그, `discover_hosts`, 공용 플레이버·이미지·외부망) 완료. compose `depends_on` 의 `service_healthy`·`service_completed_successfully` 로 정의한다 | DB 작업은 API 전에, 등록은 API 뒤에만 된다. ②④ 모두 이미 있으면 건너뛰어 여러 번 돌려도 같은 결과다 |
 | API 실행 | gunicorn 1워커 4스레드 | PoC 기준 |
 | 메모리 상한 | 서비스마다 `mem_limit`: 기본 256MB, db·neutron·nova-conductor 384MB(대기 중 200MB 이상), admin 768MB(세션 도구 파이썬 프로세스가 동시에 여러 개 돈다). 상한 합계 약 3.6GB, 실사용은 대기 1.6~1.7GB | 한 서비스 폭주가 서버 전체에 번지지 않게. 조각 1 부하 점검에서 admin 256MB 는 10명 동시 발급 때 OOM 으로 죽어 올렸다 |
-| 데이터 | 볼륨 `etude-os-db-data`, `etude-os-glance-images`, `etude-os-keystone-keys` | 재배포해도 유지. 모두 지우고 다시 올리면 깨끗한 상태로 돌아간다 |
+| 데이터 | 볼륨 `etude-os-db-data`, `etude-os-glance-images`, `etude-os-keystone-keys`, `etude-os-nova-state`(compute 노드 UUID) | 재배포해도 유지. 모두 지우고 다시 올리면 깨끗한 상태로 돌아간다. Nova 드라이버는 `fake.FakeDriverWithoutFakeNodes`: 기본 `FakeDriver` 는 노드 UUID 를 프로세스마다 새로 만들어 compute 를 다시 만들거나 재시작하면 `No local node identity` 로 기동을 거부한다(조각 2에서 발견). 이 드라이버는 `/var/lib/nova/compute_id` 에 한 번 쓴 UUID 를 계속 쓴다 |
 | 공용 자원 | 플레이버 `m1.tiny`(1/512MB/1GB), `m1.small`(1/1024MB/2GB), 공개 이미지 `cirros`(작은 raw 파일), 외부망 `public`(flat, `198.18.0.0/22`, DHCP 없음) | 학습자 권한으로는 플레이버·공개 이미지·외부망을 만들 수 없으므로 미리 둔다. 외부망은 /22(약 1,000개)로 학습자당 최대 4개(라우터 게이트웨이 2 + 플로팅 IP 2)를 넉넉히 담는다 |
 | 비밀 | `deploy/.env.openstack`(커밋하지 않음, `.gitignore` 에 명시): 관리자·서비스·DB·RabbitMQ 비밀번호(모두 무작위 32자). DB root·RabbitMQ 비밀번호는 볼륨을 처음 만들 때만 적용되므로 바꾸려면 볼륨을 지우고 다시 올린다. compose 가 os-* 서비스에만 넣는다. backend·학습자 컨테이너는 받지 않는다. RabbitMQ 기본 `guest` 계정은 쓰지 않는다 | |
 
@@ -119,7 +119,7 @@ k8s 세션 권한([spec_k8s_session_permissions.md](spec_k8s_session_permissions
 ### 4. 샌드박스 `openstack` (backend)
 
 - DB: `sandbox` 행 `('openstack', 'etude-openstack-client', NULL, FALSE, 'OpenStack CLI 실습 …')` 을 마이그레이션으로 넣는다(`NOT EXISTS`).
-- 학습자 이미지 `etude-openstack-client`: `etude-linux` 기반 + `python-openstackclient`(같은 `upper-constraints.txt`) + `jq`. `deploy/openstack/Dockerfile.client`.
+- 학습자 이미지 `etude-openstack-client`: `ubuntu:24.04` + 기본 도구(vim·less·curl·jq·iproute2·ping·nc·bash-completion) + 가상환경 `/opt/osc` 의 `python-openstackclient`(같은 `upper-constraints.txt`), `openstack` 자동완성. `deploy/openstack/Dockerfile.client`. `etude-linux`(우분투 22.04, 파이썬 3.10)는 2026.2 클라이언트가 지원하지 않아 쓰지 않는다(약 480MB).
 - `openstack-session.ts` 한 곳에 발급(`createOsSession`), 정리(`destroyOsSession`), 목록, 고아 정리, 자격 파일 만들기를 둔다. 앱과 검증 러너가 같은 함수를 쓴다(k8s 와 같음). `clouds.yaml` 과 `/root/openrc` 는 같은 함수가 `create` 결과 하나에서 만든다.
 - 터미널 핸들러 `handleOpenstackTerminal`(`terminal.ts`):
   1. 이름을 정하고 **정리 작업을 먼저 등록**한다(`ctx.track`): 컨테이너가 있으면 중지 → `delete` → 컨테이너 삭제. `delete` 가 실패해도 컨테이너는 지운다(남은 프로젝트는 아래 주기 정리가 회수).
@@ -142,6 +142,8 @@ k8s 세션 권한([spec_k8s_session_permissions.md](spec_k8s_session_permissions
 ## 위험과 대응
 
 - **위협 모델.** [k8s 세션 권한 명세](spec_k8s_session_permissions.md)와 같다. 사용자는 사내 구성원이고 현실적인 위험은 실수와 호기심이다.
+- **발급 시간 초과 뒤 프로젝트가 잠시 남을 수 있다.** 30초가 지나도 관리 도구의 `create` 는 계속 돈다. 이어지는 종료 정리의 `delete` 가 그보다 먼저 끝나면 그 뒤 만들어진 프로젝트는 주기 정리(10분, 유예 1분)가 회수한다. 비밀번호는 학습자에게 전달되지 않았으므로 노출은 없다(조각 2 리뷰 권고 2, 수용).
+- **DB 볼륨과 `etude-os-nova-state` 는 한 쌍이다.** 한쪽만 지우면 compute 노드 UUID 가 DB 와 어긋나 compute 가 뜨지 않는다. 초기화는 `openstack-dev-up.sh --reset` 처럼 둘을 함께 지운다(운영 가이드에 적는다, 조각 3).
 - **공유 제어부라 한 명이 느리게 만들 수 있다.** 반복문으로 API 를 두드리면 다른 학습자 응답이 늦어진다. 쿼터가 만들 수 있는 양을, gunicorn 스레드 수가 동시 처리량을 막는다. 속도 제한은 두지 않는다(위협 모델 밖). 서비스별 `mem_limit` 로 서버 전체에는 번지지 않게 한다.
 - **권한.** 학습자는 자기 프로젝트의 `member` 다. `openstack` 학습자 컨테이너는 비특권이고 새 capability 가 없다(`linux` 와 같은 수준). 새 공격면은 OpenStack API(파이썬 웹 서비스)이고 커널 공격면은 늘지 않는다.
 - **비밀의 범위.** 관리자·서비스·DB·MQ 비밀번호는 os-* 컨테이너 안에만 있다. 단, 같은 서버의 Privileged 샌드박스(docker, docker-persistent, linux-systemd)를 탈출하면 호스트의 다른 컨테이너 환경을 읽을 수 있다는 기존 위험([Privileged 격리 명세](spec_privileged_sandbox_isolation.md))은 이 비밀에도 해당한다. 새 위험이 아니라 기존 위험이 다루는 대상이 늘어난 것이다.
@@ -158,6 +160,8 @@ k8s 세션 권한([spec_k8s_session_permissions.md](spec_k8s_session_permissions
 - 실패 시: `COMPOSE_PROFILES` 에서 `openstack` 을 빼고 os-* 를 `stop`. 세트는 위 ① 로 닫는다.
 
 ## 구현 순서 (조각)
+
+**조각 2 결과 (2026-12-04, 클라우드 x86)** `검증됨`: `backend/src/services/openstack-session.ts`(발급·정리·목록·주기 정리·자격 파일), `terminal.ts` 의 `handleOpenstackTerminal`, `verify` 의 `openstack` 프로필, 마이그레이션 `2026-12-04_a_sandbox_openstack.sql`, `Dockerfile.client`. 단위 테스트(수용 조건 5·7) 포함 전체 643개 통과. 실제 제어부·DB·도커로 앱 경로(연결 3~5초, 학습자 권한 서버 ACTIVE, openrc, 권한 600, 관리자·서비스 비밀 없음, 관리 API 403, 종료 뒤 컨테이너·프로젝트 없음), 주기 정리(1분 유예 뒤 고아 정리), 검증 러너(정답 통과·무행동 실패)를 확인했다(조건 8·9). 확인 스크립트: `/mnt/project-files/openstack-lab/slice2_live_check.ts`. 수용 점검에 "compute 재생성 뒤 up"(1-2)을 더했다.
 
 **조각 1 결과 (2026-12-04, 클라우드 x86)** `검증됨`: `deploy/openstack/test/accept.sh` 40개 통과(초기화 재실행, 학습자 시나리오, 포트 노출, 메모리 1692MiB(기동 18분 뒤), 프로젝트 격리·정리, 이름 검사, admin 15회 인증 실패 뒤 발급). 건너뜀 2개: 미러가 없어 5000 확인 생략, 가짜 드라이버가 빨라 BUILD 중 삭제는 ACTIVE 에서 삭제로 대신했다. 10명 동시(세션 발급 → 망·서버 2대 → 정리) 모두 성공, 피크 메모리 약 1.7GB. 독립 리뷰 1회(`/mnt/project-files/openstack-lab/review_slice1_r1.md`) 지적을 반영했다. 발견한 함정: Neutron 은 관리자가 `project_id` 로 보안그룹을 걸러 조회하면 그 프로젝트의 `default` 그룹을 다시 만든다(전체를 받아 걸러야 한다), 보호된 이미지는 보호를 풀어야 지워진다, 켜지지 않은 확장(trunk) 목록은 404 다. 조각 3 메모: 운영 compose 의 `include` 는 미러 `depends_on` 을 덮어쓸 수 있게 경로 목록으로 넣는다.
 

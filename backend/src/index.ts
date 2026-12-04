@@ -6,6 +6,7 @@ import { cleanupOrphanQuestNamespaces } from './plugins/k8s-namespace.js'
 import { assertPortFree } from './services/port-guard.js'
 import { startAttachmentPurge } from './services/feedback-attachments.js'
 import { scheduleXpFill } from './services/xp-backfill.js'
+import { startOsSweep } from './services/openstack-session.js'
 
 const PORT = 3001
 const HOST = '0.0.0.0'
@@ -25,7 +26,9 @@ await cleanupOrphanVclusters()
 
 const fastify = await buildApp({ logger: true })
 
+let stopOsSweep: () => void = () => {}
 fastify.addHook('onClose', async () => {
+    stopOsSweep()
     await stopPool() // 뒤에서 도는 pool 채우기를 멈추고 만드는 중인 것을 잠깐 기다린다
     await cleanupRunningContainers()
     await cleanupOrphanVclusters() // pool + 배정 중이던 vcluster 모두 정리
@@ -43,3 +46,5 @@ await fastify.listen({ port: PORT, host: HOST })
 void scheduleXpFill().catch((err) => console.error('[xp] 빈 XP 저장값 채우기 예약 실패:', err))
 void fillPool().catch((err) => console.error('[vcluster] pool 채우기 실패. 요청 시 생성으로 대체됩니다:', err))
 startAttachmentPurge(fastify.log)
+// OpenStack 실습 세션 중 컨테이너가 없는 것을 기동 때 한 번, 그 뒤 10분마다 지운다. OpenStack 이 꺼져 있으면 경고만 남긴다 (docs/specs/spec_openstack_lab.md 4절)
+stopOsSweep = startOsSweep()
