@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""2단계 초기화 (API 기동 뒤): 서비스 사용자·역할·카탈로그, 공용 플레이버·이미지·외부망, compute 호스트 찾기.
+
+이미 있으면 건너뛰거나 같은 값으로 맞춘다(카탈로그 주소, 서비스 비밀번호). 여러 번 돌려도 같은 결과다.
+명세: docs/specs/spec_openstack_lab.md 1·2절
+"""
+import io
+import os
+import subprocess
+import sys
+import time
+
+import openstack
+
+E = os.environ
+PUBLIC_HOST = E['OS_PUBLIC_HOST']
+SERVICES = [
+    # 이름, 종류, 내부 주소, 공개 포트 환경 변수(없으면 공개 끝점도 내부 주소), 경로
+    ('keystone', 'identity', 'http://etude-os-keystone:5000', 'OS_PORT_KEYSTONE', '/v3'),
+    ('glance', 'image', 'http://etude-os-glance:9292', 'OS_PORT_GLANCE', ''),
+    ('placement', 'placement', 'http://etude-os-placement:8778', None, ''),
+    ('nova', 'compute', 'http://etude-os-nova-api:8774', 'OS_PORT_NOVA', '/v2.1'),
+    ('neutron', 'network', 'http://etude-os-neutron:9696', 'OS_PORT_NEUTRON', ''),
+]
+SERVICE_USERS = ['glance', 'placement', 'nova', 'neutron']
+FLAVORS = [('m1.tiny', 1, 512, 1), ('m1.small', 1, 1024, 2)]
+EXT_NET, EXT_SUBNET, EXT_CIDR, EXT_GW = 'public', 'public-sub', '198.18.0.0/22', '198.18.0.1'
+
+
+def log(msg):
+    print('etude-os-register: ' + msg, flush=True)
+
+
+def connect():
+    for _ in range(30):
+        try:
+            conn = openstack.connect(
+                auth_url='http://etude-os-keystone:5000/v3', username='admin', password=E['OS_ADMIN_PASSWORD'],
+                project_name='admin', user_domain_name='Default', project_domain_name='Default',
+                region_name='RegionOne', interface='internal', identity_api_version='3')
+            conn.authorize()
+            return conn
+        except Exception as e:  # Keystone 이 막 뜬 직후
+            last = e
+            time.sleep(2)
+    raise SystemExit('Keystone 에 연결하지 못했습니다: %s' % last)
+
+
+def ensure_identity(conn):
+    project = conn.identity.find_project('service', domain_id='default') or \
+        conn.identity.create_project(name='service', domain_id='default', description='OpenStack 서비스 계정')
+    roles = {}
+    for r in ('admin', 'service'):
+        roles[r] = conn.identity.find_role(r) or conn.identity.create_role(name=r)
+    for name in SERVICE_USERS:
+        user = conn.identity.find_user(name, domain_id='default')
+        if user:
+            conn.identity.update_user(user, password=E['OS_SERVICE_PASSWORD'])
+        else:
+            user = conn.identity.create_user(name=name, password=E['OS_SERVICE_PASSWORD'], domain_id='default')
+        for role in roles.values():
+            conn.identity.assign_project_role_to_user(project, user, role)
+
+
+def ensure_catalog(conn):
+    for name, stype, internal, port_var, path in SERVICES:
+        svc = next((s for s in conn.identity.services() if s.type == stype), None) or \
+            conn.identity.create_service(name=name, type=stype)
+        public = 'http://%s:%s%s' % (PUBLIC_HOST, E[port_var], path) if port_var else internal + path
+        want = {'public': public, 'internal': internal + path, 'admin': internal + path}
+        have = [ep for ep in conn.identity.endpoints(service_id=svc.id) if ep.region_id == 'RegionOne']
+        for iface, url in want.items():
+            eps = [ep for ep in have if ep.interface == iface]
+            if not eps:
+                conn.identity.create_endpoint(service_id=svc.id, interface=iface, url=url, region_id='RegionOne')
+                continue
+            if eps[0].url != url:
+                conn.identity.update_endpoint(eps[0], url=url)
+            for dup in eps[1:]:
+                conn.identity.delete_endpoint(dup)
+
+
+def ensure_shared(conn):
+    for name, vcpus, ram, disk in FLAVORS:
+        if not conn.compute.find_flavor(name):
+            conn.compute.create_flavor(name=name, id=name, vcpus=vcpus, ram=ram, disk=disk, is_public=True)
+    if not conn.image.find_image('cirros'):
+        # 내용은 실제 OS 가 아니다(가짜 드라이버라 부팅하지 않는다). raw 로 선언해야 Glance 형식 검사를 통과한다.
+        img = conn.image.create_image(name='cirros', disk_format='raw', container_format='bare',
+                                      visibility='public', data=io.BytesIO(b'\0' * 1048576))
+        conn.image.wait_for_status(img, status='active', wait=60)
+    net = conn.network.find_network(EXT_NET)
+    if not net:
+        net = conn.network.create_network(name=EXT_NET, is_router_external=True, provider_network_type='flat',
+                                          provider_physical_network='public')
+    if not conn.network.find_subnet(EXT_SUBNET):
+        conn.network.create_subnet(name=EXT_SUBNET, network_id=net.id, ip_version=4, cidr=EXT_CIDR,
+                                   gateway_ip=EXT_GW, is_dhcp_enabled=False)
+
+
+def main():
+    conn = connect()
+    ensure_identity(conn)
+    ensure_catalog(conn)
+    log('카탈로그 확인')
+    # 처음 만든 카탈로그는 이미 받은 토큰에 없다. 새로 접속해 받는다.
+    conn = connect()
+    ensure_shared(conn)
+    log('공용 플레이버·이미지·외부망 확인')
+    # compute 가 아직 없으면 아무것도 하지 않는다. 뒤에 붙는 compute 는 scheduler 의 주기 찾기(30초)가 셀에 넣는다.
+    subprocess.run(['etude-os-run', 'nova', 'nova-manage', 'cell_v2', 'discover_hosts'], check=True)
+    log('완료')
+
+
+if __name__ == '__main__':
+    sys.exit(main())

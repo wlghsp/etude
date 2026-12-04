@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""학습자 세션 발급·정리 (backend 가 `docker exec etude-os-admin` 으로 부른다).
+
+  etude-os-session create <이름>   프로젝트·사용자·역할·쿼터를 만들고 {"cloud": {...}} 를 표준출력 한 줄로 낸다
+  etude-os-session delete <이름>   그 프로젝트의 자원·쿼터·사용자·프로젝트를 지운다 (여러 번, 동시에 불러도 안전)
+  etude-os-session list            앱 세션(etude-session 태그) 프로젝트: [{"name", "created"}] 한 줄
+
+비밀번호는 인자로 받지 않고 여기서 만든다. 결과는 표준출력 JSON 한 줄뿐이고, 진단은 표준오류로 낸다.
+이름: 앱 세션 etude-s-<hex 8>, 검증 러너 etude-v-<hex 8>. 명세: docs/specs/spec_openstack_lab.md 3절
+"""
+import json
+import logging
+import os
+import re
+import secrets
+import string
+import sys
+import time
+
+import openstack
+from openstack import exceptions
+
+logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
+E = os.environ
+NAME = re.compile(r'^etude-[sv]-[a-f0-9]{8}$')
+TAGS = {'s': 'etude-session', 'v': 'etude-verify'}
+TIME_TAG = 'etude-t-'
+SERVER_WAIT = 60
+COMPUTE_QUOTA = dict(instances=5, cores=5, ram=2560, key_pairs=5, server_groups=2, server_group_members=5)
+NETWORK_QUOTA = dict(networks=3, subnets=3, routers=2, ports=20, floating_ips=2, security_groups=5,
+                     security_group_rules=30)
+
+
+def err(msg):
+    print('etude-os-session: ' + msg, file=sys.stderr, flush=True)
+
+
+def admin():
+    conn = openstack.connect(
+        auth_url='http://etude-os-keystone:5000/v3', username='admin', password=E['OS_ADMIN_PASSWORD'],
+        project_name='admin', user_domain_name='Default', project_domain_name='Default',
+        region_name='RegionOne', interface='internal', identity_api_version='3')
+    conn.authorize()
+    return conn
+
+
+def gone(fn, *args, **kw):
+    """지운다. 이미 없으면(404) 성공으로 본다. 다른 정리와 겹쳐도 안전하게."""
+    try:
+        fn(*args, **kw)
+    except exceptions.NotFoundException:
+        pass
+
+
+def lst(fn, **kw):
+    """목록. 켜지지 않은 확장(예: trunk)은 404 를 내므로 빈 목록으로 본다."""
+    try:
+        return list(fn(**kw))
+    except exceptions.NotFoundException:
+        return []
+
+
+def project_sgs(conn, pid):
+    """프로젝트의 보안그룹. project_id 로 걸러 조회하면 Neutron 이 default 그룹을 다시 만들므로 전체를 받아 여기서 거른다."""
+    return [g for g in conn.network.security_groups() if g.project_id == pid]
+
+
+def create(conn, name):
+    tag = TAGS[name[6]]
+    if conn.identity.find_project(name, domain_id='default') or conn.identity.find_user(name, domain_id='default'):
+        # 이미 있는 세션을 지우지 않도록, 정리하지 않고 실패만 한다
+        raise FileExistsError(name)
+    project = conn.identity.create_project(name=name, domain_id='default', tags=[tag, TIME_TAG + str(int(time.time()))],
+                                           description='Etude 실습 세션')
+    password = ''.join(secrets.choice(string.ascii_letters + string.digits) for _ in range(24))
+    user = conn.identity.create_user(name=name, password=password, domain_id='default', default_project_id=project.id)
+    conn.identity.assign_project_role_to_user(project, user, conn.identity.find_role('member', ignore_missing=False))
+    conn.set_compute_quotas(project.id, **COMPUTE_QUOTA)
+    conn.set_network_quotas(project.id, **NETWORK_QUOTA)
+    cloud = {
+        'auth': {'auth_url': 'http://%s:%s/v3' % (E['OS_PUBLIC_HOST'], E['OS_PORT_KEYSTONE']),
+                 'username': name, 'password': password, 'project_name': name,
+                 'user_domain_name': 'Default', 'project_domain_name': 'Default'},
+        'region_name': 'RegionOne', 'interface': 'public', 'identity_api_version': 3,
+    }
+    print(json.dumps({'cloud': cloud}, ensure_ascii=False), flush=True)
+
+
+def counts(conn, pid, uid):
+    n = {
+        'servers': len(list(conn.compute.servers(all_projects=True, project_id=pid))),
+        'ports': len(list(conn.network.ports(project_id=pid))),
+        'networks': len(list(conn.network.networks(project_id=pid))),
+        'routers': len(list(conn.network.routers(project_id=pid))),
+        'floating_ips': len(list(conn.network.ips(project_id=pid))),
+        'images': len([i for i in conn.image.images() if i.owner == pid]),
+        'server_groups': len([g for g in conn.compute.server_groups(all_projects=True) if g.project_id == pid]),
+        'security_groups': len(project_sgs(conn, pid)),
+        'rbac_policies': len(lst(conn.network.rbac_policies, project_id=pid)),
+        'subnet_pools': len(lst(conn.network.subnet_pools, project_id=pid)),
+        'address_scopes': len(lst(conn.network.address_scopes, project_id=pid)),
+        'address_groups': len(lst(conn.network.address_groups, project_id=pid)),
+        'trunks': len(lst(conn.network.trunks, project_id=pid)),
+    }
+    return {k: v for k, v in n.items() if v}
+
+
+def delete(conn, name):
+    project = conn.identity.find_project(name, domain_id='default')
+    user = conn.identity.find_user(name, domain_id='default')
+    if user:
+        # 1. 토큰을 끊어 정리 중에 새 자원이 생기지 않게 한다
+        gone(conn.identity.update_user, user, is_enabled=False)
+    if project:
+        pid = project.id
+        # 2. 서버
+        for s in conn.compute.servers(all_projects=True, project_id=pid):
+            gone(conn.compute.delete_server, s)
+        deadline = time.time() + SERVER_WAIT
+        while list(conn.compute.servers(all_projects=True, project_id=pid)):
+            if time.time() > deadline:
+                err('%s: 서버가 %d초 안에 지워지지 않았습니다' % (name, SERVER_WAIT))
+                return 2
+            time.sleep(2)
+        for g in [g for g in conn.compute.server_groups(all_projects=True) if g.project_id == pid]:
+            gone(conn.compute.delete_server_group, g)
+        # 3. 네트워크 자원 (학습자가 만들 수 있는 것 전부)
+        for t in lst(conn.network.trunks, project_id=pid):
+            gone(conn.network.delete_trunk, t)
+        for rp in lst(conn.network.rbac_policies, project_id=pid):
+            gone(conn.network.delete_rbac_policy, rp)
+        for ip in conn.network.ips(project_id=pid):
+            gone(conn.network.delete_ip, ip)
+        for r in conn.network.routers(project_id=pid):
+            if r.external_gateway_info:
+                gone(conn.network.update_router, r, external_gateway_info={})
+            for p in conn.network.ports(device_id=r.id, device_owner='network:router_interface'):
+                for fip in p.fixed_ips:
+                    gone(conn.network.remove_interface_from_router, r, subnet_id=fip['subnet_id'])
+            gone(conn.network.delete_router, r)
+        for p in conn.network.ports(project_id=pid):
+            gone(conn.network.delete_port, p)
+        for s in conn.network.subnets(project_id=pid):
+            gone(conn.network.delete_subnet, s)
+        for n in conn.network.networks(project_id=pid):
+            gone(conn.network.delete_network, n)
+        for sp in lst(conn.network.subnet_pools, project_id=pid):
+            gone(conn.network.delete_subnet_pool, sp)
+        for a in lst(conn.network.address_scopes, project_id=pid):
+            gone(conn.network.delete_address_scope, a)
+        for g in lst(conn.network.address_groups, project_id=pid):
+            gone(conn.network.delete_address_group, g)
+        for sg in project_sgs(conn, pid):
+            gone(conn.network.delete_security_group, sg)
+        for img in [i for i in conn.image.images() if i.owner == pid]:
+            if img.is_protected:  # 보호된 이미지는 관리자도 못 지운다. 먼저 푼다.
+                gone(conn.image.update_image, img, is_protected=False)
+            gone(conn.image.delete_image, img)
+    if user:
+        for kp in conn.compute.keypairs(user_id=user.id):
+            gone(conn.compute.delete_keypair, kp, user_id=user.id)
+    if project:
+        # 4. 남은 것이 있으면 사용자·프로젝트를 지우지 않는다(다음 정리가 다시 찾을 수 있게)
+        left = counts(conn, project.id, user.id if user else None)
+        if left:
+            err('%s: 정리 뒤에도 남은 자원 %s' % (name, left))
+            return 2
+        # 5. 쿼터 → 사용자 → 프로젝트
+        gone(conn.delete_compute_quotas, project.id)
+        gone(conn.delete_network_quotas, project.id)
+    if user:
+        gone(conn.identity.delete_user, user)
+    if project:
+        gone(conn.identity.delete_project, project)
+    return 0
+
+
+def list_sessions(conn):
+    out = []
+    for p in conn.identity.projects(tags=TAGS['s']):
+        t = [x for x in (p.tags or []) if x.startswith(TIME_TAG)]
+        created = int(t[0][len(TIME_TAG):]) if t and t[0][len(TIME_TAG):].isdigit() else None
+        out.append({'name': p.name, 'created': created})
+    print(json.dumps(out), flush=True)
+
+
+def main():
+    args = sys.argv[1:]
+    if args == ['list']:
+        list_sessions(admin())
+        return 0
+    if len(args) != 2 or args[0] not in ('create', 'delete'):
+        err('사용법: etude-os-session create|delete <이름> | list')
+        return 64
+    action, name = args
+    if not NAME.fullmatch(name):
+        err('이름 형식이 틀렸습니다: %r' % name)
+        return 64
+    try:
+        conn = admin()
+        if action == 'delete':
+            return delete(conn, name)
+    except Exception as e:
+        err('%s: %s 실패: %s: %s' % (name, action, type(e).__name__, e))
+        return 1
+    try:
+        create(conn, name)
+        return 0
+    except FileExistsError:
+        err('%s: 이미 있는 이름이라 만들지 않았습니다' % name)
+        return 1
+    except Exception as e:
+        err('%s: 발급 실패, 지금까지 만든 것을 지웁니다: %s' % (name, e))
+        try:
+            delete(conn, name)
+        except Exception as e2:
+            err('%s: 정리도 실패: %s' % (name, e2))
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

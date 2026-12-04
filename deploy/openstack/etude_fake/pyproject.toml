@@ -1,0 +1,10 @@
+[project]
+name = "etude-fake"
+version = "0.1"
+description = "ML2 mechanism driver for the Etude OpenStack lab: binds every port, no data plane"
+
+[project.entry-points."neutron.ml2.mechanism_drivers"]
+etude_fake = "etude_fake:EtudeFakeMechanismDriver"
+
+[tool.setuptools]
+py-modules = ["etude_fake"]

@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""설정 템플릿을 채워 쓰고 명령을 실행한다: etude-os-run <서비스|all> [명령 ...]
+
+템플릿(/opt/etude-os/etc)의 ${OS_...} 를 환경 변수로 채운다. 비밀번호가 비었거나 형식이 틀리면 실패한다
+(.env.openstack 없이 올리면 빈 비밀번호로 뜨지 않게). 명세: docs/specs/spec_openstack_lab.md
+"""
+import os
+import re
+import shutil
+import string
+import sys
+
+SRC = '/opt/etude-os/etc'
+PASTE = '/usr/local/etc'
+FILES = {
+    'keystone': [('keystone.conf', '/etc/keystone/keystone.conf')],
+    'glance': [('glance-api.conf', '/etc/glance/glance-api.conf'), ('glance-policy.yaml', '/etc/glance/policy.yaml'),
+               (PASTE + '/glance/glance-api-paste.ini', '/etc/glance/glance-api-paste.ini')],
+    'placement': [('placement.conf', '/etc/placement/placement.conf')],
+    'nova': [('nova.conf', '/etc/nova/nova.conf'), (PASTE + '/nova/api-paste.ini', '/etc/nova/api-paste.ini')],
+    'neutron': [('neutron.conf', '/etc/neutron/neutron.conf'), ('ml2_conf.ini', '/etc/neutron/plugins/ml2/ml2_conf.ini'),
+                (PASTE + '/neutron/api-paste.ini', '/etc/neutron/api-paste.ini')],
+}
+SECRETS = ['OS_ADMIN_PASSWORD', 'OS_SERVICE_PASSWORD', 'OS_DB_PASSWORD', 'OS_MQ_PASSWORD']
+DIRS = ['/var/lib/nova/tmp', '/var/lib/neutron/tmp', '/var/lib/glance/images', '/var/lib/glance/staging', '/var/lib/glance/tasks']
+
+
+def main():
+    if len(sys.argv) < 2 or (sys.argv[1] != 'all' and sys.argv[1] not in FILES):
+        sys.exit('사용법: etude-os-run <%s|all> [명령 ...]' % '|'.join(FILES))
+    bad = [k for k in SECRETS if not re.fullmatch(r'[A-Za-z0-9]{16,}', os.environ.get(k, ''))]
+    if bad:
+        sys.exit('비밀번호가 없거나 형식이 틀립니다(영문·숫자 16자 이상): %s. deploy/.env.openstack 을 확인하세요.' % ', '.join(bad))
+    env = dict(os.environ)
+    for svc in (FILES if sys.argv[1] == 'all' else [sys.argv[1]]):
+        for src, dst in FILES[svc]:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if src.startswith('/'):
+                shutil.copyfile(src, dst)
+                continue
+            with open(os.path.join(SRC, src)) as f:
+                text = string.Template(f.read()).substitute(env)
+            with open(dst, 'w') as f:
+                f.write(text)
+            os.chmod(dst, 0o600)
+    for d in DIRS:
+        os.makedirs(d, exist_ok=True)
+    if len(sys.argv) > 2:
+        os.execvp(sys.argv[2], sys.argv[2:])
+
+
+main()
