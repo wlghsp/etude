@@ -8,7 +8,7 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 #   xfs_info 로 파일시스템 크기와 로그 위치 읽기.
 
 D = "/srv/disk"
-PREP = f"rm -rf {D} /tmp/*.txt /tmp/*.dump /var/tmp/.lab_answer; mkdir -p {D}"
+PREP = f"rm -rf {D} /tmp/*.txt /tmp/*.dump /var/tmp/.lab_answer /var/tmp/.orig; mkdir -p {D}"
 
 def first_line(f, n=1):
     return f'[ -s /var/tmp/.lab_answer ] && [ "$(grep . {f} | sed -n {n}p | tr -d " \\t")" = "$(sed -n {n}p /var/tmp/.lab_answer)" ]'
@@ -37,12 +37,13 @@ BEGIN{ srand(); last=209715166; s1=2048; z1=1048576; s2=s1+z1; z2=2048*(20480+in
   printf "label: gpt\nlabel-id: 6E1A2C5B-1F0B-4C77-9D52-0A3B8E1C4F21\ndevice: /dev/vdb\nunit: sectors\nfirst-lba: 2048\nlast-lba: %d\nsector-size: 512\n\n", last > f;
   printf "/dev/vdb1 : start=%12d, size=%12d, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=0D5E2B11-7A43-4D2B-9B0C-5F1E7E2A9C01\n", s1, z1 > f;
   printf "/dev/vdb2 : start=%12d, size=%12d, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=8B3F1C20-2D6E-4E8A-A1F4-77C9D0B3E512\n", s2, z2 > f;
+  close(f); while((getline l < f) > 0) if(l ~ /^(\/dev\/vdb|last-lba)/) print l > "/var/tmp/.orig";
   e=s2+z2; s3=(e%2048==0)? e : (int(e/2048)+1)*2048; z3=last-s3+1;
   print s3 "\n" z3 "\n" (int(z3/2048)*2048) > "/var/tmp/.lab_answer" }' '''
 
 # 4: xfs_info
 XFS = PREP + "; awk '" + r'''
-BEGIN{ srand(); g=50+int(rand()*400); bs=4096; blocks=g*262144; ag=4+int(rand()*4)*4; ext=(rand()<0.5);
+BEGIN{ srand(); g=50+int(rand()*400); bs=(rand()<0.5)? 1024 : 4096; blocks=g*1073741824/bs; ag=4+int(rand()*4)*4; ext=(rand()<0.5);
   f="/srv/disk/xfs_info.txt";
   printf "meta-data=/dev/mapper/vgdata-lv_data isize=512    agcount=%d, agsize=%d blks\n         =                       sectsz=512   attr=2, projid32bit=1\n         =                       crc=1        finobt=1, sparse=1, rmapbt=0\n         =                       reflink=1    bigtime=1 inobtcount=1\n", ag, blocks/ag > f;
   printf "data     =                       bsize=%d   blocks=%d, imaxpct=25\n         =                       sunit=0      swidth=0 blks\nnaming   =version 2              bsize=4096   ascii-ci=0, ftype=1\n", bs, blocks > f;
@@ -68,7 +69,7 @@ b.nt('섹터 수로 파티션 크기 계산하기',
 
 # 2
 b.nt('정렬이 안 된 파티션 찾기',
-     f'`{D}/fdisk-l.txt` 의 파티션 중 하나가 1MiB(2048 섹터) 경계에서 시작하지 않아, SSD·RAID 에서 쓰기 한 번이 두 블록에 걸쳐 느려질 수 있습니다. 그 파티션의 장치 이름을 `/tmp/misaligned.txt` 에 쓰세요.',
+     f'`{D}/fdisk-l.txt` 의 파티션 중 하나가 1MiB(2048 섹터) 경계에서 시작하지 않아, SSD·RAID 에서 쓰기 한 번이 두 블록에 걸쳐 느려질 수 있습니다. 그 파티션의 장치 경로(`/dev/vdbN` 꼴)를 `/tmp/misaligned.txt` 에 쓰세요.',
      'Start 칸의 섹터 번호를 2048 로 나눈 나머지를 보세요.',
      f"awk '$1 ~ /^\\/dev\\/vdb[0-9]/ && $2 % 2048 != 0 {{print $1}}' {D}/fdisk-l.txt > /tmp/misaligned.txt\ncat /tmp/misaligned.txt\n\n# 옛 도구는 63 섹터(실린더 경계)나 34 섹터(GPT 바로 뒤)에서 시작하곤 했다. 요즘 fdisk·parted 는 기본으로 2048 섹터에 맞춘다. 정렬은 파티션을 다시 만들어야 고쳐진다",
      S2,
@@ -79,9 +80,9 @@ b.nt('정렬이 안 된 파티션 찾기',
 b.nt('sfdisk 스크립트에 파티션 더하기',
      f'`sfdisk -d /dev/vdb` 로 뜬 파티션 표가 `{D}/vdb.dump` 에 있습니다. 이 파일에 `/dev/vdb3` 줄을 더해, vdb2 뒤의 남은 공간을 모두 쓰는 Linux 파티션(type=0FC63DAF-8483-4772-8E79-3D69D8477DE4)을 만드세요. 시작은 2048 섹터 경계에 맞추고, start 와 size 를 섹터 수로 적습니다(uuid 는 적지 않아도 됩니다). 나중에 `sfdisk /dev/vdb < vdb.dump` 로 넣을 파일입니다.',
      'vdb2 가 끝난 다음 섹터는 start+size 입니다. 그 값 이상인 2048 의 배수에서 시작하고, last-lba 까지 씁니다. 크기는 끝-시작+1 입니다.',
-     f"grep -E 'last-lba|vdb2' {D}/vdb.dump\ne=$(awk -F'[=,]' '/^\\/dev\\/vdb2/ {{print $2+$4}}' {D}/vdb.dump)\nlast=$(awk '/^last-lba/ {{print $2}}' {D}/vdb.dump)\ns=$(( (e + 2047) / 2048 * 2048 ))\necho \"/dev/vdb3 : start=$s, size=$((last - s + 1)), type=0FC63DAF-8483-4772-8E79-3D69D8477DE4\" >> {D}/vdb.dump\ncat {D}/vdb.dump\n\n# 실제로는 sfdisk --append /dev/vdb 에 ', +' 를 주면 남은 공간을 알아서 잡는다. 덤프 파일은 같은 디스크 배치를 여러 서버에 넣거나 백업해 둘 때 쓴다",
+     f"grep -E 'last-lba|vdb2' {D}/vdb.dump\ne=$(awk -F'[=,]' '/^\\/dev\\/vdb2/ {{print $2+$4}}' {D}/vdb.dump)\nlast=$(awk '/^last-lba/ {{print $2}}' {D}/vdb.dump)\ns=$(( (e + 2047) / 2048 * 2048 ))\necho \"/dev/vdb3 : start=$s, size=$((last - s + 1)), type=0FC63DAF-8483-4772-8E79-3D69D8477DE4\" >> {D}/vdb.dump\ncat {D}/vdb.dump\n\n# 실제로는 echo ', +' | sfdisk --append /dev/vdb 처럼 하면 남은 공간을 알아서 잡는다. 덤프 파일은 같은 디스크 배치를 여러 서버에 넣거나 백업해 둘 때 쓴다",
      DUMP,
-     [chk('기존 파티션 줄은 그대로다', f'[ "$(grep -c "^/dev/vdb[12] : start=" {D}/vdb.dump)" = 2 ] && grep -q "uuid=8B3F1C20-2D6E-4E8A-A1F4-77C9D0B3E512" {D}/vdb.dump'),
+     [chk('기존 파티션 줄과 last-lba 는 그대로다', f'[ -s /var/tmp/.orig ] && [ "$(grep -E "^(/dev/vdb[12][[:space:]]|last-lba)" {D}/vdb.dump)" = "$(cat /var/tmp/.orig)" ]'),
       chk('새 파티션 줄이 하나 있고 형식이 맞다', f'[ "$(grep -c "^/dev/vdb3[[:space:]]*:" {D}/vdb.dump)" = 1 ] && grep "^/dev/vdb3" {D}/vdb.dump | grep -Eiq "type=[[:space:]]*0FC63DAF-8483-4772-8E79-3D69D8477DE4"'),
       chk('시작이 vdb2 뒤 첫 2048 경계다', f'[ -s /var/tmp/.lab_answer ] && [ "$(grep "^/dev/vdb3" {D}/vdb.dump | sed -n "s/.*start=[[:space:]]*\\([0-9]*\\).*/\\1/p")" = "$(sed -n 1p /var/tmp/.lab_answer)" ]'),
       chk('남은 공간을 모두 쓴다', f'z=$(grep "^/dev/vdb3" {D}/vdb.dump | sed -n "s/.*size=[[:space:]]*\\([0-9]*\\).*/\\1/p"); [ -s /var/tmp/.lab_answer ] && {{ [ "$z" = "$(sed -n 2p /var/tmp/.lab_answer)" ] || [ "$z" = "$(sed -n 3p /var/tmp/.lab_answer)" ]; }}')])
@@ -107,7 +108,7 @@ b.fill('파티션 표를 스크립트로 뜨기',
        '덤프(dump)의 첫 글자입니다.',
        'sfdisk {0} /dev/vdb > vdb.dump',
        ['-d', '-l', '-V', '-n'], [0],
-       '`sfdisk -d` 는 파티션 표를 스크립트 형식으로 내보내고, `sfdisk /dev/sdX < vdb.dump` 로 그대로 넣을 수 있습니다. `-l` 은 사람이 읽는 목록, `-V` 는 검사, `-n` 은 실제로 쓰지 않고 해 보기입니다.')
+       '`sfdisk -d` 는 파티션 표를 스크립트 형식으로 내보내고, `sfdisk /dev/vdb < vdb.dump` 로 그대로 넣을 수 있습니다. `-l` 은 사람이 읽는 목록, `-V` 는 검사, `-n` 은 실제로 쓰지 않고 해 보기입니다.')
 
 if __name__ == '__main__':
     preview(b)
