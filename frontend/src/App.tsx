@@ -16,6 +16,7 @@ import type { Quest } from './types'
 import { fetchQuests, fetchQuestSets, fetchResume, completeSet, startSet, type CompletionXp } from './api/quest'
 import { learnLineAtStart, learnLineMap } from './useCase'
 import { fetchMe, fetchPasswordStatus, keepPasswordNudge, token } from './api/auth'
+import { useSessionKeepAlive } from './useSessionKeepAlive'
 import { Login } from './pages/Login'
 import { ChangePasswordModal } from './components/ChangePasswordModal'
 import { PasswordNudge } from './components/PasswordNudge'
@@ -251,6 +252,9 @@ function App() {
       .catch(() => {})
       .finally(() => setAuthChecked(true))
   }, [])
+
+  // 로그인 유지: 쓰는 동안 연장, 만료되면 로그인 화면으로 (docs/specs/spec_session_expiry.md)
+  useSessionKeepAlive(!!user, () => { token.clear(); setUser(null) })
   
   const useCase = useCaseOf && useCaseOf.setId === selectedSetId ? useCaseOf.text : null
   const useCaseClosed = useCaseClosedFor !== null && useCaseClosedFor === selectedSetId

@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from "fastify";
 import { authMiddleware } from "../plugins/auth-guard.js";
-import { login } from "../services/auth.js";
+import { login, refreshToken } from "../services/auth.js";
 import { changeOwnPassword, getPasswordStatus, keepPasswordNudge } from "../services/user.js";
 
 export const authRoutes: FastifyPluginAsync = async (app) => {
@@ -11,6 +11,10 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
         } catch (e: any) {
             return reply.code(401).send({ error: e.message })
         }
+    })
+
+    app.post('/auth/refresh', { preHandler: authMiddleware }, async (request: any) => {
+        return { token: refreshToken(request.user) }
     })
 
     app.get('/me', { preHandler: authMiddleware }, async (request: any) => {

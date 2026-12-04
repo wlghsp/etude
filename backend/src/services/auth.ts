@@ -4,13 +4,25 @@ import { db } from '../db.js'
 
 
 const JWT_SECRET = process.env.JWT_SECRET ?? 'dev-secret'
-const JWT_EXPIRES = '24h'
+// 로그인 유지: 안 쓰면 2시간, 최대 12시간 (docs/specs/spec_session_expiry.md)
+const IDLE_SEC = 2 * 60 * 60
+const MAX_SEC = 12 * 60 * 60
 
 export interface JwtPayload {
     userId: number
     name: string
     email: string
     role: string
+    loginAt?: number // 로그인 시각(초). 연장해도 유지한다. 없는 옛 토큰은 iat 를 쓴다
+    iat?: number
+    exp?: number
+}
+
+function issue(user: { userId: number; name: string; email: string; role: string }, loginAt: number) {
+    const now = Math.floor(Date.now() / 1000)
+    const exp = Math.min(now + IDLE_SEC, loginAt + MAX_SEC)
+    const payload: JwtPayload = { userId: user.userId, name: user.name, email: user.email, role: user.role, loginAt, iat: now, exp }
+    return jwt.sign(payload, JWT_SECRET)
 }
 
 export async function login(email: string, password: string) {
@@ -29,7 +41,7 @@ export async function login(email: string, password: string) {
     await db.query('INSERT INTO login_event (user_id) VALUES (?)', [user.id])
         .catch((err) => console.error('[auth] 로그인 기록 실패', err))
 
-    const token = jwt.sign({ userId: user.id, name: user.name, email: user.email, role: user.role} satisfies JwtPayload, JWT_SECRET, { expiresIn: JWT_EXPIRES })
+    const token = issue({ userId: user.id, name: user.name, email: user.email, role: user.role }, Math.floor(Date.now() / 1000))
 
     return {
         token,
@@ -38,5 +50,13 @@ export async function login(email: string, password: string) {
 }
 
 export function verifyToken(token: string): JwtPayload {
-    return jwt.verify(token, JWT_SECRET) as JwtPayload
+    const p = jwt.verify(token, JWT_SECRET) as JwtPayload
+    const loginAt = p.loginAt ?? p.iat ?? 0
+    if (Math.floor(Date.now() / 1000) >= loginAt + MAX_SEC) throw new Error('로그인 최대 유지 시간이 지났습니다.')
+    return p
+}
+
+// 사용 중인 사람의 토큰을 2시간 더 연장한다. 로그인 시각은 그대로라서 12시간을 넘지 못한다.
+export function refreshToken(p: JwtPayload): string {
+    return issue(p, p.loginAt ?? p.iat ?? 0)
 }
