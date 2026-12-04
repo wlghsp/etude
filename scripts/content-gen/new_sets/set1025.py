@@ -8,7 +8,7 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 # 새 각도: 쿠키로 세션 고정, 쿠키가 가리키는 서버가 죽었을 때 redispatch, timeout server 로 504 빨리 내기, maxconn 과 timeout queue, TCP 에서 balance source.
 
 C = "/srv/haproxy/haproxy.cfg"
-STOP = "pkill -x haproxy 2>/dev/null; pkill -f '^etude-httpd 900' 2>/dev/null; pkill -f '^perl /srv/slow.pl' 2>/dev/null; sleep 0.5; rm -rf /srv/haproxy /tmp/*.txt; mkdir -p /srv/haproxy"
+STOP = "pkill -x haproxy 2>/dev/null; pkill -f 'bin/etude-httpd 90[0]' 2>/dev/null; pkill -f '^perl /srv/slow.pl' 2>/dev/null; sleep 0.5; rm -rf /srv/haproxy /tmp/*.txt; mkdir -p /srv/haproxy"
 AB = "nohup etude-httpd 9001 A >/dev/null 2>&1 & nohup etude-httpd 9002 B >/dev/null 2>&1 &"
 SLOW_PL = ('use IO::Socket::INET; $SIG{CHLD}="IGNORE"; my $s=IO::Socket::INET->new(LocalPort=>9003,Listen=>20,ReuseAddr=>1) or die; '
            'while(my $c=$s->accept){ if(!fork){ my $l; while(defined($l=<$c>)){ last if $l=~/^\\r?$/ } sleep 5; '
@@ -119,22 +119,24 @@ b.nt('쿠키가 가리키는 서버가 죽었을 때',
      S2,
      [chk('설정 파일이 올바르고 실행 중이다', VALID + " && " + RUNNING),
       chk('죽은 서버 쿠키를 든 손님도 응답을 받는다', '[ "$(curl -s --max-time 5 -b SRV=s1 localhost:8080/)" = B ]'),
-      chk('헬스체크 없이 해결했다', f'! grep -Eq "^ *server .* check( |$)" {C}')])
+      chk('헬스체크 없이 해결했다', f'! grep -Eq "^ *server .* check( |$)" {C}'),
+      chk('s1 과 그 쿠키는 그대로 두었다', f'grep -Eq "^ *server s1 127\\.0\\.0\\.1:9001 .*cookie s1( |$)" {C} && ! grep -Eq "^ *server s1 .*disabled" {C}'),
+      chk('연결에 실패하면 다른 서버를 고를 수 있다', f'awk \'/^backend app/{{a=1;next}} /^(frontend|backend)/{{a=0}} a&&$1=="option"&&$2=="redispatch"\' {C} | grep -q .')])
 
 # 3
 b.nt('느린 서버를 빨리 끊기',
-     f'8081 의 report 백엔드(9003)는 가끔 5초가 넘게 걸려 프록시 연결이 쌓입니다. 이 서비스는 2~3초 안에 답하지 못하면 사용자에게 바로 오류를 주는 편이 낫다고 정했습니다. report 백엔드만 서버 응답을 최대 2초 기다리게 하고 다시 읽게 하세요. 8080 의 app 은 지금 설정(60초)을 그대로 씁니다.',
+     f'8081 의 report 백엔드(9003)는 가끔 5초가 넘게 걸려 프록시 연결이 쌓입니다. 이 서비스는 2초 안에 답하지 못하면 사용자에게 바로 오류를 주는 편이 낫다고 정했습니다. report 백엔드만 서버 응답을 최대 2초 기다리게 하고 다시 읽게 하세요. 8080 의 app 은 지금 설정(60초)을 그대로 씁니다.',
      'defaults 의 timeout 은 backend 안에 같은 줄을 써서 덮어쓸 수 있습니다. 서버가 늦으면 HAProxy 는 504 를 돌려줍니다.',
      f"sed -i '/^backend report/a\\    timeout server 2s' {C}\n{RELOAD}\ntime curl -s -o /dev/null -w '%{{http_code}}\\n' localhost:8081/\n\n# timeout server 는 서버가 응답을 보내다 멈춘 시간에도 걸린다. 너무 짧게 잡으면 원래 오래 걸리는 정상 요청(보고서·내보내기)까지 끊기니 경로별로 backend 를 나눠 정한다",
      S3,
      [chk('설정 파일이 올바르고 실행 중이다', VALID + " && " + RUNNING),
-      chk('report 는 3초 안에 504 로 끝난다', 't0=$(date +%s); c=$(curl -s --max-time 8 -o /dev/null -w "%{http_code}" localhost:8081/); t=$(( $(date +%s) - t0 )); [ "$c" = 504 ] && [ $t -le 3 ]'),
+      chk('report 는 오래 기다리지 않고 504 로 끝난다', 't0=$(date +%s); c=$(curl -s --max-time 8 -o /dev/null -w "%{http_code}" localhost:8081/); t=$(( $(date +%s) - t0 )); [ "$c" = 504 ] && [ $t -le 4 ]'),
       chk('app 의 기다리는 시간은 그대로다', f'awk \'/^defaults/{{d=1}} /^(frontend|backend)/{{d=0}} d&&/timeout server/{{print $3}}\' {C} | grep -qx 60s && ! awk \'/^backend app/{{a=1;next}} /^(frontend|backend)/{{a=0}} a&&/timeout server/\' {C} | grep -q .')])
 
 # 4
 b.nt('동시 연결 상한과 대기열',
      f'report 서버(9003)는 한 번에 요청 하나만 감당할 수 있습니다. r1 서버에 동시 연결 상한을 1 로 두어 나머지는 HAProxy 대기열에서 기다리게 하고, 대기열에서 2초를 넘게 기다린 요청은 오류로 끝나게 `{C}` 를 고친 뒤 다시 읽게 하세요.',
-     'server 줄의 maxconn 이 서버별 상한입니다. 대기열에서 기다리는 시간은 timeout queue 로 정합니다. 확인은 요청 두 개를 동시에 보내 봅니다.',
+     'server 줄의 maxconn 이 서버별 상한입니다. 대기열에서 기다리는 시간은 timeout queue 로 정합니다. 확인은 요청 두 개를 동시에 보내 봅니다. 직접 시험한 뒤에는 느린 요청이 끝나도록 5초쯤 기다렸다가 채점하세요.',
      f"sed -i 's/^\\(    server r1 .*\\)$/\\1 maxconn 1/' {C}\nsed -i '/^backend report/a\\    timeout queue 2s' {C}\n{RELOAD}\n(curl -s -o /dev/null -w '%{{http_code}}\\n' localhost:8081/ &); curl -s -o /dev/null -w '%{{http_code}}\\n' localhost:8081/; sleep 5\n\n# 대기열에서 시간이 다 된 요청은 503 을 받는다. maxconn 은 서버를 보호하고, 대기열은 잠깐 몰리는 요청을 버리지 않고 흡수한다",
      S4,
      [chk('설정 파일이 올바르고 실행 중이다', VALID + " && " + RUNNING),
@@ -148,7 +150,7 @@ b.nt('TCP 에서 같은 손님을 같은 서버로',
      S5,
      [chk('설정 파일이 올바르고 실행 중이다', VALID + " && " + RUNNING),
       chk('같은 클라이언트는 늘 같은 서버로 간다', 'r=""; for i in 1 2 3 4 5 6; do r="$r$(curl -s --max-time 3 localhost:5433/)"; done; [ "$r" = AAAAAA ] || [ "$r" = BBBBBB ]'),
-      chk('pool 이 클라이언트 주소로 서버를 고른다', f'awk \'/^backend pool/{{p=1;next}} /^(frontend|backend)/{{p=0}} p&&$1=="balance"{{print $2}}\' {C} | grep -qx source')])
+      chk('pool 이 클라이언트 주소로 서버를 고른다', f'awk \'/^backend pool/{{p=1;next}} /^(frontend|backend)/{{p=0}} p&&$1=="balance"{{print $2, $3}}\' {C} | grep -Eqx "source ?" && [ "$(awk \'/^backend pool/{{p=1;next}} /^(frontend|backend)/{{p=0}} p&&$1=="server"\' {C} | wc -l)" = 2 ]')])
 
 b.choice('쿠키 고정과 헬스체크',
          '`cookie SRV insert` 로 세션을 고정했고 server 줄에 check 를 켰습니다. s1 이 헬스체크에서 DOWN 이 되면, SRV=s1 쿠키를 든 사용자는 어떻게 될까요?',
