@@ -94,6 +94,20 @@ export async function revealAnswer(setId: number, body: { questId: number; sessi
   return r.json()
 }
 
+// 힌트·풀이 글 받기 (docs/specs/spec_anti_cheat.md). 문제를 맞히기 전이면 서버가 이때 사용을 기록한다
+export async function fetchAid(setId: number, body: { questId: number; sessionId: string; kind: 'hint' | 'solution' }): Promise<string> {
+  const r = await fetch(`${BASE}/quest-sets/${setId}/aid`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}))
+    throw new Error(j.error ?? '불러오지 못했어요. 잠시 후 다시 해 보세요.')
+  }
+  return (await r.json()).text
+}
+
 // 시간 제한 세트(시험형)를 시작한다. 시작 시각은 서버가 기록하고, 제한이 없는 세트는 null 을 돌려준다.
 // 이어 풀 세션 (docs/specs/spec_resume_set.md). 없으면 sessionId 가 null 이다.
 export interface ResumePassed { questId: number; seconds: number; hintUsed: boolean; solutionUsed: boolean; attempts: number }

@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from "fastify"
+import { getCheatSignals } from '../services/cheat-signals.js'
 import { adminMiddleware } from "../plugins/auth-guard.js";
 import { createUser, getAllUsers, resetPassword } from "../services/user.js";
 import { FEEDBACK_STATUSES, getFeedbackList, setFeedbackStatus, type FeedbackStatus } from "../services/feedback.js";
@@ -89,6 +90,8 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     app.get('/admin/stats', { preHandler: adminMiddleware }, async () => getAdminStats())
     // 관리자에게만 사용자별 이용 현황을 보여 준다 (docs/specs/spec_admin_user_usage.md)
     app.get('/admin/stats/users', { preHandler: adminMiddleware }, async () => getUserUsage())
+    // 의심 신호: 서버 시각 기준 빠른 완료, 터미널 붙여넣기 (docs/specs/spec_anti_cheat.md 4절). 관리자만
+    app.get('/admin/stats/signals', { preHandler: adminMiddleware }, async () => getCheatSignals())
 
     app.patch<{ Params: { category: string } }>('/admin/categories/:category', { preHandler: adminMiddleware }, async (request, reply) => {
         const { is_public } = (request.body ?? {}) as { is_public?: unknown }

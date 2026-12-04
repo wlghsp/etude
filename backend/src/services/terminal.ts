@@ -1,4 +1,5 @@
 import Docker from 'dockerode'
+import { pasteRecorder } from './cheat-signals.js'
 import type { WebSocket } from 'ws'
 import { getSandboxConfig } from './sandbox.js'
 import { getSetupCmd } from './quest.js'
@@ -91,10 +92,11 @@ async function runSetupCmd(
     })
 }
 
-function attachResizeHandler(
+export function attachResizeHandler(
   socket: WebSocket,
   stream: NodeJS.ReadWriteStream,
-  resizeTarget: { resize: (opts: { h: number, w: number }) => Promise<void> }
+  resizeTarget: { resize: (opts: { h: number, w: number }) => Promise<void> },
+  onInput?: (input: string) => void, // 입력 관찰 (붙여넣기 기록). 실패해도 입력 전달을 막지 않는다
 ) {
   stream.on('data', (chunk: Buffer) => socket.send(chunk))
   socket.on('message', (msg: Buffer) => {
@@ -106,6 +108,7 @@ function attachResizeHandler(
         return 
       } catch { /* JSON 파싱 실패 시 일반 입력으로 처리 */}
     }
+    try { onInput?.(str) } catch { /* 관찰 실패는 무시 */ }
     stream.write(msg)
   })
 
@@ -189,7 +192,7 @@ export async function handleTerminal(
         registerSession(prepared.containerId, { userId, questSetId, sandboxType })
         registeredId = prepared.containerId
         socket.send(JSON.stringify({ type: 'connected', containerId: prepared.containerId }))
-        attachResizeHandler(socket, prepared.stream, prepared.resizeTarget)
+        attachResizeHandler(socket, prepared.stream, prepared.resizeTarget, pasteRecorder({ userId, questId, questSetId })) // 붙여넣기 신호 (docs/specs/spec_anti_cheat.md 4절)
     } catch (err) {
         console.error('terminal error:', err)
         await ctx.cleanup().catch(() => {})

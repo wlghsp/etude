@@ -66,3 +66,20 @@ describe('getChoiceQuest', () => {
         expect(await getChoiceQuest(404)).toBeNull()
     })
 })
+
+describe('문제 목록의 힌트·풀이', () => {
+    beforeEach(() => vi.clearAllMocks())
+
+    it('힌트·풀이 글은 보내지 않고 있는지만 알린다 (docs/specs/spec_anti_cheat.md 1절)', async () => {
+        vi.mocked(db.query).mockResolvedValueOnce([[
+            { id: 2, title: 't', description: 'd', hint: 'h', solution: 's', setup_cmd: null, kind: 'terminal', choices: null },
+            { id: 3, title: 't', description: 'd', hint: ' ', solution: null, setup_cmd: null, kind: 'choice', choices: '["가"]' },
+        ]] as any)
+
+        const quests = await getQuests(3)
+
+        expect(quests[0]).toMatchObject({ has_hint: true, has_solution: true })
+        expect(quests[1]).toMatchObject({ has_hint: false, has_solution: false })
+        for (const q of quests) { expect(q).not.toHaveProperty('hint'); expect(q).not.toHaveProperty('solution') }
+    })
+})

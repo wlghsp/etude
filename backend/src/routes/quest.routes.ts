@@ -6,6 +6,7 @@ import { recordSetCompletion } from "../services/set-completion.js";
 import { checkRun, startRun, type RunCheck } from "../services/set-run.js";
 import { findResumableRun } from "../services/set-resume.js";
 import { failedAttempts, isTimedSet, sessionCompleted } from "../services/answer-reveal.js";
+import { aidFlags, getAidQuest, passedInSession, recordAid } from "../services/quest-aid.js";
 import { docker } from '../plugins/docker.js'
 import { authMiddleware } from "../plugins/auth-guard.js";
 
@@ -23,9 +24,9 @@ export const questRoutes: FastifyPluginAsync = async (app) => {
         const allowed = await canAccessQuestSet(req.user.userId, req.user.role, questSetId)
         if (!allowed) return reply.code(403).send({ error: '이 세트에 접근할 권한이 없습니다.'})
         const quests = await getQuests(questSetId)
-        // 시험형 세트는 풀이와 처음 나오는 명령 안내를 보내지 않는다 (화면이 시험형인지 알기 전에도 풀이가 새지 않게)
+        // 힌트·풀이 글은 어느 세트도 보내지 않는다 (getQuests). 시험형 세트는 힌트·풀이가 없다고 알리고 처음 나오는 명령 안내도 보내지 않는다
         // timed: 화면이 시작 응답을 받기 전에도 시험형임을 알게 해 정답 보기·풀이 권유를 숨긴다
-        return (await isTimedSet(questSetId)) ? quests.map((q) => ({ ...q, solution: null, first_seen: [], timed: true })) : quests
+        return (await isTimedSet(questSetId)) ? quests.map((q) => ({ ...q, has_hint: false, has_solution: false, first_seen: [], timed: true })) : quests
     })
 
     // 세트 이어 풀기 (docs/specs/spec_resume_set.md): 이 사람이 이어 풀 수 있는 세션과 푼 문제. 정답·해설은 담지 않는다.
@@ -54,7 +55,7 @@ export const questRoutes: FastifyPluginAsync = async (app) => {
     app.post<{ Params: { id: string }, Body: { questId?: number; sessionId?: string; choiceIndex?: number; answer?: number[]; elapsedSec?: number; hintUsed?: boolean } }>(
         '/quest-sets/:id/answer', { preHandler: authMiddleware }, async (req: any, reply) => {
         const questSetId = Number(req.params.id)
-        const { questId, sessionId, choiceIndex, answer, elapsedSec, hintUsed } = req.body ?? {}
+        const { questId, sessionId, choiceIndex, answer, elapsedSec } = req.body ?? {}
         if (!Number.isInteger(questSetId) || !Number.isInteger(questId) || typeof sessionId !== 'string' || sessionId.length === 0 || sessionId.length > 36) {
             return reply.code(400).send({ error: '요청이 올바르지 않습니다.' })
         }
@@ -74,7 +75,9 @@ export const questRoutes: FastifyPluginAsync = async (app) => {
         const { passed, results } = judged
 
         try {
-            await recordAttempt(req.user.userId, questId as number, questSetId, sessionId, passed, elapsedSec, hintUsed, false)
+            // 힌트 사용은 화면 값(hintUsed)이 아니라 서버 기록으로 정한다 (docs/specs/spec_anti_cheat.md). 본문 값은 옛 화면 호환으로 받기만 한다
+            const aids = await aidFlags(req.user.userId, questId as number, sessionId)
+            await recordAttempt(req.user.userId, questId as number, questSetId, sessionId, passed, elapsedSec, aids.hintUsed, false)
         } catch (e) { console.error('[answer] recordAttempt error:', e) }
 
         // 정답일 때만 해설을 준다. 순서·빈칸은 오답에도 자리별 결과를 준다 (어디가 틀렸는지 알려 주기 위해)
@@ -102,7 +105,30 @@ export const questRoutes: FastifyPluginAsync = async (app) => {
         if ((await failedAttempts(req.user.userId, questId as number, sessionId)) < 2) {
             return reply.code(403).send({ error: '두 번 이상 시도한 뒤에 정답을 볼 수 있어요.' })
         }
+        await recordAid(req.user.userId, questId as number, questSetId, sessionId, 'hint') // 정답을 보고 맞히면 힌트를 쓴 것 (서버가 기록)
         return { answer: quest.answerSpec, explanation: quest.explanation }
+    })
+
+    // 힌트·풀이 글 받기 (docs/specs/spec_anti_cheat.md 1절). 통과 전이면 서버가 사용을 기록한다. 이미 통과한 문제(맞힌 뒤 모범 풀이)는 기록하지 않는다.
+    app.post<{ Params: { id: string }, Body: { questId?: number; sessionId?: string; kind?: string } }>(
+        '/quest-sets/:id/aid', { preHandler: authMiddleware }, async (req: any, reply) => {
+        const questSetId = Number(req.params.id)
+        const { questId, sessionId, kind } = req.body ?? {}
+        if (!Number.isInteger(questSetId) || !Number.isInteger(questId) || typeof sessionId !== 'string' || sessionId.length === 0 || sessionId.length > 36
+            || (kind !== 'hint' && kind !== 'solution')) {
+            return reply.code(400).send({ error: '요청이 올바르지 않습니다.' })
+        }
+        if (!(await canAccessQuestSet(req.user.userId, req.user.role, questSetId))) return reply.code(403).send({ error: '이 세트에 접근할 권한이 없습니다.' })
+        const run = await checkRun(req.user.userId, questSetId, sessionId)
+        if (!run.ok) return reply.code(403).send(runRejection(run))
+        if (await isTimedSet(questSetId)) return reply.code(403).send({ error: '시험형 세트에서는 힌트와 풀이를 볼 수 없어요.' })
+        const quest = await getAidQuest(questId as number)
+        const text = kind === 'hint' ? quest?.hint : quest?.kind === 'terminal' ? quest.solution : null
+        if (!quest || quest.questSetId !== questSetId || !text?.trim()) return reply.code(404).send({ error: '볼 수 있는 힌트나 풀이가 없어요.' })
+        if (!(await passedInSession(req.user.userId, questId as number, sessionId))) {
+            await recordAid(req.user.userId, questId as number, questSetId, sessionId, kind)
+        }
+        return { text }
     })
 
     // 세트 완료 기록. 이 세션에서 세트의 모든 퀘스트를 통과했는지 서버가 quest_attempt 로 직접 확인한 뒤에만 저장한다.
@@ -124,14 +150,13 @@ export const questRoutes: FastifyPluginAsync = async (app) => {
     // 본인 세션의 컨테이너만, 그 세션의 세트에 속한 퀘스트만 채점한다.
     // questSetId는 body가 아니라 서버가 조회한 값(세션·DB)을 쓴다.
     app.post('/grade', { preHandler: authMiddleware }, async (req: any, reply) => {
-        const { containerId, questId, sessionId, elapsedSec, hintUsed, solutionUsed }
+        // hintUsed·solutionUsed 는 옛 화면이 보내지만 쓰지 않는다 (서버 기록 quest_aid 를 쓴다)
+        const { containerId, questId, sessionId, elapsedSec }
             = req.body as {
                 containerId: string
                 questId: number
                 sessionId: string
                 elapsedSec?: number
-                hintUsed?: boolean
-                solutionUsed?: boolean
             }
 
         const session = getSession(containerId)
@@ -151,7 +176,8 @@ export const questRoutes: FastifyPluginAsync = async (app) => {
         const { passed, checks } = await gradeQuest(containerId, questId, docker)
 
         try {
-            await recordAttempt(req.user.userId, questId, session.questSetId, sessionId, passed, elapsedSec, hintUsed, solutionUsed)
+            const aids = await aidFlags(req.user.userId, questId, sessionId) // 힌트·풀이 사용은 서버 기록으로 (docs/specs/spec_anti_cheat.md)
+            await recordAttempt(req.user.userId, questId, session.questSetId, sessionId, passed, elapsedSec, aids.hintUsed, aids.solutionUsed)
         } catch (e) { console.error('[grade] recordAttempt error:', e) }
 
         return checks ? { passed, checks } : { passed }

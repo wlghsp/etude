@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Quest } from '../types'
-import { gradeQuest, answerChoice, revealAnswer, GradeRequestError } from '../api/quest'
+import { gradeQuest, answerChoice, revealAnswer, fetchAid, GradeRequestError } from '../api/quest'
 import { solutionSteps } from '../solutionSteps'
 import { useQuestTimer, formatClock, formatDuration } from './useQuestTimer'
 import { useCountdown } from './useCountdown'
@@ -149,23 +149,45 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     const failKey = `etude.failed.${sessionId}.${quest.id}`
     const [failedAttempts, setFailedAttemptsState] = useState(() => { try { return Number(sessionStorage.getItem(failKey) ?? 0) || 0 } catch { return 0 } })
     const setFailedAttempts = (f: (n: number) => number) => setFailedAttemptsState((n) => { const v = f(n); try { sessionStorage.setItem(failKey, String(v)) } catch { /* 이번 화면에서만 센다 */ } return v })
-    const [hintUsed, setHintUsed] = useState(() => { try { return sessionStorage.getItem(`etude.revealed.${sessionId}.${quest.id}`) !== null } catch { return false } })
+    // 힌트·풀이 글은 누를 때 서버에서 받는다 (서버가 그때 사용을 기록한다, docs/specs/spec_anti_cheat.md). 받은 글은 이 세션·문제로 기억한다
+    const aidKey = (kind: 'hint' | 'solution') => `etude.aid.${sessionId}.${quest.id}.${kind}`
+    const [aidText, setAidText] = useState<{ hint?: string; solution?: string }>(() => {
+        const read = (kind: 'hint' | 'solution') => { try { return sessionStorage.getItem(aidKey(kind)) ?? undefined } catch { return undefined } }
+        return { hint: read('hint'), solution: read('solution') }
+    })
+    const [aidError, setAidError] = useState<string | null>(null)
+    const loadAid = async (kind: 'hint' | 'solution') => {
+        if (aidText[kind] !== undefined) return
+        setAidError(null)
+        if (setId === null) { setAidError('불러오지 못했어요. 잠시 후 다시 해 보세요.'); return }
+        try {
+            const text = await fetchAid(setId, { questId: quest.id, sessionId, kind })
+            try { sessionStorage.setItem(aidKey(kind), text) } catch { /* 다시 열면 한 번 더 받는다 */ }
+            if (alive.current) setAidText((prev) => ({ ...prev, [kind]: text }))
+        } catch (err) {
+            if (alive.current) setAidError(err instanceof Error ? err.message : '불러오지 못했어요. 잠시 후 다시 해 보세요.')
+        }
+    }
+    const [hintUsed, setHintUsed] = useState(() => aidText.hint !== undefined || (() => { try { return sessionStorage.getItem(`etude.revealed.${sessionId}.${quest.id}`) !== null } catch { return false } })())
     // 풀이를 본 사실은 이 세션·문제로 브라우저에 기억한다 (문제를 떠났다 와도 풀이 사용으로 기록)
     const solutionKey = `etude.solutionUsed.${sessionId}.${quest.id}`
     const [solutionUsed, setSolutionUsed] = useState(() => { try { return sessionStorage.getItem(solutionKey) === '1' } catch { return false } })
     // 문제 / 힌트 / 풀이를 탭으로 나눈다. 힌트·풀이는 탭을 여는 순간 사용으로 기록한다 (풀이는 처음 열 때 한 번 확인).
     const [tab, setTab] = useState<'task' | 'hint' | 'solution'>('task')
     const [solutionConfirmOpen, setSolutionConfirmOpen] = useState(false)
-    const hasHint = Boolean(quest.hint?.trim())
+    const hasHint = quest.has_hint === true
+    const hasSolution = quest.has_solution === true
 
     const openTab = (next: 'task' | 'hint' | 'solution') => {
-        if (next === 'hint' && hasHint) { setHintUsed(true); if (tab !== 'hint') playHint() }
+        if (next === 'hint' && hasHint) { setHintUsed(true); void loadAid('hint'); if (tab !== 'hint') playHint() }
         if (next === 'solution' && !solutionUsed) { setSolutionConfirmOpen(true); return }
+        if (next === 'solution') void loadAid('solution') // 이미 본 풀이를 받지 못했으면 다시 받는다 (받은 글이 있으면 바로 끝)
         setTab(next)
     }
     const confirmSolution = () => {
         setSolutionUsed(true)
-        try { sessionStorage.setItem(solutionKey, '1') } catch { /* 기억하지 못해도 이번 채점에는 반영된다 */ }
+        void loadAid('solution')
+        try { sessionStorage.setItem(solutionKey, '1') } catch { /* 화면 표시만 잊는다 (기록은 서버가 한다) */ }
         setSolutionConfirmOpen(false)
         setTab('solution')
     }
@@ -463,7 +485,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                 {([
                     { id: 'task', label: '문제', icon: 'assignment', show: true },
                     { id: 'hint', label: '힌트', icon: 'lightbulb', show: !exam },
-                    { id: 'solution', label: '풀이', icon: 'task_alt', show: !isPick && !exam && Boolean(quest.solution?.trim()) },
+                    { id: 'solution', label: '풀이', icon: 'task_alt', show: !isPick && !exam && hasSolution },
                 ] as const).filter((t) => t.show).map((t) => (
                     <button
                         key={t.id}
@@ -640,7 +662,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                                     {failedAttempts >= 2 && !hintUsed && !(isPick && !isChoice) && ' 막히면 힌트를 열어 볼 수 있어요.'}
                                 </p>
                                 {/* 막혀도 결국 풀 수 있게: 실습은 4번 틀리면 풀이를, 순서·빈칸은 2번 틀리면 정답 보기를 권한다 */}
-                                {!isPick && !exam && failedAttempts >= 4 && !solutionUsed && Boolean(quest.solution?.trim()) && (
+                                {!isPick && !exam && failedAttempts >= 4 && !solutionUsed && hasSolution && (
                                     <div className="mt-2 flex flex-wrap items-center gap-2">
                                         <p className="font-sans text-body-md text-on-surface">막혀도 괜찮아요. 풀이를 보고 따라 쳐도 완료로 인정돼요.</p>
                                         <button onClick={() => openTab('solution')} className="rounded-md bg-warning/20 px-3 py-1 font-sans text-label-caps font-bold text-warning hover:bg-warning/30">풀이 보기</button>
@@ -700,12 +722,12 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                                     <p className="font-sans text-body-md text-on-surface leading-7 break-words whitespace-pre-wrap"><RichText text={resolve(explanation)} /></p>
                                 </div>
                             )}
-                            {!isPick && !solutionUsed && quest.solution?.trim() && (
+                            {!isPick && !solutionUsed && hasSolution && (
                                 <div className="relative mb-4">
-                                    <button onClick={() => setModelOpen((v) => !v)} aria-expanded={modelOpen} className="flex items-center gap-1 font-sans text-label-caps text-success hover:underline">
+                                    <button onClick={() => { if (!modelOpen) void loadAid('solution'); setModelOpen((v) => !v) }} aria-expanded={modelOpen} className="flex items-center gap-1 font-sans text-label-caps text-success hover:underline">
                                         <span className="material-symbols-outlined text-[18px]">{modelOpen ? 'expand_less' : 'expand_more'}</span>모범 풀이 보기 (다른 방법과 비교해 보세요)
                                     </button>
-                                    {modelOpen && <div className="mt-2"><SolutionSteps text={resolve(quest.solution)} /></div>}
+                                    {modelOpen && <div className="mt-2">{aidText.solution !== undefined ? <SolutionSteps text={resolve(aidText.solution)} /> : <AidPending error={aidError} />}</div>}
                                 </div>
                             )}
                             {index < total - 1 && !allDone
@@ -725,7 +747,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         <div className="rounded-xl border border-gold/30 bg-gold/5 p-5">
                             <div className="font-sans text-label-caps text-gold mb-2 flex items-center gap-1.5"><span aria-hidden="true">💡</span>힌트</div>
                             {hasHint
-                                ? <p className="font-sans text-body-lg text-on-surface leading-7 break-words whitespace-pre-wrap"><RichText text={resolve(quest.hint ?? '')} /></p>
+                                ? <p className="font-sans text-body-lg text-on-surface leading-7 break-words whitespace-pre-wrap">{aidText.hint !== undefined ? <RichText text={resolve(aidText.hint)} /> : <AidPending error={aidError} />}</p>
                                 : <p className="font-sans text-body-md text-on-surface-variant">이 문제에는 힌트가 없어요.</p>}
                             <button onClick={() => setTab('task')} className="mt-4 rounded-lg border border-outline-variant bg-surface px-3 py-1.5 font-sans text-label-caps text-on-surface hover:bg-surface-container-high transition-colors">문제로 돌아가기</button>
                         </div>
@@ -736,7 +758,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         <div className="border border-warning/40 bg-surface-container p-4">
                             <div className="font-sans text-label-caps text-warning mb-1 flex items-center gap-1.5"><span className="material-symbols-outlined text-[16px]">task_alt</span>풀이: 한 단계씩 따라 쳐 보세요</div>
                             <p className="mb-3 font-sans text-code-sm text-on-surface-variant">따라 해서 맞혀도 완료로 인정돼요. 명령 옆 복사 버튼으로 터미널에 붙여 넣을 수 있어요.</p>
-                            <SolutionSteps text={resolve(quest.solution ?? '')} />
+                            {aidText.solution !== undefined ? <SolutionSteps text={resolve(aidText.solution)} /> : <AidPending error={aidError} />}
                             <button onClick={() => setTab('task')} className="mt-4 border border-outline-variant hover:bg-surface-container-high px-3 py-1.5 font-sans text-label-caps text-on-surface transition-colors">문제로 돌아가기</button>
                         </div>
                     )}
@@ -773,6 +795,11 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
 }
 
 // 풀이를 단계별로 보여 준다: 설명 한 줄 + 명령 + 복사 버튼 (여러 줄을 한꺼번에 붙여 넣지 않게 단계마다)
+// 힌트·풀이 글을 받는 중이거나 받지 못했을 때 (글 자리에 한 줄)
+function AidPending({ error }: { error: string | null }) {
+    return <span className={`font-sans text-body-md ${error ? 'text-warning' : 'text-on-surface-variant'}`}>{error ?? '불러오는 중...'}</span>
+}
+
 function SolutionSteps({ text }: { text: string }) {
     const [copied, setCopied] = useState<number | null>(null)
     const copy = (i: number, command: string) => {

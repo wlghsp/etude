@@ -12,10 +12,11 @@ vi.mock('../services/quest.js', async (importOriginal) => ({
     gradeQuest: vi.fn(),
     canAccessQuestSet: vi.fn(async () => true),
     getChoiceQuest: vi.fn(),
-    getQuests: vi.fn(async () => [{ id: 1, kind: 'terminal', solution: 'ls', first_seen: [{ term: 'ls', text: '목록을 보여 줘요' }] }]),
+    getQuests: vi.fn(async () => [{ id: 1, kind: 'terminal', has_hint: true, has_solution: true, first_seen: [{ term: 'ls', text: '목록을 보여 줘요' }] }]),
 }))
 vi.mock('../services/answer-reveal.js', () => ({ failedAttempts: vi.fn(async () => 2), isTimedSet: vi.fn(async () => false), sessionCompleted: vi.fn(async () => false) }))
 vi.mock('../services/set-run.js', () => ({ checkRun: vi.fn(async () => ({ ok: true })), startRun: vi.fn() }))
+vi.mock('../services/quest-aid.js', () => ({ getAidQuest: vi.fn(), recordAid: vi.fn(async () => {}), aidFlags: vi.fn(async () => ({ hintUsed: false, solutionUsed: false })), passedInSession: vi.fn(async () => false) }))
 vi.mock('../services/progress.js', () => ({ recordAttempt: vi.fn(async () => {}) }))
 
 import { buildApp } from '../app.js'
@@ -107,7 +108,7 @@ describe('POST /grade', () => {
         const res = await grade(body, tokenFor(7))
 
         expect(res.json()).toEqual({ passed: false, checks })
-        expect(recordAttempt).toHaveBeenCalledWith(7, 101, 11, 'attempt-1', false, 30, undefined, undefined)
+        expect(recordAttempt).toHaveBeenCalledWith(7, 101, 11, 'attempt-1', false, 30, false, false)
     })
 
     it('채점 결과를 돌려주고, 기록에는 body가 아니라 서버가 조회한 questSetId를 쓴다', async () => {
@@ -116,7 +117,7 @@ describe('POST /grade', () => {
         expect(res.statusCode).toBe(200)
         expect(res.json()).toEqual({ passed: true })
         expect(gradeQuestMock).toHaveBeenCalledWith('c-mine', 101, expect.anything())
-        expect(recordAttempt).toHaveBeenCalledWith(7, 101, 11, 'attempt-1', true, 30, undefined, undefined)
+        expect(recordAttempt).toHaveBeenCalledWith(7, 101, 11, 'attempt-1', true, 30, false, false)
     })
 })
 
@@ -211,14 +212,14 @@ describe('GET /quest-sets/:id/quests 의 풀이', () => {
     afterAll(async () => { await app.close() })
     beforeEach(() => { vi.mocked(canAccessQuestSet).mockResolvedValue(true) })
 
-    it('일반 세트는 풀이를 그대로, 시험형 세트는 풀이를 빼고 보낸다', async () => {
+    it('일반 세트는 풀이가 있다고 알리고, 시험형 세트는 없다고 보낸다 (글은 어느 쪽도 보내지 않는다)', async () => {
         vi.mocked(isTimedSet).mockResolvedValueOnce(false)
         const normal = await app.inject({ method: 'GET', url: '/quest-sets/11/quests', headers: { authorization: `Bearer ${tokenFor(7)}` } })
-        expect(normal.json()[0].solution).toBe('ls')
+        expect(normal.json()[0].has_solution).toBe(true)
 
         vi.mocked(isTimedSet).mockResolvedValueOnce(true)
         const timed = await app.inject({ method: 'GET', url: '/quest-sets/11/quests', headers: { authorization: `Bearer ${tokenFor(7)}` } })
-        expect(timed.json()[0].solution).toBeNull()
+        expect(timed.json()[0].has_solution).toBe(false)
         expect(timed.json()[0].timed).toBe(true)
     })
 

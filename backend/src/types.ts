@@ -17,8 +17,8 @@ export interface Quest {
   id: number
   title: string
   description: string
-  hint: string
-  solution: string
+  has_hint: boolean // 힌트·풀이 글은 보내지 않는다. 글은 POST /quest-sets/:id/aid (docs/specs/spec_anti_cheat.md)
+  has_solution: boolean
   setup_cmd: string[] | null
   // 객관식이면 'choice' 와 선택지만 내보낸다. 정답과 해설은 서버만 안다 (docs/specs/spec_quiz_sets.md).
   kind: 'terminal' | 'choice'

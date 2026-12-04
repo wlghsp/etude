@@ -144,6 +144,31 @@ CREATE TABLE IF NOT EXISTS feedback_attachment (
   FOREIGN KEY (feedback_id) REFERENCES feedback(id) ON DELETE CASCADE
 );
 
+-- 힌트·풀이 사용 기록: 서버가 힌트·풀이 글을 내줄 때 남긴다 (docs/specs/spec_anti_cheat.md)
+CREATE TABLE IF NOT EXISTS quest_aid (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  user_id      INT NOT NULL,
+  quest_id     INT NOT NULL,
+  quest_set_id INT NOT NULL,
+  session_id   VARCHAR(36) NOT NULL,
+  kind         ENUM('hint', 'solution') NOT NULL,
+  used_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_quest_aid (user_id, quest_id, session_id, kind),
+  KEY idx_quest_aid_set (user_id, quest_set_id)
+  -- 외래 키는 두지 않는다 (set_completion 과 같은 이유: 환경마다 id 타입이 달라 맞추기 어렵고, 서버가 검증한 뒤에만 쓴다)
+);
+
+-- 터미널 붙여넣기 기록: 관리자 의심 신호용, 글자 수만 (docs/specs/spec_anti_cheat.md 4절)
+CREATE TABLE IF NOT EXISTS terminal_paste (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  user_id      INT NOT NULL,
+  quest_id     INT NOT NULL,
+  quest_set_id INT NOT NULL,
+  chars        INT NOT NULL,
+  pasted_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_terminal_paste_user (user_id, pasted_at)
+);
+
 -- 세트 완료 기록: 한 번 입장해서 세트의 모든 퀘스트를 통과하면 1건. 서버가 quest_attempt 로 확인한 뒤에만 저장한다.
 CREATE TABLE IF NOT EXISTS set_completion (
   id                  INT AUTO_INCREMENT PRIMARY KEY,

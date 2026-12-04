@@ -11,7 +11,10 @@ export interface CompletionAttempt {
     elapsedSec: number | null
     hintUsed: boolean
     solutionUsed: boolean
+    current?: boolean // false: 다른 세션의 시도 (틀림·시도 수에만 센다). 없으면 이 세션
 }
+/** 서버가 남긴 힌트·풀이 사용 기록 (quest_aid, docs/specs/spec_anti_cheat.md) */
+export interface CompletionAid { questId: number; kind: 'hint' | 'solution' }
 export interface CompletionQuestDetail {
     questId: number
     orderIndex: number
@@ -42,17 +45,23 @@ export function summarizeQuestAttempts(mine: CompletionAttempt[]): { seconds: nu
 }
 
 /**
- * 이 세션의 채점 기록만으로 세트를 완료했는지 판단하고, 완료했으면 요약을 만든다.
- * 세트의 모든 퀘스트에 통과한 시도가 하나라도 있어야 한다. 아니면 null.
+ * 세트를 완료했는지 판단하고, 완료했으면 요약을 만든다. 이 세션에서 세트의 모든 퀘스트에 통과한 시도가 하나라도 있어야 한다. 아니면 null.
+ * 걸린 시간은 이 세션의 통과 시도로 정한다. 틀림·시도 수는 다른 세션의 시도(current=false)까지, 힌트·풀이는 서버 기록(aids)까지 본다
+ * (버리는 세션에서 찍어 보고 새 세션으로 맞히는 길을 막는다. docs/specs/spec_anti_cheat.md 2절).
  */
-export function buildCompletion(quests: CompletionQuest[], attempts: CompletionAttempt[]): Completion | null {
+export function buildCompletion(quests: CompletionQuest[], attempts: CompletionAttempt[], aids: CompletionAid[] = []): Completion | null {
     if (quests.length === 0) return null
     const detail: CompletionQuestDetail[] = []
     for (const q of [...quests].sort((a, b) => a.orderIndex - b.orderIndex)) {
         const mine = attempts.filter((a) => a.questId === q.questId)
-        const summary = summarizeQuestAttempts(mine)
+        const summary = summarizeQuestAttempts(mine.filter((a) => a.current !== false))
         if (!summary) return null
-        detail.push({ questId: q.questId, orderIndex: q.orderIndex, title: q.title, ...summary, ...(q.kind ? { kind: q.kind } : {}), wrong: mine.some((a) => !a.passed) })
+        const aided = (kind: CompletionAid['kind']) => aids.some((a) => a.questId === q.questId && a.kind === kind)
+        detail.push({
+            questId: q.questId, orderIndex: q.orderIndex, title: q.title, ...summary,
+            attempts: mine.length, hintUsed: summary.hintUsed || aided('hint'), solutionUsed: summary.solutionUsed || aided('solution'),
+            ...(q.kind ? { kind: q.kind } : {}), wrong: mine.some((a) => !a.passed),
+        })
     }
     return {
         questCount: detail.length,
@@ -87,19 +96,28 @@ export async function recordSetCompletion(userId: number, questSetId: number, se
         [questSetId]) as any[]
     const quests: CompletionQuest[] = (questRows as any[]).map((q) => ({ questId: q.id, orderIndex: q.order_index, title: q.title, kind: q.kind }))
 
+    // 이 세션 + 이 세트를 마지막으로 끝낸 뒤(끝낸 적 없으면 처음부터)의 다른 세션. 채점 기록(aid NULL)과 힌트·풀이 기록(aid = 종류)을 함께 읽는다
+    // 창을 마지막 완료 뒤로 자르는 건 오래전에 틀린 문제를 제대로 다시 풀 때 영원히 감점하지 않기 위해서다 (docs/specs/spec_anti_cheat.md 2절)
+    // 이 세션의 완료는 빼고 본다 (같은 세션의 중복 요청이 자기 완료로 창을 잘라 응답이 저장된 값과 달라지지 않게)
+    const since = `COALESCE((SELECT MAX(completed_at) FROM set_completion WHERE user_id = ? AND quest_set_id = ? AND session_id <> ?), '1000-01-01')`
     const [attemptRows] = await db.query(
-        `SELECT quest_id, passed, elapsed_sec, hint_used, solution_used
-         FROM quest_attempt WHERE user_id = ? AND quest_set_id = ? AND session_id = ?`,
-        [userId, questSetId, sessionId]) as any[]
-    const attempts: CompletionAttempt[] = (attemptRows as any[]).map((a) => ({
+        `SELECT quest_id, session_id, passed, elapsed_sec, hint_used, solution_used, NULL AS aid
+           FROM quest_attempt WHERE user_id = ? AND quest_set_id = ? AND (session_id = ? OR attempted_at > ${since})
+         UNION ALL
+         SELECT quest_id, session_id, NULL, NULL, 0, 0, kind
+           FROM quest_aid WHERE user_id = ? AND quest_set_id = ? AND (session_id = ? OR used_at > ${since})`,
+        [userId, questSetId, sessionId, userId, questSetId, sessionId, userId, questSetId, sessionId, userId, questSetId, sessionId]) as any[]
+    const aids: CompletionAid[] = (attemptRows as any[]).filter((a) => a.aid).map((a) => ({ questId: a.quest_id, kind: a.aid }))
+    const attempts: CompletionAttempt[] = (attemptRows as any[]).filter((a) => !a.aid).map((a) => ({
         questId: a.quest_id,
         passed: Boolean(a.passed),
         elapsedSec: a.elapsed_sec === null ? null : Number(a.elapsed_sec),
         hintUsed: Boolean(a.hint_used),
         solutionUsed: Boolean(a.solution_used),
+        current: a.session_id === undefined || a.session_id === sessionId,
     }))
 
-    const completion = buildCompletion(quests, attempts)
+    const completion = buildCompletion(quests, attempts, aids)
     if (!completion) return { recorded: false }
     const terminalCount = (questRows as any[]).filter((q) => q.kind === 'terminal').length // 완료할 때의 실습 문제 수 (XP 기본값)
     const choiceCount = (questRows as any[]).filter((q) => q.kind === 'choice').length // 완료할 때의 객관식 문제 수 (XP 3판)

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { fetchAdminStats, type AdminStats as Stats } from "../api/admin"
 import { formatDuration } from "../components/useQuestTimer"
 import { UserUsageTable } from "./UserUsageTable"
+import { CheatSignalTable } from "./CheatSignalTable"
 
 // 관리자 화면의 "이용 통계" 탭. 위는 합계(docs/specs/spec_admin_stats.md), 아래는 사용자별 이용 표(docs/specs/spec_admin_user_usage.md)
 
@@ -82,6 +83,7 @@ export function AdminStats() {
             </section>
 
             <UserUsageTable />
+            <CheatSignalTable />
         </div>
     )
 }
