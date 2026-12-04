@@ -14,7 +14,7 @@ ip addr show label app0:api
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 998 AND order_index = 1);
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
-SELECT 998, 2, '옮길 옛 주소를 deprecated 로 두기', '`app0` 에는 옛 주소 `10.80.0.10/24` 와 새 주소 `10.80.0.20/24` 가 있습니다. 옛 주소는 아직 붙어 있는 연결 때문에 바로 지울 수 없어서, 지우지 않고 "더는 권하지 않는(deprecated)" 상태로 두려고 합니다. 옛 주소의 preferred_lft 를 0 으로 바꾸세요. 두 주소 모두 붙어 있어야 합니다.', '`ip addr change 주소/길이 dev 장치 preferred_lft 값` 으로 수명만 바꿀 수 있습니다. 바꾼 뒤 `ip addr show dev app0` 에 `deprecated` 가 보이는지 확인하세요.', 'ip addr change 10.80.0.10/24 dev app0 preferred_lft 0
+SELECT 998, 2, '옮길 옛 주소를 deprecated 로 두기', '`app0` 에는 옛 주소 `10.80.0.10/24` 와 새 주소 `10.80.0.20/24` 가 있습니다. 옛 주소는 아직 붙어 있는 연결 때문에 바로 지울 수 없어서, 지우지 않고 "더는 권하지 않는(deprecated)" 상태로 두려고 합니다. 옛 주소의 preferred_lft 를 0 으로 바꾸세요. 두 주소 모두 붙어 있어야 합니다.', '주소를 지우고 다시 붙이지 않아도 `ip addr change` 로 수명 값만 바꿀 수 있습니다. 바꾼 뒤 `ip addr show dev app0` 에 `deprecated` 가 보이는지 확인하세요.', 'ip addr change 10.80.0.10/24 dev app0 preferred_lft 0
 ip addr show dev app0
 
 # preferred_lft 가 0 이 되면 주소에 deprecated 표시가 붙는다. valid_lft 가 남아 있는 동안 주소는 그대로 살아 있어 기존 연결은 유지된다', '["sh", "-c", "rm -f /tmp/*.txt /var/tmp/.lab_answer; ip link set lo up; for d in $(ip -o link show type veth | awk -F'': '' ''{print $2}'' | cut -d@ -f1); do ip link del \\"$d\\" 2>/dev/null; done; ip link add app0 type veth peer name app0p; ip link set app0 up; ip link set app0p up; ip addr add 10.80.0.10/24 dev app0; ip addr add 10.80.0.20/24 dev app0"]', '["sh", "-c", "( ip -o -4 addr show dev app0 2>/dev/null | grep '' 10\\\\.80\\\\.0\\\\.10/24 '' | grep -q deprecated ) && ( ip -o -4 addr show dev app0 2>/dev/null | grep '' 10\\\\.80\\\\.0\\\\.20/24 '' >/dev/null && ! ip -o -4 addr show dev app0 2>/dev/null | grep '' 10\\\\.80\\\\.0\\\\.20/24 '' | grep -q deprecated ) && ( ip -o -4 addr show dev app0 2>/dev/null | grep '' 10\\\\.80\\\\.0\\\\.10/24 '' | grep -q \\"valid_lft forever\\" )"]', 'terminal', NULL, NULL, NULL, NULL, NULL, '[{"label": "옛 주소가 deprecated 다", "cmd": ["sh", "-c", "ip -o -4 addr show dev app0 2>/dev/null | grep '' 10\\\\.80\\\\.0\\\\.10/24 '' | grep -q deprecated"]}, {"label": "새 주소는 deprecated 가 아니다", "cmd": ["sh", "-c", "ip -o -4 addr show dev app0 2>/dev/null | grep '' 10\\\\.80\\\\.0\\\\.20/24 '' >/dev/null && ! ip -o -4 addr show dev app0 2>/dev/null | grep '' 10\\\\.80\\\\.0\\\\.20/24 '' | grep -q deprecated"]}, {"label": "옛 주소는 영구 주소 그대로다", "cmd": ["sh", "-c", "ip -o -4 addr show dev app0 2>/dev/null | grep '' 10\\\\.80\\\\.0\\\\.10/24 '' | grep -q \\"valid_lft forever\\""]}]', '[{"title": "ip-address(8)", "url": "https://man7.org/linux/man-pages/man8/ip-address.8.html"}, {"title": "ip-route(8)", "url": "https://man7.org/linux/man-pages/man8/ip-route.8.html"}]'
@@ -28,7 +28,7 @@ ip addr show dev app0
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 998 AND order_index = 3);
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
-SELECT 998, 4, '이 서버 안에서만 쓰는 주소 찾기', '장치 `s1`·`s2`·`s3` 에 주소가 하나씩 붙어 있습니다. 그중 하나는 scope 가 `host` 라서 이 서버 안에서만 쓰이고 밖으로는 쓰이지 않습니다. 그 주소(길이 `/24` 없이)를 `/tmp/hostscope.txt` 에 적으세요.', '`ip -o addr` 의 각 줄에 `scope global`, `scope host` 처럼 scope 가 보입니다. `ip addr show scope host` 로 걸러 볼 수도 있습니다(lo 의 127.0.0.1 도 host 입니다).', 'ip -o -4 addr show scope host
+SELECT 998, 4, '이 서버 안에서만 쓰는 주소 찾기', '장치 `s1`·`s2`·`s3` 에 주소가 하나씩 붙어 있습니다. 그중 하나는 scope 가 `host` 라서 이 서버 안에서만 쓰이고 밖으로는 쓰이지 않습니다. 그 주소(길이 `/24` 없이)를 `/tmp/hostscope.txt` 에 적으세요.', '`ip -o addr` 의 각 줄에 `scope global`, `scope host` 처럼 scope 가 보입니다. lo 의 127.0.0.1 도 host 이니 s1~s3 에서 찾으세요.', 'ip -o -4 addr show scope host
 ip -o -4 addr show scope host | awk ''$2 ~ /^s[123]$/ {split($4,a,"/"); print a[1]}'' > /tmp/hostscope.txt
 cat /tmp/hostscope.txt
 
@@ -36,7 +36,7 @@ cat /tmp/hostscope.txt
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 998 AND order_index = 4);
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
-SELECT 998, 5, '손으로 넣은 경로만 지우기', '이 서버의 경로 표에는 장치에 주소를 붙일 때 커널이 만든 경로, 사람이 `proto static` 으로 넣은 경로, 그리고 다른 경로가 섞여 있습니다. 사람이 `proto static` 으로 넣은 경로만 모두 지우세요. 다른 경로는 그대로 두어야 합니다.', '`ip route show proto static` 으로 그 경로만 볼 수 있습니다. `ip route flush proto static` 으로 한꺼번에 지우거나 하나씩 `ip route del` 하세요.', 'ip route
+SELECT 998, 5, '손으로 넣은 경로만 지우기', '이 서버의 경로 표에는 장치에 주소를 붙일 때 커널이 만든 경로, 사람이 `proto static` 으로 넣은 경로, 그리고 다른 경로가 섞여 있습니다. 사람이 `proto static` 으로 넣은 경로만 모두 지우세요. 다른 경로는 그대로 두어야 합니다.', '`ip route show` 는 proto 로 걸러 볼 수 있고, 걸러 낸 경로를 한꺼번에 지우는 서브명령도 있습니다. 하나씩 `ip route del` 해도 됩니다.', 'ip route
 ip route show proto static
 ip route flush proto static
 ip route
@@ -56,7 +56,7 @@ SELECT 998, 7, 'preferred_lft 가 0 이 된 주소', '`ip addr` 에 `inet 10.80.
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 998 AND order_index = 7);
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
-SELECT 998, 8, '주소에 수명 주기', '`app0` 에 10분 뒤 사라지는 주소를 붙이는 명령입니다. 빈칸에 들어갈 낱말을 고르세요.', '주소가 살아 있는 시간을 정하는 낱말입니다.', NULL, NULL, '[]', 'fill', '["valid_lft", "expire", "timeout", "ttl"]', NULL, '`valid_lft` 가 주소의 수명(초)이고, 다 되면 커널이 주소를 지웁니다. 나머지 낱말은 ip address 의 옵션이 아닙니다.', '[0]', 'ip addr add 10.80.0.60/24 dev app0 {0} 600 preferred_lft 600', NULL, NULL
+SELECT 998, 8, '수명을 정해 주소 붙이기', '`app0` 에 10분 뒤 사라지는 주소를 붙이는 명령입니다. 빈칸에 들어갈 낱말을 고르세요.', '주소가 살아 있는 시간을 정하는 낱말입니다.', NULL, NULL, '[]', 'fill', '["valid_lft", "expire", "timeout", "ttl"]', NULL, '`valid_lft` 가 주소의 수명(초)이고, 다 되면 커널이 주소를 지웁니다. 나머지 낱말은 ip address 의 옵션이 아닙니다.', '[0]', 'ip addr add 10.80.0.60/24 dev app0 {0} 600 preferred_lft 600', NULL, NULL
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 998 AND order_index = 8);
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
