@@ -1,0 +1,10 @@
+{
+  "setId": 1031,
+  "answers": {
+    "1": "latest=$(ls -t /backup/db-*.tar.gz | head -1)\nls -l --time-style=+'%F %T' $latest\nh=$(( ($(date +%s) - $(stat -c %Y $latest)) / 3600 ))\necho $h > /tmp/rpo.txt\n[ $h -le 24 ] && echo ok >> /tmp/rpo.txt || echo violated >> /tmp/rpo.txt\ncat /tmp/rpo.txt\n\n# 백업 작업이 조용히 멈춰도 알림이 없으면 며칠 뒤에야 안다. 가장 최근 백업의 나이를 감시 항목으로 두는 것이 기본이다",
+    "2": "find /backup -name 'db-*.tar.gz' -mtime +13 -printf '%f\\n' | sort > /tmp/old.txt\ncat /tmp/old.txt\nwc -l /tmp/old.txt\n\n# -mtime +14 로 쓰면 하루가 밀린다. 지우기 전에는 이렇게 목록부터 뽑아 본다",
+    "3": "cd /backup\nfor f in db-*.tar.gz; do gzip -t $f 2>/dev/null || echo $f; done > /tmp/broken.txt\nstat -c '%s %n' db-*.tar.gz | sort -n > /tmp/sizes.txt\nmed=$(awk '{a[NR]=$1} END{print a[int((NR+1)/2)]}' /tmp/sizes.txt)\nawk -v m=$med '$1 < m/2 {print $2}' /tmp/sizes.txt > /tmp/small.txt\nsort -u /tmp/broken.txt /tmp/small.txt > /tmp/bad.txt\ncat /tmp/bad.txt\n\n# 백업 작업이 \"성공\" 으로 끝났어도 내용이 비었을 수 있다. 크기 변화도 감시 항목으로 둔다",
+    "4": "for f in $(ls -t /backup/db-*.tar.gz); do gzip -t $f 2>/dev/null && break; done\necho \"쓸 백업: $f\"\ntar -xzOf $f etc/app.conf > /restore/app.conf\ncat /restore/app.conf\n\n# 가장 최근 파일이 곧 쓸 수 있는 백업이라는 보장은 없다. 복원 절차에 검사 단계를 넣어 둔다",
+    "5": "for f in $(find /backup -name 'db-*.tar.gz' -mtime +13); do\n  d=$(basename $f .tar.gz); d=${d#db-}\n  [ $(date -d $d +%u) = 7 ] || rm -v $f\ndone\nls /backup\n\n# 지우는 스크립트는 먼저 rm 대신 echo 로 돌려 목록을 확인한 뒤 실행한다. 일요일 것만 남기면 주 단위 복원 지점이 생긴다(GFS 보관의 \"아버지\" 세대)"
+  }
+}
