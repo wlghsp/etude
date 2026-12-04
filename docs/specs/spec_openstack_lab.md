@@ -161,7 +161,7 @@ k8s 세션 권한([spec_k8s_session_permissions.md](spec_k8s_session_permissions
 
 ## 구현 순서 (조각)
 
-**조각 2 결과 (2026-12-04, 클라우드 x86)** `검증됨`: `backend/src/services/openstack-session.ts`(발급·정리·목록·주기 정리·자격 파일), `terminal.ts` 의 `handleOpenstackTerminal`, `verify` 의 `openstack` 프로필, 마이그레이션 `2026-12-04_a_sandbox_openstack.sql`, `Dockerfile.client`. 단위 테스트(수용 조건 5·7) 포함 전체 643개 통과. 실제 제어부·DB·도커로 앱 경로(연결 3~5초, 학습자 권한 서버 ACTIVE, openrc, 권한 600, 관리자·서비스 비밀 없음, 관리 API 403, 종료 뒤 컨테이너·프로젝트 없음), 주기 정리(1분 유예 뒤 고아 정리), 검증 러너(정답 통과·무행동 실패)를 확인했다(조건 8·9). 확인 스크립트: `/mnt/project-files/openstack-lab/slice2_live_check.ts`. 수용 점검에 "compute 재생성 뒤 up"(1-2)을 더했다.
+**조각 2 결과 (2026-12-04, 클라우드 x86)** `검증됨`: `backend/src/services/openstack-session.ts`(발급·정리·목록·주기 정리·자격 파일), `terminal.ts` 의 `handleOpenstackTerminal`, `verify` 의 `openstack` 프로필, 마이그레이션 `2026-11-19_gap_sandbox_openstack.sql`(세트 마이그레이션보다 앞에 오도록 조각 4에서 이름을 바꿈), `Dockerfile.client`. 단위 테스트(수용 조건 5·7) 포함 전체 643개 통과. 실제 제어부·DB·도커로 앱 경로(연결 3~5초, 학습자 권한 서버 ACTIVE, openrc, 권한 600, 관리자·서비스 비밀 없음, 관리 API 403, 종료 뒤 컨테이너·프로젝트 없음), 주기 정리(1분 유예 뒤 고아 정리), 검증 러너(정답 통과·무행동 실패)를 확인했다(조건 8·9). 확인 스크립트: `/mnt/project-files/openstack-lab/slice2_live_check.ts`. 수용 점검에 "compute 재생성 뒤 up"(1-2)을 더했다.
 
 **조각 1 결과 (2026-12-04, 클라우드 x86)** `검증됨`: `deploy/openstack/test/accept.sh` 40개 통과(초기화 재실행, 학습자 시나리오, 포트 노출, 메모리 1692MiB(기동 18분 뒤), 프로젝트 격리·정리, 이름 검사, admin 15회 인증 실패 뒤 발급). 건너뜀 2개: 미러가 없어 5000 확인 생략, 가짜 드라이버가 빨라 BUILD 중 삭제는 ACTIVE 에서 삭제로 대신했다. 10명 동시(세션 발급 → 망·서버 2대 → 정리) 모두 성공, 피크 메모리 약 1.7GB. 독립 리뷰 1회(`/mnt/project-files/openstack-lab/review_slice1_r1.md`) 지적을 반영했다. 발견한 함정: Neutron 은 관리자가 `project_id` 로 보안그룹을 걸러 조회하면 그 프로젝트의 `default` 그룹을 다시 만든다(전체를 받아 걸러야 한다), 보호된 이미지는 보호를 풀어야 지워진다, 켜지지 않은 확장(trunk) 목록은 404 다. 
 
@@ -170,7 +170,7 @@ k8s 세션 권한([spec_k8s_session_permissions.md](spec_k8s_session_permissions
 1. **제어부**: `deploy/openstack/` 전부, 로컬 compose 프로필, `etude-os-session`. 수용 조건 1~4, 6, 9(일부).
 2. **세션 발급·샌드박스**: `openstack-session.ts`, `handleOpenstackTerminal`, 주기 정리, 학습자 이미지, `sandbox` 마이그레이션, 검증 러너 프로필. 수용 조건 5~8.
 3. **운영 반영 준비** (완료, master): 운영 compose 는 그대로 두고 `deploy.yml` 이 비밀번호 파일 유무로 켠다, `deploy.yml`, `.env.openstack` 안내, 배포 후 점검표·운영 가이드(시작·정지·초기화·DB 정리). 수용 조건 10.
-4. **첫 실습 세트**: 별도 콘텐츠 작업.
+4. **첫 실습 세트** (완료, master): 1060(서버)·1061(네트워크)·1062(쿼터·오류). 문제 내용은 세트 원본 `scripts/content-gen/new_sets/set1060~1062.py` 에만 둔다. 제약: 채점은 체크 전체가 15초 안에 끝나야 해 openstack 호출을 문제당 3번 이하로 둔다(한 번 약 1.6초). 여러 자원을 만드는 setup 은 `new_sets/os_lab.py` 로 openstacksdk 한 번에 만든다(명령 5번 약 15초 → 약 4초). 학습자는 외부망 `public` 에 서버를 바로 붙일 수 없고(ERROR), 라우터 게이트웨이 포트를 볼 수 없다. 이미지에 `ssh-keygen` 이 없다.
 
 ## 수용 조건
 

@@ -64,9 +64,10 @@
 ## OpenStack 실습 환경 (2026-12-03~04, 사용자: "오픈스택 실습환경 만들수 있나? 아주 가벼운 환경으로?")
 
 - 공유 미니 클라우드(제어부 하나, 학습자마다 프로젝트 하나, 가짜 VM). 명세 `docs/specs/spec_openstack_lab.md`, 운영 `docs/ops/guide_openstack_lab.md`.
-- 조각 0~3 master 반영(940d514 명세, 39b2bd3 제어부, 9ee43e4 학습자 터미널, 조각 3 운영 준비). **운영에서는 꺼져 있다**: 서버에 `deploy/.env.openstack` 이 없으면 배포가 건드리지 않는다.
+- 조각 0~4 master 반영(940d514 명세, 39b2bd3 제어부, 9ee43e4 학습자 터미널, 11c97ef 운영 준비, 조각 4 첫 실습 세트). **운영에서는 꺼져 있다**: 서버에 `deploy/.env.openstack` 이 없으면 배포가 건드리지 않는다.
 - 켜려면 사용자 승인 필요: 서버에서 `scripts/openstack-secrets.sh` → 배포 → `deploy/openstack/test/accept.sh --prod`. 메모리 약 1.7GB 더 쓴다.
-- 다음: 조각 4 첫 실습 세트(학습자 권한 안에서, 플레이버·공개 이미지·외부망은 고정). 운영 compose v5.3.0 에서 one-shot 포함 `up --wait` 는 미검증(로컬 v5.7.1 에서 확인).
+- 조각 4 첫 실습 세트 master 반영(2026-12-04, 미배포): 1060 서버(단원 37, 356 뒤), 1061 네트워크(단원 38, 358 뒤), 1062 쿼터·오류(단원 40, 362 뒤). 실습 10문제 verify 통과 `검증됨`(로컬 제어부), Sonnet 독립 리뷰 PASS. 샌드박스 행 마이그레이션 이름을 `2026-11-19_gap_sandbox_openstack.sql` 로 바꿈(세트 마이그레이션의 외래 키보다 먼저 돌게). setup 은 `new_sets/os_lab.py`(openstacksdk 로 한 번에), 채점은 문제당 openstack 호출 3번 이하.
+- 남은 것: 운영 켜기는 Jiho 승인 대기. 운영 ARM 에서 채점 시간(15초 한도) `미검증`. 콘텐츠 스냅샷(`02_content_snapshot.sql`)에 1060~1062·openstack 샌드박스 행이 없어 새 설치에는 안 생긴다(켜기 전에 `scripts/seed-snapshot.sh` 로 다시 뽑기). 다음 후보 세트: 이미지·볼륨(단원 39, 학습자가 올릴 수 있는 이미지 범위 확인 필요), Keystone 토큰·application credential(단원 40). 운영 compose v5.3.0 에서 one-shot 포함 `up --wait` 는 미검증(로컬 v5.7.1 에서 확인).
 
 ## 치팅 방지 (2026-12-04)
 
