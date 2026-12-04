@@ -1,0 +1,10 @@
+{
+  "setId": 1021,
+  "answers": {
+    "1": "du -k /srv/vm/*.img; du -k --apparent-size /srv/vm/*.img\nfor f in /srv/vm/*.img; do a=$(stat -c %s $f); u=$(( $(stat -c %b $f) * $(stat -c %B $f) )); [ $((u * 2)) -lt $a ] && basename $f .img; done > /tmp/sparse.txt\ncat /tmp/sparse.txt\n\n# 구멍(hole)은 읽으면 0 이 나오지만 디스크 블록을 차지하지 않는다. 나중에 게스트가 그 자리에 쓰면 그만큼 실제 사용량이 는다",
+    "2": "truncate -s 20G /srv/new/disk.img\nls -l /srv/new/disk.img; du -k /srv/new/disk.img\n\n# qemu-img create -f raw 도 같은 일을 한다. 디스크가 겉보기 크기만큼 비어 있지 않으면 나중에 게스트가 쓸 때 호스트 디스크가 가득 찰 수 있다(오버커밋)",
+    "3": "fallocate -l 48M /srv/new/db.img\nls -l /srv/new/db.img; du -k /srv/new/db.img\n\n# fallocate 는 0 을 쓰지 않고 파일시스템에 블록만 예약해 빠르다(ext4·XFS 지원). 지원하지 않는 파일시스템이면 dd 로 0 을 써야 한다",
+    "4": "cp --sparse=always /srv/vm/app.img /srv/backup/app.img\ndu -k /srv/vm/app.img /srv/backup/app.img\ncmp /srv/vm/app.img /srv/backup/app.img && echo same\n\n# 요즘 cp 는 기본(auto)으로도 구멍을 찾아 살리지만, 파이프(cat·ssh)나 옛 도구를 거치면 구멍이 0 으로 채워진다. rsync 는 -S, tar 는 -S 를 준다",
+    "5": "du -k /srv/vm/zeros.img\nfallocate --dig-holes /srv/vm/zeros.img\ndu -k /srv/vm/zeros.img\n\n# 원본을 지키며 공간을 되찾는 방법이다. VM 이미지는 게스트 안에서 fstrim 을 하고 discard 를 켜 두면 지운 공간이 호스트에서도 구멍이 된다"
+  }
+}
