@@ -1,0 +1,11 @@
+{
+  "setId": 1001,
+  "answers": {
+    "1": "mariadb -N shop -e \"SELECT COUNT(*) FROM orders WHERE status = 'canceled' AND created_at < CURDATE() - INTERVAL 30 DAY\" > /tmp/count.txt\ncat /tmp/count.txt\nmariadb shop -e \"DELETE FROM orders WHERE status = 'canceled' AND created_at < CURDATE() - INTERVAL 30 DAY\"\n\n# 세어 본 숫자와 DELETE 가 알려 주는 'N rows affected' 가 같아야 한다. 다르면 조건을 잘못 옮긴 것이다",
+    "2": "printf '[mysql]\\nsafe-updates\\n' >> ~/.my.cnf\nchmod 600 ~/.my.cnf\nmariadb --print-defaults\nmariadb shop -e 'DELETE FROM import_tmp'\n\n# 남이 쓸 수 있는 설정 파일(World-writable)은 무시되므로 chmod 600 으로 막는다. 마지막 줄은 ERROR 1175 (You are using safe update mode ...) 로 거부된다. 꼭 필요할 때는 그 세션에서만 SET sql_safe_updates = 0 으로 끈다",
+    "3": "mariadb shop -e \"CREATE TABLE products_bak_kbd AS SELECT * FROM products WHERE category = 'kbd'\"\nmariadb shop -e \"UPDATE products SET price = ROUND(price * 1.1) WHERE category = 'kbd'\"\nmariadb shop -e 'SELECT p.id, b.price AS old, p.price AS new FROM products p JOIN products_bak_kbd b USING (id)'\n\n# 백업 표는 일이 끝나고 확인이 끝난 뒤 지운다. 이름에 날짜나 작업명을 넣어 두면 나중에 무엇인지 안다",
+    "4": "mariadb shop -e \"UPDATE products p JOIN products_bak b ON p.id = b.id SET p.price = b.price WHERE p.category <> 'mouse'\"\nmariadb shop -e 'SELECT p.category, p.price, b.price FROM products p JOIN products_bak b USING (id) LIMIT 6'\n\n# 되돌리기 전에도 SELECT 로 같은 JOIN·WHERE 를 먼저 보고 몇 행인지 확인하는 것이 안전하다",
+    "5": "mariadb shop -e 'TRUNCATE TABLE import_tmp'\nmariadb shop -e \"INSERT INTO import_tmp (line) VALUES ('test'); SELECT * FROM import_tmp; TRUNCATE TABLE import_tmp\"\n\n# TRUNCATE 는 표를 새로 만들듯 비워서 빠르고 번호도 처음으로 돌린다. 대신 되돌릴 수 없고(ROLLBACK 불가) WHERE 를 쓸 수 없다",
+    "6": "mariadb shop -e 'DELETE FROM customers WHERE id = 7'\necho 1451 > /tmp/errno.txt\nmariadb shop -e 'DELETE FROM orders WHERE customer_id = 7; DELETE FROM customers WHERE id = 7'\n\n# 1451 은 자식 행이 부모 행을 가리키고 있어서 부모를 지울 수 없다는 오류다. 지우는 대신 탈퇴 표시 열을 두는 설계도 흔하다"
+  }
+}
