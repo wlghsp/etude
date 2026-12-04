@@ -11,7 +11,7 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 D = "/srv/disks"
 B = "/backup"
 R = "/restore"
-PREP = f"rm -rf {D} {B} {R} /tmp/src /tmp/*.txt /var/tmp/.lab_answer; mkdir -p {D} {B} {R} /tmp/src/etc"
+PREP = f"rm -rf {D} {B} {R} /tmp/src /tmp/*.txt /var/tmp/.lab_answer /var/tmp/.lab_gz_sums; mkdir -p {D} {B} {R} /tmp/src/etc"
 # 내용이 매번 달라지게 무작위 파일을 넣은 ext4 이미지
 def mkfs(path, mb, extra=""):
     return (f"head -c $(( $(od -An -N2 -tu2 /dev/urandom) % 2000 + 500 ))K /dev/urandom > /tmp/src/etc/blob.bin; echo 'listen=8080' > /tmp/src/etc/app.conf; "
@@ -26,10 +26,11 @@ S3 = PREP + "; " + mkfs(f"{D}/app.img", 24) + f"; rm -rf /tmp/src; sha256sum {D}
 S4 = (PREP + "; set -- $(awk -v s=$(( $(od -An -N2 -tu2 /dev/urandom) )) 'BEGIN{srand(s); p=int(rand()*4); q=(p+1+int(rand()*3))%4; print p, q}'); "
       "i=0; for n in web db log mail; do "
       + mkfs(f"/tmp/$n.img", 8) + f"; (cd /tmp && sha256sum $n.img) >> {B}/SHA256SUMS; "
-      f"if [ $i = $2 ]; then printf X | dd of=/tmp/$n.img bs=1 seek=2000000 conv=notrunc status=none; echo $n.img.gz >> /var/tmp/.lab_answer; fi; "
+      f"if [ $i = $2 ]; then printf 'CORRUPT-BLOCK-%s' $n | dd of=/tmp/$n.img bs=1 seek=2000000 conv=notrunc status=none; echo $n.img.gz >> /var/tmp/.lab_answer; fi; "
       f"gzip -c /tmp/$n.img > {B}/$n.img.gz; rm -f /tmp/$n.img; "
       f"if [ $i = $1 ]; then s=$(stat -c %s {B}/$n.img.gz); truncate -s $(( s * 2 / 3 )) {B}/$n.img.gz; echo $n.img.gz >> /var/tmp/.lab_answer; fi; "
-      "i=$((i+1)); done; rm -rf /tmp/src; sort -o /var/tmp/.lab_answer /var/tmp/.lab_answer")
+      "i=$((i+1)); done; rm -rf /tmp/src; sort -o /var/tmp/.lab_answer /var/tmp/.lab_answer; "
+      f"(cd {B} && sha256sum *.img.gz) > /var/tmp/.lab_gz_sums")
 # 디스크 이미지 안 무작위 위치의 파티션
 S5 = (PREP + "; st=$(( ($(od -An -N1 -tu1 /dev/urandom) % 8 + 1) * 2048 )); sz=$(( ($(od -An -N1 -tu1 /dev/urandom) % 3 + 2) * 16384 )); "
       + mkfs("/tmp/p.img", "$(( sz / 2048 ))", "-L DATA") + "; rm -rf /tmp/src; "
@@ -80,7 +81,7 @@ b.nt('쓸 수 없는 백업 가려내기',
      f"cd {B}\nfor f in *.img.gz; do\n  n=${{f%.gz}}\n  if ! gzip -t \"$f\" 2>/dev/null; then echo \"$f\" >> /tmp/bad.txt; continue; fi\n  h=$(zcat \"$f\" | sha256sum | cut -d' ' -f1)\n  grep -q \"^$h  $n$\" SHA256SUMS || echo \"$f\" >> /tmp/bad.txt\ndone\ncat /tmp/bad.txt\n\n# 백업은 복원해 봐야 쓸 수 있는지 안다. 적어도 압축 검사와 체크섬 비교는 정기적으로 돌린다",
      S4,
      [chk('문제 있는 백업을 모두, 그것만 적었다', f'[ -s /tmp/bad.txt ] && [ "$(xargs -n1 basename < /tmp/bad.txt | sort -u)" = "$(cat /var/tmp/.lab_answer)" ]'),
-      chk('백업 파일이 그대로 남아 있다', f'[ $(ls {B}/*.img.gz | wc -l) = 4 ]')])
+      chk('백업 파일이 그대로 남아 있다', f'[ $(ls {B}/*.img.gz | wc -l) = 4 ] && (cd {B} && sha256sum -c --quiet /var/tmp/.lab_gz_sums >/dev/null 2>&1)')])
 
 # 5
 b.nt('디스크 이미지에서 파티션 하나만 꺼내기',
