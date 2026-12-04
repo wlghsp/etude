@@ -1,0 +1,10 @@
+{
+  "setId": 1011,
+  "answers": {
+    "1": "cat /srv/nfs/exports\necho '/srv/manual  10.0.5.0/24(ro,sync,root_squash)' >> /srv/nfs/exports\ncat /srv/nfs/exports\n\n# 실제 서버에서는 exportfs -ra 로 반영하고 exportfs -v 로 확인한다. root_squash 는 기본값이지만 적어 두면 읽는 사람이 헷갈리지 않는다",
+    "2": "cat -A /srv/nfs/exports\nsed -i 's#10.0.7.0/24 (rw,sync)#10.0.7.0/24(rw,sync)#' /srv/nfs/exports\ncat /srv/nfs/exports\n\n# '대상 (옵션)' 은 '대상(기본 옵션: 읽기 전용)' 과 '*(옵션)' 두 항목으로 읽혀 모든 호스트에 rw 로 열린다. exportfs -v 로 실제 적용 결과를 보면 바로 드러난다",
+    "3": "grep -v '^#' /srv/nfs/exports | grep no_root_squash\ngrep -v '^#' /srv/nfs/exports | grep no_root_squash | awk '{print $1}' > /tmp/norootsquash.txt\ncat /tmp/norootsquash.txt\n\n# no_root_squash 면 클라이언트의 root 가 서버 파일을 root 로 바꿀 수 있다. 백업 서버처럼 꼭 필요한 곳만, 대상도 한 호스트로 좁힌다",
+    "4": "echo 'fs01:/srv/home /mnt/home nfs vers=4.1,hard,_netdev 0 0' > /tmp/fstab.nfs\ncat /tmp/fstab.nfs\n\n# soft 는 시간이 지나면 오류를 돌려줘 쓰던 파일이 깨질 수 있다. 쓰기가 있는 마운트는 hard 가 기본이다. systemd 는 nfs 형식을 보고 네트워크를 기다리지만 _netdev 를 적어 두면 분명하다",
+    "5": "cat /srv/nfs/nfsstat-m.txt\nawk '/ from /{m=$1} /Flags:/ && /(^|[\\t,])rw,/ && /,soft,/ {print m}' /srv/nfs/nfsstat-m.txt > /tmp/soft.txt\ncat /tmp/soft.txt\n\n# soft 는 timeo·retrans 만큼 기다린 뒤 EIO 를 돌려준다. 쓰기 마운트는 hard 로 바꾸고, 응답 없는 서버 때문에 프로세스가 멈추는 것은 감시로 잡는다"
+  }
+}
