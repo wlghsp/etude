@@ -42,8 +42,8 @@ S3 = PREP + "; " + put(f"{V}/shop-api.hcl", POL3)
 S4 = PREP + "; awk '" + r'''BEGIN{srand(); w=int(rand()*4)+1; split("ci-deploy shop-api batch-report admin-temp",nm," ");
   for(i=1;i<=4;i++){ acc=""; for(k=0;k<24;k++) acc=acc substr("abcdefghijklmnopqrstuvwxyz0123456789", int(rand()*36)+1, 1);
     f="/srv/vault/token-" nm[i] ".txt";
-    if(i==w){ ttl="0s"; et="<nil>"; ex="0s"; pol="[root]" } else { h=int(rand()*20)+1; ttl=h "h" int(rand()*60) "m"; et="2026-12-0" (4+int(h/24)) "T1" int(rand()*10) ":00:00Z"; ex="768h"; pol="[default " nm[i] "]" }
-    printf "Key                 Value\n---                 -----\naccessor            %s\ncreation_time       1764810000\ndisplay_name        token-%s\nexpire_time         %s\nexplicit_max_ttl    %s\npolicies            %s\nrenewable           %s\nttl                 %s\n", acc, nm[i], et, (i==w? "0s" : ex), pol, (i==w? "false" : "true"), ttl > f;
+    if(i==w){ ttl="0s"; et="<nil>"; ex="0s"; pol="[root]" } else { h=int(rand()*20)+1; ttl=h "h"; et=sprintf("2026-12-04T%02d:00:00Z", 2+h); ex="768h"; pol="[default " nm[i] "]" }
+    printf "Key                 Value\n---                 -----\naccessor            %s\ncreation_time       1796342400\ndisplay_name        token-%s\nexpire_time         %s\nexplicit_max_ttl    %s\npolicies            %s\nrenewable           %s\nttl                 %s\n", acc, nm[i], et, (i==w? "0s" : ex), pol, (i==w? "false" : "true"), ttl > f;
     if(i==w) print acc > "/var/tmp/.lab_answer" } }''' + "'"
 
 # 5: 매일 새벽 2시 스냅샷 cron 줄. % 를 그대로 써서 명령이 잘린다
@@ -99,12 +99,12 @@ b.nt('만료 없는 토큰 찾기',
 # 5
 b.nt('스냅샷 cron 줄 고치기',
      f'`{V}/vault-snapshot.cron` 은 매일 새벽 2시에 Raft 스냅샷을 날짜 이름 파일로 남기려는 `/etc/cron.d` 형식의 줄입니다. 그런데 cron 에서 돌면 파일 이름이 `vault-$(date +` 에서 잘리고 스냅샷이 남지 않습니다. 시각과 명령은 그대로 두고 cron 이 줄을 잘못 읽는 부분만 고치세요.',
-     'cron 줄의 명령 부분에서 특별한 뜻을 가진 문자가 있습니다(줄바꿈으로 바뀌고 그 뒤는 입력으로 넘어갑니다). 그 문자를 그대로 쓰려면 앞에 무엇을 붙여야 할까요?',
+     'cron 줄의 명령 부분에서 특별한 뜻을 가진 문자가 있습니다(줄바꿈으로 바뀌고 그 뒤는 입력으로 넘어갑니다). 그 문자를 문자 그대로 쓰는 방법을 찾으세요.',
      f"cat {V}/vault-snapshot.cron\nsed -i 's/+%F/+\\\\%F/' {V}/vault-snapshot.cron\ncat {V}/vault-snapshot.cron\n\n# crontab 의 % 는 줄바꿈으로 바뀐다. \\% 로 쓰거나, 명령을 스크립트 파일로 빼서 cron 에는 스크립트 경로만 둔다",
      S5,
      [chk('매일 새벽 2시 그대로다', f'grep -Eq "^0 2 \\* \\* \\* root " {V}/vault-snapshot.cron'),
       chk('% 를 cron 이 잘못 읽지 않는다', f'l=$(grep "snapshot save" {V}/vault-snapshot.cron); [ -n "$l" ] && ! printf "%s" "$l" | sed "s/\\\\\\\\%//g" | grep -q "%"'),
-      chk('날짜 이름 스냅샷 명령은 그대로다', f'grep -q "vault operator raft snapshot save /backup/vault/vault-\\$(date +.*F).snap" {V}/vault-snapshot.cron')])
+      chk('날짜 이름 스냅샷 명령은 그대로다', r"grep -Eq 'vault operator raft snapshot save /backup/vault/vault-\$\(date \+(\\%[A-Za-z][-_.]?)+\)\.snap' " + f"{V}/vault-snapshot.cron")])
 
 # 6
 b.nt('오래된 스냅샷 정리',
@@ -118,8 +118,8 @@ b.nt('오래된 스냅샷 정리',
 
 b.choice('봉인 해제 키를 나누는 까닭',
          'Vault 를 초기화할 때 봉인 해제 키를 5개로 나누고 3개가 모여야 열리게 했습니다. 이렇게 하는 가장 큰 까닭은?',
-         '한 사람이 할 수 있는 일을 생각해 보세요.',
-         ['한 사람이 혼자 금고를 열 수 없게 한다', '봉인을 더 빨리 풀게 한다', '키를 잃어버리지 않게 백업한다', '토큰 만료를 늘린다'], 0,
+         '보안 면에서 생각해 보세요.',
+         ['한 사람이 혼자 금고를 열 수 없게 한다', '봉인을 더 빨리 풀게 한다', '키를 한 곳에 모아 보관하기 쉽게 한다', '토큰 만료를 늘린다'], 0,
          '키를 나눠 여러 사람이 가지면 누구 한 명이 혼자 Vault 를 열 수 없고, 몇 명이 자리에 없어도(5개 중 3개) 열 수 있습니다.')
 
 b.fill('KV v2 에서 비밀 읽기 정책 경로',
