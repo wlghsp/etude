@@ -16,6 +16,7 @@ vi.mock('../services/quest.js', async () => {
     }
 })
 vi.mock('../services/set-run.js', () => ({ checkRun: vi.fn(async () => ({ ok: true })), startRun: vi.fn() }))
+vi.mock('../services/quest-aid.js', () => ({ getAidQuest: vi.fn(), recordAid: vi.fn(async () => {}), aidFlags: vi.fn(async () => ({ hintUsed: false, solutionUsed: false })), passedInSession: vi.fn(async () => false) }))
 vi.mock('../services/progress.js', () => ({ recordAttempt: vi.fn(async () => {}) }))
 vi.mock('../services/set-completion.js', () => ({ recordSetCompletion: vi.fn() }))
 vi.mock('../services/session-registry.js', () => ({ getSession: vi.fn() }))
@@ -52,7 +53,7 @@ describe('POST /quest-sets/:id/answer', () => {
 
         expect(res.statusCode).toBe(200)
         expect(res.json()).toEqual({ passed: true, explanation: '해설: C 가 맞다' })
-        expect(recordAttempt).toHaveBeenCalledWith(7, 5, 3, 's1', true, 30, true, false)
+        expect(recordAttempt).toHaveBeenCalledWith(7, 5, 3, 's1', true, 30, false, false) // 화면의 hintUsed 는 믿지 않는다 (서버 기록 없음)
     })
 
     it('오답이면 passed=false 만 돌려주고 정답·해설은 드러내지 않는다 (그래도 시도는 기록한다)', async () => {
@@ -60,7 +61,7 @@ describe('POST /quest-sets/:id/answer', () => {
 
         expect(res.json()).toEqual({ passed: false })
         expect(JSON.stringify(res.json())).not.toContain('해설')
-        expect(recordAttempt).toHaveBeenCalledWith(7, 5, 3, 's1', false, undefined, undefined, false)
+        expect(recordAttempt).toHaveBeenCalledWith(7, 5, 3, 's1', false, undefined, false, false)
     })
 
     it('범위 밖이거나 숫자가 아닌 선택은 400 이고 기록하지 않는다', async () => {
@@ -108,7 +109,7 @@ describe('POST /quest-sets/:id/answer — 순서·빈칸', () => {
         const res = await post({ questId: 6, sessionId: 's1', answer: [1, 2, 0], elapsedSec: 12 })
 
         expect(res.json()).toEqual({ passed: true, results: [true, true, true], explanation: '해설: 순서대로' })
-        expect(recordAttempt).toHaveBeenCalledWith(7, 6, 3, 's1', true, 12, undefined, false)
+        expect(recordAttempt).toHaveBeenCalledWith(7, 6, 3, 's1', true, 12, false, false)
     })
 
     it('오답이면 어느 자리가 맞았는지만 알려 주고 해설은 숨긴다', async () => {
@@ -116,7 +117,7 @@ describe('POST /quest-sets/:id/answer — 순서·빈칸', () => {
 
         expect(res.json()).toEqual({ passed: false, results: [true, false, false] })
         expect(JSON.stringify(res.json())).not.toContain('해설')
-        expect(recordAttempt).toHaveBeenCalledWith(7, 6, 3, 's1', false, undefined, undefined, false)
+        expect(recordAttempt).toHaveBeenCalledWith(7, 6, 3, 's1', false, undefined, false, false)
     })
 
     it('형식이 틀린 답(중복·길이·숫자 아님)은 400 이고 기록하지 않는다', async () => {

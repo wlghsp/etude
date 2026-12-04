@@ -10,6 +10,7 @@ vi.mock('../services/quest.js', async () => {
         judgeAnswer: actual.judgeAnswer,
     }
 })
+vi.mock('../services/quest-aid.js', () => ({ getAidQuest: vi.fn(), recordAid: vi.fn(async () => {}), aidFlags: vi.fn(async () => ({ hintUsed: false, solutionUsed: false })), passedInSession: vi.fn(async () => false) }))
 vi.mock('../services/progress.js', () => ({ recordAttempt: vi.fn(async () => {}) }))
 vi.mock('../services/set-completion.js', () => ({ recordSetCompletion: vi.fn(async () => ({ recorded: true })) }))
 vi.mock('../services/session-registry.js', () => ({ getSession: vi.fn() }))

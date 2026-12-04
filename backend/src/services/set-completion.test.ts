@@ -48,6 +48,54 @@ describe('buildCompletion', () => {
     })
 })
 
+describe('세션을 바꿔도 남는 기록 (docs/specs/spec_anti_cheat.md 2절)', () => {
+    const q = [{ questId: 11, orderIndex: 1, title: 'q', kind: 'choice' }]
+
+    it('다른 세션에서 틀린 퀴즈는 이 세션에서 첫 시도에 맞혀도 틀린 적 있음이고, 시도 수에 들어간다', () => {
+        const c = buildCompletion(q, [
+            att({ questId: 11, passed: false, current: false }),
+            att({ questId: 11, passed: true, elapsedSec: 5 }),
+        ])
+
+        expect(c!.detail[0]).toMatchObject({ wrong: true, attempts: 2, seconds: 5 })
+        expect(c!.firstTryCount).toBe(0)
+    })
+
+    it('완료 조건과 걸린 시간은 이 세션의 통과 시도만 본다', () => {
+        expect(buildCompletion(q, [att({ questId: 11, passed: true, elapsedSec: 3, current: false })])).toBeNull()
+        const c = buildCompletion(q, [att({ questId: 11, passed: true, elapsedSec: 3, current: false }), att({ questId: 11, passed: true, elapsedSec: 40 })])
+        expect(c!.detail[0]!.seconds).toBe(40)
+    })
+
+    it('서버의 힌트·풀이 기록(다른 세션 포함)이 있으면 사용으로 남긴다', () => {
+        const c = buildCompletion([...q, { questId: 12, orderIndex: 2, title: 'r', kind: 'terminal' }], [
+            att({ questId: 11, passed: true }), att({ questId: 12, passed: true }),
+        ], [{ questId: 11, kind: 'hint' }, { questId: 12, kind: 'solution' }])
+
+        expect(c!.detail.map((d) => [d.hintUsed, d.solutionUsed])).toEqual([[true, false], [false, true]])
+        expect(c).toMatchObject({ hintFreeCount: 1, solutionFreeCount: 1 })
+    })
+
+    it('저장할 때 이 세트를 마지막으로 끝낸 뒤의 채점·힌트 기록을 함께 읽는다', async () => {
+        vi.mocked(db.query)
+            .mockResolvedValueOnce([[{ id: 11, order_index: 1, title: 'q1', kind: 'choice' }]] as any)
+            .mockResolvedValueOnce([[
+                { quest_id: 11, session_id: 'old', passed: 0, elapsed_sec: 2, hint_used: 0, solution_used: 0, aid: null },
+                { quest_id: 11, session_id: 'old', passed: null, elapsed_sec: null, hint_used: 0, solution_used: 0, aid: 'hint' },
+                { quest_id: 11, session_id: 'sess-1', passed: 1, elapsed_sec: 4, hint_used: 0, solution_used: 0, aid: null },
+            ]] as any)
+            .mockResolvedValueOnce([{ affectedRows: 0 }] as any)
+
+        await recordSetCompletion(7, 3, 'sess-1')
+
+        const sql = vi.mocked(db.query).mock.calls[1]![0] as string
+        expect(sql).toContain('quest_aid')
+        expect(sql).toContain('MAX(completed_at)')
+        const params = (vi.mocked(db.query).mock.calls[2] as any)[1]
+        expect(JSON.parse(params[10])[0]).toMatchObject({ wrong: true, attempts: 2, hintUsed: true })
+    })
+})
+
 describe('recordSetCompletion', () => {
     beforeEach(() => vi.clearAllMocks())
 
@@ -60,7 +108,8 @@ describe('recordSetCompletion', () => {
         const r = await recordSetCompletion(7, 3, 'sess-1')
 
         expect(r.recorded).toBe(true)
-        expect(vi.mocked(db.query).mock.calls[1]![1]).toEqual([7, 3, 'sess-1'])
+        // 이 세션 + 이 세트를 마지막으로 끝낸 뒤의 다른 세션 (채점 기록과 힌트·풀이 기록)
+        expect(vi.mocked(db.query).mock.calls[1]![1]).toEqual([7, 3, 'sess-1', 7, 3, 'sess-1', 7, 3, 'sess-1', 7, 3, 'sess-1'])
         const [insertSql, params] = vi.mocked(db.query).mock.calls[2] as any
         expect(insertSql).toContain('INSERT IGNORE INTO set_completion')
         // 사용자, 세트, 세션, 문제 수, 시간, 힌트 없이, 풀이 없이, 실습 문제 수(kind 없음 → 0), 객관식 수, 첫 시도에 맞힌 수

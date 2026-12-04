@@ -106,8 +106,11 @@ export async function getQuests(questSetId: number): Promise<Quest[]> {
     [questSetId]
   )
   const firstSeen = await firstSeenFor(questSetId) // 처음 나오는 명령 안내 (docs/specs/spec_first_seen_terms.md)
-  return (rows as any[]).map(({ checks, docs, ...r }) => ({
+  // 힌트·풀이 글은 보내지 않고 있는지만 알린다. 글은 POST /quest-sets/:id/aid 로 받고, 그때 서버가 사용을 기록한다 (docs/specs/spec_anti_cheat.md)
+  return (rows as any[]).map(({ checks, docs, hint, solution, ...r }) => ({
     ...r,
+    has_hint: Boolean(hint?.trim()),
+    has_solution: Boolean(solution?.trim()),
     setup_cmd: r.setup_cmd ? JSON.parse(r.setup_cmd) : null,
     docs: parseDocs(docs), // 공식 문서 링크 (https 만)
     template: r.template ?? null, // 빈칸 채우기의 명령 줄 틀 ({0}, {1} … 이 빈칸)

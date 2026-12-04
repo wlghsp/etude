@@ -3,8 +3,9 @@ export interface Quest {
   id: number
   title: string
   description: string
-  hint: string
-  solution: string
+  // 힌트·풀이 글은 오지 않는다. 있는지만 알고, 글은 누를 때 fetchAid 로 받는다 (서버가 사용을 기록, docs/specs/spec_anti_cheat.md)
+  has_hint: boolean
+  has_solution: boolean
   setup_cmd: string[] | null
   // 객관식이면 'choice' 와 선택지 (정답과 해설은 서버만 안다)
   kind: 'terminal' | 'choice' | 'order' | 'fill' // order: 순서 맞추기(choices=섞인 카드), fill: 빈칸 채우기(choices=칩)
