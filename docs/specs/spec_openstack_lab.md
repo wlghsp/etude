@@ -51,15 +51,15 @@ PoC 에서 겪은 함정 (구현에서 그대로 쓴다):
 
 | 항목 | 값 | 이유 |
 |---|---|---|
-| 소스 위치 | `deploy/openstack/`: `compose.yml`(os-* 서비스 정의 한 곳), `Dockerfile`(제어부), `Dockerfile.client`(학습자), `upper-constraints.txt`(2026.2 고정 커밋에서 받아 저장), 서비스별 설정 템플릿, `bootstrap/`(db-sync·register 스크립트), `etude_fake/`, `etude-os-session` | `infra/` 는 Terraform·서버 준비용이라 두지 않는다. 운영 compose(`deploy/docker-compose.prod.yml`)와 로컬 compose(`backend/docker-compose.yml`)가 모두 `include: deploy/openstack/compose.yml` 로 같은 정의를 읽는다. 두 이미지가 같은 `upper-constraints.txt` 를 쓴다 |
+| 소스 위치 | `deploy/openstack/`: `compose.yml`(os-* 서비스 정의 한 곳), `Dockerfile`(제어부), `Dockerfile.client`(학습자), `upper-constraints.txt`(2026.2 고정 커밋에서 받아 저장), `public.env`(게이트웨이 주소·공개 포트, 비밀 아님, 유일한 정의), `etc/`(서비스별 설정 템플릿), `bin/`(`etude-os-run`·`etude-os-db-sync`·`etude-os-register`·`etude-os-session`·`etude-os-health`·WSGI 래퍼), `etude_fake/`, `test/`(`learner.sh`·`accept.sh`) | `infra/` 는 Terraform·서버 준비용이라 두지 않는다. 운영 compose(`deploy/docker-compose.prod.yml`)와 로컬 compose(`backend/docker-compose.yml`)가 모두 `include: deploy/openstack/compose.yml` 로 같은 정의를 읽는다. 두 이미지가 같은 `upper-constraints.txt` 를 쓴다 |
 | 이미지 | `etude-openstack`(제어부, `python:3.12-slim` + 5개 서비스 + `python-openstackclient`·`openstacksdk`·`gunicorn`·`PyMySQL`·`etude_fake`), `etude-openstack-client`(학습자, 아래 4절) | 서비스마다 이미지를 나누지 않는다. kolla 이미지는 arm64 태그가 일정하지 않아 직접 빌드한다 |
 | 서비스(컨테이너 이름) | `etude-os-db`(MariaDB, 버퍼풀 64MB, performance_schema 끔), `etude-os-mq`(RabbitMQ), `etude-os-keystone`, `etude-os-glance`, `etude-os-placement`, `etude-os-nova-api`, `etude-os-nova-conductor`, `etude-os-nova-scheduler`, `etude-os-nova-compute`, `etude-os-neutron`, `etude-os-admin`(관리 도구만, 3절), 1회성 `etude-os-db-sync`, `etude-os-register` | 기존 `etude-` 접두어 규칙 |
 | 기동 순서 | ① db·mq healthy → ② `etude-os-db-sync`(DB·DB 계정 생성, 각 서비스 `db sync`, Fernet·credential 키, Keystone bootstrap, cell0·cell1) 완료 → ③ API 서비스들(healthcheck: 각자 `/` 버전 문서 200) → ④ `etude-os-register`(서비스 사용자·역할·카탈로그, `discover_hosts`, 공용 플레이버·이미지·외부망) 완료. compose `depends_on` 의 `service_healthy`·`service_completed_successfully` 로 정의한다 | DB 작업은 API 전에, 등록은 API 뒤에만 된다. ②④ 모두 이미 있으면 건너뛰어 여러 번 돌려도 같은 결과다 |
 | API 실행 | gunicorn 1워커 4스레드 | PoC 기준 |
-| 메모리 상한 | 서비스마다 `mem_limit`(API·conductor·scheduler·compute 256MB, db 384MB, mq 256MB, admin 256MB 안팎). 합계 상한 약 2.8GB | 한 서비스 폭주가 서버 전체에 번지지 않게. 값은 arm64 실측(조각 0) 뒤 정한다 |
+| 메모리 상한 | 서비스마다 `mem_limit`: 기본 256MB, db·neutron·nova-conductor 384MB(대기 중 200MB 이상), admin 768MB(세션 도구 파이썬 프로세스가 동시에 여러 개 돈다). 상한 합계 약 3.6GB, 실사용은 대기 1.6~1.7GB | 한 서비스 폭주가 서버 전체에 번지지 않게. 조각 1 부하 점검에서 admin 256MB 는 10명 동시 발급 때 OOM 으로 죽어 올렸다 |
 | 데이터 | 볼륨 `etude-os-db-data`, `etude-os-glance-images`, `etude-os-keystone-keys` | 재배포해도 유지. 모두 지우고 다시 올리면 깨끗한 상태로 돌아간다 |
 | 공용 자원 | 플레이버 `m1.tiny`(1/512MB/1GB), `m1.small`(1/1024MB/2GB), 공개 이미지 `cirros`(작은 raw 파일), 외부망 `public`(flat, `198.18.0.0/22`, DHCP 없음) | 학습자 권한으로는 플레이버·공개 이미지·외부망을 만들 수 없으므로 미리 둔다. 외부망은 /22(약 1,000개)로 학습자당 최대 4개(라우터 게이트웨이 2 + 플로팅 IP 2)를 넉넉히 담는다 |
-| 비밀 | `deploy/.env.openstack`(커밋하지 않음, `.env*` 규칙): 관리자·서비스·DB·RabbitMQ 비밀번호(모두 무작위 32자). compose 가 os-* 서비스에만 넣는다. backend·학습자 컨테이너는 받지 않는다. RabbitMQ 기본 `guest` 계정은 쓰지 않는다 | |
+| 비밀 | `deploy/.env.openstack`(커밋하지 않음, `.gitignore` 에 명시): 관리자·서비스·DB·RabbitMQ 비밀번호(모두 무작위 32자). DB root·RabbitMQ 비밀번호는 볼륨을 처음 만들 때만 적용되므로 바꾸려면 볼륨을 지우고 다시 올린다. compose 가 os-* 서비스에만 넣는다. backend·학습자 컨테이너는 받지 않는다. RabbitMQ 기본 `guest` 계정은 쓰지 않는다 | |
 
 ### 2. 네트워크
 
@@ -158,6 +158,9 @@ k8s 세션 권한([spec_k8s_session_permissions.md](spec_k8s_session_permissions
 - 실패 시: `COMPOSE_PROFILES` 에서 `openstack` 을 빼고 os-* 를 `stop`. 세트는 위 ① 로 닫는다.
 
 ## 구현 순서 (조각)
+
+**조각 1 결과 (2026-12-04, 클라우드 x86)** `검증됨`: `deploy/openstack/test/accept.sh` 40개 통과(초기화 재실행, 학습자 시나리오, 포트 노출, 메모리 1692MiB(기동 18분 뒤), 프로젝트 격리·정리, 이름 검사, admin 15회 인증 실패 뒤 발급). 건너뜀 2개: 미러가 없어 5000 확인 생략, 가짜 드라이버가 빨라 BUILD 중 삭제는 ACTIVE 에서 삭제로 대신했다. 10명 동시(세션 발급 → 망·서버 2대 → 정리) 모두 성공, 피크 메모리 약 1.7GB. 독립 리뷰 1회(`/mnt/project-files/openstack-lab/review_slice1_r1.md`) 지적을 반영했다. 발견한 함정: Neutron 은 관리자가 `project_id` 로 보안그룹을 걸러 조회하면 그 프로젝트의 `default` 그룹을 다시 만든다(전체를 받아 걸러야 한다), 보호된 이미지는 보호를 풀어야 지워진다, 켜지지 않은 확장(trunk) 목록은 404 다. 조각 3 메모: 운영 compose 의 `include` 는 미러 `depends_on` 을 덮어쓸 수 있게 경로 목록으로 넣는다.
+
 
 0. **arm64 빌드와 compose 기능 확인** (완료, 위 "arm64 재확인"): Mac Studio(arm64)에서 PoC 이미지를 빌드하고 시나리오를 한 번 돌린다. 운영 서버의 compose 버전이 `include` 와 `env_file` 의 `required: false` 를 지원하는지 확인한다. 어느 쪽이든 안 되면 이 명세를 고친다.
 1. **제어부**: `deploy/openstack/` 전부, 로컬 compose 프로필, `etude-os-session`. 수용 조건 1~4, 6, 9(일부).

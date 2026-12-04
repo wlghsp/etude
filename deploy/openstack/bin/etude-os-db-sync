@@ -1,0 +1,57 @@
+#!/bin/sh
+# 1단계 초기화 (API 기동 전): DB·DB 계정, 각 서비스 db sync, Keystone 키·bootstrap, Nova 셀.
+# 이미 있으면 건너뛰거나 같은 값으로 맞춘다. 여러 번 돌려도 같은 결과다. 명세: docs/specs/spec_openstack_lab.md 1절
+# 비밀번호는 명령 인자에 싣지 않는다(ps 로 보이므로). 관리자·서비스 비밀번호는 다시 돌리면 새 값으로 맞춰진다.
+# 단, DB root·RabbitMQ 비밀번호는 데이터가 처음 만들어질 때만 적용된다. 바꾸려면 데이터를 초기화해야 한다.
+set -eu
+etude-os-run all true
+
+python3 - <<'PY'
+import os, time, pymysql
+pw = os.environ['OS_DB_PASSWORD']
+for _ in range(60):
+    try:
+        c = pymysql.connect(host='etude-os-db', user='root', password=pw)
+        break
+    except pymysql.err.OperationalError:
+        time.sleep(2)
+else:
+    raise SystemExit('DB 에 연결하지 못했습니다')
+dbs = ['keystone', 'glance', 'placement', 'nova_api', 'nova', 'nova_cell0', 'neutron']
+with c.cursor() as cur:
+    for d in dbs:
+        cur.execute(f'CREATE DATABASE IF NOT EXISTS {d}')
+    cur.execute("CREATE USER IF NOT EXISTS 'openstack'@'%%' IDENTIFIED BY %s", (pw,))
+    cur.execute("ALTER USER 'openstack'@'%%' IDENTIFIED BY %s", (pw,))
+    for d in dbs:
+        cur.execute(f"GRANT ALL PRIVILEGES ON {d}.* TO 'openstack'@'%'")
+c.commit()
+PY
+
+PUB="http://${OS_PUBLIC_HOST}:${OS_PORT_KEYSTONE}/v3"
+INT="http://etude-os-keystone:5000/v3"
+keystone-manage db_sync
+for k in fernet credential; do
+  mkdir -p /var/lib/etude-os/keys/$k
+  if [ -z "$(ls -A /var/lib/etude-os/keys/$k)" ]; then
+    keystone-manage ${k}_setup --keystone-user root --keystone-group root
+  fi
+done
+OS_BOOTSTRAP_PASSWORD="$OS_ADMIN_PASSWORD" keystone-manage bootstrap \
+  --bootstrap-admin-url "$INT" --bootstrap-internal-url "$INT" --bootstrap-public-url "$PUB" \
+  --bootstrap-region-id RegionOne
+
+glance-manage db_sync
+placement-manage db sync
+nova-manage api_db sync
+cell_uuid() { nova-manage cell_v2 list_cells 2>/dev/null | awk -v n="$1" -F'|' '{gsub(/ /,"",$2); gsub(/ /,"",$3)} $2==n {print $3}'; }
+# cell0 의 DB 주소는 [database] connection 의 이름 뒤에 _cell0 을 붙여 만든다(인자로 넘기지 않는다)
+[ -n "$(cell_uuid cell0)" ] || nova-manage cell_v2 map_cell0
+if [ -z "$(cell_uuid cell1)" ]; then
+  nova-manage cell_v2 create_cell --name cell1
+else
+  nova-manage cell_v2 update_cell --cell_uuid "$(cell_uuid cell1)"
+fi
+nova-manage db sync
+neutron-db-manage --config-file /etc/neutron/neutron.conf --config-file /etc/neutron/plugins/ml2/ml2_conf.ini upgrade head
+echo "etude-os-db-sync: 완료"

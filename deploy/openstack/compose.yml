@@ -1,0 +1,225 @@
+# OpenStack 실습 제어부 (공유 미니 클라우드). 명세: docs/specs/spec_openstack_lab.md
+# 운영(deploy/docker-compose.prod.yml)과 로컬(backend/docker-compose.yml)이 include 로 이 정의 하나를 읽는다.
+# 모든 서비스는 프로필 openstack 에 있어, 프로필을 켜지 않으면 아무것도 뜨지 않는다.
+# 비밀번호는 deploy/.env.openstack (커밋하지 않음). 없으면 서비스가 시작 단계에서 멈춘다(etude-os-run 검사).
+# 공개 API 는 실습망(etude-sandbox) 게이트웨이에 연다. 그 주소·포트는 public.env 한 곳에서 정하고,
+# 이 파일을 include 하는 쪽이 env_file: public.env 로 넘긴다(기본값을 여기 두지 않는다).
+# 게이트웨이 주소가 먼저 있어야 포트를 열 수 있다: 로컬은 scripts/sandbox-network.sh, 운영은 미러가 실습망을 먼저 만든다(조각 3).
+
+x-os-public: &os-public
+  OS_PUBLIC_HOST: ${OS_PUBLIC_HOST:?public.env}
+  OS_PORT_KEYSTONE: ${OS_PORT_KEYSTONE:?public.env}
+  OS_PORT_NOVA: ${OS_PORT_NOVA:?public.env}
+  OS_PORT_GLANCE: ${OS_PORT_GLANCE:?public.env}
+  OS_PORT_NEUTRON: ${OS_PORT_NEUTRON:?public.env}
+
+x-os: &os
+  image: etude-openstack
+  profiles: [openstack]
+  restart: unless-stopped
+  env_file:
+    - path: ../.env.openstack
+      required: false
+  environment: *os-public
+  networks: [os]
+  mem_limit: 256m
+
+x-os-oneshot: &os-oneshot
+  <<: *os
+  restart: "no"
+
+x-after-sync: &after-sync
+  etude-os-db-sync:
+    condition: service_completed_successfully
+
+x-after-register: &after-register
+  etude-os-register:
+    condition: service_completed_successfully
+
+services:
+  etude-os-db:
+    <<: *os
+    image: mariadb:11
+    container_name: etude-os-db
+    mem_limit: 384m
+    entrypoint: ["sh", "-c", '[ -n "$$OS_DB_PASSWORD" ] || { echo "OS_DB_PASSWORD 가 없습니다 (deploy/.env.openstack)" >&2; exit 1; }; export MARIADB_ROOT_PASSWORD="$$OS_DB_PASSWORD"; exec docker-entrypoint.sh mariadbd --innodb-buffer-pool-size=64M --performance-schema=OFF --max-connections=300']
+    volumes:
+      - etude-os-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", 'mariadb-admin ping -h127.0.0.1 -uroot -p"$$OS_DB_PASSWORD" --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  etude-os-mq:
+    <<: *os
+    image: rabbitmq:3-alpine
+    container_name: etude-os-mq
+    # 기본 guest 계정을 쓰지 않는다. DB root·MQ 비밀번호는 데이터가 처음 만들어질 때만 적용된다(바꾸려면 데이터 초기화)
+    entrypoint: ["sh", "-c", '[ -n "$$OS_MQ_PASSWORD" ] || { echo "OS_MQ_PASSWORD 가 없습니다 (deploy/.env.openstack)" >&2; exit 1; }; export RABBITMQ_DEFAULT_USER=etude RABBITMQ_DEFAULT_PASS="$$OS_MQ_PASSWORD"; exec docker-entrypoint.sh rabbitmq-server']
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  etude-os-db-sync:
+    <<: *os-oneshot
+    container_name: etude-os-db-sync
+    command: ["etude-os-db-sync"]
+    volumes:
+      - etude-os-keystone-keys:/var/lib/etude-os/keys
+    depends_on:
+      etude-os-db:
+        condition: service_healthy
+
+  etude-os-keystone:
+    <<: *os
+    container_name: etude-os-keystone
+    environment:
+      <<: *os-public
+      WSGI_MOD: keystone.wsgi.api
+    command: &gunicorn ["etude-os-run", "keystone", "gunicorn", "-w", "1", "--threads", "4", "-b", "0.0.0.0:5000", "--chdir", "/opt/etude-os", "etude_os_wsgi:application"]
+    volumes:
+      - etude-os-keystone-keys:/var/lib/etude-os/keys:ro
+    networks: [os, os-edge]
+    ports:
+      - "${OS_PUBLIC_HOST}:${OS_PORT_KEYSTONE}:5000"
+    healthcheck: &health
+      test: ["CMD", "etude-os-health", "5000"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on: *after-sync
+
+  etude-os-glance:
+    <<: *os
+    container_name: etude-os-glance
+    environment:
+      <<: *os-public
+      WSGI_MOD: glance.wsgi.api
+    command: ["etude-os-run", "glance", "gunicorn", "-w", "1", "--threads", "4", "-b", "0.0.0.0:9292", "--chdir", "/opt/etude-os", "etude_os_wsgi:application"]
+    volumes:
+      - etude-os-glance-images:/var/lib/glance
+    networks: [os, os-edge]
+    ports:
+      - "${OS_PUBLIC_HOST}:${OS_PORT_GLANCE}:9292"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "etude-os-health", "9292"]
+    depends_on: *after-sync
+
+  etude-os-placement:
+    <<: *os
+    container_name: etude-os-placement
+    environment:
+      <<: *os-public
+      WSGI_MOD: placement.wsgi.api
+    command: ["etude-os-run", "placement", "gunicorn", "-w", "1", "--threads", "4", "-b", "0.0.0.0:8778", "--chdir", "/opt/etude-os", "etude_os_wsgi:application"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "etude-os-health", "8778"]
+    depends_on: *after-sync
+
+  etude-os-nova-api:
+    <<: *os
+    container_name: etude-os-nova-api
+    environment:
+      <<: *os-public
+      WSGI_MOD: nova.wsgi.osapi_compute
+    command: ["etude-os-run", "nova", "gunicorn", "-w", "1", "--threads", "4", "-b", "0.0.0.0:8774", "--chdir", "/opt/etude-os", "etude_os_wsgi:application"]
+    networks: [os, os-edge]
+    ports:
+      - "${OS_PUBLIC_HOST}:${OS_PORT_NOVA}:8774"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "etude-os-health", "8774"]
+    depends_on: *after-sync
+
+  etude-os-neutron:
+    <<: *os
+    container_name: etude-os-neutron
+    mem_limit: 384m   # 대기 중 200MB 이상이라 256m 은 여유가 없다
+    environment:
+      <<: *os-public
+      WSGI_MOD: neutron.wsgi.api
+    command: ["etude-os-run", "neutron", "gunicorn", "-w", "1", "--threads", "4", "-b", "0.0.0.0:9696", "--chdir", "/opt/etude-os", "etude_os_wsgi:application"]
+    networks: [os, os-edge]
+    ports:
+      - "${OS_PUBLIC_HOST}:${OS_PORT_NEUTRON}:9696"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "etude-os-health", "9696"]
+    depends_on:
+      <<: *after-sync
+      etude-os-mq:
+        condition: service_healthy
+
+  etude-os-register:
+    <<: *os-oneshot
+    container_name: etude-os-register
+    command: ["etude-os-register"]
+    depends_on:
+      etude-os-keystone: {condition: service_healthy}
+      etude-os-glance: {condition: service_healthy}
+      etude-os-placement: {condition: service_healthy}
+      etude-os-nova-api: {condition: service_healthy}
+      etude-os-neutron: {condition: service_healthy}
+
+  etude-os-nova-conductor:
+    <<: *os
+    container_name: etude-os-nova-conductor
+    mem_limit: 384m   # 대기 중 200MB 이상이라 256m 은 여유가 없다
+    command: ["etude-os-run", "nova", "nova-conductor"]
+    depends_on:
+      <<: *after-register
+      etude-os-mq: {condition: service_healthy}
+
+  etude-os-nova-scheduler:
+    <<: *os
+    container_name: etude-os-nova-scheduler
+    command: ["etude-os-run", "nova", "nova-scheduler"]
+    depends_on:
+      <<: *after-register
+      etude-os-mq: {condition: service_healthy}
+
+  etude-os-nova-compute:
+    <<: *os
+    container_name: etude-os-nova-compute
+    command: ["etude-os-run", "nova", "nova-compute"]
+    depends_on:
+      <<: *after-register
+      etude-os-mq: {condition: service_healthy}
+
+  # backend 가 docker exec 로 etude-os-session 을 부르는 관리 도구 자리. 학습자 망에는 붙지 않는다.
+  etude-os-admin:
+    <<: *os
+    container_name: etude-os-admin
+    mem_limit: 768m   # 세션 도구(파이썬 1개 약 70MB)가 동시에 여러 개 돈다
+    environment:
+      <<: *os-public
+      OS_AUTH_URL: http://etude-os-keystone:5000/v3
+      OS_USERNAME: admin
+      OS_PROJECT_NAME: admin
+      OS_USER_DOMAIN_NAME: Default
+      OS_PROJECT_DOMAIN_NAME: Default
+      OS_REGION_NAME: RegionOne
+      OS_INTERFACE: internal
+      OS_IDENTITY_API_VERSION: "3"
+    command: ["sleep", "infinity"]
+    init: true
+    depends_on: *after-register
+
+volumes:
+  etude-os-db-data:
+  etude-os-glance-images:
+  etude-os-keystone-keys:
+
+networks:
+  # 서비스끼리만 쓰는 내부망. 인터넷·학습자 컨테이너와 닿지 않는다.
+  os:
+    name: etude-os
+    internal: true
+  # 도커는 internal 망에만 붙은 컨테이너의 포트를 열지 못한다. 공개 API 네 개의 포트를 열기 위한 망이고 다른 것은 붙이지 않는다.
+  os-edge:
+    name: etude-os-edge

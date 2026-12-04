@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""API 컨테이너 상태 확인: etude-os-health <포트>. HTTP 로 답하고 5xx 가 아니면 정상."""
+import http.client
+import sys
+
+c = http.client.HTTPConnection('127.0.0.1', int(sys.argv[1]), timeout=3)
+c.request('GET', '/')
+sys.exit(0 if c.getresponse().status < 500 else 1)

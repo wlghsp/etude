@@ -1,3 +1,8 @@
+# OpenStack 실습 제어부는 프로필 openstack 으로만 뜬다 (scripts/openstack-dev-up.sh, docs/specs/spec_openstack_lab.md)
+include:
+  - path: ../deploy/openstack/compose.yml
+    env_file: ../deploy/openstack/public.env
+
 services:
   db:
     image: mariadb:11
