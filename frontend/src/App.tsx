@@ -253,8 +253,18 @@ function App() {
       .finally(() => setAuthChecked(true))
   }, [])
 
+  // 로그아웃·만료: 다시 로그인하면 보던 화면이 아니라 트레이닝 세트 목록부터 보이게 화면도 처음으로 돌린다
+  const signOut = () => {
+    token.clear()
+    setUser(null)
+    history.replaceState({ page: 'home', setId: null }, '')
+    setPage('home')
+    setSelectedSetId(null)
+    setLeaveMessage(null)
+  }
+
   // 로그인 유지: 쓰는 동안 연장, 만료되면 로그인 화면으로 (docs/specs/spec_session_expiry.md)
-  useSessionKeepAlive(!!user, () => { token.clear(); setUser(null) })
+  useSessionKeepAlive(!!user, signOut)
   
   const useCase = useCaseOf && useCaseOf.setId === selectedSetId ? useCaseOf.text : null
   const useCaseClosed = useCaseClosedFor !== null && useCaseClosedFor === selectedSetId
@@ -348,7 +358,7 @@ function App() {
   // 비로그인 - 로그인 화면
   if (!user) return <Login onLogin={(u) => setUser(u)} />
 
-  const handleLogout = () => { token.clear(); setUser(null) }
+  const handleLogout = signOut
 
   if (page === 'progress') return <>
     <Progress onBack={() => navigate('home')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
