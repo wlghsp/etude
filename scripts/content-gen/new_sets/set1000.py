@@ -93,7 +93,7 @@ b.nt('apiGroups 실수 고치기',
      'Deployment 는 core 그룹이 아닙니다. `kubectl api-resources | grep deployments` 의 APIVERSION 열을 보세요.',
      "kubectl api-resources | grep -w deployments\nsed -i 's/apiGroups: \\[\"\"\\]/apiGroups: [\"apps\"]/' /tmp/deploy-role.yaml\ncat /tmp/deploy-role.yaml\nkubectl create --dry-run=client -f /tmp/deploy-role.yaml\n\n# deployments 는 apps/v1 이라 apiGroups 가 apps 다. \"\" 그룹에는 deployments 라는 리소스가 없어서 문법은 맞아도 아무것도 허용하지 않는다",
      CLEAN + "\n" + DEPLOY_ROLE,
-     [chk('apiGroups 가 apps 다', '[ "$(' + jp('/tmp/deploy-role.yaml', '{.rules[0].apiGroups[*]}') + ')" = apps ]'),
+     [chk('API 그룹이 Deployment 의 그룹이다', '[ "$(' + jp('/tmp/deploy-role.yaml', '{.rules[0].apiGroups[*]}') + ')" = apps ]'),
       chk('리소스와 동작은 그대로다', '[ "$(' + jp('/tmp/deploy-role.yaml', '{.rules[0].resources[*]}') + ')" = deployments ] && [ "' + words('/tmp/deploy-role.yaml', '{.rules[0].verbs[*]}') + '" = "get list patch " ]')])
 
 # 5
