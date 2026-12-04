@@ -1,7 +1,7 @@
 import { publicSet } from './visibility.js'
 import { db } from '../db.js'
 import { cheersFor, type Cheer, type CompletionRec, type SetInfo } from './feed-cheers.js'
-import { isPerfectCounts, recColumns, toRec } from './xp.js'
+import { isPerfectCounts, levelOf, recColumns, titleOf, toRec, xpOf } from './xp.js'
 
 // 활동 피드: 세트 완료 한 건이 소식 한 건이다. 좋아요·댓글·새 반응 알림. docs/specs/spec_activity_feed.md
 
@@ -33,6 +33,8 @@ export interface FeedEvent {
     id: number // set_completion.id
     userId: number
     userName: string
+    userLevel: number // 이름 옆 레벨·칭호: 그 사람의 지금 누적 XP 레벨 (docs/specs/spec_level_up_rewards.md)
+    userTitle: string
     questSetId: number
     setTitle: string
     category: string
@@ -114,12 +116,16 @@ export async function getFeed(userId: number, role: string, opts: { before?: num
         comments.set(c.completion_id, list)
     }
 
+    const levels = new Map([...history].map(([id, recs]) => [id, levelOf(xpOf(recs))]))
     return rows.map((r) => {
         const earlier = Number(r.earlier)
+        const level = levels.get(r.user_id) ?? 1
         return {
             id: r.id,
             userId: r.user_id,
             userName: r.user_name,
+            userLevel: level,
+            userTitle: titleOf(level),
             questSetId: r.quest_set_id,
             setTitle: r.set_title,
             category: r.category,

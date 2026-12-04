@@ -42,6 +42,8 @@ export interface MemberProgress {
   total: number
   completed: number
   xp: number // 누적 XP (순위 기준)
+  level: number // 이름 옆 레벨·칭호 (docs/specs/spec_level_up_rewards.md)
+  title: string
 }
 
 export async function fetchProgress(): Promise<SetProgress[]> {
@@ -131,7 +133,7 @@ export async function fetchMonthlyLeaderboard(month?: string): Promise<MonthlyLe
 
 // XP·레벨·배지·연속 학습일: 규칙의 기준은 서버이고 화면은 그대로 보여 준다.
 export interface Badge { id: string; icon: string; title: string; desc: string; unlocked: boolean }
-export interface LevelInfo { level: number; title: string; xp: number; into: number; need: number; pct: number }
+export interface LevelInfo { level: number; title: string; nextTitle: string | null; xp: number; into: number; need: number; pct: number }
 export interface Gamification { xp: number; level: LevelInfo; streak: number; studiedYesterday: boolean; badges: Badge[] }
 
 export async function fetchGamification(): Promise<Gamification> {

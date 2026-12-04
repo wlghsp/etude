@@ -3,6 +3,7 @@ import { reactionButtons } from './feedReactions'
 import { REACTIONS, fetchFeed, postComment, removeComment, toggleLike, type FeedEvent, type Reaction } from '../api/feed'
 import { timeAgo } from '../activity'
 import { avatarTone } from '../avatar'
+import { LevelChip } from '../components/LevelChip'
 import { ConfirmModal } from '../components/ConfirmModal'
 
 const CATEGORY_TEXT: Record<string, string> = { '리눅스': 'text-warning', '도커': 'text-sky', 'k8s': 'text-accent', 'Git': 'text-lime', '미들웨어': 'text-teal', '데이터베이스': 'text-rose', '가상화': 'text-coral', '스토리지': 'text-gold', '네트워크': 'text-success', 'OpenStack': 'text-info', '시스템 설계': 'text-indigo' }
@@ -133,7 +134,7 @@ export function FeedTab({ userName }: Props) {
                             <span className={`w-10 h-10 shrink-0 rounded-full ${avatarTone(ev.userName)} flex items-center justify-center font-sans text-body-md font-bold text-white`}>{ev.userName.slice(0, 1)}</span>
                             <div className="flex-1 min-w-0">
                                 <p className="font-sans text-body-md text-on-surface leading-6">
-                                    <strong>{ev.userName}</strong>{mine && <span className="ml-1 px-1.5 py-0.5 rounded-full bg-info/20 text-info font-sans text-[11px]">나</span>} 님이{' '}
+                                    <strong>{ev.userName}</strong><LevelChip level={ev.userLevel} title={ev.userTitle} className="ml-1 align-text-bottom" />{mine && <span className="ml-1 px-1.5 py-0.5 rounded-full bg-info/20 text-info font-sans text-[11px]">나</span>} 님이{' '}
                                     <span className={`font-semibold ${CATEGORY_TEXT[ev.category] ?? 'text-info'}`}>{ev.category}</span>{' '}
                                     <strong>#{ev.questSetId} {ev.setTitle}</strong> 을(를) 완료했어요
                                 </p>

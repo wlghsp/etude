@@ -7,6 +7,8 @@ import { pickNext, unitComplete } from '../nextSet'
 import { shortTitle } from '../setTitle'
 import { fetchGamification, fetchGoals, fetchProgress, fetchReport, fetchTeamGoal, type Gamification, type Goals, type LevelInfo, type Report, type TeamGoal } from "../api/user";
 import { MvpCelebration } from "../components/MvpCelebration";
+import { LevelUpCelebration } from "../components/LevelUpCelebration";
+import { levelUpDecision, readLevelSeen, rememberLevel } from "../levelUp";
 import { MVP_SEEN_KEY, shouldCelebrateMvp, weekKey } from "../mvpCelebration";
 import { SideNav } from "../components/SideNav";
 import { TopNav } from "../components/TopNav";
@@ -79,13 +81,15 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
     const [inProgress, setInProgress] = useState<Record<number, InProgress>>({}) // 끝내지 않은 세션에서 푼 문제 수
     const [greeting, setGreeting] = useState<string | null>(null) // 하루 한 번 홈 인사 (docs/specs/spec_daily_streak.md)
     const [mvp, setMvp] = useState<Report['mvp']>(null) // 내가 이번 주 MVP 면 축하 창을 한 번 띄운다
+    const [levelUp, setLevelUp] = useState<LevelInfo | null>(null) // 이 브라우저에서 아직 축하하지 않은 레벨 업 (docs/specs/spec_level_up_rewards.md)
+    const [reportDone, setReportDone] = useState(false) // MVP 여부를 알기 전에는 레벨 업 창을 열지 않는다 (열렸다가 MVP 창으로 바뀌며 깜빡이지 않게)
 
     useEffect(() => {
         fetchReport().then((r) => {
             let seen: string | null = null
             try { seen = localStorage.getItem(MVP_SEEN_KEY) } catch { /* 기억하지 못하면 이번에 보여 준다 */ }
             if (shouldCelebrateMvp(r.mvp, userId, seen, new Date())) setMvp(r.mvp)
-        }).catch(() => { /* 축하를 못 띄워도 홈은 그대로 쓴다 */ })
+        }).catch(() => { /* 축하를 못 띄워도 홈은 그대로 쓴다 */ }).finally(() => setReportDone(true))
     }, [userId])
     const closeMvp = () => {
         setMvp(null)
@@ -97,11 +101,18 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
         fetchQuestSets().then(setSets)
         fetchGoals().then(setGoals).catch(() => { /* 목표가 없어도 세트는 고를 수 있다 */ })
         fetchTeamGoal().then(setTeam).catch(() => { /* 팀 목표가 없어도 세트는 고를 수 있다 */ })
-        const noLevel: Gamification = { xp: 0, level: { level: 1, title: '새싹', xp: 0, into: 0, need: 100, pct: 0 }, streak: 0, studiedYesterday: false, badges: [] }
+        const noLevel: Gamification = { xp: 0, level: { level: 1, title: '새싹', nextTitle: null, xp: 0, into: 0, need: 100, pct: 0 }, streak: 0, studiedYesterday: false, badges: [] }
         const gamiReq = fetchGamification()
         // 하루 한 번 홈 인사는 연속 일수·XP 만 있으면 된다. 진행 현황 조회와 따로 판단한다
         gamiReq.then((gami) => {
             if (left) return
+            // 레벨 업 축하: 기억한 레벨보다 올랐으면 한 번 띄운다. 저장소를 못 쓰면 매번 뜨지 않게 생략한다
+            const seen = readLevelSeen(userId)
+            if (seen !== undefined) {
+                const d = levelUpDecision(gami.level.level, seen)
+                if (d.celebrate) setLevelUp(gami.level)
+                else if (d.remember !== null) rememberLevel(userId, d.remember)
+            }
             const today = localDay(new Date())
             const lastShown = readDay(greetingDayKey(userId))
             const hello = homeGreetingToast({ today, lastShown, everShown: lastShown !== null, completed: gami.xp, streak: gami.streak, studiedYesterday: gami.studiedYesterday })
@@ -308,6 +319,8 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                 </main>
             </div>
             <DailyToast message={greeting} onClose={() => setGreeting(null)} />
+            {/* MVP 와 레벨 업 창은 겹치지 않게: MVP 를 닫은 뒤에 레벨 업 */}
+            <LevelUpCelebration level={reportDone && mvp === null ? levelUp : null} onClose={() => { if (levelUp) rememberLevel(userId, levelUp.level); setLevelUp(null) }} />
             <MvpCelebration open={mvp !== null} userName={userName} weekXp={mvp?.weekXp ?? 0} weekCount={mvp?.weekCount ?? 0} streak={mvp?.streak ?? 0} onClose={closeMvp} onHall={onHall} />
         </div>
     )

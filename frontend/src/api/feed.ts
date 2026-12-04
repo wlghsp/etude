@@ -17,6 +17,8 @@ export interface FeedEvent {
   id: number
   userId: number
   userName: string
+  userLevel: number // 이름 옆 레벨·칭호: 지금 누적 XP 레벨 (docs/specs/spec_level_up_rewards.md)
+  userTitle: string
   questSetId: number
   setTitle: string
   category: string

@@ -56,6 +56,11 @@
 - 다음 후보: 실습 비율이 가장 낮은 분야는 스토리지 15%·미들웨어 19%·가상화 20%. 스토리지 단원 70·71 은 퀴즈가 길게 이어진다(mke2fs·tune2fs·blkid·fstab·wipefs·mkswap). 이미지 파일로 실습 가능(fdisk·xfs 도구는 이미지에 없음).
 - 함정: 샌드박스 exec 의 umask 때문에 새 파일이 누구나 쓸 수 있게 만들어져 MariaDB 가 `~/.my.cnf` 를 무시한다(풀이에 `chmod 600`). setup 의 `pkill -f` 패턴은 `^` 로 고정해야 setup 셸 자신을 죽이지 않는다(exit 143).
 
+## 레벨업 보상 (2026-12-04, 학습자 의견 "레벨이 올라도 숫자만 바뀐다")
+
+- 명세 `docs/specs/spec_level_up_rewards.md`. 레벨업 축하 팝업(완료 화면 + 홈, 브라우저별 `etude.levelSeen.<userId>` 로 한 번만), 소식 카드·누적 랭킹 이름 옆 "Lv.N 칭호" 칩. 소식의 레벨업 축하는 원래 있었다. XP 규칙·보상 변경 없음, 새 테이블 없음.
+- 독립 리뷰(Sonnet) PASS. master 반영, 배포 대기. 기억한 레벨이 없는 첫 방문은 조용히 기억만 한다(언제 오른 레벨인지 몰라서). 그래서 이 기능과 같은 배포에서 XP 가 다시 계산돼 오른 레벨은 축하되지 않는다.
+
 ## 치팅 방지 (2026-12-04)
 
 명세 `docs/specs/spec_anti_cheat.md`. 1·2절 master 푸시, 미배포: 힌트·풀이 글은 `POST /quest-sets/:id/aid` 로만 받고 서버가 `quest_aid` 에 기록(화면의 hintUsed·solutionUsed 무시), 세트 완료 때 틀림·시도·힌트를 마지막 완료 뒤의 모든 세션에서 모음. 마이그레이션 `2026-12-04_quest_aid.sql`(표 추가만). Sonnet 독립 리뷰 재검토 1회 PASS. 실DB(MariaDB 10.11) 시나리오·브라우저 힌트 탭 `검증됨`, 실습 풀이 탭 화면은 Docker 없어 `미검증`. 4절 관리자 의심 신호(서버 시각 빠른 완료, 터미널 붙여넣기 `terminal_paste`, 관리자 이용 통계 탭 표)도 리뷰 PASS·실DB 확인. 실제 터미널 붙여넣기 경로는 Docker 없어 단위 테스트만. 남은 후보: `terminal_paste` 보관 기한, 빠른 완료 기준 조정(신호 보고 판단). 3절 객관식 보기 섞기는 Jiho 결정으로 하지 않음(커닝 문제가 실제로 없음).

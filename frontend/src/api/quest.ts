@@ -1,4 +1,5 @@
 import { BASE, authHeaders } from './base'
+import type { LevelInfo } from './user'
 
 export async function fetchQuestSets() {
   return fetch(`${BASE}/quest-sets`, { headers: authHeaders() }).then((r) => r.json())
@@ -49,8 +50,8 @@ export interface XpPart { key: 'base' | 'perfect' | 'firstTry' | 'review' | 'str
 export interface CompletionXp {
   gain: number
   parts: XpPart[]
-  prevLevel: { level: number; title: string; xp: number; into: number; need: number; pct: number }
-  level: { level: number; title: string; xp: number; into: number; need: number; pct: number }
+  prevLevel: LevelInfo
+  level: LevelInfo
 }
 export async function completeSet(setId: number, sessionId: string): Promise<CompletionXp | null> {
   const r = await fetch(`${BASE}/quest-sets/${setId}/complete`, {

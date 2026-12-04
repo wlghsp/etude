@@ -1,7 +1,7 @@
 import { visibleSet } from './visibility.js'
 import { db } from '../db.js'
 import { RESUME_RETENTION_DAYS, isResumableSet } from './set-resume.js'
-import { recColumns, toRec, xpOf, type CompletionRec } from './xp.js'
+import { levelOf, recColumns, titleOf, toRec, xpOf, type CompletionRec } from './xp.js'
 
 // 누적 팀원 랭킹은 누적 XP 로 순위를 매긴다 (월간·주간 순위와 같은 단위, 2026-12-03 사용자 결정). 완료한 세트 수는 줄마다 보조 정보로 준다. 시간은 넣지 않는다.
 export async function getLeaderboard() {
@@ -25,12 +25,16 @@ export async function getLeaderboard() {
         .map((u) => {
             const recs = recsByUser.get(u.id) ?? []
             const completedSets = new Set(recs.map((r) => r.questSetId))
+            const xp = xpOf(recs) // 내 레벨에 쓰는 누적 XP 와 같은 값
+            const level = levelOf(xp)
             return {
                 userId: u.id,
                 userName: u.name,
                 total,
                 completed: (sets as any[]).filter((s) => completedSets.has(s.id)).length,
-                xp: xpOf(recs), // 내 레벨에 쓰는 누적 XP 와 같은 값
+                xp,
+                level, // 이름 옆 레벨·칭호 (docs/specs/spec_level_up_rewards.md)
+                title: titleOf(level),
             }
         })
         .sort((a, b) => b.xp - a.xp || b.completed - a.completed || a.userName.localeCompare(b.userName))
