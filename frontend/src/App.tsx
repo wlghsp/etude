@@ -518,6 +518,7 @@ function App() {
           )}
           {summaryOpen
             ? <SetComplete
+                userId={user.id}
                 setId={selectedSetId}
                 quests={quests}
                 records={records}

@@ -29,6 +29,7 @@ docker images | grep etude
 | `k8s`, `k8s-isolated` | `etude-k8s` | 배포 워크플로가 빌드 (`Dockerfile.k8s`, 안 바뀌었으면 캐시라 몇 초) |
 | `linux-systemd` | `etude-linux-systemd` | 배포 워크플로가 빌드 (`Dockerfile.linux-systemd`, Rocky 9 ubi-init 위에 logrotate·rsyslog) |
 | `linux-net` | `etude-linux-net` | 배포 워크플로가 빌드 (`Dockerfile.linux-net`, 네트워크 도구). 첫 배포 뒤 아래 "linux-net 커널 모듈 확인" 을 한 번 한다 |
+| `openstack` | `etude-openstack-client` (+ 제어부 `etude-openstack`) | `deploy/.env.openstack` 이 있을 때만 배포 워크플로가 빌드하고 제어부(`etude-os-*`)를 올린다. 없으면 이미지가 없어도 정상(실습 꺼짐). 켠 직후 점검은 [guide_openstack_lab.md](guide_openstack_lab.md) "처음 켜기" 3단계 |
 
 목록에 없는 게 있으면:
 

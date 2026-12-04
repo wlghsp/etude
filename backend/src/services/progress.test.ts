@@ -145,7 +145,7 @@ describe('getLeaderboard', () => {
         expect(r[0]!.xp).toBeGreaterThan(r[2]!.xp)
         expect(r[0]!.xp).toBe(r[1]!.xp)
         expect(r[3]!.xp).toBe(0)
-        expect(Object.keys(r[0]!).sort()).toEqual(['completed', 'total', 'userId', 'userName', 'xp']) // 세트별 목록은 담지 않는다
+        expect(Object.keys(r[0]!).sort()).toEqual(['completed', 'level', 'title', 'total', 'userId', 'userName', 'xp']) // 세트별 목록은 담지 않는다
     })
 
     it('XP 는 내 레벨에 쓰는 누적 XP(xpOf)와 같은 값이고, 회원 기록만 읽는다', async () => {
@@ -158,6 +158,9 @@ describe('getLeaderboard', () => {
 
         const { xpOf, toRec } = await import('./xp.js')
         expect(r[0]!.xp).toBe(xpOf([toRec(rec(1, 10, 1, 3, 3)), toRec(rec(2, 10, 1, 3, 3))]))
+        // 이름 옆 레벨·칭호는 누적 XP 의 레벨 (docs/specs/spec_level_up_rewards.md 수용 조건 2)
+        const { levelInfo } = await import('./gamification.js')
+        expect(r[0]).toMatchObject({ level: levelInfo(r[0]!.xp).level, title: levelInfo(r[0]!.xp).title })
         expect(vi.mocked(db.query).mock.calls[2]![0]).toMatch(/role = 'member'/)
         expect(vi.mocked(db.query).mock.calls[2]![0]).toMatch(/ORDER BY c\.id/)
     })

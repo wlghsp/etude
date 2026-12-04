@@ -94,5 +94,19 @@ jobs:
             # Docker Hub 한도(429) 대책: k3d 가 미러에서 받게 설정(처음 한 번만 노드를 재시작)하고, 퀘스트 이미지를 미러에 미리 받아 둔다. 실패해도 배포는 막지 않는다.
             scripts/k3d-mirror.sh || echo "k3d 미러 설정 실패: docs/specs/spec_registry_mirror.md 를 확인하세요"
             scripts/mirror-warm.sh
+            # OpenStack 실습(docs/ops/guide_openstack_lab.md): 비밀번호 파일 deploy/.env.openstack 이 있을 때만 켠다. 없으면 아무것도 하지 않는다.
+            # 운영 compose 와 따로 프로젝트 etude-os 로 부른다(정의는 deploy/openstack/compose.yml 한 곳). 선택 기능이라 핵심 반영이 모두 끝난 뒤에 둔다.
+            # 공개 API 를 실습망 게이트웨이(10.250.0.1)에 여므로 실습망(위에서 mirror 가 만든다)이 있어야 한다. db-sync·register 는 매번 다시 돌아도 같은 결과다.
+            if [ -f deploy/.env.openstack ]; then
+              OSC="docker compose -f deploy/openstack/compose.yml --env-file deploy/openstack/public.env -p etude-os --profile openstack"
+              # 빌드 출처 기록이 이미지 ID 를 바꿔 매 배포 컨테이너가 교체되지 않게 끈다 (backend 빌드와 같은 이유)
+              BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build -q -t etude-openstack:latest deploy/openstack
+              BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build -q -f deploy/openstack/Dockerfile.client -t etude-openstack-client:latest deploy/openstack
+              OS_SERVICES=$($OSC config --services)
+              case "$OS_SERVICES" in *etude-os-admin*) ;; *) echo "OpenStack compose 를 읽지 못했습니다"; exit 1 ;; esac
+              $OSC up -d --no-build --wait --wait-timeout 600 $OS_SERVICES
+            else
+              echo "OpenStack 실습 꺼짐 (deploy/.env.openstack 없음)"
+            fi
             # 끝까지 성공했을 때만 기록한다 (다음 배포의 변경 비교 기준)
             git rev-parse HEAD > "$OK_FILE"

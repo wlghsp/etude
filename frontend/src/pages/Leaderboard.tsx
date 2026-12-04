@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { fetchLeaderboard, fetchWeeklyLeaderboard, type MemberProgress, type WeeklyLeaderboard } from "../api/user"
 import { TopNav } from "../components/TopNav"
 import { SideNav } from "../components/SideNav"
+import { LevelChip } from "../components/LevelChip"
 import { MonthlyRanking } from "./MonthlyRanking"
 import { weeklyNote } from "./rankingNotes"
 import { barWidths } from "./rankBar"
@@ -85,6 +86,7 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                                 <div key={u!.userId} className="flex flex-col items-center w-40">
                                     <span className={`fx-pop text-[34px] leading-none mb-1 ${rank === 0 ? 'fx-bounce' : ''}`}>{MEDALS[rank]}</span>
                                     <span className={`font-sans text-body-md font-bold truncate max-w-full ${podiumStyle[rank]!.text}`}>{u!.userName}</span>
+                                    <LevelChip level={u!.level} title={u!.title} className="mb-0.5" />
                                     <span className="font-sans text-code-sm font-bold text-gold tabular-nums">{u!.xp} XP</span>
                                     <span className="font-sans text-code-sm text-on-surface-variant mb-2 tabular-nums">{u!.completed}세트</span>
                                     <div className={`w-full ${podiumStyle[rank]!.h} rounded-t-lg border border-b-0 ${podiumStyle[rank]!.ring} bg-gradient-to-b ${podiumStyle[rank]!.bg} flex items-start justify-center pt-2`}>
@@ -112,8 +114,11 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                                 return (
                                     <div key={u.userId} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 border-b border-outline-variant last:border-0 ${idx === meIndex ? 'bg-info/10 ring-1 ring-inset ring-info/50' : ''}`}>
                                         <span className="font-sans text-headline-md text-on-surface-variant w-8 shrink-0">{MEDALS[idx] ?? idx + 1}</span>
-                                        <span className="font-sans text-body-md font-semibold text-on-surface w-32 shrink-0 truncate">
-                                            {u.userName}{idx === meIndex && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-info/20 text-info font-sans text-[11px]">나</span>}
+                                        <span className="w-32 shrink-0 min-w-0">
+                                            <span className="block font-sans text-body-md font-semibold text-on-surface truncate">
+                                                {u.userName}{idx === meIndex && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-info/20 text-info font-sans text-[11px]">나</span>}
+                                            </span>
+                                            <LevelChip level={u.level} title={u.title} className="mt-0.5" />
                                         </span>
                                         {/* 좁은 화면에서는 막대가 다음 줄을 통째로 쓴다 (폭이 0 이 되지 않게) */}
                                         <div className="order-last basis-full h-2 overflow-hidden bg-surface-container-highest sm:order-none sm:basis-0 sm:flex-1">

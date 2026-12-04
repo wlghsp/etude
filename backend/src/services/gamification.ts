@@ -1,7 +1,7 @@
 import { publicSet } from './visibility.js'
 import { db } from '../db.js'
 import { DAY_MS, streakFromDays, toDay, toUtc } from './streak.js'
-import { TITLES, isPerfect, levelOf, recColumns, toRec, xpForLevel, xpOf, type CompletionRec } from './xp.js'
+import { TITLES, isPerfect, levelOf, titleOf, recColumns, toRec, xpForLevel, xpOf, type CompletionRec } from './xp.js'
 import { KST_TODAY, kstDay } from './kst.js'
 
 // 경험치(XP)·레벨·배지 규칙의 기준(서버). 진행현황 화면과 소식 축하가 모두 이 규칙을 쓴다. docs/specs/spec_progress_dashboard.md
@@ -31,14 +31,14 @@ export const BADGES: Array<Omit<Badge, 'unlocked'>> = [
 // 공개일이 2026-11-30(월)로 정해져 그 주로 옮겼다(2026-11-27). 특정 날짜에 묶인 배지는 이번 한 번만 두고 새로 만들지 않는다
 const LAUNCH_WEEK = { from: '2026-11-30', to: '2026-12-06', count: 3 }
 
-export interface LevelInfo { level: number; title: string; xp: number; into: number; need: number; pct: number }
+export interface LevelInfo { level: number; title: string; nextTitle: string | null; xp: number; into: number; need: number; pct: number } // nextTitle: 다음 레벨의 칭호, 더 없으면 null (spec_level_up_rewards.md)
 
 export function levelInfo(xp: number): LevelInfo {
     const level = levelOf(xp)
     const base = xpForLevel(level)
     const need = xpForLevel(level + 1) - base
     const into = xp - base
-    return { level, title: TITLES[Math.min(level - 1, TITLES.length - 1)]!, xp, into, need, pct: Math.round((into / need) * 100) }
+    return { level, title: titleOf(level), nextTitle: level < TITLES.length ? TITLES[level]! : null, xp, into, need, pct: Math.round((into / need) * 100) }
 }
 
 /** 한 사람의 완료 기록(recs, id 오름차순)을 `today` 기준으로 본 상태: XP, 연속 학습일, 얻은 배지, 끝낸 단원·분야, 이번 달 끝낸 서로 다른 세트 수.

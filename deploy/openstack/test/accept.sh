@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # OpenStack 제어부 수용 조건 점검 (docs/specs/spec_openstack_lab.md 조건 1, 2, 3, 4, 6, 9 의 잠금 항목).
-# 제어부가 떠 있어야 한다: scripts/openstack-dev-up.sh. 조건 4(메모리)는 기동 5분 뒤에 돌려야 의미가 있다.
+# 제어부가 떠 있어야 한다: 로컬은 scripts/openstack-dev-up.sh, 운영 배포(프로젝트 etude-os)로 띄웠으면 --prod. 조건 4(메모리)는 기동 5분 뒤에 돌려야 의미가 있다.
 # 학습자 자리는 etude-openstack 이미지로 실습망(etude-sandbox)에 붙인 컨테이너다(학습자 이미지는 조각 2).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 HERE="$ROOT/deploy/openstack/test"
-COMPOSE=(docker compose -f "$ROOT/backend/docker-compose.yml" --profile openstack)
+# --prod: 운영 배포(프로젝트 etude-os, deploy.yml)로 띄운 제어부를 점검한다. compute 를 다시 만드는 항목(1-2)이 있어 학습자가 없을 때만 쓴다
+case "${1:-}" in ""|--prod) ;; *) echo "사용법: accept.sh [--prod]" >&2; exit 64 ;; esac
+if [ "${1:-}" = "--prod" ]; then
+  COMPOSE=(docker compose -f "$ROOT/deploy/openstack/compose.yml" --env-file "$ROOT/deploy/openstack/public.env" -p etude-os --profile openstack)
+else
+  COMPOSE=(docker compose -f "$ROOT/backend/docker-compose.yml" --profile openstack)
+fi
 IMG=etude-openstack
 NET=etude-sandbox
 # 게이트웨이 주소·포트는 public.env 한 곳에서 읽는다

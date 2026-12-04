@@ -8,6 +8,9 @@ import { fetchQuestSets, type CompletionXp } from '../api/quest'
 import { pickNext, unitComplete } from '../nextSet'
 import { learnLineAtDone } from '../useCase'
 import { stageOf } from '../characters'
+import { LevelUpCelebration } from './LevelUpCelebration'
+import { readLevelSeen, rememberLevel } from '../levelUp'
+import type { LevelInfo } from '../api/user'
 
 /** 한 문제를 푼 기록 (이번에 세트에 들어와서 푼 동안의 값) */
 export interface QuestRecord {
@@ -18,6 +21,7 @@ export interface QuestRecord {
 }
 
 interface Props {
+    userId: number
     setId: number | null
     quests: Quest[]
     records: Record<number, QuestRecord>
@@ -42,7 +46,7 @@ function StatCard({ icon, label, value, sub }: { icon: string; label: string; va
     )
 }
 
-export function SetComplete({ setId, quests, records, saveState, xpGain, useCase, onRetrySave, onHome, onNext, onReview }: Props) {
+export function SetComplete({ userId, setId, quests, records, saveState, xpGain, useCase, onRetrySave, onHome, onNext, onReview }: Props) {
     const total = quests.length
     // 이 세트를 처음 끝냈고 단원의 모든 세트가 완료되면 단원 완료를 축하한다
     const [unitDone, setUnitDone] = useState<{ title: string; category: string } | null>(null)
@@ -61,6 +65,17 @@ export function SetComplete({ setId, quests, records, saveState, xpGain, useCase
     useEffect(() => {
         if (allDone) playFanfare()
     }, [allDone])
+
+    // 이번 완료로 레벨이 오르면 축하 창을 띄운다. 닫으면 이 레벨을 기억해 홈에서 다시 띄우지 않는다 (docs/specs/spec_level_up_rewards.md)
+    const [closedLevel, setClosedLevel] = useState<LevelInfo | null>(null)
+    const leveled = xpGain && xpGain.level.level > xpGain.prevLevel.level ? xpGain.level : null
+    // 이미 축하한 레벨이면(복습하고 완료 화면에 다시 왔을 때 등) 다시 띄우지 않는다. 저장소를 못 쓰면 이 화면 안에서만 기억한다
+    const seen = leveled ? readLevelSeen(userId) : null
+    const levelUp = leveled && leveled !== closedLevel && (seen == null || leveled.level > seen) ? leveled : null
+    const closeLevelUp = () => {
+        if (levelUp) rememberLevel(userId, levelUp.level)
+        setClosedLevel(levelUp)
+    }
 
     useEffect(() => {
         if (!allDone || saveState !== 'saved' || setId === null) return
@@ -112,6 +127,7 @@ export function SetComplete({ setId, quests, records, saveState, xpGain, useCase
         <div className="dark h-full flex flex-col bg-surface border-r border-outline-variant overflow-y-auto">
             {allDone && <Celebration />}
             {unitDone && <Celebration count={140} seconds={8} />}
+            <LevelUpCelebration level={levelUp} prevLevel={xpGain?.prevLevel.level} confetti={!allDone} onClose={closeLevelUp} />
             <div className="px-6 py-8 flex flex-col items-center text-center border-b border-outline-variant bg-gradient-to-b from-accent/10 via-transparent to-transparent">
                 <div className={`relative w-24 h-24 rounded-full flex items-center justify-center mb-4 ${allDone ? 'fx-bounce bg-gradient-to-br from-gold/30 to-rose/20 ring-4 ring-gold/40' : 'bg-success/15'}`}>
                     {/* 큰 그림은 이모지로 (2026-12-01, 귀엽게). 다 맞히면 트로피, 아니면 박수 */}

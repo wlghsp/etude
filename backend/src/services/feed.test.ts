@@ -185,7 +185,30 @@ describe('getFeed', () => {
         expect(feed[0]).toMatchObject({ id: 10, userName: '다', perfect: true, isFirst: true, isReview: false, reactions: { like: 1, clap: 1, strong: 0, fire: 0, laugh: 0, mindblown: 0, party: 0, eyes: 0 }, myReactions: ['clap'] })
         expect(feed[0]!.comments.map((c) => [c.userName, c.canDelete])).toEqual([['나', true], ['다', false]]) // 내 댓글만 지울 수 있다
         expect(feed[0]!.cheers.map((c) => c.text)).toContain("'첫 걸음' 배지를 얻었어요") // 첫 세트 완료 축하
+        expect(feed[0]).toMatchObject({ userLevel: 1, userTitle: '새싹' }) // 이름 옆 레벨·칭호 (spec_level_up_rewards.md 수용 조건 2)
+        expect(feed[1]).toMatchObject({ userLevel: 1, userTitle: '새싹' }) // 기록을 못 읽은 사람도 Lv.1
         expect(feed[1]).toMatchObject({ id: 9, perfect: false, isFirst: false, isReview: true, reactions: { like: 0, clap: 0, strong: 0, fire: 0, laugh: 0, mindblown: 0, party: 0, eyes: 0 }, myReactions: [], comments: [] })
+    })
+
+    it('이름 옆 레벨·칭호는 그 사람의 지금 누적 XP 레벨이다 (소식 시점 아님)', async () => {
+        const recs = [
+            { id: 10, user_id: 8, quest_set_id: 3, day: '2026-10-30', quest_count: 5, hint_free_count: 5, solution_free_count: 5, terminal_count: 5 },
+            { id: 11, user_id: 8, quest_set_id: 4, day: '2026-10-31', quest_count: 5, hint_free_count: 5, solution_free_count: 5, terminal_count: 5 },
+            { id: 12, user_id: 8, quest_set_id: 5, day: '2026-11-01', quest_count: 5, hint_free_count: 5, solution_free_count: 5, terminal_count: 5 },
+        ]
+        q.mockResolvedValueOnce([[ev({})]] as any) // 소식은 첫 완료(10) 한 건
+            .mockResolvedValueOnce([[]] as any)
+            .mockResolvedValueOnce([[]] as any)
+            .mockResolvedValueOnce([recs] as any)
+            .mockResolvedValueOnce([[{ id: 3, category: '리눅스', unit_id: 1 }]] as any)
+
+        const feed = await getFeed(7, 'member', {})
+
+        const { xpOf, toRec } = await import('./xp.js')
+        const { levelInfo } = await import('./gamification.js')
+        const now = levelInfo(xpOf(recs.map(toRec)))
+        expect(now.level).toBeGreaterThan(1)
+        expect(feed[0]).toMatchObject({ userLevel: now.level, userTitle: now.title })
     })
 
     it('관리자는 모든 댓글을 지울 수 있다', async () => {

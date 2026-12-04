@@ -12,6 +12,13 @@ const rec = (setId: number, day: string, o: Partial<CompletionRec> = {}): Comple
     ({ id: nid++, questSetId: setId, day, questCount: 4, hintFree: 0, solutionFree: 0, ...o })
 
 describe('levelInfo', () => {
+    it('다음 레벨의 칭호를 준다. 칭호가 더 없으면 null (docs/specs/spec_level_up_rewards.md 수용 조건 1)', () => {
+        expect(levelInfo(0).nextTitle).toBe('견습생')
+        expect(levelInfo(18000).level).toBe(9)
+        expect(levelInfo(18000).nextTitle).toBe('레전드')
+        expect(levelInfo(30000).nextTitle).toBeNull()
+        expect(levelInfo(90000).nextTitle).toBeNull()
+    })
     it('레벨 2 는 100 XP, 3 은 450 XP, 이번 레벨에서 쌓은 값과 필요한 값과 비율을 돌려준다', () => {
         expect(levelInfo(0)).toMatchObject({ level: 1, title: '새싹', into: 0, need: 100, pct: 0 })
         expect(levelInfo(275)).toMatchObject({ level: 2, title: '견습생', into: 175, need: 350, pct: 50 })

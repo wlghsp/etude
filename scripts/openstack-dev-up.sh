@@ -10,7 +10,6 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COMPOSE=(docker compose -f "$ROOT/backend/docker-compose.yml" --profile openstack)
-ENV_FILE="$ROOT/deploy/.env.openstack"
 
 # 같은 compose 의 개발 DB(db)는 건드리지 않고 etude-os-* 만 다룬다
 os_services() { "${COMPOSE[@]}" config --services | grep '^etude-os-'; }
@@ -33,14 +32,7 @@ docker info >/dev/null 2>&1 || { echo "Docker 데몬에 연결할 수 없습니�
 # 공개 API 를 실습망 게이트웨이에 열므로 실습망이 먼저 있어야 한다
 "$ROOT/scripts/sandbox-network.sh"
 
-if [ ! -f "$ENV_FILE" ]; then
-  ( umask 077
-  { echo "# 로컬 OpenStack 비밀번호 (자동 생성, 커밋하지 않음)"
-    for k in OS_ADMIN_PASSWORD OS_SERVICE_PASSWORD OS_DB_PASSWORD OS_MQ_PASSWORD; do
-      echo "$k=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)"
-    done; } > "$ENV_FILE" )
-  echo "비밀번호 파일을 만들었습니다: deploy/.env.openstack"
-fi
+"$ROOT/scripts/openstack-secrets.sh"
 
 echo "==> 이미지 빌드 (etude-openstack)"
 SECRET=()

@@ -49,6 +49,8 @@ export const isPerfect = (r: CompletionRec) => isPerfectCounts(r.questCount, r.h
 /** 레벨 n 에 필요한 누적 XP */
 export const xpForLevel = (n: number) => n <= LEVEL_XP.length ? LEVEL_XP[n - 1]! : LEVEL_XP[LEVEL_XP.length - 1]! + (n - LEVEL_XP.length) * LEVEL_STEP
 export const levelOf = (xp: number) => { let l = 1; while (xpForLevel(l + 1) <= xp) l++; return l }
+/** 레벨의 칭호. 마지막 칭호를 넘는 레벨은 마지막 칭호 */
+export const titleOf = (level: number) => TITLES[Math.min(level - 1, TITLES.length - 1)]!
 
 export interface FirstXpInput { questCount: number; terminalCount?: number; choiceCount?: number; categoryWeight?: number; advanced?: boolean; questions?: QuestionStat[] | undefined }
 const kindXp = (kind: string) => (kind === 'terminal' ? XP_TERMINAL : kind === 'choice' ? XP_CHOICE : XP_OTHER)
