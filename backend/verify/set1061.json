@@ -1,0 +1,9 @@
+{
+  "setId": 1061,
+  "answers": {
+    "1": "openstack network create svc-net\nopenstack subnet create --network svc-net --subnet-range 192.168.50.0/24 --dns-nameserver 192.0.2.53 svc-sub\nopenstack subnet show svc-sub\n\n# 네트워크는 L2 영역이고 주소는 서브넷이 정한다. DHCP 는 기본으로 켜져 서버가 주소·게이트웨이·DNS 를 자동으로 받는다",
+    "2": "openstack router create edge\nopenstack router set --external-gateway public edge\nopenstack router add subnet edge app-sub\nopenstack router show edge\n\n# external_gateway_info 에 public 쪽 주소가, interfaces_info 에 app-sub 의 게이트웨이 주소가 보인다\n# 라우터는 안쪽 서버의 주소를 바깥쪽 주소로 바꿔(SNAT) 내보낸다",
+    "3": "openstack security group create web-sg\nopenstack security group rule create --protocol tcp --dst-port 80 --remote-ip 0.0.0.0/0 web-sg\nopenstack security group rule create --protocol tcp --dst-port 22 --remote-ip 203.0.113.0/24 web-sg\nopenstack security group rule list web-sg\n\n# 새 보안 그룹에는 나가는(egress) 규칙 두 개(IPv4·IPv6)만 있다. 들어오는 것은 허용한 것만 통과한다\n# 서버에 붙이려면 openstack server add security group 서버 web-sg",
+    "4": "ip=$(openstack floating ip create public -f value -c floating_ip_address)\nopenstack server add floating ip web1 \"$ip\"   # not reachable from subnet 오류\nopenstack router show edge                     # 바깥쪽(public)만 있고 안쪽 연결이 없다\nopenstack router add subnet edge app-sub\nopenstack server add floating ip web1 \"$ip\"\necho \"$ip\" > /tmp/fip.txt\nopenstack floating ip list\n\n# 플로팅 IP 는 라우터가 바깥 주소를 안쪽 고정 IP 로 바꿔 주는(DNAT) 것이라, 서버의 서브넷이 외부망과 이어진 라우터에 붙어 있어야 한다\n# 붙은 뒤에도 접속이 안 되면 다음은 보안 그룹 규칙을 본다"
+  }
+}
