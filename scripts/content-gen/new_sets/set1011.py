@@ -8,7 +8,6 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 #   no_root_squash 찾기, hard·vers·_netdev 클라이언트 줄, soft 로 붙은 마운트 찾기.
 
 E = "/srv/nfs/exports"
-Q = "['\\\"]"
 
 def put(path, text):
     return f"echo {base64.b64encode(text.encode()).decode()} | base64 -d > {path}"
@@ -47,6 +46,9 @@ NFSSTAT = """/mnt/home from fs01:/srv/home
 /mnt/archive from fs02:/srv/archive
  Flags:	ro,relatime,vers=4.2,rsize=1048576,wsize=1048576,namlen=255,hard,proto=tcp,timeo=600,retrans=2,sec=sys,clientaddr=10.0.5.31,local_lock=none,addr=10.0.7.10
 
+/mnt/docs from fs03:/srv/docs
+ Flags:	ro,relatime,vers=4.1,rsize=1048576,wsize=1048576,namlen=255,soft,proto=tcp,timeo=100,retrans=3,sec=sys,clientaddr=10.0.5.31,local_lock=none,addr=10.0.9.10
+
 /mnt/db-dump from fs03:/srv/backup
  Flags:	rw,relatime,vers=4.1,rsize=1048576,wsize=1048576,namlen=255,soft,proto=tcp,timeo=100,retrans=3,sec=sys,clientaddr=10.0.5.31,local_lock=none,addr=10.0.9.10
 """
@@ -83,7 +85,7 @@ b.nt('누구에게나 열린 내보내기',
 # 3
 b.nt('root 권한을 그대로 넘기는 내보내기 찾기',
      f'`{E}` 에서 클라이언트의 root 를 서버에서도 root 로 대접하는(root 를 익명으로 바꾸지 않는) 내보내기 경로를 한 줄에 하나씩 `/tmp/norootsquash.txt` 에 쓰세요.',
-     '퀴즈 398 에서 본 squash 옵션 중, root 를 바꾸지 않게 하는 것을 찾으세요. 주석 줄은 빼야 합니다.',
+     '퀴즈 398 에서 본 squash 옵션 중, root 를 바꾸지 않게 하는 것을 찾으세요.',
      f"grep -v '^#' {E} | grep no_root_squash\ngrep -v '^#' {E} | grep no_root_squash | awk '{{print $1}}' > /tmp/norootsquash.txt\ncat /tmp/norootsquash.txt\n\n# no_root_squash 면 클라이언트의 root 가 서버 파일을 root 로 바꿀 수 있다. 백업 서버처럼 꼭 필요한 곳만, 대상도 한 호스트로 좁힌다",
      S3,
      [chk('/tmp/norootsquash.txt 를 썼다', '[ -s /tmp/norootsquash.txt ]'),
@@ -124,8 +126,8 @@ b.fill('바뀐 exports 반영하기',
 b.order('NFS 공유를 새로 여는 순서',
         '파일 서버에 새 NFS 공유를 열고 클라이언트에 붙이려 합니다. 알맞은 순서로 카드를 놓으세요.',
         '서버에서 반영하고 확인한 뒤 클라이언트로 넘어갑니다.',
-        ['클라이언트 fstab 에 줄을 넣고 mount -a 로 붙인다', '/etc/exports 에 줄을 더한다', 'exportfs -ra 로 반영하고 exportfs -v 로 확인한다', '클라이언트에서 showmount -e 나 mount 로 보이는지 확인한다'], [1, 2, 3, 0],
-        '서버에서 exports 를 고치고 exportfs -ra 로 반영한 뒤 -v 로 실제 옵션을 확인합니다. 클라이언트에서 보이는지 확인하고 fstab 에 넣어 mount -a 로 붙입니다.')
+        ['클라이언트 fstab 에 줄을 넣고 mount -a 로 붙인 뒤 확인한다', '/etc/exports 에 줄을 더한다', 'exportfs -ra 로 반영하고 exportfs -v 로 확인한다', '클라이언트에서 붙이기 전에 그 서버로 접속(2049 포트)이 되는지 본다'], [1, 2, 3, 0],
+        '서버에서 exports 를 고치고 exportfs -ra 로 반영한 뒤 -v 로 실제 옵션을 확인합니다. 클라이언트에서 서버로 접속이 되는지 먼저 보고, fstab 에 넣어 mount -a 로 붙인 뒤 확인합니다.')
 
 if __name__ == '__main__':
     preview(b)
