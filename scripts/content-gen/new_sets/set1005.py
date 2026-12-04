@@ -39,7 +39,7 @@ b.use_case = '새 디스크를 쓰임에 맞게 포맷하거나, 운영 중인 �
 # 1
 b.nt('작은 파일이 많을 캐시 디스크 만들기',
      f'`{D}/cache.img`(64M)에 작은 캐시 파일을 수만 개 담으려는데, 기본값으로 만든 지금 파일시스템은 inode 가 모자랍니다. 이 이미지를 ext4 로 다시 만들되 inode 를 40000 개 이상 두고, 레이블을 `cache` 로 붙이세요. 지금 inode 수는 `dumpe2fs -h` 로 볼 수 있습니다.',
-     'inode 수는 만들 때 정하고 나중에 늘릴 수 없습니다. mke2fs 에는 inode 개수를 직접 주는 옵션과, 몇 바이트마다 inode 하나를 둘지 주는 옵션이 있습니다.',
+     'inode 수는 만들 때 정하고, 같은 크기에서는 나중에 늘릴 수 없습니다. mke2fs 에는 inode 개수를 직접 주는 옵션과, 몇 바이트마다 inode 하나를 둘지 주는 옵션이 있습니다.',
      f"dumpe2fs -h {D}/cache.img 2>/dev/null | grep -i 'inode count'\nmke2fs -F -t ext4 -N 40000 -L cache {D}/cache.img\ndumpe2fs -h {D}/cache.img 2>/dev/null | grep -iE 'inode count|volume name'\n\n# -N 은 개수를 직접, -i 는 '바이트 수당 inode 하나'(작을수록 많아진다)로 정한다. inode 가 바닥나면 공간이 남아도 'No space left on device' 가 난다",
      S1,
      [chk('ext4 파일시스템이다', f'[ "$(blkid -s TYPE -o value {D}/cache.img)" = ext4 ]'),
@@ -71,13 +71,13 @@ b.nt('손상된 디스크 이미지 찾기',
      'e2fsck 는 파일시스템에 깨끗(clean) 표시가 있으면 검사를 건너뜁니다. 표시와 상관없이 검사하게 하는 옵션이 있습니다. 종료 코드 0 은 오류 없음, 4 는 고치지 않은 오류가 남았다는 뜻입니다.',
      f"for n in 1 2 3; do e2fsck -n {D}/disk$n.img >/dev/null 2>&1; echo disk$n $?; done\nfor n in 1 2 3; do e2fsck -fn {D}/disk$n.img >/dev/null 2>&1; echo disk$n $?; done\nfor n in 1 2 3; do e2fsck -fn {D}/disk$n.img >/dev/null 2>&1 || echo disk$n; done > /tmp/broken.txt\ncat /tmp/broken.txt\n\n# -n 은 모든 질문에 no 로 답해 아무것도 고치지 않는다. 마운트된 디스크를 점검할 때도 -n 만 써야 한다",
      S4,
-     [chk('이미지를 고치지 않았다', f'n=$(cat /var/tmp/.disk_uuid); ! e2fsck -fn {D}/$n.img >/dev/null 2>&1'),
+     [chk('이미지를 고치지 않았다', f'n=$(cat /var/tmp/.disk_uuid 2>/dev/null); [ -n "$n" ] && {{ e2fsck -fn {D}/$n.img >/dev/null 2>&1; [ $? = 4 ]; }}'),
       chk('손상된 이미지를 찾았다', '[ -s /var/tmp/.disk_uuid ] && [ "$(tr -d "[:space:]" < /tmp/broken.txt)" = "$(cat /var/tmp/.disk_uuid)" ]')])
 
 # 5
 b.nt('UUID 로 fstab 줄 쓰기',
-     f'`{D}/logs.img` 를 부팅 때 `/var/log/app` 에 붙이려 합니다. 장치 이름(/dev/sdX)은 디스크를 꽂는 순서에 따라 바뀔 수 있으니 UUID 로 가리키는 fstab 한 줄을 `/tmp/fstab.add` 에 쓰세요. 형식은 ext4, 옵션은 `defaults,nofail`(디스크가 없어도 부팅은 계속), 백업 칸은 0, 부팅 점검 순서는 루트 다음인 2 입니다.',
-     'fstab 의 여섯 칸은 장치·붙일 곳·형식·옵션·dump·passno 순입니다. UUID 값만 뽑으려면 blkid 의 `-s` 와 `-o value` 를 쓰세요.',
+     f'`{D}/logs.img` 를 부팅 때 `/var/log/app` 에 붙이려 합니다. 장치 이름(/dev/sdX)은 디스크를 꽂는 순서에 따라 바뀔 수 있으니 UUID 로 가리키는 fstab 한 줄을 `/tmp/fstab.add` 에 쓰세요. 형식은 ext4 이고, 기본 옵션에 더해 디스크가 없어도 부팅은 계속되게 하세요. dump 백업은 하지 않고, 부팅 때 점검은 루트 다음 순서로 합니다.',
+     'fstab 의 여섯 칸은 장치·붙일 곳·형식·옵션·dump·passno 순입니다. 옵션과 마지막 두 칸의 값은 fstab(5) 를 보세요. UUID 값만 뽑으려면 blkid 의 출력 옵션을 쓰세요.',
      f"blkid {D}/logs.img\nu=$(blkid -s UUID -o value {D}/logs.img)\necho \"UUID=$u /var/log/app ext4 defaults,nofail 0 2\" > /tmp/fstab.add\ncat /tmp/fstab.add\n\n# 실제 서버라면 /etc/fstab 에 넣은 뒤 mount -a 나 findmnt --verify 로 재부팅 전에 확인한다. 루트는 passno 1, 나머지는 2, 점검 안 할 것은 0",
      S5,
      [chk('한 줄에 여섯 칸이다', '[ "$(grep -c . /tmp/fstab.add)" = 1 ] && [ "$(awk "{print NF}" /tmp/fstab.add)" = 6 ]'),
