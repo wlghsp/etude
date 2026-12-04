@@ -7,7 +7,7 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 # 새 각도: 구멍 난(희소) 파일 고르기, 공간을 쓰지 않고 큰 이미지 만들기, 공간을 미리 잡아 두기, 구멍을 살려 복사하기, 0 으로 찬 곳을 구멍으로 바꾸기.
 
 V = "/srv/vm"
-PREP = f"rm -rf {V} /srv/new /srv/backup /tmp/*.txt /var/tmp/.lab_answer; mkdir -p {V} /srv/new /srv/backup"
+PREP = f"rm -rf {V} /srv/new /srv/backup /tmp/*.txt /var/tmp/.lab_answer /var/tmp/.lab_inode; mkdir -p {V} /srv/new /srv/backup"
 
 # 1: 이미지 다섯 개. 무작위로 둘 이상이 희소 파일이다
 IMGS = PREP + "; " + r'''for n in web01 web02 db01 batch01 mon01; do if [ $(od -An -N1 -tu1 /dev/urandom) -lt 128 ]; then truncate -s 512M /srv/vm/$n.img; dd if=/dev/urandom of=/srv/vm/$n.img bs=1M count=1 conv=notrunc status=none; echo $n >> /var/tmp/.lab_answer; else dd if=/dev/urandom of=/srv/vm/$n.img bs=1M count=6 status=none; fi; done; [ -s /var/tmp/.lab_answer ] || { truncate -s 512M /srv/vm/db01.img; echo db01 > /var/tmp/.lab_answer; }; if [ $(grep -c . /var/tmp/.lab_answer) = 5 ]; then rm -f /srv/vm/mon01.img; dd if=/dev/urandom of=/srv/vm/mon01.img bs=1M count=6 status=none; sed -i '/^mon01$/d' /var/tmp/.lab_answer; fi'''
@@ -19,7 +19,7 @@ def blocks_bytes(f):
 SRC = PREP + f"; truncate -s 256M {V}/app.img; dd if=/dev/urandom of={V}/app.img bs=1M count=2 seek=10 conv=notrunc status=none; sha256sum {V}/app.img | cut -d' ' -f1 > /var/tmp/.lab_answer"
 
 # 5: 0 으로 꽉 채운 파일(진짜로 32MiB 를 쓴다)
-ZERO = PREP + f"; dd if=/dev/zero of={V}/zeros.img bs=1M count=32 status=none; dd if=/dev/urandom of={V}/zeros.img bs=1M count=1 conv=notrunc status=none; sync; sha256sum {V}/zeros.img | cut -d' ' -f1 > /var/tmp/.lab_answer"
+ZERO = PREP + f"; dd if=/dev/zero of={V}/zeros.img bs=1M count=32 status=none; dd if=/dev/urandom of={V}/zeros.img bs=1M count=1 conv=notrunc status=none; sync; sha256sum {V}/zeros.img | cut -d' ' -f1 > /var/tmp/.lab_answer; stat -c %i {V}/zeros.img > /var/tmp/.lab_inode"
 
 b = SetBuilder(1021, '희소 파일과 실제 사용량 손연습: 구멍 난 이미지 고르기, 공간 없이 큰 이미지 만들기, 미리 잡기, 구멍 살려 복사하기, 0 을 구멍으로',
                '디스크 이미지·DB 파일처럼 큰 파일은 겉보기 크기와 실제로 쓰는 공간이 다를 수 있습니다. truncate·fallocate·cp·du·stat 로 직접 만들고 확인해 봅니다. 모두 실제로 도는 명령입니다.',
@@ -67,9 +67,10 @@ b.nt('구멍을 살려 복사하기',
 b.nt('0 으로 찬 곳을 구멍으로 바꾸기',
      f'`{V}/zeros.img` 는 32MiB 를 진짜로 쓰고 있지만 앞 1MiB 말고는 모두 0 입니다. 파일을 새로 만들지 말고 그 자리에서 0 인 부분을 구멍으로 바꿔 실제 사용량을 2MiB 미만으로 줄이세요. 내용(읽었을 때의 값)은 그대로여야 합니다.',
      'fallocate 에는 0 으로 찬 곳을 찾아 구멍을 뚫는 옵션이 있습니다. 옵션 목록(fallocate --help)을 보세요.',
-     f"du -k {V}/zeros.img\nfallocate --dig-holes {V}/zeros.img\ndu -k {V}/zeros.img\n\n# 원본을 지키며 공간을 되찾는 방법이다. VM 이미지는 게스트 안에서 fstrim 을 하고 discard 를 켜 두면 지운 공간이 호스트에서도 구멍이 된다",
+     f"du -k {V}/zeros.img\nfallocate --dig-holes {V}/zeros.img\ndu -k {V}/zeros.img\n\n# 원본을 지키며 공간을 되찾는 방법이다. VM 이미지는 디스크에 discard='unmap' 을 켜고(virtio-scsi·virtio-blk) 게스트 안에서 fstrim 을 하면 지운 공간이 호스트에서도 구멍이 된다",
      ZERO,
      [chk('내용은 그대로다', '[ -s /var/tmp/.lab_answer ] && [ "$(sha256sum /srv/vm/zeros.img 2>/dev/null | cut -d" " -f1)" = "$(cat /var/tmp/.lab_answer)" ]'),
+      chk('같은 파일을 그 자리에서 고쳤다', '[ -s /var/tmp/.lab_inode ] && [ "$(stat -c %i /srv/vm/zeros.img 2>/dev/null)" = "$(cat /var/tmp/.lab_inode)" ]'),
       chk('실제 사용량이 2MiB 미만이다', f'[ {blocks_bytes("/srv/vm/zeros.img")} -lt 2097152 ]')])
 
 b.choice('구멍 난 이미지가 위험해지는 때',
