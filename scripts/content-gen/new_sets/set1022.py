@@ -38,17 +38,17 @@ b.nt('ext2 에 저널 붙이기',
      'tune2fs 에는 저널을 더하는 옵션이 있습니다. 바꾼 뒤 blkid 로 TYPE 을 보세요.',
      f"blkid {I}/backup.img\ntune2fs -j {I}/backup.img\nblkid {I}/backup.img\ndumpe2fs -h {I}/backup.img 2>/dev/null | grep features\n\n# 저널은 마운트된 상태에서도 붙일 수 있다. ext4 기능(extents 등)까지 켜려면 tune2fs -O extents,uninit_bg,dir_index 뒤 e2fsck -fD 가 필요하고, 그 뒤로는 되돌리기 어렵다",
      S1,
-     [chk('저널이 있다', f'dumpe2fs -h {I}/backup.img 2>/dev/null | grep "^Filesystem features" | grep -qw has_journal'),
+     [chk('저널이 있다', f'dumpe2fs -h {I}/backup.img 2>/dev/null | grep "^Filesystem features" | grep -qw has_journal && dumpe2fs -h {I}/backup.img 2>/dev/null | grep -Eq "^Journal (inode|size):" && e2fsck -fn {I}/backup.img >/dev/null 2>&1'),
       chk('안의 파일이 그대로다', f'[ -s /var/tmp/.lab_answer ] && [ "$({dbg_cat("/etc/keep.txt", I + "/backup.img")} | sha256sum | cut -d" " -f1)" = "$(cat /var/tmp/.lab_answer)" ]')])
 
 # 2
 b.nt('블록 그룹이 몇 개인가',
      f'`{I}/data.img` 의 ext4 는 블록을 여러 블록 그룹으로 나눠 관리합니다. 이 파일시스템의 블록 그룹 수를 `/tmp/groups.txt` 에 숫자 하나로 쓰세요.',
      'dumpe2fs 는 머리말(-h)과 그룹별 정보를 보여 줍니다. 그룹마다 "Group N:" 줄이 하나씩 있습니다. Block count 와 Blocks per group 으로 계산해도 됩니다(마지막 그룹은 작을 수 있습니다).',
-     f"dumpe2fs -h {I}/data.img 2>/dev/null | grep -E 'Block count|Blocks per group'\ndumpe2fs {I}/data.img 2>/dev/null | grep -c '^Group ' > /tmp/groups.txt\ncat /tmp/groups.txt\n\n# 슈퍼블록 예비본은 일부 그룹(0, 1, 3, 5, 7, 9, 25, 27 ...)의 맨 앞에 있다. 첫 슈퍼블록이 깨지면 이 위치를 e2fsck -b 에 준다",
+     f"dumpe2fs -h {I}/data.img 2>/dev/null | grep -E 'Block count|Blocks per group'\ndumpe2fs {I}/data.img 2>/dev/null | grep -c '^Group [0-9]' > /tmp/groups.txt\ncat /tmp/groups.txt\n\n# 슈퍼블록 예비본은 일부 그룹(0, 1, 3, 5, 7, 9, 25, 27 ...)의 맨 앞에 있다. 첫 슈퍼블록이 깨지면 이 위치를 e2fsck -b 에 준다",
      S2,
      [chk('/tmp/groups.txt 를 썼다', '[ -s /tmp/groups.txt ]'),
-      chk('블록 그룹 수가 맞다', f'[ "$(grep . /tmp/groups.txt | tr -d " \\t")" = "$(dumpe2fs {I}/data.img 2>/dev/null | grep -c "^Group ")" ] && [ "$(grep -c . /tmp/groups.txt)" = 1 ]')])
+      chk('블록 그룹 수가 맞다', f'[ "$(grep . /tmp/groups.txt | tr -d " \\t")" = "$(dumpe2fs {I}/data.img 2>/dev/null | grep -c "^Group [0-9]")" ] && [ "$(grep -c . /tmp/groups.txt)" = 1 ]')])
 
 # 3
 b.nt('얼마까지 줄일 수 있나',
