@@ -1,0 +1,10 @@
+{
+  "setId": 1012,
+  "answers": {
+    "1": "cat /srv/rabbit/queues.txt\nawk -F'\\t' 'NR>3 && $4==0 && $2>0 {print $1}' /srv/rabbit/queues.txt > /tmp/noconsumer.txt\ncat /tmp/noconsumer.txt\n\n# 소비자가 0 이면 앱이 죽었거나 다른 큐 이름으로 붙었을 수 있다. 큐 길이 제한(x-max-length)이나 TTL 이 없으면 디스크·메모리가 찰 때까지 쌓인다",
+    "2": "awk -F'\\t' 'NR>3 {print $3, $1}' /srv/rabbit/queues.txt | sort -n | tail -1\nawk -F'\\t' 'NR>3 && $4>0 && $3>1000 {print $1}' /srv/rabbit/queues.txt > /tmp/unacked.txt\ncat /tmp/unacked.txt\n\n# unacked 가 쌓이면 소비자가 ack 를 빼먹었거나 처리 중 멈춘 것이다. 소비자 연결이 끊기면 다시 ready 로 돌아간다. prefetch 로 한 번에 받는 양을 제한한다",
+    "3": "cat /srv/rabbit/bindings.txt; cat /srv/rabbit/routing_key.txt\n# 단어 단위로 패턴을 맞춘다: * 는 한 단어, # 는 0개 이상 단어\nk=$(cat /srv/rabbit/routing_key.txt)\nperl -F'\\t' -lane 'BEGIN { $k = shift } next if $. == 1; print $F[1] if m2([split /\\./, $F[2]], [split /\\./, $k]); sub m2 { my ($p, $w) = @_; return !@$w if !@$p; my ($h, @r) = @$p; if ($h eq \"#\") { for my $i (0 .. @$w) { return 1 if m2(\\@r, [@$w[$i .. $#$w]]) } return 0 } return 0 if !@$w; return 0 unless $h eq \"*\" || $h eq $w->[0]; return m2(\\@r, [@$w[1 .. $#$w]]) }' \"$k\" /srv/rabbit/bindings.txt > /tmp/routed.txt\ncat /tmp/routed.txt\n\n# # 하나만 있는 바인딩은 모든 메시지를 받는다(fanout 처럼). order.* 는 order.created 는 받지만 order.created.kr 은 받지 않는다",
+    "4": "cat /srv/rabbit/durable.txt\nawk -F'\\t' 'NR>1 && $2==\"false\" {print $1}' /srv/rabbit/durable.txt > /tmp/transient.txt\n[ -s /tmp/transient.txt ] || echo NONE > /tmp/transient.txt\ncat /tmp/transient.txt\n\n# 큐가 durable 이어도 메시지를 persistent(delivery_mode 2)로 보내야 메시지까지 남는다. 재시작 전에 non-durable 큐의 메시지를 비우거나 소비자가 다시 만들게 한다",
+    "5": "sed -i 's#\"x-queue-type\": \"quorum\"#\"x-queue-type\": \"quorum\",\\n        \"x-dead-letter-exchange\": \"order.dlx\"#' /srv/rabbit/definitions.json\ncat /srv/rabbit/definitions.json\n\n# 실제로는 큐 인자 대신 정책(rabbitmqctl set_policy ... '{\"dead-letter-exchange\":\"order.dlx\"}' --apply-to queues)으로 거는 편이 바꾸기 쉽다. DLX 에 바인딩된 큐가 없으면 메시지는 거기서도 버려진다"
+  }
+}
