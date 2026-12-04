@@ -1,0 +1,9 @@
+{
+  "setId": 1030,
+  "answers": {
+    "1": "cat /srv/ceph/osd_tree.txt\nawk '$4 ~ /^osd\\./ && $5 == \"up\" && $6 != \"0\" {n++} END{t=n*100/3; p=1; while (p<t) p*=2; print n; print p}' /srv/ceph/osd_tree.txt > /tmp/pg.txt\ncat /tmp/pg.txt\n\n# down 이나 out(REWEIGHT 0) 인 OSD 는 PG 를 받지 않는다. 요즘 Ceph 는 pg_autoscaler 가 이 계산을 대신하지만, 너무 적으면 데이터가 고르게 퍼지지 않고 너무 많으면 OSD 메모리·CPU 를 더 쓴다",
+    "2": "cat /srv/ceph/hosts.txt\nawk 'NR>1 {T+=$2; U+=$3; if ($2>M) M=$2} END{r=U/(T-M)*100; print int(r); print (r<=85 ? \"yes\" : \"no\")}' /srv/ceph/hosts.txt > /tmp/headroom.txt\ncat /tmp/headroom.txt\n\n# 이 값이 nearfull 을 넘으면 호스트 하나가 죽는 순간 복구가 클러스터를 가득 채운다. 호스트 크기가 들쭉날쭉하면 가장 큰 호스트가 기준이 되므로, 고르게 맞추는 것이 좋다",
+    "3": "cat /srv/ceph/usage_daily.txt\nawk '/^# TOTAL_TiB/ {T=$3; next} {n++; if (n==1) f=$2; l=$2} END{g=(l-f)/(n-1); print int((T*0.85-l)/g)}' /srv/ceph/usage_daily.txt > /tmp/days.txt\ncat /tmp/days.txt\n\n# 증설 장비가 도착하고 데이터가 재배치되는 데 걸리는 시간보다 이 값이 짧으면 이미 늦다. 디스크를 넣은 뒤 재배치(backfill)에도 여유 공간이 필요하다",
+    "4": "cat /srv/ceph/osd_df.txt\nawk 'NR>1 {u[$1]=$7; s+=$7; n++} END{a=s/n; for (i in u) if (u[i] > a+10) print i}' /srv/ceph/osd_df.txt | sort -n > /tmp/hot_osds.txt\ncat /tmp/hot_osds.txt\n\n# 이런 OSD 는 ceph osd reweight(또는 balancer 모듈)로 PG 를 조금 덜어 낸다. 클러스터 전체 사용률만 보면 놓치는 문제다"
+  }
+}
