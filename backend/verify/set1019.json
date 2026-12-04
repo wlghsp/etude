@@ -1,0 +1,9 @@
+{
+  "setId": 1019,
+  "answers": {
+    "1": "grep -E '\"index\"|\"step\"' /srv/es/ilm-explain.json\nawk -F'\"' '/\"index\" :/ {i=$4} /\"step\" : \"ERROR\"/ {print i}' /srv/es/ilm-explain.json > /tmp/ilm_error.txt\ncat /tmp/ilm_error.txt\n\n# step_info 의 원인(rollover_alias 가 없음)을 고친 뒤 POST 인덱스/_ilm/retry 로 다시 돌린다. 요즘은 데이터 스트림을 쓰면 rollover_alias 가 필요 없다",
+    "2": "grep -n min_age /srv/es/logs-policy.json\nsed -i 's/\"min_age\": \"90d\"/\"min_age\": \"30d\"/' /srv/es/logs-policy.json\ngrep -n min_age /srv/es/logs-policy.json\n\n# 실제로는 PUT _ilm/policy/logs-30d 에 이 JSON 을 보낸다. min_age 는 rollover 된 때부터 센다. 바뀐 정책은 이미 그 단계에 들어간 인덱스에도 다음 단계부터 적용된다",
+    "3": "cat /srv/es/plan.txt\nawk -F': ' '/색인량/ {g=$2+0} /보관/ {d=$2+0} /replica/ {r=$2+0} END {print g*d*(1+r)}' /srv/es/plan.txt > /tmp/disk.txt\ncat /tmp/disk.txt\n\n# 실제로는 디스크 워터마크(85%)와 merge·rollover 여유까지 생각해 이 값보다 30~40% 더 잡는다",
+    "4": "awk 'NR>1 && $3==\"p\" && $6+0 > 50 {print $1}' /srv/es/cat-shards.txt | sort -u > /tmp/bigshard.txt\ncat /tmp/bigshard.txt\n\n# 샤드가 크면 복구·재배치가 오래 걸린다. 다음 인덱스부터 rollover 의 max_primary_shard_size 를 낮추거나 primary 수를 늘린다. 이미 만든 인덱스는 _split 으로 나눌 수 있다"
+  }
+}
