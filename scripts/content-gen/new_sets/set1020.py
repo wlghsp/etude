@@ -23,7 +23,7 @@ SETUP = ("rm -rf /srv/img /srv/fs /mnt/data /mnt/logs /mnt/backup /tmp/*.txt /ru
          "mke2fs -q -t ext4 -L DATA /srv/img/data.img; mke2fs -q -t ext4 -L LOGS /srv/img/logs.img; mke2fs -q -t ext2 -L BACKUP /srv/img/backup.img; "
          "mkswap -L SWAP /srv/img/swap.img >/dev/null 2>&1; blkid /srv/img/*.img >/dev/null; " + put(F, FSTAB))
 
-VERIFY = f"findmnt --verify --verbose --tab-file {F} 2>&1"
+VERIFY = f"LC_ALL=C findmnt --verify --verbose --tab-file {F} 2>&1"
 
 def target_errors(t):
     # 그 대상(target) 구역에 [E] 줄이 있으면 0 을 돌려준다
@@ -66,27 +66,27 @@ b.nt('찾을 수 없는 LABEL 고치기',
      f"blkid /srv/img/backup.img\nsed -i 's/^LABEL=BAKUP /LABEL=BACKUP/' {F}\nfindmnt --verify --verbose --tab-file {F} | grep -A4 '^/mnt/backup'\n\n# LABEL 은 사람이 붙인 이름이라 오타나 겹침이 생기기 쉽다. 디스크를 바꾸면 UUID 도 바뀌니 fstab 을 함께 고친다",
      SETUP,
      [chk('fstab 줄 구성이 그대로다', KEEP),
-      chk('/mnt/backup 이 그 이미지를 가리킨다', f's=$({line_of("/mnt/backup")} | awk \'{{print $1}}\'); u=$(blkid -s UUID -o value /srv/img/backup.img); [ "$s" = LABEL=BACKUP ] || [ "$s" = "UUID=$u" ] || [ "$s" = /srv/img/backup.img ]'),
+      chk('/mnt/backup 이 그 이미지를 가리킨다', f's=$({line_of("/mnt/backup")} | awk \'{{print $1}}\' | tr -d \'"\'); u=$(blkid -s UUID -o value /srv/img/backup.img); [ "$s" = LABEL=BACKUP ] || [ "$s" = "UUID=$u" ] || [ "$s" = /srv/img/backup.img ]'),
       chk('장치를 찾지 못한다는 오류가 없다', '! ' + VERIFY + ' | grep -q "required source"')])
 
 # 4
 b.nt('오류가 하나도 없게 만들기',
      f'`{F}` 를 재부팅해도 안전하게 만들려 합니다. `findmnt --verify --tab-file {F}` 가 오류 0 개를 보이게 고치세요. 경고는 남아도 됩니다. 줄을 지우거나 주석으로 막지 말고, 네 마운트를 모두 살립니다.',
-     '오류는 세 가지입니다. 형식, 장치를 찾지 못함, 그리고 마운트할 디렉터리가 없음입니다. 디렉터리는 만들면 됩니다.',
+     '--verbose 출력을 대상별로 보면 오류마다 원인이 적혀 있습니다. 원인이 fstab 이 아니라 서버 쪽에 있는 오류도 있습니다.',
      f"findmnt --verify --verbose --tab-file {F}\nsed -i 's#^\\(/srv/img/logs.img[[:space:]]*/mnt/logs[[:space:]]*\\)xfs#\\1ext4#; s/^LABEL=BAKUP /LABEL=BACKUP/' {F}\nmkdir -p /mnt/backup\nfindmnt --verify --tab-file {F}\n\n# 오류가 0 이어도 옵션 철자(defualts 같은 것)는 잡지 못한다. 마지막으로 mount -a 를 해 보고 재부팅한다",
      SETUP,
      [chk('fstab 줄 구성이 그대로다', KEEP),
-      chk('findmnt --verify 의 오류가 0 개다', f'findmnt --verify --tab-file {F} 2>&1 | grep -q "parse errors, 0 errors"'),
-      chk('마운트 형식과 옵션은 바꾸지 않았다', f'[ "$(grep -v "^[[:space:]]*#" {F} | awk \'NF {{print $2, $4}}\' | sort | tr "\\n" " ")" = "/mnt/backup defaults,loop /mnt/data defaults,loop /mnt/logs defaults,loop none sw " ]')])
+      chk('findmnt --verify 의 오류가 0 개다', f'LC_ALL=C findmnt --verify --tab-file {F} 2>&1 | grep -Eq "^(0 parse errors, 0 errors|Success, no errors)"'),
+      chk('마운트 대상과 옵션은 바꾸지 않았다', f'[ "$(grep -v "^[[:space:]]*#" {F} | awk \'NF {{print $2, $4}}\' | sort | tr "\\n" " ")" = "/mnt/backup defaults,loop /mnt/data defaults,loop /mnt/logs defaults,loop none sw " ]')])
 
 # 5
 b.nt('LABEL 대신 UUID 로 가리키기',
      f'다른 디스크에도 DATA 라는 레이블이 붙을 수 있어서, `{F}` 의 `/mnt/data` 줄을 그 이미지의 UUID 로 가리키게 바꾸려 합니다. 첫 칸을 `UUID=...` 꼴로 바꾸세요. 다른 칸과 다른 줄은 그대로 둡니다.',
-     'blkid 에 -s 로 볼 항목을, -o value 로 값만 뽑을 수 있습니다.',
+     'blkid 로 그 이미지의 UUID 를 보세요. -s 로 볼 항목만 고를 수 있습니다.',
      f"u=$(blkid -s UUID -o value /srv/img/data.img)\nsed -i \"s/^LABEL=DATA /UUID=$u /\" {F}\ngrep /mnt/data {F}\nfindmnt --verify --verbose --tab-file {F} | grep -A3 '^/mnt/data'\n\n# 같은 레이블이 둘이면 어느 장치가 붙을지 알 수 없다. UUID 는 mkfs 할 때 정해져 거의 겹치지 않는다(디스크를 통째로 복제하면 겹칠 수 있다)",
      SETUP,
      [chk('fstab 줄 구성이 그대로다', KEEP),
-      chk('/mnt/data 가 그 이미지의 UUID 를 가리킨다', f'u=$(blkid -s UUID -o value /srv/img/data.img); ' + line_of('/mnt/data') + ' | awk -v u="UUID=$u" \'$1==u && $3=="ext4" && $4=="defaults,loop" && $5=="0" && $6=="2" {ok=1} END {exit !ok}\''),
+      chk('/mnt/data 가 그 이미지의 UUID 를 가리킨다', f'u=$(blkid -s UUID -o value /srv/img/data.img); ' + line_of('/mnt/data') + ' | tr -d \'"\' | awk -v u="UUID=$u" \'$1==u && $3=="ext4" && $4=="defaults,loop" && $5=="0" && $6=="2" {ok=1} END {exit !ok}\''),
       chk('/mnt/data 에 오류가 없다', '! { ' + target_errors('/mnt/data') + '; }')])
 
 b.choice('findmnt --verify 가 놓치는 것',
