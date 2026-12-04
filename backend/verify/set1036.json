@@ -1,0 +1,11 @@
+{
+  "setId": 1036,
+  "answers": {
+    "1": "qemu-img info --backing-chain /var/lib/libvirt/images/web.qcow2\nqemu-img info --backing-chain /var/lib/libvirt/images/web.qcow2 | sed -n 's/^image: //p' > /tmp/chain.txt\ncat /tmp/chain.txt\n\n# 맨 아래 base.qcow2 는 여러 VM 이 함께 쓰는 골든 이미지라 직접 고치면 그 위 오버레이가 모두 깨진다. --backing-chain 없이 info 만 보면 바로 아래 한 칸(backing file:)만 보인다",
+    "2": "qemu-img create -f qcow2 -b /var/lib/libvirt/images/base.qcow2 -F qcow2 /var/lib/libvirt/images/db.qcow2 20G\nqemu-img info /var/lib/libvirt/images/db.qcow2\nqemu-io -f qcow2 -r -c 'read -P 0x11 0 1M' /var/lib/libvirt/images/db.qcow2   # 백킹의 데이터가 보인다\n\n# -F 를 빼면 qemu 가 백킹 파일의 내용을 보고 형식을 짐작한다. 손님 VM 이 raw 디스크에 qcow2 머리말을 써 넣으면 호스트 파일을 읽게 만들 수 있어 위험하고, 최신 qemu-img 는 -F 없는 -b 를 거부한다",
+    "3": "qemu-img snapshot -l /var/lib/libvirt/images/web.qcow2\nqemu-img snapshot -a before-upgrade /var/lib/libvirt/images/web.qcow2\nqemu-io -f qcow2 -r -c 'read -P 0xee 1M 1M' /var/lib/libvirt/images/web.qcow2   # 이제 실패해야 한다\n\n# 내부 스냅샷은 같은 파일 안에 남는 것이라 그 파일이 깨지면 함께 잃는다. 스냅샷은 백업이 아니다. 켜진 VM 은 virsh snapshot-revert 로 되돌린다",
+    "4": "qemu-img info --backing-chain /var/lib/libvirt/images/legacy.qcow2   # 백킹을 못 연다\nqemu-img rebase -u -b /var/lib/libvirt/images/golden/golden-2023.qcow2 -F qcow2 /var/lib/libvirt/images/legacy.qcow2\nqemu-img info --backing-chain /var/lib/libvirt/images/legacy.qcow2\n\n# -u 는 내용을 비교하지 않고 경로만 바꾼다. 새 백킹이 옛 백킹과 내용이 다르면 디스크가 조용히 망가진다. 백킹 경로는 상대 경로로도 쓸 수 있는데, 상대 경로는 오버레이 파일이 있는 디렉터리를 기준으로 푼다",
+    "5": "qemu-img convert -O qcow2 -c /var/lib/libvirt/images/web.qcow2 /var/lib/libvirt/images/web-flat.qcow2\nqemu-img info /var/lib/libvirt/images/web-flat.qcow2   # backing file 줄이 없다\nqemu-img compare /var/lib/libvirt/images/web.qcow2 /var/lib/libvirt/images/web-flat.qcow2 && echo 같다\n\n# compare 는 VM 이 보는 내용(가상 디스크)을 비교한다. 파일 크기나 내부 배치가 달라도 같다고 나온다. 압축한 클러스터는 VM 이 다시 쓰면 압축이 풀린 채 저장된다",
+    "6": "qemu-img commit /var/lib/libvirt/images/test.qcow2\nqemu-io -f qcow2 -r -c \"read -v 3M 16\" /var/lib/libvirt/images/web.qcow2   # 무늬 바이트가 보인다\nrm /var/lib/libvirt/images/test.qcow2   # 합친 뒤 오버레이는 필요 없다\n\n# commit 은 바로 아래 한 칸에만 쓴다(-b 로 더 아래를 고를 수 있지만 그 사이 이미지가 쓸모없어진다). 이 체인에서 base 까지 합치면 base 를 쓰는 다른 VM 이 모두 깨진다"
+  }
+}
