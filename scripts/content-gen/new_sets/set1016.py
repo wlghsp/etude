@@ -39,7 +39,7 @@ BEGIN{ srand(); nf=(rand()<0.5)? 0.85 : 0.80; a=int(rand()*12); ans="";
   printf "full_ratio 0.95\nbackfillfull_ratio 0.9\nnearfull_ratio %s\n", nf > "/srv/ceph/osd-dump-ratio.txt";
   f="/srv/ceph/osd-df.txt";
   printf "ID  CLASS  WEIGHT   REWEIGHT  SIZE     RAW USE  DATA     OMAP     META     AVAIL    %%USE   VAR   PGS  STATUS\n" > f;
-  for(i=0;i<12;i++){ u=55+rand()*24; if(i==a) u=nf*100+1+rand()*8; if(i!=a && rand()<0.15) u=nf*100+0.5+rand()*5;
+  for(i=0;i<12;i++){ u=55+rand()*24; if(i==a) u=nf*100+1+rand()*4; if(i!=a && rand()<0.15) u=nf*100+0.5+rand()*5;
     printf "%2d    hdd  3.63869   1.00000  3.6 TiB  %.1f TiB  %.1f TiB  1.2 GiB  4.5 GiB  %.1f TiB  %5.2f  %.2f  %3d      up\n", i, 3.6*u/100, 3.6*u/100-0.01, 3.6*(100-u)/100, u, u/68, 80+int(rand()*30) > f;
     if(sprintf("%.2f", u)+0 >= nf*100) ans=ans "osd." i "\n" }
   printf "%s", ans > "/var/tmp/.lab_answer" }' '''
@@ -120,8 +120,8 @@ b.nt('통째로 내려간 호스트 찾기',
 
 # 2
 b.nt('데이터를 잃을 위험이 있는 풀',
-     f'`ceph osd pool ls detail` 출력이 `{C}/pool-ls-detail.txt` 에 있습니다. 운영 기준은 "복제 3개(size 3), 최소 2개가 살아 있어야 쓰기(min_size 2)"입니다. 이 기준보다 약해서 디스크 하나만 더 잃어도 데이터를 잃을 수 있는 풀 이름을 한 줄에 하나씩 `/tmp/risky.txt` 에 쓰세요.',
-     '풀 줄마다 size 와 min_size 값이 있습니다. size 가 3 보다 작거나 min_size 가 2 보다 작은 풀을 찾으세요. 풀 이름은 작은따옴표 안에 있습니다.',
+     f'`ceph osd pool ls detail` 출력이 `{C}/pool-ls-detail.txt` 에 있습니다. 운영 기준은 "복제 3개(size 3), 최소 2개가 살아 있어야 쓰기(min_size 2)"입니다. 이 기준보다 약한(size 가 3 미만이거나 min_size 가 2 미만인) 풀, 즉 디스크를 잃었을 때 데이터를 잃거나 쓰기가 멈출 위험이 큰 풀 이름을 한 줄에 하나씩 `/tmp/risky.txt` 에 쓰세요.',
+     '풀 줄마다 size 와 min_size 값이 있습니다. 풀 이름은 작은따옴표 안에 있습니다.',
      f"cat {C}/pool-ls-detail.txt\nawk '/^pool/ {{for(i=1;i<=NF;i++){{if($i==\"size\") s=$(i+1); if($i==\"min_size\") m=$(i+1)}} if(s<3 || m<2) {{gsub(\"\\047\",\"\",$3); print $3}}}}' {C}/pool-ls-detail.txt > /tmp/risky.txt\ncat /tmp/risky.txt\n\n# min_size 1 이면 복제 하나만 남아도 쓰기를 받는다. 그 하나마저 잃으면 그 사이에 쓴 데이터는 어디에도 없다. ceph osd pool set 이름 size 3 / min_size 2 로 고친다",
      POOLS,
      [chk('/tmp/risky.txt 를 썼다', '[ -s /tmp/risky.txt ]'),
