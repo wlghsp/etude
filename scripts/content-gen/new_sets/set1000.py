@@ -79,7 +79,7 @@ b.nt('읽기 전용 Role 쓰기',
 
 # 3
 b.nt('ServiceAccount 에 Role 연결하기',
-     '이 네임스페이스의 ServiceAccount `ci-bot` 에 Role `pod-reader` 를 연결하는 RoleBinding `read-pods` 의 매니페스트를 `/tmp/binding.yaml` 로 만드세요. 서버에 적용하지 말고 `--dry-run=client` 로 확인만 합니다. 지금 네임스페이스 이름은 `$NS` 환경 변수에 있습니다.',
+     '이 네임스페이스의 ServiceAccount `ci-bot` 에 Role `pod-reader` 를 연결하는 RoleBinding `read-pods` 의 매니페스트를 `/tmp/binding.yaml` 로 만드세요. ci-bot 은 아직 없어도 됩니다. 서버에 적용하지 말고 `--dry-run=client` 로 확인만 합니다. 지금 네임스페이스 이름은 `$NS` 환경 변수에 있습니다.',
      '`kubectl create rolebinding` 에 `--role` 과 `--serviceaccount=네임스페이스:이름` 을 주고 `--dry-run=client -o yaml` 로 파일을 뽑을 수 있습니다.',
      "kubectl create rolebinding read-pods --role=pod-reader --serviceaccount=$NS:ci-bot --dry-run=client -o yaml > /tmp/binding.yaml\ncat /tmp/binding.yaml\n\n# subjects 의 ServiceAccount 에는 namespace 를 꼭 적는다. roleRef 는 만든 뒤 바꿀 수 없어서, 다른 Role 로 바꾸려면 RoleBinding 을 지우고 새로 만든다",
      CLEAN,
@@ -89,7 +89,7 @@ b.nt('ServiceAccount 에 Role 연결하기',
 
 # 4
 b.nt('apiGroups 실수 고치기',
-     '`/tmp/deploy-role.yaml` 의 Role `deploy-scaler` 는 Deployment 를 읽고 고치는(patch) 권한을 주려고 만들었는데, 적용해도 Deployment 에 대해 계속 Forbidden 이 납니다. 원인을 찾아 파일을 고치세요. 동작(verbs)과 리소스 이름은 그대로 둡니다.',
+     '`/tmp/deploy-role.yaml` 의 Role `deploy-scaler` 는 Deployment 를 읽고 고치는(patch) 권한을 주려고 만들었는데, 적용해도 Deployment 에 대해 계속 Forbidden 이 납니다. 원인을 찾아 파일을 고치세요. API 그룹에는 필요한 그룹 하나만 남기고, 동작(verbs)과 리소스 이름은 그대로 둡니다.',
      'Deployment 는 core 그룹이 아닙니다. `kubectl api-resources | grep deployments` 의 APIVERSION 열을 보세요.',
      "kubectl api-resources | grep -w deployments\nsed -i 's/apiGroups: \\[\"\"\\]/apiGroups: [\"apps\"]/' /tmp/deploy-role.yaml\ncat /tmp/deploy-role.yaml\nkubectl create --dry-run=client -f /tmp/deploy-role.yaml\n\n# deployments 는 apps/v1 이라 apiGroups 가 apps 다. \"\" 그룹에는 deployments 라는 리소스가 없어서 문법은 맞아도 아무것도 허용하지 않는다",
      CLEAN + "\n" + DEPLOY_ROLE,
@@ -104,7 +104,7 @@ b.nt('ServiceAccount 를 붙이고 토큰은 넣지 않기',
      CLEAN,
      [chk('ServiceAccount ci-bot 이 있다', 'kubectl get sa ci-bot ' + N + ' >/dev/null 2>&1'),
       chk('Pod ci 가 ci-bot 으로 돈다', '[ "$(kubectl get pod ci ' + N + ' -o jsonpath=\'{.spec.serviceAccountName}\' 2>/dev/null)" = ci-bot ] && kubectl wait --for=condition=ready pod/ci ' + N + ' --timeout=20s >/dev/null 2>&1'),
-      chk('Pod 안에 토큰이 없다', '! kubectl exec ci ' + N + ' -- ls /var/run/secrets/kubernetes.io/serviceaccount/token >/dev/null 2>&1 && [ "$(kubectl get pod ci ' + N + ' -o jsonpath=\'{.spec.automountServiceAccountToken}\' 2>/dev/null)" = false ]')])
+      chk('Pod 안에 토큰이 없다', 'kubectl exec ci ' + N + ' -- true >/dev/null 2>&1 && ! kubectl exec ci ' + N + ' -- test -e /var/run/secrets/kubernetes.io/serviceaccount/token')])
 
 # 6
 b.nt('Forbidden 한 줄에서 막힌 것 읽기',

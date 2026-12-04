@@ -1,0 +1,10 @@
+{
+  "setId": 1002,
+  "answers": {
+    "1": "haproxy -c -f /tmp/haproxy.cfg\nsed -i 's/mode tcp/mode http/' /tmp/haproxy.cfg\nhaproxy -c -f /tmp/haproxy.cfg\nhaproxy -D -f /tmp/haproxy.cfg -p /tmp/haproxy.pid\ncurl -s localhost:8080/api/x\ncurl -s localhost:8080/\n\n# mode tcp(L4) 는 주소·포트까지만 보고, mode http(L7) 여야 경로·Host·헤더로 나눌 수 있다. 대신 L7 은 HTTP 를 풀어 읽는 만큼 일이 많다",
+    "2": "echo 'show stat' | nc -U -w1 /tmp/haproxy.sock | cut -d, -f1,2,18\nsed -i '/^backend app/a\\    option httpchk GET /' /tmp/haproxy.cfg\nhaproxy -D -f /tmp/haproxy.cfg -p /tmp/haproxy.pid -sf $(cat /tmp/haproxy.pid)\nsleep 3\necho 'show stat' | nc -U -w1 /tmp/haproxy.sock | cut -d, -f1,2,18\n\n# 연결(L4) 헬스체크는 포트가 열려 있으면 통과한다. 앱이 멈춰도 포트는 열려 있을 수 있어서, 실제 요청(L7)으로 확인해야 거를 수 있다",
+    "3": "sed -i '/^backend app/a\\    option forwardfor' /tmp/haproxy.cfg\nhaproxy -D -f /tmp/haproxy.cfg -p /tmp/haproxy.pid -sf $(cat /tmp/haproxy.pid)\nsleep 1\ncurl -s localhost:8080\ngrep -i x-forwarded-for /srv/lab/9001.log\n\n# 뒤 서버(웹 서버·앱)는 이 헤더를 믿을 만한 프록시에서 온 것만 받아들이게 설정해야 한다. 아무나 이 헤더를 꾸며 보낼 수 있기 때문이다",
+    "4": "sed -i 's/balance roundrobin/balance source/' /tmp/haproxy.cfg\nhaproxy -D -f /tmp/haproxy.cfg -p /tmp/haproxy.pid -sf $(cat /tmp/haproxy.pid)\nsleep 1\nfor i in 1 2 3 4 5 6; do curl -s localhost:8080; done\n\n# source 는 IP 해시라 서버가 늘거나 줄면 짝이 바뀐다. 쿠키로 서버를 기억시키거나, 세션을 Redis 같은 공유 저장소에 두면 더 단단하다",
+    "5": "curl -s -o /dev/null -w '%{http_code}\\n' localhost:8080\nsed -i 's/timeout server 1s/timeout server 10s/' /tmp/haproxy.cfg\nhaproxy -D -f /tmp/haproxy.cfg -p /tmp/haproxy.pid -sf $(cat /tmp/haproxy.pid)\nsleep 1\ncurl -s -o /dev/null -w '%{http_code}\\n' localhost:8080\n\n# timeout connect 는 연결 맺기, client 는 클라이언트 쪽, server 는 뒤 서버 응답을 기다리는 시간이다. 무작정 늘리기보다 그 경로만 따로 백엔드로 나누는 편이 안전하다"
+  }
+}
