@@ -16,6 +16,8 @@ b = SetBuilder(614, 'libvirt 보안: sVirt·SELinux·AppArmor 가 VM 을 막을 
                'linux', '가상화', 48, 874, '🛡️',
                [{"title": "libvirt 보안 드라이버", "url": "https://libvirt.org/drvqemu.html#security-driver-selinux"}, {"title": "SELinux 파일 라벨", "url": "https://wiki.centos.org/HowTos/SELinux"}], 14)
 
+b.use_case = '권한이 맞는데도 VM 이 Permission denied 로 안 뜰 때, SELinux·AppArmor 거부 로그를 읽고 보안을 끄지 않고 고칠 수 있어요.'
+
 b.nt('거부된 파일의 라벨', '`/tmp/audit.log` 는 SELinux 의 AVC 거부 로그입니다. `tcontext=` 는 **대상 파일의 보안 컨텍스트**이고 `사용자:역할:타입:레벨` 로 이뤄집니다. 대상 파일의 **타입**(셋째 칸)을 `/tmp/tcontext.txt` 에 저장하세요. (타입 이름만)',
      '`tcontext=` 뒤의 값을 콜론으로 쪼개 셋째 칸을 보세요.',
      "cat /tmp/audit.log\ngrep -o 'tcontext=[^ ]*' /tmp/audit.log | cut -d= -f2 | cut -d: -f3 > /tmp/tcontext.txt\ncat /tmp/tcontext.txt\n\n# default_t 는 라벨 규칙이 없는 곳에 새로 만든 파일에 붙는 기본 타입이다. VM 이미지가 virt_image_t 로 라벨돼 있어야 정책이 VM 의 접근을 허용한다(libvirt 는 시작할 때 VM 별 svirt_image_t 로 바꿨다가 끝나면 되돌린다)",

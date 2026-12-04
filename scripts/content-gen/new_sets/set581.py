@@ -39,6 +39,8 @@ b = SetBuilder(581, '백업·복원 손연습: tar 전체·증분 백업, 체크
                'linux', '스토리지', 21, 841, '🗃️',
                [{"title": "GNU tar 증분 백업", "url": "https://www.gnu.org/software/tar/manual/html_node/Incremental-Dumps.html"}, {"title": "sha256sum 매뉴얼", "url": "https://man7.org/linux/man-pages/man1/sha256sum.1.html"}], 5)
 
+b.use_case = '중요한 데이터를 백업할 때, tar 전체·증분 백업을 만들고 체크섬으로 확인하고 필요한 파일만 올바른 순서로 복원할 수 있어요.'
+
 # 1
 b.nt('전체 백업 만들기', '`/tmp/src` 디렉터리 전체를 **gzip 으로 압축한 tar 백업**으로 만들어 `/tmp/full.tar.gz` 에 저장하세요. 압축을 풀었을 때 `/tmp/src` 바로 아래에 있던 `a.txt`, `docs/` 같은 이름이 최상위에 나오도록(상위 경로 없이) 만드세요.',
      '`tar` 로 묶고 gzip 압축하는 옵션 조합이 있습니다. 묶을 때 기준 디렉터리를 바꾸는 옵션으로 상위 경로를 뺄 수 있습니다.',

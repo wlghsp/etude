@@ -44,6 +44,8 @@ b = SetBuilder(600, 'KVM 호스트 확인과 VM 상태 읽기: lscpu·virt-host-
                'linux', '가상화', 48, 860, '🖥️',
                [{"title": "virt-host-validate 매뉴얼", "url": "https://libvirt.org/manpages/virt-host-validate.html"}, {"title": "virsh 매뉴얼", "url": "https://libvirt.org/manpages/virsh.html"}], 5)
 
+b.use_case = '새 서버에 VM 을 올리기 전이나 VM 상태를 볼 때, 호스트 점검 결과와 dominfo·domblklist·domifaddr 출력을 읽을 수 있어요.'
+
 b.nt('CPU 의 가상화 방식', '`/tmp/lscpu.log` 는 호스트의 `lscpu` 출력입니다. `Virtualization:` 줄은 CPU 가 지원하는 하드웨어 가상화 방식(Intel 은 VT-x, AMD 는 AMD-V)을 보여 줍니다. 이 호스트의 **가상화 방식 값**을 `/tmp/virt.txt` 에 저장하세요. (값만)',
      '`Virtualization:` 로 시작하는 줄의 콜론 뒤입니다.',
      "cat /tmp/lscpu.log\ngrep '^Virtualization:' /tmp/lscpu.log | awk '{print $2}' > /tmp/virt.txt\ncat /tmp/virt.txt\n\n# 이 줄이 없으면 CPU 가 지원하지 않거나 BIOS 에서 꺼져 있다. VM 안(중첩 가상화)에서는 다른 값이 보이기도 한다",

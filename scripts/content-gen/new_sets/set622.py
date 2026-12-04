@@ -32,6 +32,8 @@ b = SetBuilder(622, 'ACL 과 쿼터로 공유 공간 관리: setfacl·getfacl, �
                'linux', '스토리지', 70, 882, '👥',
                [{"title": "acl 매뉴얼", "url": "https://man7.org/linux/man-pages/man5/acl.5.html"}, {"title": "setfacl 매뉴얼", "url": "https://man7.org/linux/man-pages/man1/setfacl.1.html"}], 22)
 
+b.use_case = '여러 사람이 쓰는 공유 폴더를 맡았을 때, ACL 로 사람마다 권한을 나누고 쿼터로 한 사람이 공간을 독차지하지 않게 할 수 있어요.'
+
 b.nt('개별 지정된 사용자', '`/tmp/getfacl.log` 는 `getfacl shared` 의 출력입니다. `user::` 는 파일 소유자, `user:이름:` 은 **소유자 외에 따로 권한을 준 사용자**입니다. 따로 지정된 사용자의 **이름**을 이름순으로 한 줄에 하나씩 `/tmp/acl_users.txt` 에 저장하세요. (이름만)',
      '콜론으로 쪼갠 둘째 칸이 비어 있는 `user::` 줄은 소유자 줄입니다.',
      "cat /tmp/getfacl.log\nawk -F: '$1==\"user\" && $2!=\"\" {print $2}' /tmp/getfacl.log | sort > /tmp/acl_users.txt\ncat /tmp/acl_users.txt\n\n# kim 은 읽기·쓰기, lee 는 읽기만 갖는다. mask 는 이름 있는 사용자·그룹이 가질 수 있는 권한의 상한이다",

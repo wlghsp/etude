@@ -30,6 +30,8 @@ b = SetBuilder(609, '스토리지 풀에서 볼륨까지 한 번에: 풀 만들�
                'linux', '가상화', 72, 869, '🗄️',
                [{"title": "libvirt 스토리지 풀", "url": "https://libvirt.org/storage.html"}, {"title": "virsh 명령", "url": "https://libvirt.org/manpages/virsh.html"}], 9)
 
+b.use_case = 'VM 디스크 공간을 새로 마련하거나 정리할 때, 스토리지 풀과 볼륨을 만들어 VM 에 붙이고 쓰지 않는 볼륨을 찾아 지울 수 있어요.'
+
 b.nt('자동 시작이 꺼진 활성 풀', '`/tmp/pool_list.log` 는 `virsh pool-list --all` 의 출력입니다. 지금은 시작돼 있지만 **서버를 재부팅하면 시작되지 않을 풀**(상태 active, 자동 시작 no)의 이름을 `/tmp/pool_noauto.txt` 에 저장하세요. (이름만)',
      '상태 칸과 자동 시작 칸을 함께 보세요. 두 조건을 모두 만족하는 줄은 하나입니다.',
      "cat /tmp/pool_list.log\nawk '$2==\"active\" && $3==\"no\" {print $1}' /tmp/pool_list.log > /tmp/pool_noauto.txt\ncat /tmp/pool_noauto.txt\n\n# images 는 이미 꺼져 있고(inactive) default 는 자동 시작이 켜져 있다. backup 은 재부팅 뒤 꺼진 채로 남아, 그 풀의 볼륨을 쓰는 VM 이 시작에 실패한다",

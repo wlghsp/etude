@@ -18,6 +18,8 @@ b = SetBuilder(613, 'SR-IOV 와 PCI 패스스루: 가상 NIC 의 한계, PF·VF,
                'linux', '가상화', 72, 873, '⚡',
                [{"title": "libvirt PCI 장치 할당", "url": "https://libvirt.org/formatdomain.html#pci-host-devices"}, {"title": "SR-IOV (커널 문서)", "url": "https://docs.kernel.org/PCI/pci-iov-howto.html"}], 13)
 
+b.use_case = 'VM 에 네트워크 성능이나 GPU 가 꼭 필요할 때, SR-IOV·PCI 패스스루를 쓸지 그 대가와 함께 판단할 수 있어요.'
+
 b.nt('VF 주소 찾기', '`/tmp/lspci.log` 는 `lspci` 의 출력입니다. SR-IOV 로 만들어진 **가상 기능(Virtual Function)** 장치의 PCI 주소(맨 앞 칸)를 주소순으로 한 줄에 하나씩 `/tmp/vfs.txt` 에 저장하세요. (주소만)',
      '장치 설명에 `Virtual Function` 이 들어 있는 줄입니다.',
      "cat /tmp/lspci.log\ngrep 'Virtual Function' /tmp/lspci.log | awk '{print $1}' | sort > /tmp/vfs.txt\ncat /tmp/vfs.txt\n\n# 03:00.0 이 물리 기능(PF), 03:10.x 가 VF 다. VF 하나를 VM 하나에 직접 줄 수 있다",

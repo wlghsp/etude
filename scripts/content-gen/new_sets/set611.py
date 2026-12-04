@@ -35,6 +35,8 @@ b = SetBuilder(611, 'Open vSwitch 입문: 리눅스 브리지와 차이, 브리�
                'linux', '가상화', 72, 871, '🔌',
                [{"title": "Open vSwitch 문서", "url": "https://docs.openvswitch.org/en/latest/"}, {"title": "libvirt 와 OVS", "url": "https://libvirt.org/formatdomain.html#bridge-to-lan"}], 11)
 
+b.use_case = 'OpenStack 같은 사설 클라우드의 네트워크를 볼 때, OVS 브리지·포트·VLAN 태그를 읽고 VM 을 OVS 에 붙일 수 있어요.'
+
 b.nt('VLAN 태그가 붙은 포트', '`/tmp/ovs_show.log` 는 `ovs-vsctl show` 의 출력입니다. 포트 아래에 `tag: 100` 처럼 VLAN 태그가 지정된 포트가 있습니다. **VLAN 태그가 지정된 포트의 이름**을 `/tmp/tagged.txt` 에 저장하세요. (이름만)',
      '`tag:` 줄은 자신이 속한 포트 줄의 바로 아래에 있습니다. 그 위의 포트 줄을 찾으세요.',
      "cat /tmp/ovs_show.log\nawk '$1==\"Port\" {p=$2} $1==\"tag:\" {print p}' /tmp/ovs_show.log > /tmp/tagged.txt\ncat /tmp/tagged.txt\n\n# 같은 브리지의 포트라도 태그가 다르면 서로 L2 로 통신하지 못한다. 태그가 없는 포트는 trunk 나 untagged 로 동작한다",

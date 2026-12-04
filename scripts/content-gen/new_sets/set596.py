@@ -6,6 +6,8 @@ b = SetBuilder(596, 'Ceph 구조: CRUSH·장애 도메인, RBD·CephFS·RGW, 복
                'linux', '스토리지', 21, 856, '🗺️',
                [{"title": "Ceph 아키텍처", "url": "https://docs.ceph.com/en/latest/architecture/"}, {"title": "CRUSH 맵", "url": "https://docs.ceph.com/en/latest/rados/operations/crush-map/"}], 5)
 
+b.use_case = 'Ceph 를 설계하거나 OpenStack·쿠버네티스 저장소로 붙일 때, CRUSH·장애 도메인·RBD·CephFS·RGW 를 따져 구성을 정할 수 있어요.'
+
 b.choice('CRUSH 의 역할', 'Ceph 에서 CRUSH 알고리즘이 하는 일로 가장 알맞은 것은?', '데이터가 어느 OSD 에 놓일지를 누가 어떻게 정하는지 생각해 보세요.',
          ['객체가 놓일 OSD 위치를 중앙 조회 없이 계산으로 정한다', '모든 객체의 위치를 한 대의 서버가 목록으로 기록한다', '클라이언트가 접속할 서버를 무작위로 정해 준다', '디스크의 불량 섹터를 찾아 복구한다'], 0,
          'CRUSH 는 객체 이름과 클러스터 구성(CRUSH 맵)으로 위치를 계산해 중앙 메타데이터 서버 없이도 클라이언트가 직접 OSD 를 찾게 합니다. 규모가 커져도 조회 병목이 생기지 않는 이유입니다.')

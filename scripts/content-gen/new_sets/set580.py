@@ -53,6 +53,8 @@ b = SetBuilder(580, 'LVM·RAID 상태 읽기: pvs·vgs·lvs 와 /proc/mdstat 로
                'linux', '스토리지', 21, 840, '🧩',
                [{"title": "lvs 매뉴얼", "url": "https://man7.org/linux/man-pages/man8/lvs.8.html"}, {"title": "리눅스 RAID 위키", "url": "https://raid.wiki.kernel.org/index.php/Mdstat"}], 5)
 
+b.use_case = '볼륨이 모자라거나 RAID 경고가 떴을 때, pvs·vgs·lvs 와 /proc/mdstat 를 읽고 고장 난 디스크와 가득 찬 스냅샷을 찾을 수 있어요.'
+
 # 1
 b.nt('VG 에 남은 용량', '`/tmp/vgs.log` 는 `vgs` 의 출력입니다. 볼륨 그룹 `vg0` 에서 새 LV 를 만들거나 기존 LV 를 늘릴 때 쓸 수 있는 **남은 용량(`VFree`)** 을 단위까지 그대로 `/tmp/vfree.txt` 에 저장하세요.',
      '맨 윗줄의 열 이름으로 어느 칸이 남은 용량인지 확인하고, 데이터 줄에서 그 칸을 뽑으세요.',

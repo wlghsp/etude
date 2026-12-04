@@ -40,6 +40,8 @@ b = SetBuilder(579, '파일시스템 장애 상황집: 슈퍼블록 손상 복�
                'linux', '스토리지', 71, 839, '🛟',
                [{"title": "e2fsck 매뉴얼", "url": "https://man7.org/linux/man-pages/man8/e2fsck.8.html"}, {"title": "debugfs 매뉴얼", "url": "https://man7.org/linux/man-pages/man8/debugfs.8.html"}], 5)
 
+b.use_case = '"bad superblock" 으로 디스크가 안 붙을 때, 백업 슈퍼블록으로 복구하고 데이터를 꺼내 확인하고 fsck 출력을 읽을 수 있어요.'
+
 # 1
 b.nt('오류 메시지 확인', '`/tmp/broken.img` 는 마운트하려고 하면 "bad superblock" 오류가 나는 ext4 이미지입니다. 파일시스템 정보를 읽는 `dumpe2fs -h /tmp/broken.img` 를 실행해 **오류 메시지의 핵심 문구**(`Bad magic number` 가 포함된 줄)를 `/tmp/err.txt` 에 저장하세요. (오류는 표준 에러로 나옵니다)',
      '`dumpe2fs` 는 오류를 표준 에러로 출력합니다. 에러 출력까지 파이프로 넘겨 원하는 줄만 고르세요.',

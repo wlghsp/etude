@@ -25,6 +25,8 @@ b = SetBuilder(610, 'VM 이 느릴 때 보는 순서: CPU 대기(steal), 디스�
                'linux', '가상화', 48, 870, '🐢',
                [{"title": "virsh domstats", "url": "https://libvirt.org/manpages/virsh.html#domstats"}, {"title": "top 매뉴얼", "url": "https://man7.org/linux/man-pages/man1/top.1.html"}], 10)
 
+b.use_case = '"VM 이 느리다" 는 신고를 받았을 때, steal·iowait·호스트 통계로 CPU·디스크·메모리 중 병목을 가리고 I/O 를 제한할 수 있어요.'
+
 b.nt('steal 값 읽기', '`/tmp/top_one.log` 는 게스트 안에서 본 `top` 의 CPU 줄입니다. 맨 뒤의 `st`(steal)는 게스트가 CPU 를 쓰려 했지만 호스트가 다른 VM 에 주느라 기다린 시간의 비율입니다. **steal 값만** 숫자로 `/tmp/steal.txt` 에 저장하세요. (예: `1.5`)',
      '`st` 바로 앞의 숫자입니다. 줄을 쉼표로 쪼개 마지막 칸을 보세요.',
      "cat /tmp/top_one.log\nawk -F, '{print $NF}' /tmp/top_one.log | awk '{print $1}' > /tmp/steal.txt\ncat /tmp/steal.txt\n\n# steal 이 높으면 게스트 안의 프로세스 문제가 아니라 호스트가 CPU 를 모자라게 준 것이다(오버커밋)",

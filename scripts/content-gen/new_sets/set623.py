@@ -18,6 +18,8 @@ b = SetBuilder(623, '복제와 이레이저 코딩 비교: 사용 가능 용량 
                'linux', '스토리지', 21, 883, '🧮',
                [{"title": "Ceph 이레이저 코드 풀", "url": "https://docs.ceph.com/en/latest/rados/operations/erasure-code/"}, {"title": "Ceph 풀 개념", "url": "https://docs.ceph.com/en/latest/rados/operations/pools/"}], 23)
 
+b.use_case = 'Ceph 풀을 만들 때, 복제와 이레이저 코딩의 사용 가능 용량을 계산하고 허용 장애 수·복구 부하를 비교해 맞는 방식을 고를 수 있어요.'
+
 b.nt('3복제의 사용 가능 용량', '`/tmp/raw_tib.txt` 에는 Ceph 클러스터의 **원시 용량(TiB)** 이 있습니다. 풀을 **3복제**로 만들면 사용자 데이터 1 TiB 마다 3 TiB 를 씁니다. 사용할 수 있는 용량(TiB)을 **정수**로 계산해 `/tmp/usable_rep.txt` 에 저장하세요. (이론값, 여유 공간 제외)',
      '원시 용량을 복사본 수로 나눕니다.',
      "cat /tmp/raw_tib.txt\necho $(( $(cat /tmp/raw_tib.txt) / 3 )) > /tmp/usable_rep.txt\ncat /tmp/usable_rep.txt\n\n# 120 / 3 = 40 TiB. 실제로는 nearfull(85%) 이전에 정리해야 하므로 더 적게 잡는다",

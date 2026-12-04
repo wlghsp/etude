@@ -35,6 +35,8 @@ b = SetBuilder(582, '디스크 I/O 성능 읽기: iostat·vmstat 의 %util·awai
                'linux', '스토리지', 21, 842, '⏱️',
                [{"title": "iostat 매뉴얼", "url": "https://man7.org/linux/man-pages/man1/iostat.1.html"}, {"title": "fio 문서", "url": "https://fio.readthedocs.io/en/latest/"}], 5)
 
+b.use_case = '서버가 느린데 디스크 탓인지 모를 때, iostat·vmstat·fio 출력에서 바쁜 디스크·지연·iowait 를 읽고 병목을 가릴 수 있어요.'
+
 # 1
 b.nt('가장 바쁜 디스크', '`/tmp/iostat.log` 는 `iostat -x` 의 출력입니다. `%util` 은 디스크가 요청 처리에 바빴던 시간의 비율입니다. **`%util` 이 가장 높은 디스크 이름**을 `/tmp/busy.txt` 에 저장하세요.',
      '디스크 줄에서 마지막 열이 `%util` 입니다. 값이 큰 줄의 첫 칸을 보세요.',

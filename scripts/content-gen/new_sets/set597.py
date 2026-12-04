@@ -33,6 +33,8 @@ b = SetBuilder(597, '디스크 건강 점검: SMART 의 재할당·대기 섹터
                'linux', '스토리지', 21, 857, '🩺',
                [{"title": "smartmontools 문서", "url": "https://www.smartmontools.org/wiki/TocDoc"}, {"title": "smartctl 매뉴얼", "url": "https://linux.die.net/man/8/smartctl"}], 5)
 
+b.use_case = '디스크 경고 메일을 받았거나 교체 시점을 정할 때, smartctl 출력에서 재할당·대기 섹터와 NVMe 마모를 읽고 판단할 수 있어요.'
+
 b.nt('전체 건강 판정', '`/tmp/smart_hdd.log` 는 HDD 에 `smartctl -a` 를 실행한 결과입니다. `overall-health self-assessment test result:` 줄은 장치가 스스로 내린 전체 판정(PASSED 또는 FAILED)입니다. 이 **판정 값**을 `/tmp/overall.txt` 에 저장하세요. (값만)',
      '판정 줄의 마지막 단어입니다.',
      "cat /tmp/smart_hdd.log\ngrep 'overall-health' /tmp/smart_hdd.log | awk '{print $NF}' > /tmp/overall.txt\ncat /tmp/overall.txt\n\n# PASSED 여도 안심하면 안 된다. 이 판정은 속성이 한계(THRESH)를 넘었을 때만 FAILED 가 되어 징후가 나타나기 전에는 통과로 나온다. 개별 속성의 추세를 함께 본다",

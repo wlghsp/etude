@@ -25,6 +25,8 @@ b = SetBuilder(604, 'VM 스냅샷과 qemu-img: 목록 읽기, 만들기·되돌�
                'linux', '가상화', 72, 864, '📸',
                [{"title": "libvirt 스냅샷", "url": "https://libvirt.org/kbase/snapshots.html"}, {"title": "qemu-img 문서", "url": "https://www.qemu.org/docs/master/tools/qemu-img.html"}], 5)
 
+b.use_case = '패치 전에 VM 을 되돌릴 지점이 필요할 때, 스냅샷을 만들고 되돌리고 qemu-img 로 이미지를 늘리거나 형식을 바꿀 수 있어요.'
+
 b.nt('스냅샷 목록 읽기', '`/tmp/snap_list.log` 는 `virsh snapshot-list web01` 의 출력입니다. **스냅샷의 개수**와 **가장 최근에 만든 스냅샷의 이름**을 저장하세요. (값만)\n- `/tmp/snap_cnt.txt` : 스냅샷 수\n- `/tmp/snap_last.txt` : 가장 최근 스냅샷 이름',
      '헤더와 구분선을 제외한 줄이 스냅샷입니다. 생성 시각이 가장 늦은 줄을 고르세요.',
      "cat /tmp/snap_list.log\nawk 'NR>2 && NF>0' /tmp/snap_list.log | wc -l | tr -d ' ' > /tmp/snap_cnt.txt\nawk 'NR>2 && NF>0 {print $2\" \"$3\" \"$1}' /tmp/snap_list.log | sort | tail -1 | awk '{print $3}' > /tmp/snap_last.txt\ncat /tmp/snap_cnt.txt /tmp/snap_last.txt\n\n# 스냅샷이 쌓일수록 디스크 체인이 길어져 읽기가 느려지고 관리가 어려워진다. 필요 없는 스냅샷은 snapshot-delete 로 정리한다",

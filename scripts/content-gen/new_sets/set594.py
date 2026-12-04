@@ -49,6 +49,8 @@ b = SetBuilder(594, 'Ceph 상태 읽기: ceph -s 의 health·OSD·PG, ceph df, n
                'linux', '스토리지', 21, 854, '🐙',
                [{"title": "Ceph 문서: 상태 확인", "url": "https://docs.ceph.com/en/latest/rados/operations/monitoring/"}, {"title": "Ceph 문서: 용량 경고", "url": "https://docs.ceph.com/en/latest/rados/operations/health-checks/"}], 5)
 
+b.use_case = 'Ceph 에 HEALTH_WARN 이 떴을 때, ceph -s·ceph df 를 읽고 내려간 OSD·성능 저하 PG·가득 차 가는 풀을 짚을 수 있어요.'
+
 b.nt('클러스터 health 읽기', '`/tmp/ceph_s.log` 는 `ceph -s` 의 출력입니다. `health:` 줄은 클러스터의 전체 상태(HEALTH_OK, HEALTH_WARN, HEALTH_ERR)를 한 단어로 보여 줍니다. 이 클러스터의 **health 값**을 `/tmp/health.txt` 에 저장하세요. (값만)',
      '`health:` 로 시작하는 줄의 마지막 칸입니다.',
      "cat /tmp/ceph_s.log\ngrep 'health:' /tmp/ceph_s.log | awk '{print $2}' > /tmp/health.txt\ncat /tmp/health.txt\n\n# HEALTH_WARN 은 서비스는 되지만 주의가 필요한 상태다. 원인은 그 아래 줄(osds down, degraded)과 ceph health detail 에 나온다",

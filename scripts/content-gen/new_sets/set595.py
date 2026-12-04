@@ -39,6 +39,8 @@ b = SetBuilder(595, 'iSCSI 와 NFS 읽기: 세션·경로, multipath, export 목
                'linux', '스토리지', 21, 855, '🔌',
                [{"title": "open-iscsi 문서", "url": "https://github.com/open-iscsi/open-iscsi"}, {"title": "nfs 매뉴얼", "url": "https://man7.org/linux/man-pages/man5/nfs.5.html"}], 5)
 
+b.use_case = 'iSCSI·NFS 디스크가 안 붙거나 멈췄을 때, 세션·multipath·export 목록과 오류 문구를 읽고 원인을 좁힐 수 있어요.'
+
 b.nt('iSCSI 타깃 이름', '`/tmp/iscsi_session.log` 는 `iscsiadm -m session` 의 출력입니다. 각 줄은 `접속 주소:포트,그룹 타깃이름` 형식입니다. 연결된 **타깃의 IQN**(`iqn.` 으로 시작하는 이름)을 한 번만 `/tmp/iqn.txt` 에 저장하세요. (두 세션의 타깃은 같습니다)',
      '`iqn.` 으로 시작하는 칸을 뽑고 중복을 없애세요.',
      "cat /tmp/iscsi_session.log\ngrep -o 'iqn[^ ]*' /tmp/iscsi_session.log | sort -u > /tmp/iqn.txt\ncat /tmp/iqn.txt\n\n# IQN 은 iSCSI 타깃·이니시에이터의 고유 이름이다(iqn.연월.도메인:이름). 같은 타깃에 경로 두 개(두 포털 주소)로 연결된 것은 멀티패스 구성이다",

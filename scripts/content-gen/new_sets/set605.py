@@ -28,6 +28,8 @@ b = SetBuilder(605, '브리지 네트워크로 VM 연결하기: 포트 읽기, �
                'linux', '가상화', 72, 865, '🌉',
                [{"title": "libvirt 네트워크 설정", "url": "https://libvirt.org/formatdomain.html#network-interfaces"}, {"title": "bridge 매뉴얼", "url": "https://man7.org/linux/man-pages/man8/bridge.8.html"}], 5)
 
+b.use_case = 'VM 을 서버와 같은 네트워크 대역에 붙여야 할 때, 리눅스 브리지를 만들고 원격 접속을 잃지 않게 물리 NIC 를 넣을 수 있어요.'
+
 b.nt('브리지에 연결된 포트', '`/tmp/bridge_link.log` 는 `bridge link` 의 출력입니다. `master br0` 가 붙은 장치가 브리지 `br0` 의 포트입니다. **포트 장치 이름을 이름순으로 한 줄에 하나씩** `/tmp/ports.txt` 에 저장하세요. (이름만)',
      '각 줄의 둘째 칸에서 콜론을 떼세요.',
      "cat /tmp/bridge_link.log\nawk '{print $2}' /tmp/bridge_link.log | tr -d ':' | sort > /tmp/ports.txt\ncat /tmp/ports.txt\n\n# eth0 은 물리 NIC, vnet0·vnet1 은 VM 의 가상 NIC(tap)다. 브리지는 이 포트들을 하나의 L2 네트워크로 묶는 가상 스위치다",

@@ -24,6 +24,8 @@ b = SetBuilder(577, '디스크가 가득 찼을 때: 큰 디렉터리, inode 고
                'linux', '스토리지', 70, 837, '💽',
                [{"title": "df 매뉴얼", "url": "https://man7.org/linux/man-pages/man1/df.1.html"}, {"title": "dumpe2fs 매뉴얼", "url": "https://man7.org/linux/man-pages/man8/dumpe2fs.8.html"}, {"title": "tune2fs 매뉴얼", "url": "https://man7.org/linux/man-pages/man8/tune2fs.8.html"}], 5)
 
+b.use_case = '"No space left on device" 가 났을 때, 큰 디렉터리·inode 고갈·지워도 안 돌아오는 공간 중 원인을 찾고 공간을 되찾을 수 있어요.'
+
 # 1
 b.nt('어디가 가장 큰가', '`/tmp/lab` 아래에 용량을 가장 많이 쓰는 **하위 디렉터리 이름**(경로 말고 이름만)을 찾아 `/tmp/biggest.txt` 에 저장하세요. 디렉터리별 사용량은 `du` 로 봅니다.',
      '`du` 로 하위 디렉터리별 합계를 구한 뒤 크기 순으로 정렬해 끝을 보세요. 단위를 통일하려면 KB 단위 옵션이 편합니다.',

@@ -38,6 +38,8 @@ b = SetBuilder(598, '스토리지 장애 상황집(2): VG 의 PV 누락, 비활�
                'linux', '스토리지', 21, 858, '🧯',
                [{"title": "LVM 복구", "url": "https://access.redhat.com/documentation/en-us/red_hat_enterprise_linux/9/html/configuring_and_managing_logical_volumes/index"}, {"title": "mdadm 문서", "url": "https://raid.wiki.kernel.org/index.php/A_guide_to_mdadm"}], 5)
 
+b.use_case = '디스크 장애 뒤 볼륨이 안 올라오거나 NFS 때문에 서버가 멈췄을 때, 원인을 출력에서 좁히고 데이터부터 지키는 순서로 대응할 수 있어요.'
+
 b.nt('누락된 PV 의 UUID', '`/tmp/vgs_warn.log` 는 `vgs` 실행 때 나온 출력입니다. 경고에 **찾을 수 없는 장치의 UUID** 가 나옵니다. 이 UUID 를 한 번만 `/tmp/missing_uuid.txt` 에 저장하세요. (UUID 만)',
      '`uuid` 바로 뒤의 문자열이고 끝의 마침표는 UUID 가 아닙니다. 첫 경고 줄에서 뽑으세요.',
      "cat /tmp/vgs_warn.log\ngrep -m1 'with uuid' /tmp/vgs_warn.log | awk '{print $NF}' | tr -d '.' > /tmp/missing_uuid.txt\ncat /tmp/missing_uuid.txt\n\n# 디스크(PV)가 연결되지 않았거나 고장나서 VG 가 완전하지 않다. 케이블·컨트롤러부터 확인하고 PV 가 돌아오면 vgextend --restoremissing 등으로 복구한다",

@@ -29,6 +29,8 @@ b = SetBuilder(621, 'LUKS 디스크 암호화 맛보기: 포맷·열기·파일�
                'linux', '스토리지', 70, 881, '🔐',
                [{"title": "cryptsetup 매뉴얼", "url": "https://man7.org/linux/man-pages/man8/cryptsetup.8.html"}, {"title": "crypttab 매뉴얼", "url": "https://man7.org/linux/man-pages/man5/crypttab.5.html"}], 21)
 
+b.use_case = '노트북이나 반출되는 서버 디스크를 보호해야 할 때, LUKS 로 암호화 디스크를 만들고 부팅 때 자동으로 여는 설정까지 할 수 있어요.'
+
 b.nt('사용 중인 키슬롯', '`/tmp/luksdump.log` 는 `cryptsetup luksDump` 의 출력입니다. LUKS 는 암호(키)를 담는 **키슬롯**을 여럿 가질 수 있고, `Keyslots:` 아래에 사용 중인 슬롯이 `번호: luks2` 로 나열됩니다. **사용 중인 키슬롯 개수**를 숫자만 `/tmp/slots.txt` 에 저장하세요.',
      '`Keyslots:` 아래에 `숫자: luks2` 형태의 줄이 있습니다. 다른 구역의 비슷한 줄과 구분하세요.',
      "cat /tmp/luksdump.log\ngrep -c '^  [0-9]*: luks' /tmp/luksdump.log > /tmp/slots.txt\ncat /tmp/slots.txt\n\n# 슬롯이 둘이므로 서로 다른 암호 두 개로 열 수 있다. 하나는 비상용으로 따로 보관하면 암호를 바꾸거나 잃었을 때 대비가 된다. luksAddKey 로 추가한다",

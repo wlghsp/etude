@@ -79,6 +79,8 @@ b = SetBuilder(624, 'nwfilter 로 VM 스푸핑 막기: clean-traffic, 필터 적
                'linux', '가상화', 72, 875, '🧱',
                [{"title": "libvirt 네트워크 필터(nwfilter)", "url": "https://libvirt.org/formatnwfilter.html"}, {"title": "virsh 매뉴얼", "url": "https://www.libvirt.org/manpages/virsh.html"}], 13)
 
+b.use_case = 'VM 이 남의 IP·MAC 을 사칭하지 못하게 막거나 IP 를 바꾼 VM 이 통신이 끊겼을 때, nwfilter 를 걸고 고칠 수 있어요.'
+
 b.nt('clean-traffic 을 이루는 필터', '`/tmp/clean_traffic.xml` 은 `virsh nwfilter-dumpxml clean-traffic` 의 출력입니다. 필터는 직접 규칙(`<rule>`)을 갖기도 하고, `<filterref filter=\'이름\'/>` 으로 **다른 필터를 불러와** 묶기도 합니다. clean-traffic 이 불러오는 **필터의 이름**을 이름순으로 한 줄에 하나씩 `/tmp/refs.txt` 에 저장하세요. (이름만)',
      '`filterref` 가 들어 있는 줄에서 따옴표 안의 값만 꺼내 정렬하세요.',
      "grep filterref /tmp/clean_traffic.xml\nsed -n \"s/.*<filterref filter='\\([^']*\\)'.*/\\1/p\" /tmp/clean_traffic.xml | sort > /tmp/refs.txt\ncat /tmp/refs.txt\n\n# no-mac-spoofing·no-ip-spoofing·no-arp-spoofing 이 사칭을 막고, no-other-l2-traffic 이 IPv4·ARP 가 아닌 나머지 L2 트래픽을 막는다",

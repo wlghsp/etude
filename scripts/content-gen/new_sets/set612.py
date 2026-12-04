@@ -36,6 +36,8 @@ b = SetBuilder(612, '가상 NIC 성능: virtio, vhost-net, 멀티큐, 패킷이 
                'linux', '가상화', 72, 872, '🚀',
                [{"title": "libvirt NIC 모델과 드라이버", "url": "https://libvirt.org/formatdomain.html#network-interfaces"}, {"title": "ethtool 매뉴얼", "url": "https://man7.org/linux/man-pages/man8/ethtool.8.html"}], 12)
 
+b.use_case = 'VM 네트워크가 느릴 때, virtio·vhost-net·멀티큐 설정을 확인하고 고쳐 가상 NIC 성능을 올릴 수 있어요.'
+
 b.nt('virtio 가 아닌 NIC', '`/tmp/domiflist.log` 는 `virsh domiflist` 의 출력입니다. 에뮬레이션 NIC(`e1000`, `rtl8139` 등)는 virtio 보다 느립니다. **모델이 `virtio` 가 아닌 인터페이스의 이름**을 이름순으로 한 줄에 하나씩 `/tmp/slow_nics.txt` 에 저장하세요. (이름만)',
      '표의 앞 두 줄은 제목입니다. 모델 칸을 조건으로 쓰세요.',
      "cat /tmp/domiflist.log\nawk 'NR>2 && $4!=\"virtio\" {print $1}' /tmp/domiflist.log | sort > /tmp/slow_nics.txt\ncat /tmp/slow_nics.txt\n\n# e1000 같은 에뮬레이션 모델은 실제 하드웨어를 흉내 내느라 호스트 CPU 를 더 쓴다. 게스트에 virtio 드라이버가 있으면 virtio 로 바꾼다(재부팅 필요)",

@@ -47,6 +47,8 @@ b = SetBuilder(601, '도메인 XML 읽기와 안전하게 고치기: vCPU·메�
                'linux', '가상화', 72, 861, '📝',
                [{"title": "libvirt 도메인 XML 형식", "url": "https://libvirt.org/formatdomain.html"}, {"title": "virsh 매뉴얼", "url": "https://libvirt.org/manpages/virsh.html"}], 5)
 
+b.use_case = 'VM 의 vCPU·메모리·NIC 를 바꿔야 할 때, 도메인 XML 을 안전하게 고치고 깨진 XML 을 바로잡아 영구로 반영할 수 있어요.'
+
 b.nt('vCPU 수 바꾸기', '`/tmp/vm.xml` 은 VM `web01` 의 도메인 XML 입니다. `<vcpu>` 요소의 값이 이 VM 의 vCPU 수입니다. **vCPU 를 4 로** 바꿔 파일에 저장하세요. (다른 내용은 그대로 둡니다)',
      '`sed` 로 해당 줄의 숫자만 바꾸는 방법이 있습니다. 줄에 속성이 붙어 있으니 태그 모양을 유지하세요.',
      "grep '<vcpu' /tmp/vm.xml\nsed -i \"s:\\(<vcpu[^>]*>\\)[0-9]*\\(</vcpu>\\):\\14\\2:\" /tmp/vm.xml\ngrep '<vcpu' /tmp/vm.xml\n\n# 실제로는 virsh edit web01 로 고친다(저장할 때 XML 문법을 검사해 준다). 파일을 직접 고치면 libvirt 가 모르고 덮어쓸 수 있다. XML 을 고친 값은 재정의 후 재시작해야 반영된다",

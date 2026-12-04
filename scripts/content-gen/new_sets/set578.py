@@ -16,6 +16,8 @@ b = SetBuilder(578, '파일시스템 손연습: 만들기, UUID·레이블, 블�
                'linux', '스토리지', 70, 838, '🗄️',
                [{"title": "mke2fs 매뉴얼", "url": "https://man7.org/linux/man-pages/man8/mke2fs.8.html"}, {"title": "resize2fs 매뉴얼", "url": "https://man7.org/linux/man-pages/man8/resize2fs.8.html"}, {"title": "blkid 매뉴얼", "url": "https://man7.org/linux/man-pages/man8/blkid.8.html"}], 5)
 
+b.use_case = '새 디스크를 준비하거나 용량을 바꿔야 할 때, 파일시스템을 만들고 레이블을 붙이고 점검 후 늘리거나 줄이는 순서를 지킬 수 있어요.'
+
 # 1
 b.nt('이미지 파일에 파일시스템 만들기', '디스크 대신 일반 파일로 연습합니다. **`/tmp/disk.img`** 를 만들어 아래 조건을 모두 만족시키세요.\n- 파일 크기: **32MiB**\n- 파일시스템: **ext4**\n- 레이블(label): **data**',
      '파일 크기는 `truncate` 로 정합니다. 파일시스템 생성 도구는 파일에도 쓸 수 있고, 장치가 아니라는 확인을 건너뛰는 옵션과 레이블 옵션이 있습니다.',

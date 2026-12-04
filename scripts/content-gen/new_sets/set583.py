@@ -47,6 +47,8 @@ b = SetBuilder(583, '가상화 상황집(1): VM 시작 실패 — 파일 권한,
                'linux', '가상화', 72, 843, '🧯',
                [{"title": "libvirt 오류 정리", "url": "https://libvirt.org/docs.html"}, {"title": "virsh 매뉴얼", "url": "https://libvirt.org/manpages/virsh.html"}], 5)
 
+b.use_case = '"VM 이 안 켜진다" 는 신고를 받았을 때, 오류 문구에서 권한·디스크 잠금·KVM·네트워크·디스크 가득 참 중 원인을 찾아 고칠 수 있어요.'
+
 # 1
 b.nt('접근 거부된 이미지의 소유자', '`/tmp/start_err.log` 는 VM 시작 실패 메시지이고, `/tmp/ls_l.log` 는 이미지 디렉터리의 `ls -l` 입니다. 오류는 VM 프로세스(uid 107)가 디스크 이미지에 접근하지 못했다는 내용입니다. 아래 두 값을 저장하세요. (값만)\n- `/tmp/vm_uid.txt` : 오류 메시지에 나온 **VM 프로세스의 uid 번호**\n- `/tmp/owner.txt` : 문제가 된 `web01.qcow2` 파일의 **현재 소유자 이름**',
      '오류 문구의 괄호 안에서 uid 를, `ls -l` 의 셋째 칸에서 소유자를 찾으세요. 문제가 된 파일이 어느 줄인지 먼저 확인하세요.',

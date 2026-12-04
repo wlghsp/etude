@@ -58,6 +58,8 @@ b = SetBuilder(584, '가상화 상황집(2): IP 없는 VM, 마이그레이션 �
                'linux', '가상화', 72, 844, '🧯',
                [{"title": "virsh 매뉴얼", "url": "https://libvirt.org/manpages/virsh.html"}, {"title": "qemu-img 문서", "url": "https://www.qemu.org/docs/master/tools/qemu-img.html"}], 5)
 
+b.use_case = 'VM 이 IP 를 못 받거나 옮기기·종료가 안 되거나 느릴 때, 현장 출력에서 원인을 찾고 맞는 명령으로 처리할 수 있어요.'
+
 # 1
 b.nt('MAC 으로 IP 찾기', '`/tmp/domiflist.log` 는 VM `web01` 의 가상 NIC 목록(`virsh domiflist`)이고, `/tmp/leases.log` 는 가상 네트워크의 DHCP 임대 목록(`virsh net-dhcp-leases`)입니다. VM 의 MAC 주소로 임대 목록에서 **`web01` 이 받은 IP 주소**(서브넷 표기 `/24` 제외)를 찾아 `/tmp/web01_ip.txt` 에 저장하세요. (주소만)',
      '두 파일 모두 MAC 주소가 열쇠입니다. 호스트 이름 열은 비어 있을 수 있으니 MAC 으로 맞춰 보세요.',

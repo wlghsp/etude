@@ -22,6 +22,8 @@ b = SetBuilder(603, 'virt-install 과 cloud-init: 옵션 읽기, user-data·meta
                'linux', '가상화', 48, 863, '☁️',
                [{"title": "virt-install 매뉴얼", "url": "https://man.archlinux.org/man/virt-install.1"}, {"title": "cloud-init 문서", "url": "https://cloudinit.readthedocs.io/en/latest/"}], 5)
 
+b.use_case = '클라우드 이미지로 VM 을 빨리 만들 때, virt-install 옵션과 cloud-init 설정 파일로 호스트 이름·패키지·SSH 키를 넣을 수 있어요.'
+
 b.nt('virt-install 옵션 읽기', '`/tmp/vi_cmd.log` 는 VM 을 만든 `virt-install` 명령입니다. 아래 값을 저장하세요. (값만)\n- `/tmp/mem.txt` : `--memory` 값(MiB)\n- `/tmp/vcpus.txt` : `--vcpus` 값\n- `/tmp/os.txt` : `--os-variant` 값',
      '각 옵션 이름 바로 뒤의 칸입니다. 줄 끝의 백슬래시는 줄 이음 표시입니다.',
      "cat /tmp/vi_cmd.log\ngrep -- '--memory' /tmp/vi_cmd.log | awk '{print $2}' > /tmp/mem.txt\ngrep -- '--vcpus' /tmp/vi_cmd.log | awk '{print $2}' > /tmp/vcpus.txt\ngrep -- '--os-variant' /tmp/vi_cmd.log | awk '{print $2}' > /tmp/os.txt\ncat /tmp/mem.txt /tmp/vcpus.txt /tmp/os.txt\n\n# --os-variant 는 게스트 OS 에 맞는 기본 장치·최적화를 고르는 옵션이다(osinfo-query os 로 목록 확인). --import 는 새로 설치하지 않고 이미 있는 디스크 이미지로 부팅한다",

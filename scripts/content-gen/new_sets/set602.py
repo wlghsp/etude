@@ -36,6 +36,8 @@ b = SetBuilder(602, 'CPU·메모리 오버커밋 계산: vCPU 비율, 메모리 
                'linux', '가상화', 48, 862, '🧮',
                [{"title": "libvirt 메모리 balloon", "url": "https://libvirt.org/formatdomain.html#memory-balloon-device"}, {"title": "KSM 문서", "url": "https://docs.kernel.org/admin-guide/mm/ksm.html"}], 5)
 
+b.use_case = '호스트 하나에 VM 을 더 올려도 될지 정할 때, vCPU 비율·메모리 할당률·balloon·KSM 을 계산해 위험을 판단할 수 있어요.'
+
 b.nt('vCPU 합계', '`/tmp/vm_list.log` 는 여러 도구에서 모은 호스트의 VM 목록(샘플)입니다. 모든 VM 의 **vCPU 합계**를 숫자만 `/tmp/vcpu_sum.txt` 에 저장하세요.',
      '헤더 줄을 제외하고 vCPU 열을 모두 더하세요. `awk` 로 합계를 낼 수 있습니다.',
      "cat /tmp/vm_list.log\nawk 'NR>1 {s += $2} END {print s}' /tmp/vm_list.log > /tmp/vcpu_sum.txt\ncat /tmp/vcpu_sum.txt\n\n# 4 + 8 + 24 + 4 = 40. 호스트 논리 CPU 는 32 개라 vCPU 가 물리보다 많다(오버커밋). VM 이 동시에 꽉 쓰지 않으면 문제가 없지만 몰리면 steal 이 늘어난다",
