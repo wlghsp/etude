@@ -108,7 +108,7 @@ b.nt('되돌리면 다시 처리할 메시지 수',
 
 # 4
 b.nt('lag 을 다 따라잡는 시간',
-     f'장애가 끝난 뒤 `{K}/status.txt` 처럼 lag 이 쌓여 있고, 지금 들어오는 속도와 처리하는 속도가 적혀 있습니다. 이 속도가 그대로라면 lag 이 0 이 되기까지 몇 분 걸릴까요? 분 단위로 올림한 정수를 `/tmp/drain.txt` 에 쓰세요.',
+     f'장애가 끝난 뒤 lag 이 쌓였습니다. `{K}/status.txt` 에 쌓인 lag 과, 지금 들어오는 속도와 처리하는 속도가 적혀 있습니다. 이 속도가 그대로라면 lag 이 0 이 되기까지 몇 분 걸릴까요? 분 단위로 올림한 정수를 `/tmp/drain.txt` 에 쓰세요.',
      '처리하는 동안에도 메시지가 계속 들어옵니다. lag 이 1초에 줄어드는 양은 두 속도의 차이입니다.',
      f"cat {K}/status.txt\nawk -F': ' '/total lag/{{l=$2}} /produce rate/{{i=$2}} /consume rate/{{o=$2}} END{{s=l/(o-i); m=int(s/60); if(m*60<s) m++; print m}}' {K}/status.txt > /tmp/drain.txt\ncat /tmp/drain.txt\n\n# 처리 속도만으로 나누면(lag/consume) 너무 짧게 잡는다. 따라잡는 시간이 보관 기간(retention)보다 길면 읽기 전에 메시지가 지워질 수 있다",
      DRAIN,
@@ -121,8 +121,8 @@ b.nt('잃지도 겹치지도 않는 프로듀서',
      '확인 응답을 받는 기준(acks)과, 재시도로 생기는 중복을 브로커가 걸러 내게 하는 설정을 보세요. 퀴즈 67·101 에서 본 내용입니다.',
      f"sed -i 's/^acks=1$/acks=all/; s/^enable.idempotence=false$/enable.idempotence=true/' {K}/producer.properties\ncat {K}/producer.properties\n\n# acks=all 이면 ISR 모두(최소 min.insync.replicas=2)가 받은 뒤 성공을 돌려준다. 멱등 프로듀서는 재시도해도 브로커가 순번으로 중복을 걸러 낸다.\n# 멱등을 켜면 max.in.flight 는 5 이하, retries 는 0 보다 커야 한다",
      S5,
-     [chk('리더가 죽어도 성공 응답한 메시지를 잃지 않는다', f'a=$({prop("acks")}); [ "$a" = all ] || [ "$a" = -1 ]'),
-      chk('재시도해도 중복 저장되지 않는다', f'[ "$({prop("enable\\.idempotence")})" = true ]'),
+     [chk('리더가 죽어도 성공 응답한 메시지를 잃지 않는다', f'a=$({prop("acks")} | tr A-Z a-z); [ "$a" = all ] || [ "$a" = -1 ]'),
+      chk('재시도해도 중복 저장되지 않는다', f'[ "$({prop("enable\\.idempotence")} | tr A-Z a-z)" = true ]'),
       chk('재시도를 끄지 않았다', f'r=$({prop("retries")}); [ -z "$r" ] || [ "$r" -gt 0 ] 2>/dev/null'),
       chk('다른 설정은 그대로다', f'[ "$({prop("bootstrap\\.servers")})" = kafka-0:9092,kafka-1:9092,kafka-2:9092 ] && [ "$({prop("max\\.in\\.flight\\.requests\\.per\\.connection")})" = 5 ] && [ "$({prop("linger\\.ms")})" = 5 ]')])
 
