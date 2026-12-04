@@ -41,7 +41,8 @@ def strip(f):
 
 # 2: web 3개, 다 뜬 뒤 표시용 ConfigMap 을 만든다. 이 뒤에 생긴 Pod 만 '새로 생긴 Pod' 로 본다
 WEB3 = ("cat <<'EOF' | kubectl apply " + N + " -f - >/dev/null\n" + deploy_yaml('web', 3) + "\nEOF\n" + wait_deploy('web') + "\n"
-        "kubectl create configmap marker " + N + " >/dev/null\nsleep 1")
+        "kubectl create configmap marker " + N + " --from-literal=pods=\"$(kubectl get pods -l app=web " + N + " -o name | tr '\\n' ' ')\" >/dev/null\nsleep 1")
+ORIG = "kubectl get cm marker " + N + " -o jsonpath='{.data.pods}' 2>/dev/null"
 MARK = "kubectl get cm marker " + N + " -o jsonpath='{.metadata.creationTimestamp}' 2>/dev/null"
 
 # 3: web 2개 + 이름만 비슷한 단독 Pod 하나(이름은 매번 무작위)
@@ -125,6 +126,10 @@ b.nt('지운 Pod 가 새 이름으로 돌아온다',
       chk('적은 Pod 는 web 의 Pod 이고 Pod 를 지운 뒤에 생겼다',
           'p=$(' + strip('/tmp/newpod.txt') + '); m=$(' + MARK + '); c=$(kubectl get pod "$p" ' + N + ' -o jsonpath=\'{.metadata.creationTimestamp}\' 2>/dev/null); '
           '[ "$(kubectl get pod "$p" ' + N + ' -o jsonpath=\'{.metadata.labels.app}\' 2>/dev/null)" = web ] && [ -n "$m" ] && [ "$c" \\> "$m" ]'),
+      chk('원래 있던 web Pod 중 하나가 지워졌다',
+          'o=$(' + ORIG + '); [ -n "$o" ] && for x in $o; do kubectl get "$x" ' + N + ' >/dev/null 2>&1 || exit 0; done; exit 1'),
+      chk('적은 Pod 는 컨트롤러가 만든 Pod 다',
+          '[ "$(kubectl get pod "$(' + strip('/tmp/newpod.txt') + ')" ' + N + ' -o jsonpath=\'{.metadata.ownerReferences[0].kind}\' 2>/dev/null)" = ReplicaSet ]'),
       chk('web 은 다시 3개가 준비됐다',
           'kubectl rollout status deploy/web ' + N + ' --timeout=8s >/dev/null 2>&1; [ "$(kubectl get deploy web ' + N + ' -o jsonpath=\'{.status.readyReplicas}\' 2>/dev/null)" = 3 ]')])
 
@@ -167,6 +172,7 @@ b.nt('틀린 필드 이름을 explain 으로 찾아 고치기',
      "kubectl apply -f /tmp/once.yaml\nkubectl explain pod.spec | grep -i restart\nsed -i 's/restartPolice:/restartPolicy:/' /tmp/once.yaml\nkubectl apply -f /tmp/once.yaml\nkubectl get pod once\n\n# kubectl 은 모르는 필드가 있으면 strict decoding error 로 거부한다. 줄을 지우면 만들어지긴 하지만 기본값 Always 가 되어 끝난 뒤 계속 다시 시작한다",
      CLEAN + "\n" + ONCE,
      [chk('Pod once 가 있다', 'kubectl get pod once ' + N + ' >/dev/null 2>&1'),
+      chk('파일의 필드 이름을 고쳤다', '! grep -q restartPolice: /tmp/once.yaml && grep -Eq "^  restartPolicy: \"?Never\"?$" /tmp/once.yaml'),
       chk('다시 시작하지 않는다(restartPolicy Never)', '[ "$(kubectl get pod once ' + N + ' -o jsonpath=\'{.spec.restartPolicy}\' 2>/dev/null)" = Never ]')])
 
 b.choice('손으로 늘린 뒤 다시 apply 하면',
