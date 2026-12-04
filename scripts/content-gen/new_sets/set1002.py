@@ -11,7 +11,7 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 def put(path, text):
     return f"echo {base64.b64encode(text.encode()).decode()} | base64 -d > {path}"
 
-KILL = "pkill -x haproxy 2>/dev/null; pkill -f '^perl /srv/lab/hdrsrv' 2>/dev/null; pkill -f '^sh -c : stuck-loop' 2>/dev/null; pkill -f '^nc -l 9002' 2>/dev/null; rm -rf /srv/lab /tmp/*.txt /tmp/*.log; mkdir -p /srv/lab; sleep 0.5"
+KILL = "pkill -x haproxy 2>/dev/null; pkill -f '^perl /srv/lab/hdrsrv' 2>/dev/null; rm -rf /srv/lab /tmp/*.txt /tmp/*.log; mkdir -p /srv/lab; sleep 0.5"
 DEF = """global
     stats socket /tmp/haproxy.sock mode 600 level admin
 defaults
@@ -51,7 +51,7 @@ backend api
 """
 S1 = KILL + "; " + SRV + "; " + hdrsrv(9001, 'APP') + " " + hdrsrv(9002, 'API') + " " + waitport(9001) + "; " + waitport(9002) + "; " + put('/tmp/haproxy.cfg', CFG1)
 
-# 2: 9002 는 연결은 받지만 HTTP 로 답하지 않는 서버(멈춘 앱). TCP 헬스체크만 하고 있다
+# 2: 9002 는 연결은 받지만 30초 동안 HTTP 로 답하지 않는 서버(멈춘 앱, 포트는 늘 열려 있다). TCP 헬스체크만 하고 있다
 CFG2 = DEF + """frontend web
     bind *:8080
     default_backend app
@@ -60,7 +60,7 @@ backend app
     server good 127.0.0.1:9001 check inter 1s fall 1 rise 1
     server stuck 127.0.0.1:9002 check inter 1s fall 1 rise 1
 """
-S2 = (KILL + "; " + SRV + "; " + hdrsrv(9001, 'GOOD') + " setsid sh -c ': stuck-loop; while true; do sleep 600 | nc -l 9002 >/dev/null; done' </dev/null >/dev/null 2>&1 & "
+S2 = (KILL + "; " + SRV + "; " + hdrsrv(9001, 'GOOD') + " " + hdrsrv(9002, 'STUCK', 30) + " "
       + waitport(9001) + "; " + waitport(9002) + "; " + put('/tmp/haproxy.cfg', CFG2) + "; " + START + "; sleep 2")
 
 # 3: 백엔드가 받은 머리를 남긴다
@@ -144,7 +144,7 @@ b.nt('느린 서버 때문에 나는 504 고치기',
      '504 Gateway Timeout 은 프록시가 뒤 서버의 응답을 기다리다 포기했다는 뜻입니다. defaults 의 timeout 세 줄 중 뒤 서버를 기다리는 것을 찾으세요.',
      "curl -s -o /dev/null -w '%{http_code}\\n' localhost:8080\nsed -i 's/timeout server 1s/timeout server 10s/' /tmp/haproxy.cfg\n" + RELOAD + "\nsleep 1\ncurl -s -o /dev/null -w '%{http_code}\\n' localhost:8080\n\n# timeout connect 는 연결 맺기, client 는 클라이언트 쪽, server 는 뒤 서버 응답을 기다리는 시간이다. 무작정 늘리기보다 그 경로만 따로 백엔드로 나누는 편이 안전하다",
      S5,
-     [chk('뒤 서버를 10초 기다린다', 'grep -Eq "^[[:space:]]*timeout[[:space:]]+server[[:space:]]+10(s|000)?$" /tmp/haproxy.cfg'),
+     [chk('뒤 서버를 10초 기다린다', 'grep -Eq "^[[:space:]]*timeout[[:space:]]+server[[:space:]]+10(s|000)?[[:space:]]*$" /tmp/haproxy.cfg'),
       chk('200 으로 응답이 온다', '[ "$(curl -s -m 8 -o /dev/null -w "%{http_code}" localhost:8080)" = 200 ]')])
 
 b.choice('연결만 보는 헬스체크의 한계',
