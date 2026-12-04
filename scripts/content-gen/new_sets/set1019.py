@@ -25,7 +25,7 @@ BEGIN{ srand(); n=6; k=int(rand()*n)+1; ans=""; f="/srv/es/ilm-explain.json";
   printf "{\n  \"indices\" : {\n" > f;
   for(i=1;i<=n;i++){ name=sprintf("logs-app-2026.11.%02d-%06d", 20+i, i); err=(i==k || rand()<0.25);
     if(err){ ph="hot"; ac="rollover"; st="ERROR"; fs=(rand()<0.5)? "check-rollover-ready" : "attempt-rollover" } else { ph=PH[i]; ac=AC[i]; st=ST[i]; fs="" }
-    printf "    \"%s\" : {\n      \"index\" : \"%s\",\n      \"managed\" : true,\n      \"policy\" : \"logs-30d\",\n      \"phase\" : \"%s\",\n      \"action\" : \"%s\",\n      \"step\" : \"%s\"", name, name, ph, ac, st > f;
+    printf "    \"%s\" : {\n      \"index\" : \"%s\",\n      \"managed\" : true,\n      \"policy\" : \"logs-default\",\n      \"phase\" : \"%s\",\n      \"action\" : \"%s\",\n      \"step\" : \"%s\"", name, name, ph, ac, st > f;
     if(err) printf ",\n      \"failed_step\" : \"%s\",\n      \"step_info\" : {\n        \"type\" : \"illegal_argument_exception\",\n        \"reason\" : \"setting [index.lifecycle.rollover_alias] for index [%s] is empty or not defined\"\n      }", fs, name > f;
     printf "\n    }%s\n", (i<n)? "," : "" > f;
     if(err) ans=ans name "\n" }
@@ -83,7 +83,7 @@ b.use_case = '로그 인덱스가 지워지지 않고 쌓일 때, 보관 기간�
 
 # 1
 b.nt('ILM 이 멈춘 인덱스 찾기',
-     f'로그 인덱스가 넘어가지(rollover) 않고 한 인덱스에 계속 쌓입니다. `GET logs-*/_ilm/explain` 응답이 `{E}/ilm-explain.json` 에 있습니다. ILM 이 오류로 멈춘 인덱스 이름을 한 줄에 하나씩 `/tmp/ilm_error.txt` 에 쓰세요.',
+     f'로그 인덱스가 넘어가지(rollover) 않고 한 인덱스에 계속 쌓입니다. ILM 이 인덱스마다 어디까지 진행했는지 묻는 API 의 응답이 `{E}/ilm-explain.json` 에 있습니다. ILM 이 오류로 멈춘 인덱스 이름을 한 줄에 하나씩 `/tmp/ilm_error.txt` 에 쓰세요.',
      '인덱스마다 phase·action·step 이 있습니다. 오류로 멈추면 step 이 특별한 값이 되고 failed_step 과 step_info 가 붙습니다.',
      f"grep -E '\"index\"|\"step\"' {E}/ilm-explain.json\nawk -F'\"' '/\"index\" :/ {{i=$4}} /\"step\" : \"ERROR\"/ {{print i}}' {E}/ilm-explain.json > /tmp/ilm_error.txt\ncat /tmp/ilm_error.txt\n\n# step_info 의 원인(rollover_alias 가 없음)을 고친 뒤 POST 인덱스/_ilm/retry 로 다시 돌린다. 요즘은 데이터 스트림을 쓰면 rollover_alias 가 필요 없다",
      EXPLAIN,
@@ -94,11 +94,11 @@ b.nt('ILM 이 멈춘 인덱스 찾기',
 b.nt('보관 기간을 30일로 줄이기',
      f'디스크가 모자라 로그 보관 기간을 줄이기로 했습니다. ILM 정책 `{E}/logs-policy.json` 을 고쳐, 인덱스가 넘어간 뒤 30일이 지나면 지워지게 하세요. 다른 단계와 동작은 그대로 둡니다. JSON 형식이 깨지면 안 됩니다.',
      '지우는 시점은 delete 단계의 min_age 로 정합니다. 시간 단위는 d(일)입니다.',
-     f"grep -n min_age {E}/logs-policy.json\nsed -i 's/\"min_age\": \"90d\"/\"min_age\": \"30d\"/' {E}/logs-policy.json\ngrep -n min_age {E}/logs-policy.json\n\n# 실제로는 PUT _ilm/policy/logs-30d 에 이 JSON 을 보낸다. min_age 는 rollover 된 때부터 센다. 바뀐 정책은 이미 그 단계에 들어간 인덱스에도 다음 단계부터 적용된다",
+     f"grep -n min_age {E}/logs-policy.json\nsed -i 's/\"min_age\": \"90d\"/\"min_age\": \"30d\"/' {E}/logs-policy.json\ngrep -n min_age {E}/logs-policy.json\n\n# 실제로는 PUT _ilm/policy/logs-default 에 이 JSON 을 보낸다. min_age 는 rollover 된 때부터 센다. 바뀐 정책은 이미 그 단계에 들어간 인덱스에도 다음 단계부터 적용된다",
      S2,
      [chk('JSON 형식이 맞다', PL + "exit 0' 2>/dev/null"),
-      chk('넘어간 뒤 30일에 지운다', PL + "exit((($p->{delete}{min_age} // \"\") =~ /^(30d|720h)$/ && exists $p->{delete}{actions}{delete}) ? 0 : 1)'"),
-      chk('hot·warm 단계는 그대로다', PL + "my $r = $p->{hot}{actions}{rollover}; exit(($r->{max_age} eq \"1d\" && $r->{max_primary_shard_size} eq \"50gb\" && $p->{warm}{min_age} eq \"7d\" && $p->{warm}{actions}{forcemerge}{max_num_segments} == 1) ? 0 : 1)'")])
+      chk('넘어간 뒤 30일에 지운다', PL + "exit((($p->{delete}{min_age} // \"\") =~ /\\A(30d|720h)\\z/ && exists $p->{delete}{actions}{delete}) ? 0 : 1)'"),
+      chk('hot·warm 단계는 그대로다', PL + "my $r = $p->{hot}{actions}{rollover}; exit((join(\",\", sort keys %$p) eq \"delete,hot,warm\" && $p->{hot}{min_age} eq \"0ms\" && $r->{max_age} eq \"1d\" && $r->{max_primary_shard_size} eq \"50gb\" && $p->{warm}{min_age} eq \"7d\" && $p->{warm}{actions}{forcemerge}{max_num_segments} == 1) ? 0 : 1)'")])
 
 # 3
 b.nt('로그 클러스터에 필요한 디스크',
@@ -126,7 +126,7 @@ b.choice('min_age 를 세는 기준',
 
 b.fill('ILM 진행 상태 보기',
        '로그 인덱스들이 지금 어느 ILM 단계에 있고 오류가 있는지 보려 합니다. 빈칸을 고르세요.',
-       '설명(explain)해 달라는 API 입니다.',
+       '상태 한 줄이 아니라 인덱스마다 단계와 오류 원인을 보여 주는 API 입니다.',
        'GET logs-*/_ilm/{0}',
        ['explain', 'status', 'policy', 'retry'], [0],
        '`GET 인덱스/_ilm/explain` 은 인덱스마다 phase·action·step 과 오류(step_info)를 보여 줍니다. `_ilm/status` 는 ILM 전체가 돌고 있는지, `_ilm/policy` 는 정책 내용, `POST 인덱스/_ilm/retry` 는 ERROR 에서 다시 시도입니다.')
