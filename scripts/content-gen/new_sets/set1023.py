@@ -9,7 +9,7 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 T = "/srv/tls"
 C = "/srv/haproxy/haproxy.cfg"
 
-STOP = "pkill -x haproxy 2>/dev/null; pkill -f '^etude-httpd 9001' 2>/dev/null; sleep 0.5"
+STOP = "pkill -x haproxy 2>/dev/null; pkill -f 'bin/etude-httpd 900[1]' 2>/dev/null; sleep 0.5"
 CERT = (f"rm -rf {T} /srv/haproxy /tmp/*.txt; mkdir -p {T} /srv/haproxy; cd {T}; "
         "openssl req -x509 -newkey rsa:2048 -nodes -keyout site.key -out site.crt -days 30 -subj /CN=shop.example.com "
         "-addext subjectAltName=DNS:shop.example.com,DNS:localhost >/dev/null 2>&1; cd /")
