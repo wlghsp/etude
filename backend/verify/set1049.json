@@ -1,0 +1,11 @@
+{
+  "setId": 1049,
+  "answers": {
+    "1": "sfdisk -l /root/disks/legacy.img\nsfdisk -d /root/disks/legacy.img | sed -n 's/^.*legacy.img\\([0-9]*\\) :.*type=5$/\\1/p' > /tmp/logical.txt\nsfdisk -d /root/disks/legacy.img | sed -n 's/^.*legacy.img\\([0-9]*\\) :.*/\\1/p' | awk '$1 >= 5' >> /tmp/logical.txt\ncat /tmp/logical.txt\n\n# MBR 에는 파티션 칸이 4개뿐이라 더 나누려면 한 칸을 확장 파티션으로 잡고 그 안에 논리 파티션을 사슬(EBR)로 잇는다. 확장 파티션 자체에는 파일시스템이 없다",
+    "2": "sfdisk --activate /root/disks/legacy.img 2\nsfdisk -l /root/disks/legacy.img\n\n# 부팅 표시는 BIOS 의 MBR 부트 코드가 어느 파티션을 부팅할지 고르는 표시다. GRUB 처럼 자기 부트 코드를 쓰면 보지 않기도 한다. UEFI·GPT 에서는 쓰지 않는다",
+    "3": "od -A n -t x1 -j 510 -N 2 /root/disks/old.img\nprintf '\\125\\252' | dd of=/root/disks/old.img bs=1 seek=510 conv=notrunc\nsfdisk -d /root/disks/old.img\n\n# conv=notrunc 를 빼면 dd 가 파일을 512 바이트에서 잘라 버린다. 서명만 지워졌다면 446~509 바이트의 파티션 항목은 그대로라 되살아난다",
+    "4": "sfdisk -d /root/disks/legacy.img > /tmp/mbr.dump\nsed -e 's/label: dos/label: gpt/' -e '/^label-id/d' -e '/type=5$/d' -e 's/, bootable//' -e 's/type=83/type=L/' -e 's/type=82/type=S/' /tmp/mbr.dump > /tmp/gpt.dump\nsfdisk /root/disks/legacy.img < /tmp/gpt.dump\nsfdisk -d /root/disks/legacy.img\n\n# GPT 는 디스크 앞(1~33 섹터)과 끝 33 섹터를 쓴다. 첫 파티션이 2048 에서 시작하고 끝에 빈 곳이 있어야 바로 바꿀 수 있다. 실제로는 /tmp/mbr.dump 를 보관해 두고, BIOS 로 부팅하는 디스크라면 GRUB 용 BIOS boot 파티션도 필요하다",
+    "5": "s=$(sed -n 's/.*sector \\([0-9]*\\).*/\\1/p' /var/log/kern.log)\nsfdisk -d /root/disks/legacy.img | grep -v 'type=5$' | sed -n 's/^.*legacy.img\\([0-9]*\\) : start= *\\([0-9]*\\), size= *\\([0-9]*\\),.*/\\1 \\2 \\3/p' |\n  awk -v s=$s '$2 <= s && s < $2 + $3 {print $1, s - $2}' > /tmp/where.txt\ncat /tmp/where.txt\n\n# 파티션 안 섹터를 알면 그 파일시스템에서 어느 파일인지 찾을 수 있다(ext4 는 debugfs icheck·ncheck, XFS 는 xfs_db blockuse). 확장 파티션도 범위에 걸리니 꼭 뺀다",
+    "6": "printf 'label: gpt\\ntype=L\\n' | sfdisk /root/disks/big.img\nsfdisk -d /root/disks/big.img\n\n# MBR 은 시작 섹터와 섹터 수를 32비트로 적어 512 바이트 섹터에서 2TiB(2^32 섹터)까지만 쓴다. dos 로 나누면 경고와 함께 2TiB 에서 잘린다"
+  }
+}
