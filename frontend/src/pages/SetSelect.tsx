@@ -308,7 +308,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                 </main>
             </div>
             <DailyToast message={greeting} onClose={() => setGreeting(null)} />
-            <MvpCelebration open={mvp !== null} userName={userName} weekCount={mvp?.weekCount ?? 0} streak={mvp?.streak ?? 0} onClose={closeMvp} onHall={onHall} />
+            <MvpCelebration open={mvp !== null} userName={userName} weekXp={mvp?.weekXp ?? 0} weekCount={mvp?.weekCount ?? 0} streak={mvp?.streak ?? 0} onClose={closeMvp} onHall={onHall} />
         </div>
     )
 }

@@ -2,6 +2,7 @@ import { db } from '../db.js'
 import { publicSet } from './visibility.js'
 import { DAY_MS, streakFromDays, toDay, toUtc } from './streak.js'
 import { KST_TODAY, kst, kstDay } from './kst.js'
+import { weeklyXpByUser } from './xp.js'
 
 export { streakFromDays }
 
@@ -31,7 +32,7 @@ export interface ReportAward {
 export interface Report {
     awards: ReportAward[]
     minorAwards: ReportAward[] // 소박한 상: 수상자가 있는 상만 (꾸준상은 없어도 빈 안내와 함께)
-    mvp: { userId: number; userName: string; weekCount: number; streak: number } | null
+    mvp: { userId: number; userName: string; weekXp: number; weekCount: number; streak: number } | null
 }
 
 export interface ReportInput {
@@ -39,6 +40,7 @@ export interface ReportInput {
     members: Array<{ id: number; name: string }>
     days: Array<{ userId: number; day: string }> // 학습한 날: 세트를 끝냈거나 문제를 맞힌 날 (사람·날짜마다 한 줄)
     weekCounts: Array<{ userId: number; n: number }> // 최근 7일 완료 횟수
+    weekXp: Array<{ userId: number; xp: number }> // 최근 7일 XP (랭킹의 이번 주 XP 와 같은 값). 열공상·MVP 의 기준 (2026-12-03)
     firstTry: Array<{ userId: number; total: number; passed: number }> // 문제·세션마다 첫 시도의 정답 여부
     perfect: Array<{ userId: number; n: number }> // 힌트·풀이 없이 끝낸 완료 횟수
     review: Array<{ userId: number; n: number }> // 같은 세트를 다시 끝낸 횟수
@@ -63,6 +65,7 @@ export function buildReport(input: ReportInput): Report {
     }
     const streakOf = (id: number) => streakFromDays(daysByUser.get(id) ?? new Set(), input.today)
     const weekOf = new Map(input.weekCounts.map((w) => [w.userId, Number(w.n)]))
+    const weekXpOf = new Map(input.weekXp.map((w) => [w.userId, Number(w.xp)]))
 
     // min: 이 값 미만은 상을 주지 않는다 (1일·1번 같은 값으로 이름이 줄줄이 오르지 않게, 2026-12-02)
     const rank = (items: Array<{ userId: number; value: number; display: string }>, withTies = false, min = 1): ReportEntry[] => {
@@ -77,7 +80,7 @@ export function buildReport(input: ReportInput): Report {
     const streaks = input.members.map((m) => ({ userId: m.id, value: streakOf(m.id), display: `${streakOf(m.id)}일 연속` }))
     const awards: ReportAward[] = [
         { key: 'streak', icon: '🔥', title: '연속 학습왕', desc: `지금 가장 오래 연속으로 학습하고 있어요 (${STREAK_MIN_DAYS}일 이상)`, entries: rank(streaks, false, STREAK_MIN_DAYS), empty: `${STREAK_MIN_DAYS}일 연속 학습하면 이름이 올라가요 🔥` },
-        { key: 'week', icon: '💪', title: '이번 주 열공상', desc: '최근 7일에 세트를 가장 많이 끝냈어요', entries: rank(input.members.map((m) => ({ userId: m.id, value: weekOf.get(m.id) ?? 0, display: `${weekOf.get(m.id) ?? 0}세트` }))) },
+        { key: 'week', icon: '💪', title: '이번 주 열공상', desc: '최근 7일에 XP를 가장 많이 얻었어요', entries: rank(input.members.map((m) => ({ userId: m.id, value: weekXpOf.get(m.id) ?? 0, display: `${weekXpOf.get(m.id) ?? 0} XP` }))) },
         {
             key: 'firstTry', icon: '🎯', title: '정답률 왕', desc: `문제를 한 번에 가장 많이 맞혔어요 (시도 ${FIRST_TRY_MIN_ATTEMPTS}개 이상)`,
             entries: rank(input.firstTry.filter((f) => Number(f.total) >= FIRST_TRY_MIN_ATTEMPTS).map((f) => {
@@ -90,9 +93,9 @@ export function buildReport(input: ReportInput): Report {
     ]
 
     const top = input.members
-        .map((m) => ({ userId: m.id, userName: m.name, weekCount: weekOf.get(m.id) ?? 0, streak: streakOf(m.id) }))
-        .filter((m) => m.weekCount > 0)
-        .sort((a, b) => b.weekCount - a.weekCount || b.streak - a.streak || a.userName.localeCompare(b.userName))[0]
+        .map((m) => ({ userId: m.id, userName: m.name, weekXp: weekXpOf.get(m.id) ?? 0, weekCount: weekOf.get(m.id) ?? 0, streak: streakOf(m.id) }))
+        .filter((m) => m.weekXp > 0)
+        .sort((a, b) => b.weekXp - a.weekXp || b.streak - a.streak || a.userName.localeCompare(b.userName))[0]
     // 동점 판정은 실제 연속 학습일로 하고, 짧은 연속은 화면에 보이지 않게 0 으로 내린다
     const mvp = top ? { ...top, streak: top.streak >= STREAK_MIN_DAYS ? top.streak : 0 } : null
 
@@ -181,12 +184,15 @@ export async function getReport(): Promise<Report> {
     const [daySets] = await db.query(`
         SELECT user_id, ${kstDay('completed_at')} AS d, COUNT(DISTINCT quest_set_id) AS n
         FROM set_completion GROUP BY user_id, d`) as any[]
+    const todayStr = (today as any[])[0].today as string
+    const weekXp = await weeklyXpByUser(todayStr)
 
     return buildReport({
-        today: (today as any[])[0].today,
+        today: todayStr,
         members: members as any[],
         days: (days as any[]).map((r) => ({ userId: r.user_id, day: r.d })),
         weekCounts: (week as any[]).map((r) => ({ userId: r.user_id, n: Number(r.n) })),
+        weekXp: [...weekXp].map(([userId, xp]) => ({ userId, xp })),
         firstTry: (firstTry as any[]).map((r) => ({ userId: r.user_id, total: Number(r.total), passed: Number(r.passed) })),
         perfect: (perfect as any[]).map((r) => ({ userId: r.user_id, n: Number(r.n) })),
         review: (review as any[]).map((r) => ({ userId: r.user_id, n: Number(r.n) })),

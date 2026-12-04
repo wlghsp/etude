@@ -4,7 +4,7 @@ import { recColumns, toRec, xpGains, type XpPart } from './xp.js'
 
 // 세트 완료 기록 (docs/specs/spec_progress_dashboard.md): 한 번 입장해서 세트의 모든 퀘스트를 통과하면 1건을 남긴다.
 
-export interface CompletionQuest { questId: number; orderIndex: number; title: string }
+export interface CompletionQuest { questId: number; orderIndex: number; title: string; kind?: string }
 export interface CompletionAttempt {
     questId: number
     passed: boolean
@@ -20,6 +20,8 @@ export interface CompletionQuestDetail {
     hintUsed: boolean
     solutionUsed: boolean
     attempts: number
+    kind?: string // 완료할 때의 문제 유형 (XP 3판)
+    wrong?: boolean // 틀린 채점이 있었나 (XP 3판 퀴즈 감점)
 }
 export interface Completion {
     questCount: number
@@ -47,9 +49,10 @@ export function buildCompletion(quests: CompletionQuest[], attempts: CompletionA
     if (quests.length === 0) return null
     const detail: CompletionQuestDetail[] = []
     for (const q of [...quests].sort((a, b) => a.orderIndex - b.orderIndex)) {
-        const summary = summarizeQuestAttempts(attempts.filter((a) => a.questId === q.questId))
+        const mine = attempts.filter((a) => a.questId === q.questId)
+        const summary = summarizeQuestAttempts(mine)
         if (!summary) return null
-        detail.push({ questId: q.questId, orderIndex: q.orderIndex, title: q.title, ...summary })
+        detail.push({ questId: q.questId, orderIndex: q.orderIndex, title: q.title, ...summary, ...(q.kind ? { kind: q.kind } : {}), wrong: mine.some((a) => !a.passed) })
     }
     return {
         questCount: detail.length,
@@ -82,7 +85,7 @@ export async function recordSetCompletion(userId: number, questSetId: number, se
     const [questRows] = await db.query(
         'SELECT id, order_index, title, kind FROM quest WHERE quest_set_id = ? ORDER BY order_index',
         [questSetId]) as any[]
-    const quests: CompletionQuest[] = (questRows as any[]).map((q) => ({ questId: q.id, orderIndex: q.order_index, title: q.title }))
+    const quests: CompletionQuest[] = (questRows as any[]).map((q) => ({ questId: q.id, orderIndex: q.order_index, title: q.title, kind: q.kind }))
 
     const [attemptRows] = await db.query(
         `SELECT quest_id, passed, elapsed_sec, hint_used, solution_used
@@ -99,14 +102,15 @@ export async function recordSetCompletion(userId: number, questSetId: number, se
     const completion = buildCompletion(quests, attempts)
     if (!completion) return { recorded: false }
     const terminalCount = (questRows as any[]).filter((q) => q.kind === 'terminal').length // 완료할 때의 실습 문제 수 (XP 기본값)
+    const choiceCount = (questRows as any[]).filter((q) => q.kind === 'choice').length // 완료할 때의 객관식 문제 수 (XP 3판)
 
     return withUserLock(userId, async (): Promise<CompleteResult> => {
     const [inserted] = await db.query(
         `INSERT IGNORE INTO set_completion
-           (user_id, quest_set_id, session_id, quest_count, total_seconds, hint_free_count, solution_free_count, terminal_count, first_try_count, detail)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (user_id, quest_set_id, session_id, quest_count, total_seconds, hint_free_count, solution_free_count, terminal_count, choice_count, first_try_count, detail)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [userId, questSetId, sessionId, completion.questCount, completion.totalSeconds,
-         completion.hintFreeCount, completion.solutionFreeCount, terminalCount, completion.firstTryCount, JSON.stringify(completion.detail)]) as any[]
+         completion.hintFreeCount, completion.solutionFreeCount, terminalCount, choiceCount, completion.firstTryCount, JSON.stringify(completion.detail)]) as any[]
     if (!inserted?.affectedRows) return { recorded: true, completion }
 
     // 이 사람의 전체 기록을 규칙대로 훑어 방금 저장한 완료가 얻은 XP 를 항목별로 본다 (XP 규칙의 기준은 xp.ts)

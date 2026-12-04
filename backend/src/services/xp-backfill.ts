@@ -1,4 +1,5 @@
 import { db } from '../db.js'
+import { choiceEstimate } from './xp.js'
 
 // XP 2판 저장값 채우기 (docs/specs/spec_xp_rules_v2.md). 마이그레이션(2026-11-24_xp_rules_v2.sql)이 옛 기록을 채운 뒤에도,
 // 배포 중 백엔드가 바뀌기 전 옛 백엔드가 저장한 완료는 두 칸이 비어 있다. 새 백엔드가 시작할 때 한 번 같은 방법으로 채워 저장한다
@@ -12,11 +13,17 @@ const FILL_FIRST_TRY = `
     SET sc.first_try_count = IF(JSON_VALID(sc.detail),
         (SELECT COUNT(*) FROM JSON_TABLE(sc.detail, '$[*]' COLUMNS (attempts INT PATH '$.attempts')) AS d WHERE d.attempts = 1), 0)
     WHERE sc.first_try_count IS NULL`
+// XP 3판 (docs/specs/spec_xp_rules_v3.md): 객관식 수는 읽을 때와 같은 추정식. 실습 수가 저장된 행만 채운다(실습 채우기가 실패하면 다음 시도로 미뤄
+// 두 값이 같은 시점의 세트 구성을 따르게 한다)
+export const FILL_CHOICE = `
+    UPDATE set_completion sc
+    SET sc.choice_count = ${choiceEstimate('sc')}
+    WHERE sc.choice_count IS NULL AND sc.terminal_count IS NOT NULL`
 
-/** 빈 칸을 채운다. 두 UPDATE 는 따로 실행한다(하나가 실패해도 다른 하나는 채운다). 모두 성공하면 true. */
+/** 빈 칸을 채운다. UPDATE 는 하나씩 따로 실행한다(하나가 실패해도 다른 하나는 채운다). 모두 성공하면 true. */
 export async function fillXpColumns(): Promise<boolean> {
     let ok = true, n = 0
-    for (const sql of [FILL_TERMINAL, FILL_FIRST_TRY]) {
+    for (const sql of [FILL_TERMINAL, FILL_FIRST_TRY, FILL_CHOICE]) {
         try {
             const [r] = await db.query(sql) as any[]
             n += Number(r?.affectedRows ?? 0)

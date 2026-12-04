@@ -119,3 +119,43 @@ export async function revokeCategoryAccess(category: string, userId: number) {
         headers: authHeaders(),
     })
 }
+
+// 피드백 확인 화면 (docs/specs/spec_admin_feedback.md, 첨부는 docs/specs/spec_feedback_attachments.md)
+export type FeedbackStatus = 'new' | 'checked' | 'fixing' | 'done'
+
+export interface AdminFeedback {
+    id: number
+    userName: string | null
+    page: string | null
+    questSetId: number | null
+    questId: number | null
+    questSetTitle: string | null
+    questTitle: string | null
+    body: string
+    createdAt: string
+    status: FeedbackStatus
+    statusChangedAt: string | null
+    attachments: { id: number; mime: string; sizeBytes: number }[]
+}
+
+export async function fetchAdminFeedback(): Promise<AdminFeedback[]> {
+    const res = await fetch(`${BASE}/admin/feedback`, { headers: authHeaders() })
+    if (!res.ok) throw new Error('피드백을 불러오지 못했습니다.')
+    return res.json()
+}
+
+export async function setFeedbackStatus(id: number, status: FeedbackStatus) {
+    const res = await fetch(`${BASE}/admin/feedback/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ status }),
+    })
+    if (!res.ok) throw new Error('상태를 바꾸지 못했습니다.')
+}
+
+// 첨부는 인증 헤더가 필요해 <img src> 로 바로 못 읽는다. 받아서 object URL 로 보여 준다 (부른 쪽이 revoke 한다)
+export async function fetchFeedbackImageUrl(attachmentId: number): Promise<string> {
+    const res = await fetch(`${BASE}/admin/feedback/attachments/${attachmentId}`, { headers: authHeaders() })
+    if (!res.ok) throw new Error('이미지를 불러오지 못했습니다.')
+    return URL.createObjectURL(await res.blob())
+}

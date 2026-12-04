@@ -1,35 +1,39 @@
 import { visibleSet } from './visibility.js'
 import { db } from '../db.js'
 import { RESUME_RETENTION_DAYS, isResumableSet } from './set-resume.js'
+import { recColumns, toRec, xpOf, type CompletionRec } from './xp.js'
 
-// 리더보드는 "완료한 세트 수"로 순위를 매긴다 (세트 완료가 기록의 단위). 시간은 넣지 않는다.
+// 누적 팀원 랭킹은 누적 XP 로 순위를 매긴다 (월간·주간 순위와 같은 단위, 2026-12-03 사용자 결정). 완료한 세트 수는 줄마다 보조 정보로 준다. 시간은 넣지 않는다.
 export async function getLeaderboard() {
-    // 회원마다 완료 수만 돌려준다. 세트별 완료 목록은 담지 않는다 (다른 사람이 무엇을 안 풀었는지까지 보일 필요가 없다, docs/specs/spec_progress_dashboard.md).
+    // 회원마다 XP 와 완료 수만 돌려준다. 세트별 완료 목록은 담지 않는다 (다른 사람이 무엇을 안 풀었는지까지 보일 필요가 없다, docs/specs/spec_progress_dashboard.md).
     // 완료 수·순위는 지금처럼 모든 세트로 센다 (비공개 분야 활동을 공동 점수·순위에 넣을지는 사용자 결정 대기라 이번에는 바꾸지 않는다).
     const [sets] = await db.query('SELECT s.id FROM quest_set s') as any[]
     const [members] = await db.query("SELECT id, name FROM user WHERE role = 'member'") as any[]
-    const [done] = await db.query(
-        'SELECT DISTINCT user_id, quest_set_id FROM set_completion') as any[]
+    const [rows] = await db.query(`
+        SELECT c.user_id, ${recColumns('c')}
+        FROM set_completion c JOIN user u ON u.id = c.user_id WHERE u.role = 'member' ORDER BY c.id`) as any[]
 
-    const doneByUser = new Map<number, Set<number>>()
-    for (const d of done as any[]) {
-        const set = doneByUser.get(d.user_id) ?? new Set<number>()
-        set.add(d.quest_set_id)
-        doneByUser.set(d.user_id, set)
+    const recsByUser = new Map<number, CompletionRec[]>()
+    for (const r of rows as any[]) {
+        const list = recsByUser.get(r.user_id) ?? []
+        list.push(toRec(r))
+        recsByUser.set(r.user_id, list)
     }
     const total = (sets as any[]).length
 
     return (members as any[])
         .map((u) => {
-            const completedSets = doneByUser.get(u.id) ?? new Set<number>()
+            const recs = recsByUser.get(u.id) ?? []
+            const completedSets = new Set(recs.map((r) => r.questSetId))
             return {
                 userId: u.id,
                 userName: u.name,
                 total,
                 completed: (sets as any[]).filter((s) => completedSets.has(s.id)).length,
+                xp: xpOf(recs), // 내 레벨에 쓰는 누적 XP 와 같은 값
             }
         })
-        .sort((a, b) => b.completed - a.completed || a.userName.localeCompare(b.userName))
+        .sort((a, b) => b.xp - a.xp || b.completed - a.completed || a.userName.localeCompare(b.userName))
 }
 
 export async function recordAttempt(

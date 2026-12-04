@@ -41,6 +41,7 @@ export interface MemberProgress {
   userName: string
   total: number
   completed: number
+  xp: number // 누적 XP (순위 기준)
 }
 
 export async function fetchProgress(): Promise<SetProgress[]> {
@@ -61,7 +62,7 @@ export interface ReportAward { key: string; icon: string; title: string; desc: s
 export interface Report {
   awards: ReportAward[]
   minorAwards: ReportAward[]
-  mvp: { userId: number; userName: string; weekCount: number; streak: number } | null
+  mvp: { userId: number; userName: string; weekXp: number; weekCount: number; streak: number } | null // 최근 7일 XP 가 가장 많은 사람
 }
 
 export async function fetchReport(): Promise<Report> {
@@ -118,7 +119,7 @@ export interface MonthlyLeaderboard {
   current: string // 서버 기준 이번 달
   prevHasRecords: boolean // 지난달에 기록이 있는지 (없으면 지난달 버튼을 숨긴다)
   entries: MonthlyEntry[]
-  winners: MonthlyEntry[] // 상 순위 1~3 전원 (상위 20명 밖이어도)
+  winners: Array<MonthlyEntry & { email?: string }> // 상 순위 1~3 전원 (상위 20명 밖이어도). email 은 관리자에게만
   me: { xp: number; completions: number; rank: number | null; eligible: boolean; prizeRank: number | null }
 }
 

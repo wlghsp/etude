@@ -26,7 +26,7 @@ done
 # 키와 값 모두 바이트 단위로 비교한다(대소문자를 무시하는 정렬 규칙에 가려지지 않게). 값은 NULL 끼리 같다.
 # schema_migrations 는 적용 시각이 DB 마다 달라 이름만 비교한다.
 fail=0
-for spec in "unit:id" "quest_set:id" "quest:id" "sandbox:type" "schema_migrations:name"; do
+for spec in "unit:id" "quest_set:id" "quest:id" "sandbox:type" "category_xp_weight:category" "schema_migrations:name"; do
   t="${spec%%:*}"; keys="${spec#*:}"
   if [ "$t" != schema_migrations ]; then
     # 열 구성이 다르면 값 비교 전에 실패한다 (한쪽에만 있는 열은 값 비교에서 빠지므로)

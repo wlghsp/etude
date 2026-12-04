@@ -29,7 +29,7 @@ export const progressRoutes: FastifyPluginAsync = async (app) => {
     // 월간 종합 순위 (그 달 XP, 자격 30회, 상 1~3등. docs/specs/spec_monthly_ranking.md)
     app.get('/leaderboard/monthly', { preHandler: authMiddleware }, async (request: any, reply) => {
         try {
-            return await getMonthlyLeaderboard(request.user.userId, request.query?.month)
+            return await getMonthlyLeaderboard(request.user.userId, request.query?.month, request.user.role === 'admin')
         } catch (e) {
             if (e instanceof MonthError) return reply.code(400).send({ error: e.message })
             throw e

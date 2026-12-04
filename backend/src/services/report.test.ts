@@ -6,7 +6,7 @@ import { buildReport, getReport, streakFromDays } from './report.js'
 import { publicSet } from './visibility.js'
 
 const members = [{ id: 1, name: '가' }, { id: 2, name: '나' }, { id: 3, name: '다' }, { id: 4, name: '라' }]
-const empty = { members, days: [], weekCounts: [], firstTry: [], perfect: [], review: [], prevWeekCounts: [], timeSlots: [], grit: [], fieldSets: [], cheer: [], daySets: [] }
+const empty = { members, days: [], weekCounts: [], weekXp: [], firstTry: [], perfect: [], review: [], prevWeekCounts: [], timeSlots: [], grit: [], fieldSets: [], cheer: [], daySets: [] }
 const award = (r: ReturnType<typeof buildReport>, key: string) => r.awards.find((a) => a.key === key)!
 const minor = (r: ReturnType<typeof buildReport>, key: string) => r.minorAwards.find((a) => a.key === key)!
 
@@ -34,10 +34,12 @@ describe('buildReport', () => {
         expect(award(r, 'streak').entries.map((e) => [e.userName, e.value])).toEqual([['가', 3]]) // 1일은 3일 기준 미만
     })
 
-    it('이번 주 열공상: 최근 7일 완료 수 순서, 상위 3명까지', () => {
-        const r = buildReport({ ...empty, today: '2026-10-30', weekCounts: [{ userId: 1, n: 2 }, { userId: 2, n: 5 }, { userId: 3, n: 4 }, { userId: 4, n: 1 }] })
+    it('이번 주 열공상: 랭킹의 "이번 주 XP" 와 같은 최근 7일 XP 순서, 상위 3명까지 (세트 수가 많아도 XP 가 적으면 뒤, 2026-12-03)', () => {
+        const r = buildReport({ ...empty, today: '2026-10-30',
+            weekCounts: [{ userId: 1, n: 9 }, { userId: 2, n: 5 }, { userId: 3, n: 4 }, { userId: 4, n: 1 }],
+            weekXp: [{ userId: 1, xp: 120 }, { userId: 2, xp: 300 }, { userId: 3, xp: 200 }, { userId: 4, xp: 30 }] })
 
-        expect(award(r, 'week').entries.map((e) => e.userName)).toEqual(['나', '다', '가'])
+        expect(award(r, 'week').entries.map((e) => [e.userName, e.value, e.display])).toEqual([['나', 300, '300 XP'], ['다', 200, '200 XP'], ['가', 120, '120 XP']])
     })
 
     it('정답률 왕: 시도(문제·세션 기준 첫 시도)가 10개 미만인 사람은 넣지 않고, 높은 비율부터 보인다', () => {
@@ -64,14 +66,21 @@ describe('buildReport', () => {
         expect(r.mvp).toBeNull()
     })
 
-    it('이번 주 MVP 는 최근 7일 완료가 가장 많은 사람이고, 같으면 연속 학습일, 그다음 이름 순이다', () => {
+    it('이번 주 MVP 는 최근 7일 XP 가 가장 많은 사람이고, 같으면 연속 학습일, 그다음 이름 순이다', () => {
         const r = buildReport({
             ...empty, today: '2026-10-30',
-            weekCounts: [{ userId: 1, n: 3 }, { userId: 2, n: 3 }],
+            weekCounts: [{ userId: 1, n: 3 }, { userId: 2, n: 3 }, { userId: 3, n: 8 }],
+            weekXp: [{ userId: 1, xp: 150 }, { userId: 2, xp: 150 }, { userId: 3, xp: 100 }], // 다는 세트가 많아도 XP 가 적다
             days: [{ userId: 2, day: '2026-10-30' }, { userId: 2, day: '2026-10-29' }, { userId: 1, day: '2026-10-30' }],
         })
 
-        expect(r.mvp).toMatchObject({ userName: '나', weekCount: 3, streak: 0 }) // 동점은 실제 연속(2일)으로 가리고, 3일 미만이라 표시는 0
+        expect(r.mvp).toMatchObject({ userName: '나', weekXp: 150, weekCount: 3, streak: 0 }) // 동점은 실제 연속(2일)으로 가리고, 3일 미만이라 표시는 0
+    })
+
+    it('이번 주 XP 가 없으면 MVP 도 없다', () => {
+        const r = buildReport({ ...empty, today: '2026-10-30', weekCounts: [{ userId: 1, n: 1 }], weekXp: [{ userId: 1, xp: 0 }] })
+
+        expect(r.mvp).toBeNull()
     })
 })
 
@@ -94,9 +103,9 @@ describe('buildReport — 최소 기준 (1일·1번 같은 값으로 상을 주�
     })
 
     it('MVP 의 연속 학습일은 3일 미만이면 0 으로 내려 화면이 표시하지 않는다', () => {
-        const r = buildReport({ ...empty, today: '2026-12-02', weekCounts: [{ userId: 1, n: 5 }], days: [{ userId: 1, day: '2026-12-02' }] })
+        const r = buildReport({ ...empty, today: '2026-12-02', weekCounts: [{ userId: 1, n: 5 }], weekXp: [{ userId: 1, xp: 200 }], days: [{ userId: 1, day: '2026-12-02' }] })
 
-        expect(r.mvp).toMatchObject({ userName: '가', weekCount: 5, streak: 0 })
+        expect(r.mvp).toMatchObject({ userName: '가', weekXp: 200, weekCount: 5, streak: 0 })
     })
 })
 
@@ -230,12 +239,18 @@ describe('getReport', () => {
             .mockResolvedValueOnce([[{ user_id: 1, category: '리눅스', n: 3 }]] as any) // 분야별 세트
             .mockResolvedValueOnce([[]] as any)                                 // 응원
             .mockResolvedValueOnce([[{ user_id: 1, d: '2026-10-30', n: 10 }]] as any) // 날마다 서로 다른 세트 수
+            .mockResolvedValueOnce([[{ id: 1, user_id: 1, quest_set_id: 1, day: '2026-10-30', quest_count: 4, hint_free_count: 0, solution_free_count: 0 }]] as any) // 이번 주 XP 용 완료 기록
 
         const r = await getReport()
 
         expect(vi.mocked(db.query).mock.calls[0]![0]).toContain("role = 'member'")
         expect(award(r, 'streak').entries[0]).toMatchObject({ userName: '가', value: 3 })
-        expect(r.mvp).toMatchObject({ userName: '가', weekCount: 2 })
+        expect(r.mvp).toMatchObject({ userName: '가', weekCount: 2, weekXp: 40 })
+        expect(award(r, 'week').entries[0]).toMatchObject({ userName: '가', value: 40, display: '40 XP' })
+        // 이번 주 XP 는 랭킹의 주간 XP 와 같은 계산(회원 완료 기록, id 순)
+        const xpSql = String(vi.mocked(db.query).mock.calls.at(-1)![0])
+        expect(xpSql).toMatch(/role = 'member'/)
+        expect(xpSql).toMatch(/ORDER BY c\.id/)
         expect(minor(r, 'dawn').entries[0]).toMatchObject({ userName: '가', value: 1 })
         // 시간대 상은 한국 시각으로 센다 (DB 는 UTC 로 기록한다. 오전 9시 KST = 0시 UTC 가 올빼미로 잡히던 문제, 2026-12-01)
         const slotSql = vi.mocked(db.query).mock.calls.map((c) => String(c[0])).find((q) => q.includes('AS owl'))!

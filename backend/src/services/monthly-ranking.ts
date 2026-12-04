@@ -59,18 +59,19 @@ export interface MonthlyLeaderboard {
     current: string // 서버 기준 이번 달 (화면을 연 채 달이 바뀌어도 버튼이 맞는 달을 고르게)
     prevHasRecords: boolean // current 의 바로 전 달에 회원 완료가 있는지. 없으면(공개 전 달 등) 화면이 지난달 버튼을 숨긴다
     entries: MonthlyEntry[]
-    winners: MonthlyEntry[] // 상 순위 1~3 (상위 20명 밖이어도 빠지지 않게 따로 준다)
+    winners: Array<MonthlyEntry & { email?: string }> // 상 순위 1~3 (상위 20명 밖이어도 빠지지 않게 따로 준다). email 은 관리자에게만
     me: { xp: number; completions: number; rank: number | null; eligible: boolean; prizeRank: number | null }
 }
 
-export async function getMonthlyLeaderboard(userId: number, month?: string): Promise<MonthlyLeaderboard> {
+/** withEmail: 관리자가 부를 때만 true. 수상자를 이메일로 가린다 (회원에게는 개인정보라 주지 않는다) */
+export async function getMonthlyLeaderboard(userId: number, month?: string, withEmail = false): Promise<MonthlyLeaderboard> {
     if (month !== undefined && !MONTH_RE.test(month)) throw new MonthError('month 는 YYYY-MM 형식이어야 합니다.')
     const [nowRows] = await db.query(`SELECT DATE_FORMAT(${KST_NOW}, '%Y-%m') AS m`) as any[]
     const current = (nowRows as any[])[0].m as string
     const target = month ?? current
     if (target > current) throw new MonthError('아직 오지 않은 달입니다.')
 
-    const [members] = await db.query("SELECT id, name FROM user WHERE role = 'member'") as any[]
+    const [members] = await db.query("SELECT id, name, email FROM user WHERE role = 'member'") as any[]
     const [rows] = await db.query(`
         SELECT c.user_id, ${recColumns('c')}, c.completed_at AS at
         FROM set_completion c JOIN user u ON u.id = c.user_id WHERE u.role = 'member' ORDER BY c.id`) as any[]
@@ -91,7 +92,8 @@ export async function getMonthlyLeaderboard(userId: number, month?: string): Pro
     return {
         month: target, label: `${Number(target.slice(5))}월`, threshold: MONTHLY_THRESHOLD, prizes: PRIZES, final: target < current, current, prevHasRecords,
         entries,
-        winners: all.filter((e) => e.prizeRank !== null),
+        winners: all.filter((e) => e.prizeRank !== null)
+            .map((e) => withEmail ? { ...e, email: (members as any[]).find((m) => m.id === e.userId)?.email } : e),
         me: { xp: mine?.xp ?? 0, completions: myCompletions, rank: myIndex >= 0 ? myIndex + 1 : null, eligible: mine?.eligible ?? false, prizeRank: mine?.prizeRank ?? null },
     }
 }
