@@ -1,0 +1,11 @@
+{
+  "setId": 1047,
+  "answers": {
+    "1": "for f in /srv/import/*; do echo \"$(basename $f) $(qemu-img info $f | sed -n 's/^file format: //p')\"; done > /tmp/formats.txt\ncat /tmp/formats.txt\n\n# Hyper-V 의 옛 VHD 는 qemu-img 에서 vpc 라고 부른다. 확장자 .img 는 보통 raw 라고 여기지만 아무 형식이나 될 수 있다. 형식을 잘못 알고 -f raw 로 다루면 머리말까지 디스크 내용으로 보게 된다",
+    "2": "qemu-img convert -f vmdk -O qcow2 /srv/import/web.vmdk /var/lib/libvirt/images/web.qcow2\nqemu-img compare /srv/import/web.vmdk /var/lib/libvirt/images/web.qcow2\n\n# 옮긴 VM 의 정의에서도 디스크 형식(driver type)을 qcow2 로, 버스를 virtio 로 바꾼다. 윈도 게스트는 virtio 드라이버를 먼저 넣어야 부팅된다",
+    "3": "qemu-img convert -c -f vdi -O qcow2 /srv/import/db.vdi /var/lib/libvirt/images/db.qcow2\nqemu-img check /var/lib/libvirt/images/db.qcow2\nls -l /srv/import/db.vdi /var/lib/libvirt/images/db.qcow2\n\n# 압축은 변환할 때만 되고, VM 이 나중에 쓰는 데이터는 압축되지 않는다. 읽을 때 풀어야 해서 느리니 보관·배포용 이미지에 쓴다",
+    "4": "qemu-img info /srv/import/old.qcow2 | grep compat\nqemu-img amend -f qcow2 -o compat=1.1 /srv/import/old.qcow2\nqemu-img info /srv/import/old.qcow2 | grep compat\n\n# amend 는 VM 이 그 이미지를 쓰고 있지 않을 때 한다. 반대로 -o compat=0.10 을 주면 옛 QEMU 가 읽을 수 있게 다시 내릴 수도 있다",
+    "5": "head -20 /srv/vmware/big.vmdk\nqemu-img convert -f vmdk -O qcow2 /srv/vmware/big.vmdk /var/lib/libvirt/images/big.qcow2\nqemu-img info /var/lib/libvirt/images/big.qcow2\n\n# 디스크립터의 extent 줄이 데이터 파일 이름을 상대 경로로 가리키니, 옮길 때는 파일 셋을 같은 디렉터리에 함께 둔다. 데이터 파일 하나만 변환하면 열리지 않거나 디스크 일부만 나온다",
+    "6": "mkdir -p /tmp/ova && tar xf /srv/vmware/crm.ova -C /tmp/ova\nls /tmp/ova\ngrep href /tmp/ova/crm.ovf\nqemu-img convert -f vmdk -O qcow2 /tmp/ova/crm-disk1.vmdk /var/lib/libvirt/images/crm.qcow2\n\n# OVA 안의 vmdk 는 보통 streamOptimized(압축된 스트림) 형식이라 그대로 VM 에 붙이지 않고 변환해서 쓴다. .mf 파일의 해시로 내려받은 묶음이 온전한지 sha256sum 으로 확인할 수 있다"
+  }
+}
