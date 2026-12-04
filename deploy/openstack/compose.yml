@@ -1,10 +1,11 @@
 # OpenStack 실습 제어부 (공유 미니 클라우드). 명세: docs/specs/spec_openstack_lab.md
-# 운영(deploy/docker-compose.prod.yml)과 로컬(backend/docker-compose.yml)이 include 로 이 정의 하나를 읽는다.
+# 정의는 이 파일 하나다. 로컬은 backend/docker-compose.yml 이 include 로 읽고, 운영은 deploy.yml 이 직접 부른다
+# (docker compose -f deploy/openstack/compose.yml --env-file deploy/openstack/public.env -p etude-os --profile openstack).
 # 모든 서비스는 프로필 openstack 에 있어, 프로필을 켜지 않으면 아무것도 뜨지 않는다.
 # 비밀번호는 deploy/.env.openstack (커밋하지 않음). 없으면 서비스가 시작 단계에서 멈춘다(etude-os-run 검사).
 # 공개 API 는 실습망(etude-sandbox) 게이트웨이에 연다. 그 주소·포트는 public.env 한 곳에서 정하고,
-# 이 파일을 include 하는 쪽이 env_file: public.env 로 넘긴다(기본값을 여기 두지 않는다).
-# 게이트웨이 주소가 먼저 있어야 포트를 열 수 있다: 로컬은 scripts/sandbox-network.sh, 운영은 미러가 실습망을 먼저 만든다(조각 3).
+# 부르는 쪽이 public.env 를 넘긴다(include 의 env_file 또는 --env-file. 기본값을 여기 두지 않는다).
+# 게이트웨이 주소가 먼저 있어야 포트를 열 수 있다: 로컬은 scripts/sandbox-network.sh, 운영은 배포가 미러(실습망을 만든다)를 맞춘 뒤에 부른다.
 
 x-os-public: &os-public
   OS_PUBLIC_HOST: ${OS_PUBLIC_HOST:?public.env}

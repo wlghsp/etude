@@ -51,7 +51,7 @@ PoC 에서 겪은 함정 (구현에서 그대로 쓴다):
 
 | 항목 | 값 | 이유 |
 |---|---|---|
-| 소스 위치 | `deploy/openstack/`: `compose.yml`(os-* 서비스 정의 한 곳), `Dockerfile`(제어부), `Dockerfile.client`(학습자), `upper-constraints.txt`(2026.2 고정 커밋에서 받아 저장), `public.env`(게이트웨이 주소·공개 포트, 비밀 아님, 유일한 정의), `etc/`(서비스별 설정 템플릿), `bin/`(`etude-os-run`·`etude-os-db-sync`·`etude-os-register`·`etude-os-session`·`etude-os-health`·WSGI 래퍼), `etude_fake/`, `test/`(`learner.sh`·`accept.sh`) | `infra/` 는 Terraform·서버 준비용이라 두지 않는다. 운영 compose(`deploy/docker-compose.prod.yml`)와 로컬 compose(`backend/docker-compose.yml`)가 모두 `include: deploy/openstack/compose.yml` 로 같은 정의를 읽는다. 두 이미지가 같은 `upper-constraints.txt` 를 쓴다 |
+| 소스 위치 | `deploy/openstack/`: `compose.yml`(os-* 서비스 정의 한 곳), `Dockerfile`(제어부), `Dockerfile.client`(학습자), `upper-constraints.txt`(2026.2 고정 커밋에서 받아 저장), `public.env`(게이트웨이 주소·공개 포트, 비밀 아님, 유일한 정의), `etc/`(서비스별 설정 템플릿), `bin/`(`etude-os-run`·`etude-os-db-sync`·`etude-os-register`·`etude-os-session`·`etude-os-health`·WSGI 래퍼), `etude_fake/`, `test/`(`learner.sh`·`accept.sh`) | `infra/` 는 Terraform·서버 준비용이라 두지 않는다. 로컬 compose(`backend/docker-compose.yml`)는 `include` 로, 운영은 `deploy.yml` 이 프로젝트 `etude-os` 로 직접 같은 정의를 읽는다("서버 반영 순서" 참고). 두 이미지가 같은 `upper-constraints.txt` 를 쓴다 |
 | 이미지 | `etude-openstack`(제어부, `python:3.12-slim` + 5개 서비스 + `python-openstackclient`·`openstacksdk`·`gunicorn`·`PyMySQL`·`etude_fake`), `etude-openstack-client`(학습자, 아래 4절) | 서비스마다 이미지를 나누지 않는다. kolla 이미지는 arm64 태그가 일정하지 않아 직접 빌드한다 |
 | 서비스(컨테이너 이름) | `etude-os-db`(MariaDB, 버퍼풀 64MB, performance_schema 끔), `etude-os-mq`(RabbitMQ), `etude-os-keystone`, `etude-os-glance`, `etude-os-placement`, `etude-os-nova-api`, `etude-os-nova-conductor`, `etude-os-nova-scheduler`, `etude-os-nova-compute`, `etude-os-neutron`, `etude-os-admin`(관리 도구만, 3절), 1회성 `etude-os-db-sync`, `etude-os-register` | 기존 `etude-` 접두어 규칙 |
 | 기동 순서 | ① db·mq healthy → ② `etude-os-db-sync`(DB·DB 계정 생성, 각 서비스 `db sync`, Fernet·credential 키, Keystone bootstrap, cell0·cell1) 완료 → ③ API 서비스들(healthcheck: 각자 `/` 버전 문서 200) → ④ `etude-os-register`(서비스 사용자·역할·카탈로그, `discover_hosts`, 공용 플레이버·이미지·외부망) 완료. compose `depends_on` 의 `service_healthy`·`service_completed_successfully` 로 정의한다 | DB 작업은 API 전에, 등록은 API 뒤에만 된다. ②④ 모두 이미 있으면 건너뛰어 여러 번 돌려도 같은 결과다 |
@@ -154,22 +154,22 @@ k8s 세션 권한([spec_k8s_session_permissions.md](spec_k8s_session_permissions
 
 ## 서버 반영 순서
 
-- os-* 서비스는 compose 프로필 `openstack` 에 둔다. 프로필을 켜지 않으면 지금 배포와 똑같이 동작한다. `.env.openstack` 은 `env_file` 의 `required: false` 로 읽어, 파일이 없어도 기존 서비스 배포가 실패하지 않는다(이 동작은 조각 3에서 서버의 compose 버전으로 확인한다).
-- `deploy.yml`: `etude-openstack-client` 를 빌드 목록에 더하고, 서버의 `deploy/.env` 에 `COMPOSE_PROFILES=openstack` 이 있을 때만 `etude-openstack` 빌드와 os-* `up --wait` 를 한다.
-- 첫 반영: ① 사용자가 서버에 `deploy/.env.openstack` 을 만든다(값 생성 명령을 운영 가이드에 둔다) ② `COMPOSE_PROFILES=openstack` 을 더한다 ③ 배포 ④ 배포 후 점검표의 OpenStack 항목(학습자 시나리오 1회, 메모리 확인).
-- 실패 시: `COMPOSE_PROFILES` 에서 `openstack` 을 빼고 os-* 를 `stop`. 세트는 위 ① 로 닫는다.
+- os-* 서비스는 compose 프로필 `openstack` 에 둔다. 운영은 운영 compose(`deploy/docker-compose.prod.yml`)에 넣지 않고, 같은 정의를 따로 부른다: `docker compose -f deploy/openstack/compose.yml --env-file deploy/openstack/public.env -p etude-os --profile openstack`. 운영 compose 는 `--project-directory .` 로 불려 include 경로의 기준이 compose 버전마다 다를 수 있고(서버 v5.3.0 에서 미검증), 어긋나면 OpenStack 을 끈 상태에서도 기존 배포 전체가 깨지기 때문이다(조각 3 리뷰 권고 1). 로컬은 `backend/docker-compose.yml` 의 include 를 그대로 쓴다. 프로필을 켜지 않으면 지금 배포와 똑같이 동작한다. `.env.openstack` 은 `env_file` 의 `required: false` 로 읽어, 파일이 없어도 기존 서비스 배포가 실패하지 않는다.
+- **켜는 기준은 비밀번호 파일 하나다** (조각 3에서 `COMPOSE_PROFILES` 대신 정했다: 서버의 `.env` 가 어느 경로에서 읽히는지에 기대지 않고, 켜기·끄기가 파일 하나로 끝난다). `deploy.yml` 은 `deploy/.env.openstack` 이 있을 때만 `etude-openstack`·`etude-openstack-client` 를 빌드하고 위 명령으로 `up -d --no-build --wait` 한다. 선택 기능이라 핵심 반영(백엔드·nginx·미러)이 모두 끝난 뒤, 성공 기록 직전에 둔다. 실패하면 배포는 실패로 끝나지만 핵심 반영은 이미 끝난 상태다. 두 이미지는 `BUILDX_NO_DEFAULT_ATTESTATIONS=1` 로 빌드해 같은 내용이면 이미지 ID 가 바뀌지 않게 한다. 파일이 없으면 학습자 이미지도 빌드하지 않는다(디스크 약 1.4GB 절약).
+- 첫 반영: ① 사용자가 서버에서 `scripts/openstack-secrets.sh` 로 `deploy/.env.openstack` 을 만든다 ② 배포 ③ `deploy/openstack/test/accept.sh --prod`(학습자 시나리오·격리·정리·메모리). 절차: [guide_openstack_lab.md](../ops/guide_openstack_lab.md).
+- 실패 시: os-* 를 `stop` 하고 파일을 `deploy/.env.openstack.off` 로 옮긴다(다음 배포가 다시 켜지 않음). 세트는 공개 설정으로 닫는다.
 
 ## 구현 순서 (조각)
 
 **조각 2 결과 (2026-12-04, 클라우드 x86)** `검증됨`: `backend/src/services/openstack-session.ts`(발급·정리·목록·주기 정리·자격 파일), `terminal.ts` 의 `handleOpenstackTerminal`, `verify` 의 `openstack` 프로필, 마이그레이션 `2026-12-04_a_sandbox_openstack.sql`, `Dockerfile.client`. 단위 테스트(수용 조건 5·7) 포함 전체 643개 통과. 실제 제어부·DB·도커로 앱 경로(연결 3~5초, 학습자 권한 서버 ACTIVE, openrc, 권한 600, 관리자·서비스 비밀 없음, 관리 API 403, 종료 뒤 컨테이너·프로젝트 없음), 주기 정리(1분 유예 뒤 고아 정리), 검증 러너(정답 통과·무행동 실패)를 확인했다(조건 8·9). 확인 스크립트: `/mnt/project-files/openstack-lab/slice2_live_check.ts`. 수용 점검에 "compute 재생성 뒤 up"(1-2)을 더했다.
 
-**조각 1 결과 (2026-12-04, 클라우드 x86)** `검증됨`: `deploy/openstack/test/accept.sh` 40개 통과(초기화 재실행, 학습자 시나리오, 포트 노출, 메모리 1692MiB(기동 18분 뒤), 프로젝트 격리·정리, 이름 검사, admin 15회 인증 실패 뒤 발급). 건너뜀 2개: 미러가 없어 5000 확인 생략, 가짜 드라이버가 빨라 BUILD 중 삭제는 ACTIVE 에서 삭제로 대신했다. 10명 동시(세션 발급 → 망·서버 2대 → 정리) 모두 성공, 피크 메모리 약 1.7GB. 독립 리뷰 1회(`/mnt/project-files/openstack-lab/review_slice1_r1.md`) 지적을 반영했다. 발견한 함정: Neutron 은 관리자가 `project_id` 로 보안그룹을 걸러 조회하면 그 프로젝트의 `default` 그룹을 다시 만든다(전체를 받아 걸러야 한다), 보호된 이미지는 보호를 풀어야 지워진다, 켜지지 않은 확장(trunk) 목록은 404 다. 조각 3 메모: 운영 compose 의 `include` 는 미러 `depends_on` 을 덮어쓸 수 있게 경로 목록으로 넣는다.
+**조각 1 결과 (2026-12-04, 클라우드 x86)** `검증됨`: `deploy/openstack/test/accept.sh` 40개 통과(초기화 재실행, 학습자 시나리오, 포트 노출, 메모리 1692MiB(기동 18분 뒤), 프로젝트 격리·정리, 이름 검사, admin 15회 인증 실패 뒤 발급). 건너뜀 2개: 미러가 없어 5000 확인 생략, 가짜 드라이버가 빨라 BUILD 중 삭제는 ACTIVE 에서 삭제로 대신했다. 10명 동시(세션 발급 → 망·서버 2대 → 정리) 모두 성공, 피크 메모리 약 1.7GB. 독립 리뷰 1회(`/mnt/project-files/openstack-lab/review_slice1_r1.md`) 지적을 반영했다. 발견한 함정: Neutron 은 관리자가 `project_id` 로 보안그룹을 걸러 조회하면 그 프로젝트의 `default` 그룹을 다시 만든다(전체를 받아 걸러야 한다), 보호된 이미지는 보호를 풀어야 지워진다, 켜지지 않은 확장(trunk) 목록은 404 다. 
 
 
 0. **arm64 빌드와 compose 기능 확인** (완료, 위 "arm64 재확인"): Mac Studio(arm64)에서 PoC 이미지를 빌드하고 시나리오를 한 번 돌린다. 운영 서버의 compose 버전이 `include` 와 `env_file` 의 `required: false` 를 지원하는지 확인한다. 어느 쪽이든 안 되면 이 명세를 고친다.
 1. **제어부**: `deploy/openstack/` 전부, 로컬 compose 프로필, `etude-os-session`. 수용 조건 1~4, 6, 9(일부).
 2. **세션 발급·샌드박스**: `openstack-session.ts`, `handleOpenstackTerminal`, 주기 정리, 학습자 이미지, `sandbox` 마이그레이션, 검증 러너 프로필. 수용 조건 5~8.
-3. **운영 반영 준비**: 운영 compose include·프로필, `deploy.yml`, `.env.openstack` 안내, 배포 후 점검표·운영 가이드(시작·정지·초기화·DB 정리). 수용 조건 10.
+3. **운영 반영 준비** (완료, master): 운영 compose 는 그대로 두고 `deploy.yml` 이 비밀번호 파일 유무로 켠다, `deploy.yml`, `.env.openstack` 안내, 배포 후 점검표·운영 가이드(시작·정지·초기화·DB 정리). 수용 조건 10.
 4. **첫 실습 세트**: 별도 콘텐츠 작업.
 
 ## 수용 조건
@@ -183,4 +183,4 @@ k8s 세션 권한([spec_k8s_session_permissions.md](spec_k8s_session_permissions
 7. 컨테이너가 없는 `etude-session` 프로젝트는 backend 기동 시와 주기 정리에서 지워지고, `etude-verify` 프로젝트와 생성 1분 이내 프로젝트는 지워지지 않는다. `etude-t-` 태그가 없는 컨테이너 없는 프로젝트는 지워진다. 종료 정리가 진행 중인 이름은 주기 정리가 다시 부르지 않는다. OpenStack 이 꺼진 상태로 backend 를 기동해도 기동은 성공하고 경고 로그만 남는다.
 8. 검증 러너가 `openstack` 세트를 돌릴 수 있다(시험 세트 하나로 정답 통과·무행동 실패).
 9. 학습자 컨테이너에서 `env`, `/root` 아래 파일, `ps` 에 자기 계정 외의 비밀(관리자·서비스·DB·MQ)이 없다. 자격 파일 두 개는 권한 600 이다. 학습자 컨테이너에서 `admin` 에 틀린 비밀번호로 15번 인증한 뒤에도 `create` 가 성공한다.
-10. 운영 서버와 같은 arm64 에서 이미지가 빌드되고 조건 2·4 를 다시 확인한다. 동시 10명 시나리오(PoC `load.sh`)가 모두 성공한다. `COMPOSE_PROFILES` 없이 배포하면 기존 서비스만 올라간다.
+10. 운영 서버와 같은 arm64 에서 이미지가 빌드되고 조건 2·4 를 다시 확인한다. 동시 10명 시나리오(PoC `load.sh`)가 모두 성공한다. `deploy/.env.openstack` 없이 배포하면 기존 서비스만 올라간다. arm64 의 조건 2·4·동시 10명 재확인은 운영에서 켠 뒤 `accept.sh --prod` 와 부하 시나리오로 한다(조각 3까지는 x86 클라우드 결과뿐).
