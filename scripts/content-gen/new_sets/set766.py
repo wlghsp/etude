@@ -33,6 +33,8 @@ b = SetBuilder(766, 'Nginx 리버스 프록시 실습: 연결·접두사·헤더
                'docker', '미들웨어', 13, 90, '🌐',
                [{"title": "Nginx proxy_pass (ngx_http_proxy_module)", "url": "https://nginx.org/en/docs/http/ngx_http_proxy_module.html"}, {"title": "Nginx upstream", "url": "https://nginx.org/en/docs/http/ngx_http_upstream_module.html"}, {"title": "Nginx 설정 시작 가이드", "url": "https://nginx.org/en/docs/beginners_guide.html"}], 766)
 
+b.use_case = 'Nginx 뒤 서비스가 502·504·413 을 내거나 새로고침에 404 가 날 때, 로그로 원인을 가리고 설정을 고쳐 끊김 없이 반영할 수 있어요.'
+
 # 1 ------------------------------------------------------------
 b.nt('게이트웨이 첫 화면을 백엔드로 연결하기',
      '네트워크 `lab` 에 게이트웨이 `gw`(nginx)와 백엔드 `app1`(요청 정보를 한 줄로 돌려주는 nginx), 그리고 점검용 `cli`(curl 이 있는 컨테이너)가 떠 있습니다. 지금 `http://gw/` 는 nginx 기본 환영 페이지를 보여 줍니다.\n\n`gw` 의 설정은 호스트의 `/srv/gw/conf.d/default.conf` 파일입니다(컨테이너 안 `/etc/nginx/conf.d` 에 마운트돼 있습니다). 이 파일을 고쳐서 `http://gw/` 로 오는 요청이 **`app1` 의 응답**을 그대로 돌려받게 하세요. 반영은 `gw` 컨테이너를 지우거나 다시 만들지 말고 설정 문법을 검사한 뒤 다시 읽히는 방식으로 합니다.\n\n확인은 `docker exec cli curl http://gw/` 로 할 수 있습니다.',

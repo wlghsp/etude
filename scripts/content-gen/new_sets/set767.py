@@ -112,6 +112,8 @@ b = SetBuilder(767, 'Redis 운영 손연습: 적중률 계산, 키 묶음별 메
                 {"title": "SLOWLOG", "url": "https://redis.io/docs/latest/commands/slowlog/"},
                 {"title": "INFO", "url": "https://redis.io/docs/latest/commands/info/"}], 767)
 
+b.use_case = 'Redis 가 느리거나 연결이 차거나 쓰기가 거부될 때, INFO·slowlog·설정으로 원인을 찾아 정리하고 다시 쓸 수 있게 할 수 있어요.'
+
 # 1
 b.nt('캐시 적중률 구하기',
      '이 서버는 `/srv/lab/redis.conf` 로 떠 있는 캐시용 Redis(포트 **6390**, `redis-cli -p 6390`)입니다. 한동안 트래픽을 받았고, 운영 보고서에 **캐시 적중률**을 적어야 합니다. 적중률은 `찾은 횟수 ÷ (찾은 횟수 + 못 찾은 횟수) × 100` 입니다.\n\n지금까지의 적중률을 **소수 첫째 자리까지 반올림**해서 `/tmp/hitrate.txt` 에 저장하세요. (숫자만, 예: `87.3`)',

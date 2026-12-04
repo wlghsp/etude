@@ -30,7 +30,8 @@ export function dindMirrorCmd(): string[] {
     const url = process.env.DOCKER_REGISTRY_MIRROR
     if (!url) return []
     const cmd = [`--registry-mirror=${url}`]
-    // http 미러는 TLS 가 없으므로 안전하지 않은 레지스트리로도 허용해야 dockerd 가 붙는다
-    if (url.startsWith('http://')) cmd.push(`--insecure-registry=${url.replace(/^http:\/\//, '').replace(/\/.*$/, '')}`)
+    // http 미러는 TLS 가 없으므로 안전하지 않은 레지스트리로도 허용해야 dockerd 가 붙는다.
+    // --insecure-registry 를 주면 dockerd 가 기본값(루프백)을 빼므로 다시 넣는다. 빼면 실습의 localhost:5000 레지스트리 push·pull 이 https 로 가 실패한다
+    if (url.startsWith('http://')) cmd.push(`--insecure-registry=${url.replace(/^http:\/\//, '').replace(/\/.*$/, '')}`, '--insecure-registry=127.0.0.0/8', '--insecure-registry=::1/128')
     return cmd
 }

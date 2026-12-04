@@ -34,9 +34,10 @@ describe('dindMirrorCmd', () => {
         expect(dindMirrorCmd()).toEqual([])
     })
 
-    it('http 미러는 --registry-mirror 와 --insecure-registry 를 함께 준다', () => {
+    it('http 미러는 --registry-mirror 와 --insecure-registry 를 함께 주고, 루프백 기본값을 다시 넣는다', () => {
         process.env.DOCKER_REGISTRY_MIRROR = 'http://172.17.0.1:5000'
-        expect(dindMirrorCmd()).toEqual(['--registry-mirror=http://172.17.0.1:5000', '--insecure-registry=172.17.0.1:5000'])
+        // --insecure-registry 를 하나라도 주면 dockerd(29.x 확인)가 기본값 127.0.0.0/8·::1/128 을 빼서, 실습의 localhost:5000 레지스트리 push 가 https 로 가 실패한다
+        expect(dindMirrorCmd()).toEqual(['--registry-mirror=http://172.17.0.1:5000', '--insecure-registry=172.17.0.1:5000', '--insecure-registry=127.0.0.0/8', '--insecure-registry=::1/128'])
     })
 
     it('https 미러는 --registry-mirror 만 준다', () => {
