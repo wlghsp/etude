@@ -1,0 +1,10 @@
+{
+  "setId": 1015,
+  "answers": {
+    "1": "cat /srv/kafka/members.txt\nawk 'NR>1 && $5==0 {print $4}' /srv/kafka/members.txt > /tmp/idle.txt\ncat /tmp/idle.txt\n\n# 한 파티션은 그룹 안에서 컨슈머 하나만 읽는다. 파티션보다 많은 컨슈머는 놀고, 다른 컨슈머가 죽으면 대신 받는 예비가 될 뿐이다",
+    "2": "cat /srv/kafka/describe.txt\nsort -k6,6n /srv/kafka/describe.txt | tail -n 1 | awk '{print $3; print $7}' > /tmp/hot.txt\ncat /tmp/hot.txt\n\n# 한 파티션만 밀리면 컨슈머를 늘려도 소용없다(그 파티션은 여전히 하나가 읽는다). 특정 키에 메시지가 몰렸거나(핫 키) 그 컨슈머의 처리가 한 메시지에서 막혔는지 본다",
+    "3": "cat /srv/kafka/describe.txt /srv/kafka/reset-dry-run.txt\nawk 'FNR==1{next} NR==FNR{cur[$3]=$4; next} {t+=cur[$3]-$4} END{print t}' /srv/kafka/describe.txt /srv/kafka/reset-dry-run.txt > /tmp/replay.txt\ncat /tmp/replay.txt\n\n# 확인한 뒤 --dry-run 을 --execute 로 바꿔 실행한다. 그 전에 그룹의 컨슈머를 모두 멈춰야 한다(활성 그룹은 되돌릴 수 없다). 다시 처리해도 안전한지(멱등) 먼저 본다",
+    "4": "cat /srv/kafka/status.txt\nawk -F': ' '/total lag/{l=$2} /produce rate/{i=$2} /consume rate/{o=$2} END{s=l/(o-i); m=int(s/60); if(m*60<s) m++; print m}' /srv/kafka/status.txt > /tmp/drain.txt\ncat /tmp/drain.txt\n\n# 처리 속도만으로 나누면(lag/consume) 너무 짧게 잡는다. 따라잡는 시간이 보관 기간(retention)보다 길면 읽기 전에 메시지가 지워질 수 있다",
+    "5": "sed -i 's/^acks=1$/acks=all/; s/^enable.idempotence=false$/enable.idempotence=true/' /srv/kafka/producer.properties\ncat /srv/kafka/producer.properties\n\n# acks=all 이면 ISR 모두(최소 min.insync.replicas=2)가 받은 뒤 성공을 돌려준다. 멱등 프로듀서는 재시도해도 브로커가 순번으로 중복을 걸러 낸다.\n# 멱등을 켜면 max.in.flight 는 5 이하, retries 는 0 보다 커야 한다"
+  }
+}
