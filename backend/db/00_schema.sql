@@ -158,6 +158,17 @@ CREATE TABLE IF NOT EXISTS quest_aid (
   -- 외래 키는 두지 않는다 (set_completion 과 같은 이유: 환경마다 id 타입이 달라 맞추기 어렵고, 서버가 검증한 뒤에만 쓴다)
 );
 
+-- 터미널 붙여넣기 기록: 관리자 의심 신호용, 글자 수만 (docs/specs/spec_anti_cheat.md 4절)
+CREATE TABLE IF NOT EXISTS terminal_paste (
+  id           INT AUTO_INCREMENT PRIMARY KEY,
+  user_id      INT NOT NULL,
+  quest_id     INT NOT NULL,
+  quest_set_id INT NOT NULL,
+  chars        INT NOT NULL,
+  pasted_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_terminal_paste_user (user_id, pasted_at)
+);
+
 -- 세트 완료 기록: 한 번 입장해서 세트의 모든 퀘스트를 통과하면 1건. 서버가 quest_attempt 로 확인한 뒤에만 저장한다.
 CREATE TABLE IF NOT EXISTS set_completion (
   id                  INT AUTO_INCREMENT PRIMARY KEY,

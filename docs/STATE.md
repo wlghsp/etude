@@ -41,7 +41,7 @@
 
 ## 치팅 방지 (2026-12-04)
 
-명세 `docs/specs/spec_anti_cheat.md`. 1·2절 master 푸시, 미배포: 힌트·풀이 글은 `POST /quest-sets/:id/aid` 로만 받고 서버가 `quest_aid` 에 기록(화면의 hintUsed·solutionUsed 무시), 세트 완료 때 틀림·시도·힌트를 마지막 완료 뒤의 모든 세션에서 모음. 마이그레이션 `2026-12-04_quest_aid.sql`(표 추가만). Sonnet 독립 리뷰 재검토 1회 PASS. 실DB(MariaDB 10.11) 시나리오·브라우저 힌트 탭 `검증됨`, 실습 풀이 탭 화면은 Docker 없어 `미검증`. 다음: 3절 객관식 보기 섞기, 4절 관리자 의심 신호.
+명세 `docs/specs/spec_anti_cheat.md`. 1·2절 master 푸시, 미배포: 힌트·풀이 글은 `POST /quest-sets/:id/aid` 로만 받고 서버가 `quest_aid` 에 기록(화면의 hintUsed·solutionUsed 무시), 세트 완료 때 틀림·시도·힌트를 마지막 완료 뒤의 모든 세션에서 모음. 마이그레이션 `2026-12-04_quest_aid.sql`(표 추가만). Sonnet 독립 리뷰 재검토 1회 PASS. 실DB(MariaDB 10.11) 시나리오·브라우저 힌트 탭 `검증됨`, 실습 풀이 탭 화면은 Docker 없어 `미검증`. 4절 관리자 의심 신호(서버 시각 빠른 완료, 터미널 붙여넣기 `terminal_paste`, 관리자 이용 통계 탭 표)도 리뷰 PASS·실DB 확인. 실제 터미널 붙여넣기 경로는 Docker 없어 단위 테스트만. 남은 후보: `terminal_paste` 보관 기한, 빠른 완료 기준 조정(신호 보고 판단). 3절 객관식 보기 섞기는 Jiho 결정으로 하지 않음(커닝 문제가 실제로 없음).
 
 ## 피드백 확인 관리자 화면 (2026-12-03)
 

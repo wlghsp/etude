@@ -92,6 +92,14 @@ export async function fetchUserUsage(): Promise<{ generatedAt: string; users: Us
     return res.json()
 }
 
+// 의심 신호 (docs/specs/spec_anti_cheat.md 4절). 최근 30일, 신호가 있는 일반 계정만
+export interface CheatSignal { userId: number; name: string; email: string; completions: number; fastCompletions: number; pastes: number; pastesWithoutSolution: number }
+export async function fetchCheatSignals(): Promise<{ users: CheatSignal[] }> {
+    const res = await fetch(`${BASE}/admin/stats/signals`, { headers: authHeaders() })
+    if (!res.ok) throw new Error('의심 신호를 불러오지 못했습니다.')
+    return res.json()
+}
+
 export async function fetchAdminCategories(): Promise<AdminCategory[]> {
     const res = await fetch(`${BASE}/admin/categories`, { headers: authHeaders() })
     return res.json()
