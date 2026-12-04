@@ -4,6 +4,7 @@ import { TopNav } from "../components/TopNav"
 import { SideNav } from "../components/SideNav"
 import { MonthlyRanking } from "./MonthlyRanking"
 import { weeklyNote } from "./rankingNotes"
+import { barWidths } from "./rankBar"
 
 interface Props {
     onBack: () => void
@@ -43,7 +44,7 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
     // 내 줄은 회원 번호로 찾는다 (이름은 겹칠 수 있다)
     const meIndex = ranked.findIndex((u) => u.userId === userId)
     const meKnown = (rows ?? []).some((u) => u.userId === userId)
-    const topXp = ranked[0]?.xp ?? 0 // 막대는 1등 XP 기준 상대 길이
+    const widths = barWidths(ranked.map((u) => u.xp)) // 막대는 가장 큰 XP 기준 상대 길이 (100을 넘지 않는다)
     const MEDALS = ['🥇', '🥈', '🥉']
     // 시상대는 2등 · 1등 · 3등 순서로 놓고, 1등을 가장 높게 세운다
     const podium = [1, 0, 2].map((i) => ({ u: ranked[i], rank: i })).filter((p) => p.u) // 기록이 있는 사람만 시상대에 오른다
@@ -107,7 +108,7 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                                 <p className="px-4 py-6 font-sans text-body-md text-on-surface-variant">아직 세트를 끝낸 사람이 없어요. 첫 주인공이 되어 보세요! 🌱</p>
                             )}
                             {ranked.map((u, idx) => {
-                                const width = topXp > 0 ? (u.xp / topXp) * 100 : 0 // XP 비율 그대로
+                                const width = widths[idx]!
                                 return (
                                     <div key={u.userId} className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 border-b border-outline-variant last:border-0 ${idx === meIndex ? 'bg-info/10 ring-1 ring-inset ring-info/50' : ''}`}>
                                         <span className="font-sans text-headline-md text-on-surface-variant w-8 shrink-0">{MEDALS[idx] ?? idx + 1}</span>
@@ -115,7 +116,7 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
                                             {u.userName}{idx === meIndex && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-info/20 text-info font-sans text-[11px]">나</span>}
                                         </span>
                                         {/* 좁은 화면에서는 막대가 다음 줄을 통째로 쓴다 (폭이 0 이 되지 않게) */}
-                                        <div className="order-last basis-full h-2 bg-surface-container-highest sm:order-none sm:basis-0 sm:flex-1">
+                                        <div className="order-last basis-full h-2 overflow-hidden bg-surface-container-highest sm:order-none sm:basis-0 sm:flex-1">
                                             <div className="h-full bg-gradient-to-r from-info to-accent transition-all duration-500" style={{ width: `${width}%` }} />
                                         </div>
                                         <span className="ml-auto w-28 text-right shrink-0 sm:ml-0">
