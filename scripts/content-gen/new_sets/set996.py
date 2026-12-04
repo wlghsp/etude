@@ -52,7 +52,7 @@ b.nt('양쪽 MTU 맞추기',
 # 3
 b.nt('링크가 없는 장치 찾아 고치기',
      'veth 쌍 `web0`·`db0`·`log0` 을 모두 켰는데, 그중 하나가 `NO-CARRIER`(링크 없음) 입니다. 그 장치의 이름을 `/tmp/nocarrier.txt` 에 적고, 링크가 올라오게 고치세요. 끝나면 세 장치가 모두 링크가 올라와 있어야 합니다.',
-     '`ip -br link` 의 상태 열을 보세요. 켜 두었는데 링크가 없다면 반대쪽 짝(`이름@짝` 의 짝)이 내려가 있지 않은지 확인하세요.',
+     '`ip -br link` 의 상태 열을 보세요. veth 는 두 장치가 한 쌍으로 이어져 있다는 점을 떠올려 보세요.',
      "ip -br link\nip -br link | awk '$2!=\"UP\" && $1 ~ /^(web0|db0|log0)@/ {split($1,a,\"@\"); print a[1]}' > /tmp/nocarrier.txt\ncat /tmp/nocarrier.txt\nip link set \"$(cat /tmp/nocarrier.txt)p\" up\nip -br link\n\n# veth 는 짝이 내려가 있으면 이쪽이 켜져 있어도 NO-CARRIER(상태 LOWERLAYERDOWN)다. 이쪽을 다시 켜도 소용없고 짝을 켜야 한다",
      NOCARRIER,
      [chk('장치 이름을 저장했다', '[ -s /tmp/nocarrier.txt ]'),
