@@ -1,7 +1,7 @@
 import type Docker from 'dockerode'
 
 // 컨테이너 안에서 명령을 실행하고 끝날 때까지 기다려 종료 코드를 돌려준다. 제한 시간 안에 끝나지 않으면 null.
-async function execAndWait(container: Docker.Container, cmd: string[], opts: { timeoutMs?: number; env?: string[] } = {}): Promise<number | null> {
+export async function execAndWait(container: Docker.Container, cmd: string[], opts: { timeoutMs?: number; env?: string[] } = {}): Promise<number | null> {
     const exec = await container.exec({ Cmd: cmd, Env: opts.env, AttachStdout: false, AttachStderr: false })
     await exec.start({})
     const startedAt = Date.now()

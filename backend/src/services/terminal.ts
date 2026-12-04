@@ -9,6 +9,7 @@ import { createSessionAccess, destroySessionAccess } from './k8s-session.js'
 import { sandboxLimits } from './sandbox-limits.js'
 import { privilegedSandboxHost, dindMirrorCmd, sandboxNetworkHost, netLabHost } from './sandbox-runtime.js'
 import { installKubeconfig, waitForKubeApi } from './container-kubeconfig.js'
+import { newOsSessionName, createOsSession, installOsCredentials, endOsSession, OS_SESSION_LABEL } from './openstack-session.js'
 import type { TerminalTicketInfo } from './terminal-ticket.js'
 
 async function waitForDocker(container: Docker.Container): Promise<void> {
@@ -177,6 +178,8 @@ export async function handleTerminal(
             prepared = await handleK8sIsolatedTerminal(docker, questId, ctx)
         } else if (sandboxType === 'k8s') {
             prepared = await handleK8sTerminal(docker, config, questId, ctx)
+        } else if (sandboxType === 'openstack') {
+            prepared = await handleOpenstackTerminal(docker, config, questId, ctx)
         } else if (sandboxType === 'linux-net') {
             prepared = await handleDefaultTerminal(docker, config, questId, ctx, netLabHost())
         } else {
@@ -383,6 +386,47 @@ async function handleK8sIsolatedTerminal(docker: Docker, questId: number | null,
   // 풀이 비어 그 자리에서 만든 vcluster 는 API 가 잠깐 연결을 거부한다. 응답할 때까지 기다린 뒤 setup 을 실행한다
   if (!(await waitForKubeApi(container))) console.error(`[k8s-isolated] vcluster ${vcluster.id} API 가 응답하지 않아 그대로 진행한다`)
   await runSetupCmd(container, questId, container.id)
+
+  return { containerId: container.id, stream, resizeTarget: container }
+}
+
+// OpenStack 실습 (docs/specs/spec_openstack_lab.md 4절). 세션마다 프로젝트·사용자를 받아(자기 프로젝트 권한만) 자격 파일로 넣는다.
+// 정리는 발급 전에 먼저 등록한다: 컨테이너 중지 → 프로젝트 정리(delete) → 컨테이너 삭제 (endOsSession).
+async function handleOpenstackTerminal(docker: Docker, config: { image: string, binds: string[] | null }, questId: number | null, ctx: TerminalCtx): Promise<PreparedTerminal> {
+  const name = newOsSessionName('s')
+  let container: Docker.Container | null = null
+  const cleanup = () => endOsSession(name, container)
+  ctx.track(cleanup)
+
+  let creds
+  try {
+    creds = await createOsSession(name)
+  } catch (err) {
+    console.error(`[openstack] ${err instanceof Error ? err.message : err}`)
+    throw new Error('OpenStack 실습 환경이 준비되지 않았습니다')
+  }
+  // 발급을 기다리는 동안 소켓이 닫혔다면 컨테이너를 만들지 않는다. 닫힐 때의 delete 가 발급과 엇갈렸을 수 있어 여기서 한 번 더 정리한다
+  ctx.track(cleanup)
+
+  container = await docker.createContainer({
+    Env: [...SANDBOX_ENV, 'OS_CLOUD=etude'],
+    Image: config.image,
+    Labels: { etude: 'sandbox', [OS_SESSION_LABEL]: name },
+    HostConfig: { Binds: config.binds ?? [], ...sandboxLimits('default'), ...sandboxNetworkHost() },
+    Cmd: ['/bin/bash'],
+    AttachStdin: true,
+    AttachStdout: true,
+    AttachStderr: true,
+    OpenStdin: true,
+    Tty: true,
+  })
+  // 컨테이너를 만드는 동안 소켓이 닫혔다면 여기서 컨테이너까지 정리하고 준비를 멈춘다
+  ctx.track(cleanup)
+
+  const stream = await container.attach({ stream: true, stdin: true, stdout: true, stderr: true, hijack: true })
+  await container.start()
+  await installOsCredentials(container, creds)
+  await runSetupCmd(container, questId)
 
   return { containerId: container.id, stream, resizeTarget: container }
 }
