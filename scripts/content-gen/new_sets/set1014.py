@@ -62,7 +62,7 @@ def attr(name):
     return f"sed -n \"s/.*[[:space:]]{name}={Q}\\({NQ}*\\){Q}.*/\\1/p\""
 
 # 메모리 값을 KiB 로 바꾸는 awk (unit 속성이 없으면 KiB)
-TOKIB = "awk '{if(NF==1){u=\"\"; v=$1} else {u=$1; v=$2}; if(u==\"\"||u==\"KiB\"||u==\"k\"||u==\"K\") m=1; else if(u==\"MiB\"||u==\"M\") m=1024; else if(u==\"GiB\"||u==\"G\") m=1048576; else m=-1; print v*m}'"
+TOKIB = "awk '{if(NF==1){u=\"\"; v=$1} else {u=$1; v=$2}; if(u==\"\"||u==\"KiB\"||u==\"k\"||u==\"K\") m=1; else if(u==\"b\"||u==\"bytes\") m=1/1024; else if(u==\"MiB\"||u==\"M\") m=1024; else if(u==\"GiB\"||u==\"G\") m=1048576; else m=-1; print v*m}'"
 
 def mem_kib(tag):
     # <tag unit='X'>N</tag> 를 "X N" 으로 바꿔 KiB 로 계산한다
@@ -115,6 +115,7 @@ b.nt('hugepages 로 메모리 받기',
      SETUP,
      [chk('XML 이 망가지지 않았다', INTACT),
       chk('메모리를 hugepage 로 받는다', f"{FLAT} | grep -o '<memoryBacking>.*</memoryBacking>' | grep -Eq '<hugepages[[:space:]/>]'"),
+      chk('페이지 크기를 따로 적었다면 2MiB 다', f"G=$({FLAT} | grep -o '<memoryBacking>.*</memoryBacking>' | grep -o '<page[[:space:]][^>]*>'); [ -z \"$G\" ] || [ \"$(echo \"$(echo \"$G\" | {attr('unit')}) $(echo \"$G\" | {attr('size')})\" | {TOKIB})\" = 2048 ]"),
       chk('필요한 페이지 수가 맞다', '[ "$(grep . /tmp/hugepages.txt | tr -d " \\t")" = 3072 ]')])
 
 # 4
@@ -152,7 +153,7 @@ b.fill('실행 중인 VM 의 메모리 늘리기',
 b.order('VM 에 hugepages 쓰기',
         'VM 메모리를 2MiB hugepage 로 받게 하려 합니다. 알맞은 순서로 카드를 놓으세요.',
         '호스트가 먼저 페이지를 잡아 두어야 VM 이 받아 갈 수 있습니다.',
-        ['도메인 XML 에 memoryBacking 의 hugepages 를 넣는다', 'VM 메모리 크기로 필요한 페이지 수를 계산한다', 'VM 을 다시 시작하고 HugePages_Free 가 줄었는지 본다', '호스트에서 vm.nr_hugepages 로 페이지를 잡고 /proc/meminfo 로 확인한다'], [1, 3, 0, 2],
+        ['예약한 페이지가 확인되면 도메인 XML 에 memoryBacking 의 hugepages 를 넣는다', 'VM 메모리 크기로 필요한 페이지 수를 계산한다', 'VM 을 다시 시작하고 HugePages_Free 가 줄었는지 본다', '호스트에서 vm.nr_hugepages 로 페이지를 잡고 /proc/meminfo 로 확인한다'], [1, 3, 0, 2],
         '필요한 페이지 수를 먼저 계산하고, 호스트에 그만큼 잡아 둔 뒤 확인합니다. 그다음 XML 에 hugepages 를 넣고 VM 을 다시 시작해, 호스트의 HugePages_Free 가 그만큼 줄었는지 봅니다.')
 
 if __name__ == '__main__':
