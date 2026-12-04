@@ -1,0 +1,10 @@
+{
+  "setId": 1004,
+  "answers": {
+    "1": "tcpdump -nn -r /srv/cap/day.pcap icmp\ntcpdump -nn -r /srv/cap/day.pcap 'icmp[icmptype] == icmp-echo'\ntcpdump -nn -r /srv/cap/day.pcap 'icmp[icmptype] == icmp-echo' 2>/dev/null | awk '{print $5}' | tr -d : | sort | uniq -c\ntcpdump -nn -r /srv/cap/day.pcap 'icmp[icmptype] == icmp-echo' 2>/dev/null | awk '{print $5}' | tr -d : | sort | uniq -c | awk '{print $2, $1}' > /tmp/ping.txt\n\n# icmp[icmptype] 는 ICMP 머리의 첫 바이트(종류)다. icmp-echo(8)는 요청, icmp-echoreply(0)는 답장이다",
+    "2": "tcpdump -nn -r /srv/cap/day.pcap host 127.0.0.53\ntcpdump -nn -r /srv/cap/day.pcap 'udp and dst port 53' 2>/dev/null | wc -l > /tmp/dns.txt\ncat /tmp/dns.txt\n\n# 받는 프로그램이 없는 UDP 포트로 보내면 'port unreachable' ICMP 가 돌아온다. DNS 서버가 죽었을 때 캡처에 보이는 모습이 이렇다",
+    "3": "tcpdump -nn -r /srv/cap/day.pcap 'udp and greater 1000'\ntcpdump -nn -r /srv/cap/day.pcap 'udp and greater 1000' 2>/dev/null | awk '{print $5}' | sed 's/.*\\.//; s/://' > /tmp/big.txt\ncat /tmp/big.txt\n\n# greater N 은 len >= N 과 같다. MTU 를 넘는 패킷이나 큰 응답을 찾을 때 쓴다",
+    "4": "tcpdump -nn -r /srv/cap/day.pcap 'tcp[tcpflags] & tcp-rst != 0'\ntcpdump -nn -r /srv/cap/day.pcap 'tcp[tcpflags] & tcp-rst != 0' 2>/dev/null | awk '{print $3}' | sed 's/.*\\.//' > /tmp/refused.txt\ncat /tmp/refused.txt\n\n# 'Connection refused' 는 RST 를 받았다는 뜻이고, 시간 초과는 아무 답이 없다는 뜻이다. 캡처로 둘을 바로 가른다",
+    "5": "tcpdump -r /srv/cap/day.pcap -w /tmp/web.pcap 'tcp port 8080'\ntcpdump -nn -r /tmp/web.pcap\n\n# -w 로 쓴 파일은 사람이 읽는 글이 아니라 pcap 형식이다. Wireshark 로 열거나 다시 -r 로 읽는다"
+  }
+}
