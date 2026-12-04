@@ -46,7 +46,9 @@
 - 추가(브랜치 `claude/project-thread-duiv2i`, 순서 배치 `..._gap_reorder_lab_ratio_1~4.sql`, z 34~37개): 948(k8s 6, 구조와 선언형 모델, 46 뒤), 996(네트워크 68, ip link·ethtool, 436 뒤), 997(네트워크 83, DHCP 기록 읽기, 396 뒤), 998(네트워크 68, ip address·ip route, 587 뒤). 모두 쉬운 실습, Sonnet 독립 리뷰 PASS. 996~998 은 클라우드 컨테이너에서 verify 3회 통과, 948 은 맥 스튜디오 k3d 에서 3회 통과(첫 검증에서 풀이의 `kubectl delete pod pod/이름` 오류를 찾아 고침).
 - 못 하는 것: 브리지·VLAN·터널 퀴즈(469~472)는 linux-net 에 bridge·gre 모듈이 명세 범위 밖이라 실습 불가(명세 변경이 필요). k8s RBAC 는 학습 계정이 edit 라 Role 을 못 만들고, 노드 운영은 격리 실습 대기. k8s Finalizer·Service DNS 는 492·348 등 실습이 이미 있다. strace(428)는 이미지에 없다.
 - 2차(순서 배치 `lab_ratio_5~7`, z 38~40개): 1001(DB 45, 데이터 안전하게 바꾸기, 367 뒤), 1000(k8s 29, RBAC 직접 써 보기, 511 뒤. Role 은 `--dry-run=client` 로 YAML 만 써서 edit 권한 안에서 실습), 1002(네트워크 84, HAProxy 로 부하 분산 개념 확인, 591 뒤). 모두 Sonnet 독립 리뷰 PASS·권고 반영, verify 3회 통과(1000 은 맥 스튜디오 k3d).
-- 번호: 실습 비중 보강 세트는 분야 상관없이 1000~1019 를 쓴다(다음 1003). 다음 순서 배치는 z 41개(`lab_ratio_8`).
+- 3차: 1003(리눅스 53, 찾아서 처리하기 손연습, 271 뒤, `lab_ratio_8`), 1004(리눅스 59, tcpdump 필터로 캡처 읽기, 429 뒤, `lab_ratio_9`. 샌드박스 linux-net: setup 이 lo 에서 트래픽을 만들며 캡처한다). 둘 다 독립 리뷰 PASS, verify 3회 이상 통과(1004 는 10회).
+- 번호: 실습 비중 보강 세트는 분야 상관없이 1000~1019 를 쓴다(다음 1005). 다음 순서 배치는 z 43개(`lab_ratio_10`).
+- 다음 후보: 실습 비율이 가장 낮은 분야는 스토리지 15%·미들웨어 19%·가상화 20%. 스토리지 단원 70·71 은 퀴즈가 길게 이어진다(mke2fs·tune2fs·blkid·fstab·wipefs·mkswap). 이미지 파일로 실습 가능(fdisk·xfs 도구는 이미지에 없음).
 - 함정: 샌드박스 exec 의 umask 때문에 새 파일이 누구나 쓸 수 있게 만들어져 MariaDB 가 `~/.my.cnf` 를 무시한다(풀이에 `chmod 600`). setup 의 `pkill -f` 패턴은 `^` 로 고정해야 setup 셸 자신을 죽이지 않는다(exit 143).
 
 ## 치팅 방지 (2026-12-04)
