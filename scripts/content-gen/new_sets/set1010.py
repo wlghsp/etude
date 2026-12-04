@@ -9,6 +9,7 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 # 정답은 setup 이 /var/tmp/.lab_answer 에 남긴다. 학습자가 root 라 읽을 수 있지만 위협 모델(사내 구성원) 안이다.
 
 N = "/srv/net"
+Q = "['\\\"]"  # 작은따옴표나 큰따옴표 (sh 큰따옴표 안에서 ['"] 가 된다)
 
 def put(path, text):
     return f"echo {base64.b64encode(text.encode()).decode()} | base64 -d > {path}"
@@ -102,8 +103,8 @@ b.nt('VM 이 주소를 못 받는 네트워크',
      f"grep -nE '<ip |<range' {N}/lab-net.xml\nsed -i \"s#<range start='192.168.10.100' end='192.168.10.200'/>#<range start='192.168.100.100' end='192.168.100.200'/>#\" {N}/lab-net.xml\ngrep -n '<range' {N}/lab-net.xml\n\n# 실제로는 virsh net-edit lab-net 으로 고치고 net-destroy·net-start 로 다시 띄운다(또는 net-update 로 실행 중에 바꾼다)",
      S3,
      [chk('XML 이 망가지지 않았다', intact(f'{N}/lab-net.xml', 'lab-net')),
-      chk('범위가 서브넷 안의 .100~.200 이다', f'l=$(grep "<range" {N}/lab-net.xml); echo "$l" | grep -q "start=.192\\.168\\.100\\.100." && echo "$l" | grep -q "end=.192\\.168\\.100\\.200."'),
-      chk('게이트웨이 주소는 그대로다', f'grep -q "<ip address=.192\\.168\\.100\\.1. netmask=.255\\.255\\.255\\.0.>" {N}/lab-net.xml')])
+      chk('범위가 서브넷 안의 .100~.200 이다', f'l=$(grep "<range" {N}/lab-net.xml); echo "$l" | grep -q "start={Q}192\\.168\\.100\\.100{Q}" && echo "$l" | grep -q "end={Q}192\\.168\\.100\\.200{Q}"'),
+      chk('게이트웨이 주소는 그대로다', f'grep -q "<ip address={Q}192\\.168\\.100\\.1{Q} netmask=.255\\.255\\.255\\.0.>" {N}/lab-net.xml')])
 
 # 4
 b.nt('외부와 끊긴 테스트 네트워크',
@@ -113,7 +114,7 @@ b.nt('외부와 끊긴 테스트 네트워크',
      S4,
      [chk('XML 이 망가지지 않았다', intact(f'{N}/test-isolated.xml', 'test-isolated')),
       chk('밖으로 내보내는 설정이 없다', f'! grep -q "<forward" {N}/test-isolated.xml'),
-      chk('DHCP 와 브리지는 그대로다', f'grep -q "<range start=.10\\.20\\.0\\.10." {N}/test-isolated.xml && grep -q "<bridge name=.virbr20." {N}/test-isolated.xml')])
+      chk('DHCP 와 브리지는 그대로다', f'grep -q "<range start={Q}10\\.20\\.0\\.10{Q}" {N}/test-isolated.xml && grep -q "<bridge name={Q}virbr20{Q}" {N}/test-isolated.xml')])
 
 # 5
 b.nt('DB VM 에 늘 같은 주소 주기',
@@ -122,8 +123,8 @@ b.nt('DB VM 에 늘 같은 주소 주기',
      f"sed -i \"s#      <range start='192.168.122.100' end='192.168.122.254'/>#&\\n      <host mac='52:54:00:3a:1c:07' name='db01' ip='192.168.122.50'/>#\" {N}/default.xml\nsed -n '/<dhcp>/,/<\\/dhcp>/p' {N}/default.xml\n\n# 실행 중인 네트워크에는 virsh net-update default add ip-dhcp-host \"<host mac='...' ip='...'/>\" --live --config 로 바로 넣을 수 있다",
      S5,
      [chk('XML 이 망가지지 않았다', intact(f'{N}/default.xml', 'default')),
-      chk('dhcp 안에 db01 의 고정 할당이 있다', f"tr -d '\\n' < {N}/default.xml | grep -Eo '<dhcp>.*</dhcp>' | grep -Eo '<host [^>]*>' | grep -i 'mac=.52:54:00:3a:1c:07.' | grep -q 'ip=.192\\.168\\.122\\.50.'"),
-      chk('기존 범위는 그대로다', f'grep -q "<range start=.192\\.168\\.122\\.100. end=.192\\.168\\.122\\.254./>" {N}/default.xml')])
+      chk('dhcp 안에 db01 의 고정 할당이 있다', f"tr -d '\\n' < {N}/default.xml | grep -Eo '<dhcp>.*</dhcp>' | grep -Eo '<host [^>]*>' | grep -i 'mac=.52:54:00:3a:1c:07.' | grep -q \"ip={Q}192\\.168\\.122\\.50{Q}\""),
+      chk('기존 범위는 그대로다', f'grep -q "<range start={Q}192\\.168\\.122\\.100{Q} end=.192\\.168\\.122\\.254./>" {N}/default.xml')])
 
 b.choice('net-create 와 net-define',
          '`virsh net-create net.xml` 로 만든 네트워크와 `virsh net-define net.xml` 뒤 `net-start` 로 띄운 네트워크의 차이는?',
@@ -139,7 +140,7 @@ b.fill('실행 중인 네트워크에 고정 할당 넣기',
        '`--live` 는 실행 중인 네트워크에, `--config` 는 저장된 정의에 반영합니다. 둘 다 주어야 지금 바로 적용되고 재시작 뒤에도 남습니다.')
 
 b.order('네트워크 XML 을 고쳐 반영하는 순서',
-        '정의된 가상 네트워크의 DHCP 범위를 고치려 합니다. net-update 를 쓰지 않을 때 알맞은 순서로 카드를 놓으세요.',
+        '실행 중인 가상 네트워크의 DHCP 범위를 net-update 없이 고치려 합니다. 네트워크가 실행 중인 상태에서 net-edit 부터 시작한다고 할 때 알맞은 순서로 카드를 놓으세요.',
         '정의를 고친 뒤 네트워크를 다시 띄워야 반영됩니다.',
         ['virsh net-start 로 다시 띄운다', 'virsh net-edit 으로 정의를 고친다', 'virsh net-destroy 로 네트워크를 멈춘다', '붙어 있던 VM 의 NIC 를 다시 연결하거나 VM 을 재시작한다'], [1, 2, 0, 3],
         'net-edit 은 정의만 바꾸므로 net-destroy·net-start 로 다시 띄워야 반영됩니다. 네트워크를 다시 띄우면 붙어 있던 VM 의 연결이 끊기니 NIC 를 다시 연결하거나 VM 을 재시작합니다. 이 끊김이 싫으면 net-update --live 를 씁니다.')
