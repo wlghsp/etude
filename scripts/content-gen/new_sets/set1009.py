@@ -9,6 +9,7 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 #   DB 용 디스크 driver(cache none·io native·discard unmap), 없는 ISO 때문에 못 뜨는 VM(startupPolicy optional), NIC 대역폭 제한.
 
 X = "/srv/vm/db01.xml"
+Q = "['\\\"]"  # 작은따옴표나 큰따옴표 (sh 큰따옴표 안에서 ['"] 가 된다)
 
 DOMAIN = """<domain type='kvm'>
   <name>db01</name>
@@ -81,13 +82,13 @@ b.nt('재부팅하면 꺼져 버리는 VM',
 # 3
 b.nt('DB 용 디스크 설정',
      f'`db01` 의 첫 디스크(`vda`)에 DB 가 돕니다. DB 가 자기 캐시를 쓰므로 호스트 페이지 캐시를 거치지 않게(cache none), 비동기 입출력은 리눅스 네이티브 AIO 로(io native), 게스트가 지운 블록을 이미지 파일에서도 돌려받게(discard unmap) `vda` 의 `driver` 요소를 고치세요. 형식(qcow2)은 그대로입니다. CD-ROM 디스크는 건드리지 않습니다.',
-     'driver 요소에 속성 셋을 더하면 됩니다. 속성 이름은 cache·io·discard 입니다. 고칠 줄이 qcow2 디스크의 것인지 확인하세요.',
+     '호스트 캐시·비동기 입출력·discard 는 모두 disk 의 driver 요소 속성으로 정합니다. 고칠 줄이 qcow2 디스크의 것인지 확인하세요.',
      f"grep -n '<driver' {X}\nsed -i \"s#<driver name='qemu' type='qcow2'/>#<driver name='qemu' type='qcow2' cache='none' io='native' discard='unmap'/>#\" {X}\ngrep -n '<driver' {X}\n\n# cache=none 은 O_DIRECT 로 호스트 캐시를 건너뛰어 DB 의 이중 캐시를 없애고, 정전 때 안전성도 좋다. discard=unmap 은 게스트의 fstrim 이 이미지 크기를 줄이게 한다",
      SETUP,
      [chk('XML 이 망가지지 않았다', INTACT),
-      chk('vda 디스크가 캐시 없이 네이티브 AIO 를 쓴다', f'l=$(grep "<driver[^>]*qcow2" {X}); echo "$l" | grep -q "cache=.none." && echo "$l" | grep -q "io=.native."'),
-      chk('지운 블록을 이미지에 돌려준다', f'grep "<driver[^>]*qcow2" {X} | grep -q "discard=.unmap."'),
-      chk('CD-ROM 디스크는 그대로다', f'grep -q "<driver name=.qemu. type=.raw./>" {X}')])
+      chk('vda 디스크가 캐시 없이 네이티브 AIO 를 쓴다', f'l=$(grep "<driver[^>]*qcow2" {X}); echo "$l" | grep -q "cache={Q}none{Q}" && echo "$l" | grep -q "io={Q}native{Q}"'),
+      chk('지운 블록을 이미지에 돌려준다', f'grep "<driver[^>]*qcow2" {X} | grep -q "discard={Q}unmap{Q}"'),
+      chk('CD-ROM 디스크는 그대로다', f'grep "<driver" {X} | grep -q "type={Q}raw{Q}"')])
 
 # 4
 b.nt('없는 ISO 때문에 못 뜨는 VM',
@@ -96,18 +97,18 @@ b.nt('없는 ISO 때문에 못 뜨는 VM',
      f"grep -n 'tools-2024.iso' {X}\nsed -i \"s#<source file='/var/lib/libvirt/iso/tools-2024.iso'/>#<source file='/var/lib/libvirt/iso/tools-2024.iso' startupPolicy='optional'/>#\" {X}\ngrep -n 'startupPolicy' {X}\n\n# optional 은 파일이 없으면 그 디스크를 빼고 시작한다. 시작 실패를 막을 뿐이니, 필요 없는 ISO 는 virsh change-media 로 아예 빼 두는 편이 깔끔하다",
      SETUP,
      [chk('XML 이 망가지지 않았다', INTACT),
-      chk('ISO 가 없으면 빼고 시작한다', f'grep "tools-2024.iso" {X} | grep -q "startupPolicy=.optional."'),
+      chk('ISO 가 없으면 빼고 시작한다', f'grep "tools-2024.iso" {X} | grep -q "startupPolicy={Q}optional{Q}"'),
       chk('DB 디스크에는 넣지 않았다', f'! grep "db01.qcow2" {X} | grep -q startupPolicy')])
 
 # 5
 b.nt('VM 하나가 네트워크를 독차지할 때',
      f'`db01` 의 백업 작업이 브리지 대역을 다 써서 같은 호스트의 다른 VM 이 느려집니다. `db01` 의 NIC 에서 나가는(outbound) 트래픽을 평균 10240 KiB/s 로 제한하는 설정을 `{X}` 의 `interface` 안에 넣으세요.',
-     'interface 안에 bandwidth 요소를 두고, 그 안에 방향별 요소(inbound·outbound)를 둡니다. 평균은 average 속성이고 단위는 KiB/s 입니다. 방향은 VM 쪽에서 본 것입니다.',
+     'interface 안에 대역폭 요소를 두고, 그 안에 방향별 요소를 둡니다. 방향은 VM 쪽에서 본 것입니다.',
      f"sed -i \"s#      <model type='virtio'/>#      <model type='virtio'/>\\n      <bandwidth>\\n        <outbound average='10240'/>\\n      </bandwidth>#\" {X}\nsed -n '/<interface/,/<\\/interface>/p' {X}\n\n# outbound 는 VM 이 내보내는 쪽, inbound 는 VM 이 받는 쪽이다. 실제로는 호스트의 tc 규칙으로 걸리며, 실행 중에는 virsh domiftune 으로도 바꿀 수 있다",
      SETUP,
      [chk('XML 이 망가지지 않았다', INTACT),
       chk('interface 안에 bandwidth 가 있다', f'{FLAT} | grep -Eq "<interface[^>]*>.*<bandwidth>.*</bandwidth>.*</interface>"'),
-      chk('나가는 트래픽을 평균 10240 으로 제한한다', f'{FLAT} | grep -Eo "<bandwidth>.*</bandwidth>" | grep -Eq "<outbound[^>]*average=.10240."')])
+      chk('나가는 트래픽을 평균 10240 으로 제한한다', f'{FLAT} | grep -Eo "<bandwidth>.*</bandwidth>" | grep -Eq "<outbound[^>]*average={Q}10240{Q}"')])
 
 b.choice('on_reboot 을 destroy 로 두는 때',
          '`<on_reboot>destroy</on_reboot>` 를 일부러 두는 가장 흔한 경우는?',
@@ -123,9 +124,9 @@ b.fill('호스트 캐시를 건너뛰는 디스크',
        '`none` 은 호스트 캐시를 건너뛰고(O_DIRECT) 쓰기 완료는 게스트의 flush 에 맡깁니다. `writeback` 은 호스트 캐시를 쓰고, `unsafe` 는 flush 를 무시해 정전에 위험하며, `directsync` 는 매번 동기 쓰기라 느립니다.')
 
 b.order('실행 중인 VM 의 XML 을 바꾸는 순서',
-        '운영 중인 VM 의 디스크 driver 설정을 바꾸려 합니다. 알맞은 순서로 카드를 놓으세요.',
+        '실행 중인 VM 의 디스크 driver 설정을 바꾸려 합니다. 알맞은 순서로 카드를 놓으세요.',
         'driver 설정은 다음 시작부터 반영됩니다.',
-        ['VM 을 끄고 다시 켠다', 'virsh dumpxml 로 지금 정의를 백업한다', 'virsh edit 으로 고치고 저장할 때 검증을 통과시킨다', 'virsh dumpxml 로 바뀐 값을 확인한다'], [1, 2, 0, 3],
+        ['VM 을 끄고 다시 켠다', 'virsh dumpxml 로 지금 정의를 백업한다', 'virsh edit 으로 고치고 저장한다(저장할 때 XML 을 검증한다)', 'virsh dumpxml 로 바뀐 값을 확인한다'], [1, 2, 0, 3],
         '먼저 지금 정의를 파일로 남기고, virsh edit 으로 고칩니다(저장할 때 XML 검증). 디스크 driver 는 다음 시작부터 반영되므로 VM 을 끄고 켠 뒤 dumpxml 로 확인합니다. reboot 은 같은 QEMU 프로세스라 반영되지 않습니다.')
 
 if __name__ == '__main__':
