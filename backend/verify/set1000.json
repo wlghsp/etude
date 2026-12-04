@@ -1,0 +1,11 @@
+{
+  "setId": 1000,
+  "answers": {
+    "1": "kubectl auth whoami\nkubectl auth whoami -o jsonpath='{.status.userInfo.username}' > /tmp/whoami.txt\ncat /tmp/whoami.txt\n\n# system:serviceaccount:네임스페이스:이름 모양이면 ServiceAccount 토큰으로 들어온 것이다. 권한 문제를 볼 때는 '나는 누구인가'부터 확인한다",
+    "2": "kubectl create role pod-reader --verb=get,list,watch --resource=pods --dry-run=client -o yaml > /tmp/role.yaml\ncat /tmp/role.yaml\nkubectl create --dry-run=client -f /tmp/role.yaml\n\n# pods 는 core 그룹이라 apiGroups 가 \"\" (빈 문자열)이다. 이 파일을 클러스터 관리자에게 넘겨 적용을 요청한다",
+    "3": "kubectl create rolebinding read-pods --role=pod-reader --serviceaccount=$NS:ci-bot --dry-run=client -o yaml > /tmp/binding.yaml\ncat /tmp/binding.yaml\n\n# subjects 의 ServiceAccount 에는 namespace 를 꼭 적는다. roleRef 는 만든 뒤 바꿀 수 없어서, 다른 Role 로 바꾸려면 RoleBinding 을 지우고 새로 만든다",
+    "4": "kubectl api-resources | grep -w deployments\nsed -i 's/apiGroups: \\[\"\"\\]/apiGroups: [\"apps\"]/' /tmp/deploy-role.yaml\ncat /tmp/deploy-role.yaml\nkubectl create --dry-run=client -f /tmp/deploy-role.yaml\n\n# deployments 는 apps/v1 이라 apiGroups 가 apps 다. \"\" 그룹에는 deployments 라는 리소스가 없어서 문법은 맞아도 아무것도 허용하지 않는다",
+    "5": "kubectl create serviceaccount ci-bot\ncat <<'EOF' | kubectl apply -f -\napiVersion: v1\nkind: Pod\nmetadata:\n  name: ci\nspec:\n  serviceAccountName: ci-bot\n  automountServiceAccountToken: false\n  terminationGracePeriodSeconds: 1\n  containers:\n  - name: main\n    image: busybox:1.36\n    command: [sleep, \"3600\"]\n    resources: {requests: {cpu: 5m, memory: 8Mi}, limits: {cpu: 50m, memory: 32Mi}}\nEOF\nkubectl wait --for=condition=ready pod/ci --timeout=60s\nkubectl exec ci -- ls /var/run/secrets/kubernetes.io/serviceaccount\n\n# 마지막 줄은 'No such file or directory' 가 맞다. 토큰이 필요 없는 Pod 에 토큰을 넣지 않으면 Pod 가 뚫려도 API 를 부를 수 없다",
+    "6": "sh /tmp/deploy.sh 2>&1 | grep -i forbidden\nsh /tmp/deploy.sh 2>&1 | sed -n 's/.*cannot \\([a-z]*\\) resource \"\\([a-z]*\\)\".*/\\1 \\2/p' > /tmp/forbidden.txt\ncat /tmp/forbidden.txt\n\n# 이 동작·리소스(그리고 API 그룹·네임스페이스)가 권한을 요청할 때 Role 에 적을 내용이다. 필요한 것만 요청하는 것이 최소 권한이다"
+  }
+}

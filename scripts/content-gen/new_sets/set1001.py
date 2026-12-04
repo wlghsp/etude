@@ -26,7 +26,7 @@ INSERT INTO products SELECT seq, CONCAT('P', seq), ELT(seq % 3 + 1, 'kbd', 'mous
 """
 # 주문: 실행마다 행 수가 조금씩 다르게(무작위 n 을 셸이 넣는다). 오래된 취소 주문, 최근 취소 주문, 정상 주문이 섞인다
 ORDERS = """INSERT INTO orders (customer_id, status, amount, created_at)
-  SELECT seq % 20 + 1, ELT(seq % 4 + 1, 'paid', 'canceled', 'paid', 'shipped'), seq * 10, CURDATE() - INTERVAL (seq % 90) DAY + INTERVAL 12 HOUR FROM seq_1_to_@N@;"""
+  SELECT seq % 20 + 1, ELT(seq % 4 + 1, 'paid', 'canceled', 'paid', 'shipped'), seq * 10, CURDATE() - INTERVAL (CASE WHEN seq % 90 BETWEEN 28 AND 32 THEN 40 ELSE seq % 90 END) DAY + INTERVAL 12 HOUR FROM seq_1_to_@N@;"""
 
 def SETUP(extra_sql=''):
     n = "n=$(( $(od -An -tu2 -N2 /dev/urandom | tr -d ' ') % 60 + 120 ))"
@@ -54,7 +54,7 @@ b.nt('지우기 전에 같은 조건으로 세기',
 # 2
 b.nt('실수 방지 모드 켜 두기',
      '이 서버에서 `mariadb` 클라이언트를 열 때마다 실수 방지 모드(safe-updates)가 켜지게 하세요. 이 모드에서는 키를 쓰는 WHERE 나 LIMIT 없이 UPDATE·DELETE 를 하면 거부됩니다. 설정은 root 의 클라이언트 설정 파일 `~/.my.cnf` 에 넣습니다.',
-     '`~/.my.cnf` 에 `[mysql]` 묶음을 만들고 그 아래에 `safe-updates` 한 줄을 넣습니다. 넣은 뒤 `mariadb --print-defaults` 로 확인하세요. 경고가 보이면 그대로 읽어 보세요(파일 권한).',
+     '클라이언트 설정 파일은 `[mysql]` 같은 묶음 아래에 옵션 이름을 적습니다. 옵션 이름은 `mariadb --help | grep -i safe` 로 찾아보고, 넣은 뒤 `mariadb --print-defaults` 로 확인하세요. 경고가 보이면 그대로 읽어 보세요.',
      "printf '[mysql]\\nsafe-updates\\n' >> ~/.my.cnf\nchmod 600 ~/.my.cnf\nmariadb --print-defaults\nmariadb shop -e 'DELETE FROM import_tmp'\n\n# 남이 쓸 수 있는 설정 파일(World-writable)은 무시되므로 chmod 600 으로 막는다. 마지막 줄은 ERROR 1175 (You are using safe update mode ...) 로 거부된다. 꼭 필요할 때는 그 세션에서만 SET sql_safe_updates = 0 으로 끈다",
      SETUP(),
      [chk('클라이언트 기본 옵션에 safe-updates 가 있다', 'mariadb --print-defaults 2>/dev/null | grep -Eq -- "--(safe[-_]updates|i[-_]am[-_]a[-_]dummy)"'),
@@ -113,8 +113,8 @@ b.fill('지우기 전에 세기',
        '`COUNT(*)` 가 조건에 맞는 행 수를 셉니다. 이 숫자를 DELETE 가 알려 주는 affected rows 와 비교하면 조건을 잘못 옮기지 않았는지 확인할 수 있습니다.')
 
 b.order('운영 데이터를 고치는 순서',
-        '운영 표의 값을 고칩니다. 먼저 같은 조건으로 세어 보고, 고칠 행을 백업 표로 복사하고, UPDATE 로 고치고, 마지막에 결과를 확인합니다.',
-        '설명에 적힌 순서대로 카드를 놓으세요.',
+        '운영 표의 값을 고칩니다. 조건이 맞는지 미리 알고, 실수해도 되돌릴 길을 만든 뒤에 고치고, 고친 것을 확인하려고 합니다. 안전한 순서로 카드를 놓으세요.',
+        '되돌릴 길은 고치기 전에 있어야 합니다.',
         ['UPDATE 로 값을 고친다', '고친 결과를 SELECT 로 확인한다', 'SELECT COUNT(*) 로 같은 조건의 행 수를 센다', 'CREATE TABLE ... AS SELECT 로 백업 표를 만든다'], [2, 3, 0, 1],
         '세어 보기로 조건이 맞는지 확인하고, 백업 표로 되돌릴 길을 만든 뒤 고치고, 결과를 확인합니다. 확인에서 이상하면 백업 표로 되돌립니다.')
 
