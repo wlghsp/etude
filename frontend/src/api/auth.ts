@@ -12,6 +12,16 @@ export async function loginApi(email: string, password: string) {
   return data as { token: string; user: { id: number; name: string; email: string; role: string }}
 }
 
+// 사용 중인 사람의 토큰을 연장한다 (docs/specs/spec_session_expiry.md). 401(만료)이면 null, 그 밖의 실패는 throw.
+export async function refreshTokenApi(): Promise<string | null> {
+  const res = await fetch(`${BASE}/auth/refresh`, { method: 'POST', headers: authHeaders() })
+  if (res.status === 401) return null
+  if (!res.ok) throw new Error(`refresh ${res.status}`)
+  const t = (await res.json()).token
+  if (typeof t !== 'string') throw new Error('refresh: no token')
+  return t
+}
+
 export async function fetchMe() {
   const res = await fetch(`${BASE}/me`, { headers: authHeaders() })
   if (!res.ok) throw new Error('unauthorized')
