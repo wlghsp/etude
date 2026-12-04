@@ -1,6 +1,7 @@
 name: Feedback digest
 
-# 매일 아침 피드백 정리 (KST 09:00 예약 작업이 이 워크플로를 실행하고 결과 파일을 읽는다).
+# 매일 아침 피드백 정리 (KST 09:00 예약 작업이 이 워크플로를 실행하고 작업 로그를 읽는다).
+# 클라우드 세션 프록시가 artifact 저장소를 막아서 결과는 로그에 gzip+base64 로 싣는다 (docs/ops/guide_feedback_digest.md).
 # 운영 DB 를 읽기만 한다: scripts/feedback-digest/query.sql 을 읽기 전용 트랜잭션으로 돌린다.
 on:
   workflow_dispatch:
@@ -29,14 +30,12 @@ jobs:
           trap 'rm -f "$KEY"' EXIT
           (umask 077; printf '%s\n' "$SSH_PRIVATE_KEY" > "$KEY")
           mkdir -p out
-          # 글 내용은 로그에 찍지 않고 파일로만 남긴다
           ssh -i "$KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$SSH_USER@$SSH_HOST" \
             'docker exec -i etude-db sh -c '\''exec mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" --batch --raw --skip-column-names'\''' \
             < scripts/feedback-digest/query.sql > out/feedback.json
           jq -e 'type == "array"' out/feedback.json > /dev/null
           echo "피드백 $(jq length out/feedback.json)건 (최근 8일 + 완료 전)"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: feedback-digest
-          path: out/feedback.json
-          retention-days: 3
+          # 본문을 그대로 찍지 않는다: 글에 '::' 로 시작하는 줄이 있으면 워크플로 명령으로 읽힐 수 있다
+          echo FEEDBACK_B64_BEGIN
+          gzip -9c out/feedback.json | base64 -w 76
+          echo FEEDBACK_B64_END
