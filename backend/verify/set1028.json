@@ -1,0 +1,9 @@
+{
+  "setId": 1028,
+  "answers": {
+    "1": "for p in /proc/[0-9]*; do\n  d=$(readlink $p/cwd 2>/dev/null) || continue\n  case \"$d\" in /srv/data|/srv/data/*) echo ${p#/proc/} ;; esac\ndone | sort -n > /tmp/cwd.txt\ncat /tmp/cwd.txt\nps -o pid,args -p \"$(paste -sd, /tmp/cwd.txt)\"\n\n# 셸에서 cd 한 채로 둔 터미널이 가장 흔한 원인이다. grep /srv/data 로 고르면 /srv/data2 도 걸리니 경로 끝을 / 까지 맞춘다. fuser -vm 은 이것과 열린 파일·실행 파일을 한 번에 보여 준다",
+    "2": "for p in /proc/[0-9]*; do\n  for f in $p/fd/*; do\n    t=$(readlink $f 2>/dev/null) || continue\n    case \"$t\" in /srv/data/*) echo \"${p#/proc/} $t\" ;; esac\n  done\ndone | sort -u > /tmp/openfiles.txt\ncat /tmp/openfiles.txt\n\n# 로그를 계속 쓰는 데몬, 파일을 열어 둔 채 멈춘 백업 작업이 흔하다. lsof +D /srv/data 이 하는 일이 이것이다",
+    "3": "ps -eo pid,comm,args | grep agent\nfor p in /proc/[0-9]*; do\n  e=$(readlink $p/exe 2>/dev/null) || continue\n  case \"$e\" in /srv/data/*) echo ${p#/proc/} ;; esac\ndone | sort -n > /tmp/exe.txt\ncat /tmp/exe.txt\n\n# 디스크에 둔 에이전트·스크립트 인터프리터가 이렇게 붙잡는다. 프로그램 파일을 지워도 실행 중이면 공간도 umount 도 풀리지 않는다",
+    "4": "hold() {\n  for p in /proc/[0-9]*; do\n    for l in $p/cwd $p/exe $p/fd/*; do\n      t=$(readlink $l 2>/dev/null) || continue\n      case \"$t\" in /srv/data|/srv/data/*) echo ${p#/proc/}; break ;; esac\n    done\n  done | sort -u\n}\nhold\nkill $(hold)\nsleep 1\nhold   # 아무것도 안 나오면 umount 할 수 있다\n\n# 정리할 수 없는 프로세스라면 umount -l 로 이름만 먼저 떼고 실제 분리는 마지막 사용자가 놓을 때 일어나게 할 수 있지만, 디스크를 물리적으로 빼기 전에는 반드시 붙잡은 프로세스가 없어야 한다"
+  }
+}
