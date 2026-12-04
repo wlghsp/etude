@@ -1,0 +1,10 @@
+{
+  "setId": 1026,
+  "answers": {
+    "1": "dd if=/srv/disks/app.img bs=4M status=progress | gzip -c > /backup/app.img.gz\n(cd /srv/disks && sha256sum app.img) > /backup/app.img.sha256\nzcat /backup/app.img.gz | sha256sum\ncat /backup/app.img.sha256\n\n# 실제 디스크는 if=/dev/sdb 처럼 장치를 읽는다. 쓰는 중인 파일시스템을 뜨면 일관성이 깨지니 언마운트하거나 스냅샷에서 뜬다",
+    "2": "blkid /srv/disks/app.img; echo $?\nls -l /srv/disks/app.img\ndd if=/backup/app-head.bin of=/srv/disks/app.img bs=4096 count=1 conv=notrunc\nls -l /srv/disks/app.img\nblkid /srv/disks/app.img\ne2fsck -fn /srv/disks/app.img\n\n# conv=notrunc 를 빼면 이미지가 4KiB 로 잘려 나머지 데이터를 잃는다. 앞 1MiB 에는 파티션 테이블(MBR·GPT)과 ext 슈퍼블록이 들어 있어 큰 작업 전에 떠 두면 좋다",
+    "3": "mkdir -p /backup/parts\nsplit -b 10M /srv/disks/app.img /backup/parts/app.img.part.\nls -l /backup/parts\n(cd /srv/disks && sha256sum app.img) > /backup/parts/app.img.sha256\ncat /backup/parts/app.img.part.* > /restore/app.img\n(cd /restore && sha256sum -c /backup/parts/app.img.sha256)\n\n# 조각과 함께 체크섬 파일도 옮겨야 받는 쪽에서 sha256sum -c 로 검증할 수 있다. 조각 이름의 순서가 곧 합칠 순서다",
+    "4": "cd /backup\nfor f in *.img.gz; do\n  n=${f%.gz}\n  if ! gzip -t \"$f\" 2>/dev/null; then echo \"$f\" >> /tmp/bad.txt; continue; fi\n  h=$(zcat \"$f\" | sha256sum | cut -d' ' -f1)\n  grep -q \"^$h  $n$\" SHA256SUMS || echo \"$f\" >> /tmp/bad.txt\ndone\ncat /tmp/bad.txt\n\n# 백업은 복원해 봐야 쓸 수 있는지 안다. 적어도 압축 검사와 체크섬 비교는 정기적으로 돌린다",
+    "5": "cat /srv/disks/disk.layout\nst=$(awk -F'[=,]' '/start=/{gsub(/ /,\"\"); print $2}' /srv/disks/disk.layout)\nsz=$(awk -F'[=,]' '/size=/{gsub(/ /,\"\"); print $4}' /srv/disks/disk.layout)\ndd if=/srv/disks/disk.img of=/restore/data.img bs=512 skip=$st count=$sz\nblkid /restore/data.img\ne2fsck -fn /restore/data.img\n\n# 실제 장비에서는 losetup -P 나 kpartx 로 파티션을 장치로 보이게 할 수 있지만, 권한이 없거나 다른 곳으로 옮길 때는 dd 의 skip·count 로 잘라 낸다"
+  }
+}
