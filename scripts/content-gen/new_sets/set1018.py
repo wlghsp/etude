@@ -65,15 +65,15 @@ BEGIN{ srand(); split("web01 web02 db01 batch01 cache01 mon01", n, " "); k=int(r
     if(r==1 || r==2) ans=ans n[i] "\n" }
   printf "%s", ans > "/var/tmp/.lab_answer" }' '''
 
-b = SetBuilder(1018, 'libvirt 마이그레이션 손연습: 끝나지 않는 라이브 마이그레이션 읽기, Unsafe migration 고치기, 스토리지까지 옮길 VM 찾기',
+b = SetBuilder(1018, 'libvirt 마이그레이션 손연습: 라이브 마이그레이션이 끝날지 읽기, Unsafe migration 고치기, 스토리지까지 옮길 VM 찾기',
                '앞 퀴즈에서 본 라이브 마이그레이션을 실제 출력과 설정으로 다뤄 봅니다. 이 실습 환경에는 libvirt 가 없어서, virsh 출력·오류 기록·도메인 XML 을 읽고 고칩니다.',
                'linux', '가상화', 48, 0, '🚚',
                [{"title": "libvirt 마이그레이션", "url": "https://libvirt.org/migration.html"}, {"title": "virsh(1)", "url": "https://libvirt.org/manpages/virsh.html"}], 1018)
 b.use_case = '호스트 점검 전에 VM 을 옮기다 마이그레이션이 끝나지 않거나 바로 거부될 때, 공유 스토리지에 없는 디스크 때문에 옮기기 실패할 VM 을 미리 찾을 때 써요.'
 
 # 1
-b.nt('끝나지 않는 라이브 마이그레이션',
-     f'DB VM 의 라이브 마이그레이션이 30분째 끝나지 않습니다. 진행 중에 받은 `virsh domjobinfo` 출력이 `{V}/domjobinfo.txt` 에 있습니다. `/tmp/converge.txt` 첫 줄에 게스트가 메모리를 더럽히는 속도를 MiB/s 정수로, 둘째 줄에 지금 대역폭으로 결국 끝날 수 있으면 `yes`, 아니면 `no` 를 쓰세요.',
+b.nt('진행 중인 라이브 마이그레이션 읽기',
+     f'DB VM 의 라이브 마이그레이션이 생각보다 오래 걸리고 있습니다. 진행 중에 받은 `virsh domjobinfo` 출력이 `{V}/domjobinfo.txt` 에 있습니다. `/tmp/converge.txt` 첫 줄에 게스트가 메모리를 더럽히는 속도를 MiB/s 정수로, 둘째 줄에 지금 대역폭으로 결국 끝날 수 있으면 `yes`, 아니면 `no` 를 쓰세요.',
      '더럽혀지는 속도는 Dirty rate(초당 페이지 수)에 Page size 를 곱한 값입니다. 1 MiB 는 1048576 바이트입니다. 보내는 속도(Memory bandwidth)보다 더럽혀지는 속도가 빠르면 남은 양이 줄지 않습니다.',
      f"cat {V}/domjobinfo.txt\nawk '/^Dirty rate/ {{d=$3}} /^Page size/ {{p=$3}} /^Memory bandwidth/ {{bw=$3}} END {{m=d*p/1048576; print m; print (m < bw)? \"yes\" : \"no\"}}' {V}/domjobinfo.txt > /tmp/converge.txt\ncat /tmp/converge.txt\n\n# 끝나지 않으면 --auto-converge(vCPU 를 늦춰 더럽히는 속도를 낮춤)나 --postcopy 를 쓰거나, virsh migrate-setspeed 로 대역폭을 늘리거나,\n# virsh migrate-setmaxdowntime 으로 허용 정지 시간을 늘린다. 쓰기가 많은 배치 작업이 끝난 뒤에 옮기는 것도 방법이다",
      JOB,
