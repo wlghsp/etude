@@ -1,0 +1,9 @@
+{
+  "setId": 1029,
+  "answers": {
+    "1": "grep -w sda /srv/io/diskstats.0 /srv/io/diskstats.1\nawk 'NR==FNR {r[$3]=$4; w[$3]=$8; next} $3==\"sda\" {print int(($4-r[$3])/10); print int(($8-w[$3])/10)}' /srv/io/diskstats.0 /srv/io/diskstats.1 > /tmp/sda_iops.txt\ncat /tmp/sda_iops.txt\n\n# r/s + w/s 가 그 디스크의 IOPS 다. HDD 는 수백 IOPS 가 한계라 이 정도면 꽉 찬 편이다",
+    "2": "awk 'NR==FNR {s[$3]=$10; next} $3==\"sda\" {print int(($10-s[$3])*512/1024/10)}' /srv/io/diskstats.0 /srv/io/diskstats.1 > /tmp/sda_wkb.txt\ncat /tmp/sda_wkb.txt\n\n# 섹터 수 / 2 = KB. 처리량(kB/s)과 IOPS 를 함께 보면 요청 하나의 평균 크기(wareq-sz)도 나온다",
+    "3": "awk 'NR==FNR {r[$3]=$4; rm[$3]=$7; w[$3]=$8; wm[$3]=$11; next} $3==\"sda\" {print int(($7-rm[$3])/($4-r[$3])); print int(($11-wm[$3])/($8-w[$3]))}' /srv/io/diskstats.0 /srv/io/diskstats.1 > /tmp/sda_await.txt\ncat /tmp/sda_await.txt\n\n# await 는 디스크가 처리한 시간 + 큐에서 기다린 시간이다. HDD 에서 수십 ms 면 이미 줄이 길게 서 있다는 뜻이다",
+    "4": "awk 'NR==FNR {t[$3]=$13; q[$3]=$14; next} {print $3, int(($13-t[$3])/10000*100), int(($14-q[$3])/10000)}' /srv/io/diskstats.0 /srv/io/diskstats.1 > /tmp/util.txt\ncat /tmp/util.txt\n\n# nvme0n1 도 %util 이 100 에 가깝지만 await·aqu-sz 를 보면 여유가 있다. 요청을 동시에 여러 개 처리하는 NVMe·RAID 에서는 %util 100 이 포화를 뜻하지 않는다. sda 는 %util 도 높고 큐도 길어 진짜 병목이다"
+  }
+}
