@@ -2,7 +2,7 @@
   "setId": 1003,
   "answers": {
     "1": "find /srv/find/q1 -size -1M\nls -l /srv/find/q1\nfind /srv/find/q1 -type f -size -1048576c -printf '%f\\n' | sort > /tmp/small.txt\ncat /tmp/small.txt\n\n# -size -1M 은 '올림해서 0M' 인 파일, 곧 빈 파일만 고른다. 작은 단위(c, k)로 써야 생각한 대로 나온다",
-    "2": "cd /srv/find/q2\nfind . -type f \\( -name '*.tmp' -o -name '*.bak' \\) -mtime +7 -print\nfind . -type f \\( -name '*.tmp' -o -name '*.bak' \\) -mtime +7 -delete\nfind . -type f | sort\n\n# 괄호가 없으면 -name '*.tmp' 만 맞아도 (뒤 조건 없이) 고르게 되어 새 .tmp 까지 지운다. -delete 는 늘 -print 로 확인한 뒤 끝에 붙인다",
+    "2": "cd /srv/find/q2\nfind . -type f \\( -name '*.tmp' -o -name '*.bak' \\) -mtime +7 -print\nfind . -type f \\( -name '*.tmp' -o -name '*.bak' \\) -mtime +7 -delete\nfind . -type f | sort\n\n# 괄호가 없으면 A -o (B 그리고 C 그리고 -delete) 로 묶여 -mtime 과 -delete 가 .bak 에만 걸린다. .tmp 는 하나도 안 지워진다. -delete 는 늘 같은 조건의 -print 로 확인한 뒤 끝에 붙인다",
     "3": "/srv/find/q3/report.sh; cat /srv/find/q3/notify.log\nsed -i 's/{} \\\\;/{} +/' /srv/find/q3/report.sh\ncat /srv/find/q3/report.sh\n: > /srv/find/q3/notify.log; /srv/find/q3/report.sh; cat /srv/find/q3/notify.log\n\n# + 는 xargs 처럼 인자를 모아 넘겨 프로세스를 적게 띄운다. 인자가 아주 많으면 몇 번으로 나눠 부른다",
     "4": "ls -l --time-style=+%H:%M /srv/find/q4/DEPLOYED\nfind /srv/find/q4/app -type f -newer /srv/find/q4/DEPLOYED | sort > /tmp/changed.txt\ncat /tmp/changed.txt\n\n# 배포 스크립트 끝에 touch 로 표시 파일을 남겨 두면, 나중에 '배포 뒤 누가 손댔나' 를 이렇게 바로 찾을 수 있다",
     "5": "/srv/find/q5/top.sh\ncut -d' ' -f1 /srv/find/q5/access.log | sort | uniq -c | sort -rn\nsed -i 's/| uniq -c/| sort | uniq -c/' /srv/find/q5/top.sh\n/srv/find/q5/top.sh\n\n# uniq 는 정렬된 입력을 가정한다. sort | uniq -c | sort -rn 순서를 한 묶음으로 외워 두면 좋다",

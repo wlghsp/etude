@@ -7,7 +7,7 @@ ALTER TABLE quest_set ADD COLUMN IF NOT EXISTS use_case VARCHAR(255) NULL;
 UPDATE quest_set SET use_case = '오래된 파일을 지우다 엉뚱한 파일까지 지우거나, 집계 결과가 이상하거나, 윈도우에서 올린 스크립트가 안 돌 때 원인을 찾는 데 써요.' WHERE id = 1003;
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
-SELECT 1003, 1, '1MiB 보다 작은 파일 고르기', '`/srv/find/q1` 에서 크기가 1MiB(1048576바이트)보다 작은 파일의 이름을 한 줄에 하나씩, 경로 없이 이름만 `/tmp/small.txt` 에 쓰세요. `find /srv/find/q1 -size -1M` 을 먼저 해 보고 결과가 왜 이상한지도 보세요.', '-size 는 크기를 단위(M)로 올림한 뒤 비교합니다. 100K 파일도 1M 로 올림되니 "1M 보다 작다"에 들지 않습니다. 단위를 바이트(c)나 k 로 바꿔 보세요. 이름만 쓰려면 `-printf ''%f\\n''` 를 씁니다.', 'find /srv/find/q1 -size -1M
+SELECT 1003, 1, '1MiB 보다 작은 파일 고르기', '`/srv/find/q1` 에서 크기가 1MiB(1048576바이트)보다 작은 파일의 이름을 한 줄에 하나씩, 경로 없이 이름만 `/tmp/small.txt` 에 쓰세요. `find /srv/find/q1 -size -1M` 을 먼저 해 보고 결과가 왜 이상한지도 보세요.', '-size 는 크기를 단위(M)로 올림한 뒤 비교합니다. 100K 파일도 1M 로 올림되니 "1M 보다 작다"에 들지 않습니다. 더 작은 단위로 써 보세요. 이름만 뽑는 방법은 `-printf` 에 있습니다.', 'find /srv/find/q1 -size -1M
 ls -l /srv/find/q1
 find /srv/find/q1 -type f -size -1048576c -printf ''%f\\n'' | sort > /tmp/small.txt
 cat /tmp/small.txt
@@ -21,11 +21,11 @@ find . -type f \\( -name ''*.tmp'' -o -name ''*.bak'' \\) -mtime +7 -print
 find . -type f \\( -name ''*.tmp'' -o -name ''*.bak'' \\) -mtime +7 -delete
 find . -type f | sort
 
-# 괄호가 없으면 -name ''*.tmp'' 만 맞아도 (뒤 조건 없이) 고르게 되어 새 .tmp 까지 지운다. -delete 는 늘 -print 로 확인한 뒤 끝에 붙인다', '["sh", "-c", "rm -rf /srv/find/q2 /tmp/small.txt /tmp/changed.txt; mkdir -p /srv/find/q2; cd /srv/find/q2 && for f in old.tmp old.bak cache/old2.tmp keep.conf old.log; do mkdir -p $(dirname $f); : > $f; touch -d ''10 days ago'' $f; done && : > new.tmp && : > cache/new.bak && touch -d ''1 day ago'' new.tmp cache/new.bak"]', '["sh", "-c", "( [ ! -e /srv/find/q2/old.tmp ] && [ ! -e /srv/find/q2/old.bak ] && [ ! -e /srv/find/q2/cache/old2.tmp ] ) && ( [ \\"$(cd /srv/find/q2 && find . -type f | sed \\"s#^\\\\./##\\" | sort | tr \\"\\\\n\\" \\" \\")\\" = \\"cache/new.bak keep.conf new.tmp old.log \\" ] )"]', 'terminal', NULL, NULL, NULL, NULL, NULL, '[{"label": "오래된 .tmp·.bak 이 지워졌다", "cmd": ["sh", "-c", "[ ! -e /srv/find/q2/old.tmp ] && [ ! -e /srv/find/q2/old.bak ] && [ ! -e /srv/find/q2/cache/old2.tmp ]"]}, {"label": "남겨야 할 파일은 그대로다", "cmd": ["sh", "-c", "[ \\"$(cd /srv/find/q2 && find . -type f | sed \\"s#^\\\\./##\\" | sort | tr \\"\\\\n\\" \\" \\")\\" = \\"cache/new.bak keep.conf new.tmp old.log \\" ]"]}]', '[{"title": "find(1)", "url": "https://man7.org/linux/man-pages/man1/find.1.html"}, {"title": "uniq(1)", "url": "https://man7.org/linux/man-pages/man1/uniq.1.html"}]'
+# 괄호가 없으면 A -o (B 그리고 C 그리고 -delete) 로 묶여 -mtime 과 -delete 가 .bak 에만 걸린다. .tmp 는 하나도 안 지워진다. -delete 는 늘 같은 조건의 -print 로 확인한 뒤 끝에 붙인다', '["sh", "-c", "rm -rf /srv/find/q2 /tmp/small.txt /tmp/changed.txt; mkdir -p /srv/find/q2; cd /srv/find/q2 && for f in old.tmp old.bak cache/old2.tmp keep.conf old.log; do mkdir -p $(dirname $f); : > $f; touch -d ''10 days ago'' $f; done && : > new.tmp && : > cache/new.bak && touch -d ''1 day ago'' new.tmp cache/new.bak"]', '["sh", "-c", "( [ ! -e /srv/find/q2/old.tmp ] && [ ! -e /srv/find/q2/old.bak ] && [ ! -e /srv/find/q2/cache/old2.tmp ] ) && ( [ \\"$(cd /srv/find/q2 && find . -type f | sed \\"s#^\\\\./##\\" | sort | tr \\"\\\\n\\" \\" \\")\\" = \\"cache/new.bak keep.conf new.tmp old.log \\" ] )"]', 'terminal', NULL, NULL, NULL, NULL, NULL, '[{"label": "오래된 .tmp·.bak 이 지워졌다", "cmd": ["sh", "-c", "[ ! -e /srv/find/q2/old.tmp ] && [ ! -e /srv/find/q2/old.bak ] && [ ! -e /srv/find/q2/cache/old2.tmp ]"]}, {"label": "남겨야 할 파일은 그대로다", "cmd": ["sh", "-c", "[ \\"$(cd /srv/find/q2 && find . -type f | sed \\"s#^\\\\./##\\" | sort | tr \\"\\\\n\\" \\" \\")\\" = \\"cache/new.bak keep.conf new.tmp old.log \\" ]"]}]', '[{"title": "find(1)", "url": "https://man7.org/linux/man-pages/man1/find.1.html"}, {"title": "uniq(1)", "url": "https://man7.org/linux/man-pages/man1/uniq.1.html"}]'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 1003 AND order_index = 2);
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
-SELECT 1003, 3, '알림을 한 번에 보내기', '`/srv/find/q3/report.sh` 는 보고서 파일(`.csv`)을 찾아 알림 프로그램 `/srv/find/q3/notify` 에 넘깁니다. 지금은 파일마다 알림이 한 번씩 가서 담당자가 알림을 네 번 받습니다. `report.sh` 를 고쳐 `notify` 가 한 번만, 모든 `.csv` 파일을 인자로 받아 불리게 하세요. 결과는 `/srv/find/q3/notify.log` 에 쌓입니다.', '-exec 끝을 `\\;` 로 닫으면 파일마다 한 번, `+` 로 닫으면 여러 파일을 모아 한 번에 실행합니다.', '/srv/find/q3/report.sh; cat /srv/find/q3/notify.log
+SELECT 1003, 3, '알림을 한 번에 보내기', '`/srv/find/q3/report.sh` 는 보고서 파일(`.csv`)을 찾아 알림 프로그램 `/srv/find/q3/notify` 에 넘깁니다. 지금은 파일마다 알림이 한 번씩 가서 담당자가 알림을 네 번 받습니다. `report.sh` 를 고쳐 `notify` 가 한 번만, 모든 `.csv` 파일을 인자로 받아 불리게 하세요. 결과는 `/srv/find/q3/notify.log` 에 쌓입니다.', '-exec 를 닫는 방식은 두 가지이고, 명령을 몇 번 실행하는지가 다릅니다.', '/srv/find/q3/report.sh; cat /srv/find/q3/notify.log
 sed -i ''s/{} \\\\;/{} +/'' /srv/find/q3/report.sh
 cat /srv/find/q3/report.sh
 : > /srv/find/q3/notify.log; /srv/find/q3/report.sh; cat /srv/find/q3/notify.log
@@ -34,7 +34,7 @@ cat /srv/find/q3/report.sh
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 1003 AND order_index = 3);
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
-SELECT 1003, 4, '배포 뒤에 바뀐 파일 찾기', '배포할 때 `/srv/find/q4/DEPLOYED` 파일을 만들어 두었습니다. 그 뒤로 누군가 `/srv/find/q4/app` 아래 파일을 손으로 고쳤습니다. 배포 뒤에 바뀐 파일의 전체 경로를 한 줄에 하나씩 `/tmp/changed.txt` 에 쓰세요.', '`find -newer 파일` 은 그 파일보다 수정 시각이 나중인 것을 고릅니다. 날짜를 직접 계산할 필요가 없습니다.', 'ls -l --time-style=+%H:%M /srv/find/q4/DEPLOYED
+SELECT 1003, 4, '배포 뒤에 바뀐 파일 찾기', '배포할 때 `/srv/find/q4/DEPLOYED` 파일을 만들어 두었습니다. 그 뒤로 누군가 `/srv/find/q4/app` 아래 파일을 손으로 고쳤습니다. 배포 뒤에 바뀐 파일의 전체 경로를 한 줄에 하나씩 `/tmp/changed.txt` 에 쓰세요.', '`find -newer 파일` 은 그 파일보다 수정 시각이 나중인 것을 고릅니다. 날짜를 직접 계산할 필요가 없습니다. 폴더도 수정 시각이 있으니 파일만 고르세요.', 'ls -l --time-style=+%H:%M /srv/find/q4/DEPLOYED
 find /srv/find/q4/app -type f -newer /srv/find/q4/DEPLOYED | sort > /tmp/changed.txt
 cat /tmp/changed.txt
 
@@ -51,7 +51,7 @@ sed -i ''s/| uniq -c/| sort | uniq -c/'' /srv/find/q5/top.sh
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 1003 AND order_index = 5);
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
-SELECT 1003, 6, '윈도우 줄 끝 때문에 안 도는 스크립트', '윈도우에서 고쳐 올린 `/srv/find/q6/deploy.sh` 를 실행하면 `bad interpreter` 오류가 납니다. 줄 끝의 CR 문자를 지워 `/srv/find/q6/deploy.sh` 로 실행했을 때 `deploy etude OK` 가 나오게 하세요.', '`cat -A` 로 보면 줄 끝에 `^M$` 가 보입니다. `tr -d ''\\r''` 로 CR 을 지운 새 파일을 만들어 바꿔 넣으세요. 실행 권한도 확인하세요.', '/srv/find/q6/deploy.sh
+SELECT 1003, 6, '윈도우 줄 끝 때문에 안 도는 스크립트', '윈도우에서 고쳐 올린 `/srv/find/q6/deploy.sh` 를 실행하면 `bad interpreter` 오류가 납니다. 줄 끝의 CR 문자를 지워 `/srv/find/q6/deploy.sh` 로 실행했을 때 `deploy etude OK` 가 나오게 하세요.', '`cat -A` 로 줄 끝을 보세요. 특정 문자 하나만 지우는 도구로 고친 새 파일을 만들어 바꿔 넣고, 실행 권한도 확인하세요.', '/srv/find/q6/deploy.sh
 cat -A /srv/find/q6/deploy.sh
 tr -d ''\\r'' < /srv/find/q6/deploy.sh > /tmp/deploy.sh.new
 mv /tmp/deploy.sh.new /srv/find/q6/deploy.sh
