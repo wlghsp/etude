@@ -1,0 +1,10 @@
+{
+  "setId": 1010,
+  "answers": {
+    "1": "cat /srv/net/net-list.txt\nawk '$4==\"no\" {print $1}' /srv/net/net-list.txt > /tmp/transient.txt\ncat /tmp/transient.txt\n\n# 일시 네트워크는 virsh net-dumpxml 로 XML 을 받아 net-define 으로 영구 정의로 바꾼다. 영구가 아니면 autostart 도 켤 수 없다",
+    "2": "cat /srv/net/net-list.txt\nawk '$3==\"no\" && $4==\"yes\" {print $1}' /srv/net/net-list.txt > /tmp/noautostart.txt\ncat /tmp/noautostart.txt\n\n# virsh net-autostart <이름> 으로 켠다. 그 네트워크에 붙은 VM 은 네트워크가 없으면 시작하지 못한다",
+    "3": "grep -nE '<ip |<range' /srv/net/lab-net.xml\nsed -i \"s#<range start='192.168.10.100' end='192.168.10.200'/>#<range start='192.168.100.100' end='192.168.100.200'/>#\" /srv/net/lab-net.xml\ngrep -n '<range' /srv/net/lab-net.xml\n\n# 실제로는 virsh net-edit lab-net 으로 고치고 net-destroy·net-start 로 다시 띄운다(또는 net-update 로 실행 중에 바꾼다)",
+    "4": "grep -n forward /srv/net/test-isolated.xml\nsed -i '/<forward /d' /srv/net/test-isolated.xml\ncat /srv/net/test-isolated.xml\n\n# forward 가 없으면 VM 끼리와 호스트(virbr20 주소)까지만 통한다. route·open 은 NAT 없이 밖으로 보내는 방식이라 격리가 아니다",
+    "5": "sed -i \"s#      <range start='192.168.122.100' end='192.168.122.254'/>#&\\n      <host mac='52:54:00:3a:1c:07' name='db01' ip='192.168.122.50'/>#\" /srv/net/default.xml\nsed -n '/<dhcp>/,/<\\/dhcp>/p' /srv/net/default.xml\n\n# 실행 중인 네트워크에는 virsh net-update default add ip-dhcp-host \"<host mac='...' ip='...'/>\" --live --config 로 바로 넣을 수 있다"
+  }
+}
