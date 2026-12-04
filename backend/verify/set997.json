@@ -3,7 +3,7 @@
   "answers": {
     "1": "cat /tmp/dhcp/dhclient.eth0.leases\nawk '/fixed-address/ {ip=$2} /option routers/ {gw=$3} END {print ip; print gw}' /tmp/dhcp/dhclient.eth0.leases | tr -d ';' > /tmp/lease.txt\ncat /tmp/lease.txt\n\n# dhclient 는 새 임대를 파일 끝에 덧붙인다. 그래서 마지막 블록이 지금 쓰는 임대이고, 위쪽은 지난 기록이다",
     "2": "cat /tmp/dhcp/dnsmasq.leases\nsort -n /tmp/dhcp/dnsmasq.leases | head -1 | awk '{print $4}' > /tmp/first.txt\ncat /tmp/first.txt\n\n# 사람이 읽는 시각으로 보려면 date -d @1796000000 처럼 바꾼다. 클라이언트는 보통 임대 시간의 절반(T1)이 지나면 갱신을 시작한다",
-    "3": "awk '$4==\"printer-3f\" {print $3}' /tmp/dhcp/dnsmasq.leases > /tmp/printer.txt\ncat /tmp/printer.txt\n\n# grep printer-3f 로 줄을 찾아 눈으로 읽어도 된다. 이름이 비슷한 장비가 있을 수 있어 칸을 정확히 비교하는 편이 안전하다",
+    "3": "awk '$4==\"printer-3f\" {print $3}' /tmp/dhcp/dnsmasq.leases > /tmp/printer.txt\ncat /tmp/printer.txt\n\n# grep printer-3f 로 줄을 찾아 눈으로 읽어도 된다. 현장 표에는 printer-3f-old 처럼 이름이 비슷한 장비가 흔해서 칸을 정확히 비교하는 편이 안전하다",
     "4": "cat /tmp/dhcp/dnsmasq.log\ngrep 'no address available' /tmp/dhcp/dnsmasq.log | awk '{print $7}' | sort -u > /tmp/noaddr.txt\ncat /tmp/noaddr.txt\n\n# no address available 은 주소 범위(dhcp-range)가 다 찼다는 뜻이다. 오래된 임대를 정리하거나 범위를 넓히거나 임대 시간을 줄인다",
     "5": "grep DHCPDECLINE /tmp/dhcp/dhcpd.log\ngrep DHCPDECLINE /tmp/dhcp/dhcpd.log | awk '{print $8}' > /tmp/conflict.txt\ncat /tmp/conflict.txt\n\n# 서버는 거절된 주소를 abandoned 로 표시해 한동안 다시 주지 않는다. 근본 해결은 그 주소를 고정 IP 로 쓰는 장비를 찾아 DHCP 범위 밖으로 옮기는 것이다",
     "6": "grep DHCPOFFER /tmp/dhcp/dhclient.log\ngrep DHCPOFFER /tmp/dhcp/dhclient.log | awk '{print $NF}' | sort -u | grep -vx '10.10.0.1' > /tmp/rogue.txt\ncat /tmp/rogue.txt\n\n# 누군가 연결한 공유기 같은 허가 없는 DHCP 서버다. 클라이언트는 먼저 온 OFFER 를 받으므로 가끔 잘못된 주소를 받는다. 스위치의 DHCP snooping 으로 막는다"

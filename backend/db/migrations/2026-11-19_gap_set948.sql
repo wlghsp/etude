@@ -16,7 +16,7 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 948 AND ord
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
 SELECT 948, 2, '지운 Pod 가 새 이름으로 돌아온다', 'Deployment `web` 은 Pod 3개를 원합니다. `web` 의 Pod 하나를 지운 뒤, 그 자리를 채우려고 새로 생긴 Pod 의 이름을 `/tmp/newpod.txt` 에 적으세요. 끝나면 다시 3개가 모두 준비돼 있어야 합니다.', '`kubectl delete pod 이름` 으로 하나를 지우고 `kubectl get pods -l app=web` 을 다시 보세요. AGE 가 가장 짧은 Pod 가 새로 생긴 Pod 입니다. `--sort-by=.metadata.creationTimestamp` 로 만든 시각 순으로 줄 세울 수 있습니다.', 'kubectl get pods -l app=web
-kubectl delete pod $(kubectl get pods -l app=web -o name | head -1)
+kubectl delete $(kubectl get pods -l app=web -o name | head -1)
 kubectl get pods -l app=web --sort-by=.metadata.creationTimestamp -o name | tail -1 | cut -d/ -f2 > /tmp/newpod.txt
 cat /tmp/newpod.txt
 

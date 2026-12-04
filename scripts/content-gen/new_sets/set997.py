@@ -22,7 +22,7 @@ function mac(){return "52:54:00:" hx() ":" hx() ":" hx()}'''
 # 1: dhclient 임대 파일. 블록 셋이 시간 순으로 쌓였고 맨 아래가 지금 쓰는 임대다
 LEASES = PREP + "; awk '" + AWKLIB + r'''
 BEGIN{srand(); n=3; for(i=1;i<=n;i++){ net=int(rand()*200)+10; ip="10." net ".0." int(rand()*200)+20; gw="10." net ".0.1";
-  d=10+i; printf "lease {\n  interface \"eth0\";\n  fixed-address %s;\n  option subnet-mask 255.255.255.0;\n  option routers %s;\n  option dhcp-lease-time 3600;\n  option domain-name-servers %s;\n  renew %d 2026/12/%02d 01:30:00;\n  rebind %d 2026/12/%02d 02:22:30;\n  expire %d 2026/12/%02d 02:30:00;\n}\n", ip, gw, gw, (d-6)%7, d, (d-6)%7, d, (d-6)%7, d > "/tmp/dhcp/dhclient.eth0.leases";
+  d=10+i; printf "lease {\n  interface \"eth0\";\n  fixed-address %s;\n  option subnet-mask 255.255.255.0;\n  option routers %s;\n  option dhcp-lease-time 3600;\n  option domain-name-servers %s;\n  renew %d 2026/12/%02d 02:00:00;\n  rebind %d 2026/12/%02d 02:22:30;\n  expire %d 2026/12/%02d 02:30:00;\n}\n", ip, gw, gw, (d-6)%7, d, (d-6)%7, d, (d-6)%7, d > "/tmp/dhcp/dhclient.eth0.leases";
   if(i==n) printf "%s\n%s\n", ip, gw > "/var/tmp/.dhcp_answer" } }' '''
 
 # 2·3: dnsmasq 임대 표 (만료 epoch, MAC, IP, 호스트 이름, 클라이언트 ID)
@@ -92,7 +92,7 @@ b.nt('가장 먼저 끝나는 임대',
 b.nt('호스트 이름으로 받은 주소 찾기',
      '같은 임대 표(`/tmp/dhcp/dnsmasq.leases`)에서 프린터 `printer-3f` 가 받은 IP 주소를 `/tmp/printer.txt` 에 적으세요. 인쇄가 안 된다는 연락을 받고 프린터 주소부터 확인하는 상황입니다.',
      '호스트 이름이 네 번째 칸에 있습니다. `awk` 로 네 번째 칸이 `printer-3f` 인 줄의 세 번째 칸을 출력하세요.',
-     "awk '$4==\"printer-3f\" {print $3}' /tmp/dhcp/dnsmasq.leases > /tmp/printer.txt\ncat /tmp/printer.txt\n\n# grep printer-3f 로 줄을 찾아 눈으로 읽어도 된다. 이름이 비슷한 장비가 있을 수 있어 칸을 정확히 비교하는 편이 안전하다",
+     "awk '$4==\"printer-3f\" {print $3}' /tmp/dhcp/dnsmasq.leases > /tmp/printer.txt\ncat /tmp/printer.txt\n\n# grep printer-3f 로 줄을 찾아 눈으로 읽어도 된다. 현장 표에는 printer-3f-old 처럼 이름이 비슷한 장비가 흔해서 칸을 정확히 비교하는 편이 안전하다",
      TABLE,
      [chk('주소를 저장했다', '[ -s /tmp/printer.txt ]'),
       chk('printer-3f 의 주소와 같다', '[ "$(tr -d "[:space:]" < /tmp/printer.txt)" = "$(tr -d "[:space:]" < /var/tmp/.dhcp_printer)" ]')])

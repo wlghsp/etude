@@ -1,0 +1,11 @@
+{
+  "setId": 998,
+  "answers": {
+    "1": "ip addr add 10.80.0.2/24 dev app0 label app0:api\nip addr show label app0:api\n\n# 라벨은 옛 ifconfig 의 eth0:1 같은 별칭 장치를 흉내 낸 것이다. 실제 장치는 app0 하나이고 주소에 이름표만 붙는다",
+    "2": "ip addr change 10.80.0.10/24 dev app0 preferred_lft 0\nip addr show dev app0\n\n# preferred_lft 가 0 이 되면 주소에 deprecated 표시가 붙는다. valid_lft 가 남아 있는 동안 주소는 그대로 살아 있어 기존 연결은 유지된다",
+    "3": "ip addr add 10.80.0.50/24 dev app0 valid_lft 300 preferred_lft 300\nip addr show dev app0\n\n# valid_lft 가 0 이 되면 커널이 주소를 지운다. 기본값은 forever 다",
+    "4": "ip -o -4 addr show scope host\nip -o -4 addr show scope host | awk '$2 ~ /^s[123]$/ {split($4,a,\"/\"); print a[1]}' > /tmp/hostscope.txt\ncat /tmp/hostscope.txt\n\n# 127.0.0.1 처럼 루프백 주소가 대표적인 scope host 다. global 은 어디로든 쓰이고, link 는 같은 링크 안에서만 쓰인다",
+    "5": "ip route\nip route show proto static\nip route flush proto static\nip route\n\n# proto 는 경로를 누가 넣었는지 적는 꼬리표다(kernel 은 주소를 붙일 때 자동, boot 는 ip route 기본값, static 은 사람이 표시). 정리할 때 다른 경로를 건드리지 않게 이 꼬리표로 고른다",
+    "6": "ip route add unreachable 10.99.0.0/16\nip route get 10.99.1.1\n\n# ip route get 이 'No route to host' 로 답한다. unreachable 은 보내는 프로그램에 바로 이 오류(EHOSTUNREACH)를 돌려준다. blackhole 은 조용히 버려서 상대가 응답할 때까지 기다리게 되고, prohibit 은 '관리상 금지' 오류를 준다"
+  }
+}

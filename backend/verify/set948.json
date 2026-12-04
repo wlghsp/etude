@@ -2,7 +2,7 @@
   "setId": 948,
   "answers": {
     "1": "kubectl get nodes\nkubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.kubeletVersion}' > /tmp/kubelet.txt\ncat /tmp/kubelet.txt\n\n# 노드는 클러스터 전체 리소스라 네임스페이스 없이 읽는다. 학습 계정은 노드를 읽을 수만 있다",
-    "2": "kubectl get pods -l app=web\nkubectl delete pod $(kubectl get pods -l app=web -o name | head -1)\nkubectl get pods -l app=web --sort-by=.metadata.creationTimestamp -o name | tail -1 | cut -d/ -f2 > /tmp/newpod.txt\ncat /tmp/newpod.txt\n\n# Pod 를 지우면 ReplicaSet 컨트롤러가 '원하는 3개 > 실제 2개' 를 알아채고 이름이 다른 새 Pod 를 만든다",
+    "2": "kubectl get pods -l app=web\nkubectl delete $(kubectl get pods -l app=web -o name | head -1)\nkubectl get pods -l app=web --sort-by=.metadata.creationTimestamp -o name | tail -1 | cut -d/ -f2 > /tmp/newpod.txt\ncat /tmp/newpod.txt\n\n# Pod 를 지우면 ReplicaSet 컨트롤러가 '원하는 3개 > 실제 2개' 를 알아채고 이름이 다른 새 Pod 를 만든다",
     "3": "kubectl get pods -o custom-columns=NAME:.metadata.name,OWNER:.metadata.ownerReferences[0].kind\nkubectl get pods -o custom-columns=NAME:.metadata.name,OWNER:.metadata.ownerReferences[0].kind --no-headers | awk '$2==\"<none>\" {print $1}' > /tmp/orphan.txt\ncat /tmp/orphan.txt\n\n# Deployment 가 만든 Pod 는 주인이 ReplicaSet 이고, 따로 만든 Pod 는 주인이 없다(<none>)",
     "4": "sed -i 's/color: blue/color: green/' /tmp/settings.yaml\nkubectl apply -f /tmp/settings.yaml\nkubectl get cm settings -o yaml\n\n# apply 는 마지막으로 적용한 파일 내용을 last-applied-configuration 어노테이션에 남겨, 다음 apply 때 무엇이 바뀌었는지 비교한다",
     "5": "kubectl diff -f /tmp/shop.yaml\nkubectl apply -f /tmp/shop.yaml\nkubectl get deploy shop\n\n# diff 에 replicas 5 → 파일 값이 보인다. 선언형에서는 파일(저장소)이 기준이고, 손으로 한 변경은 다음 apply 때 덮인다",
