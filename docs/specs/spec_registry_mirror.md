@@ -25,7 +25,7 @@ k3d 노드(containerd) ─(registries.yaml)─┼─► etude-mirror ──(처�
 | 구성요소 | 위치 | 하는 일 |
 |---|---|---|
 | 미러 서비스 | `deploy/docker-compose.prod.yml` `mirror` | 풀스루 캐시. `127.0.0.1:5000` 과 docker0 게이트웨이(`MIRROR_BIND_IP`, 기본 `172.17.0.1`)에만 열고 외부에는 열지 않는다. k3d 네트워크에도 붙는다 |
-| dind 연결 | `dindMirrorCmd()` (`sandbox-runtime.ts`), 환경변수 `DOCKER_REGISTRY_MIRROR` | dind 컨테이너 `Cmd` 에 `--registry-mirror`·`--insecure-registry` 를 준다. 변수가 없으면 지금처럼 Hub 를 직접 쓴다. 앱(`terminal.ts`)과 검증 러너(`docker-sandbox.ts`)가 같은 함수를 쓴다 |
+| dind 연결 | `dindMirrorCmd()` (`sandbox-runtime.ts`), 환경변수 `DOCKER_REGISTRY_MIRROR` | dind 컨테이너 `Cmd` 에 `--registry-mirror`·`--insecure-registry` 를 준다. http 미러면 `--insecure-registry=127.0.0.0/8`·`::1/128` 도 함께 준다(이 옵션을 하나라도 주면 dockerd 가 루프백 기본값을 빼서 실습의 `localhost:5000` 레지스트리 push 가 https 로 가 실패한다. docker:dind 29.10 에서 확인, 2026-12-04). 변수가 없으면 지금처럼 Hub 를 직접 쓴다. 앱(`terminal.ts`)과 검증 러너(`docker-sandbox.ts`)가 같은 함수를 쓴다 |
 | k3d 연결 | `scripts/k3d-mirror.sh` | 노드의 `/etc/rancher/k3s/registries.yaml` 에 `docker.io` 미러를 쓴다. 바뀔 때만 노드를 재시작 (여러 번 실행해도 안전) |
 | 미리 받기 | `scripts/mirror-warm.sh`, `backend/docker/quest-images.txt` | 퀘스트가 쓰는 이미지를 배포 때 미러로 받아 둔다. 학습자가 처음 쓸 때 걸리지 않게 한다 |
 | 배포 | `.github/workflows/deploy.yml` | 배포 끝에 위 두 스크립트를 실행 (실패해도 배포는 막지 않는다) |

@@ -40,7 +40,7 @@
 - **적용 위치:** DinD 컨테이너 생성 시 `dockerd`에 `--registry-mirror`를 인자로 넘긴다 (`docker:dind`의 entrypoint가 인자를 `dockerd`로 전달한다. 로컬에서 확인). 앱의 [terminal.ts](../../backend/src/services/terminal.ts)와 검증 러너가 같은 값을 써야 하므로 [sandbox-runtime.ts](../../backend/src/services/sandbox-runtime.ts)처럼 한 헬퍼에 둔다 (단일 진실 공급원).
 - **미러까지의 경로 (결정 필요, 아래):** 호스트 `127.0.0.1`에만 열면 컨테이너에서 닿지 않는다. 호스트 주소를 하드코딩하지 않는다.
 - **미러를 학습자가 건드리지 못하게:** A는 프록시라 push가 거부된다. B는 읽기 전용으로 서빙한다. 미러 포트는 학습자 컨테이너에서만 닿고 바깥에는 열지 않는다.
-- **로컬 시험에서 확인한 동작:** `--registry-mirror=http://<호스트>:5001`만으로 충분했고 `--insecure-registry`는 필요하지 않았다 (Docker 29, HTTP 미러, 같은 호스트).
+- **로컬 시험에서 확인한 동작:** `--registry-mirror=http://<호스트>:5001`만으로 충분했고 `--insecure-registry`는 필요하지 않았다 (Docker 29, HTTP 미러, 같은 호스트). 지금 기준은 `spec_registry_mirror.md` 다(http 미러면 `--insecure-registry` 를 주고, 그때 빠지는 루프백 기본값을 다시 넣는다. 2026-12-04).
 
 ## 수용 조건
 
