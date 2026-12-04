@@ -123,4 +123,22 @@ describe('getGamification', () => {
         expect(g.streak).toBe(4) // 27(세트 완료) + 28·29·30(문제만 맞힘)
         expect(g.badges.find((b) => b.id === 'streak3')!.unlocked).toBe(true)
     })
+
+    it('어제 학습했는지 함께 돌려준다: 어제를 쉬는 날로 넘겨 연속이 이어져도 studiedYesterday 는 false (팝업이 일수 대신 다시 시작 문구를 고른다)', async () => {
+        vi.mocked(db.query)
+            .mockResolvedValueOnce([[{ today: '2026-10-30' }]] as any)
+            .mockResolvedValueOnce([[]] as any)
+            .mockResolvedValueOnce([[{ id: 1, category: '리눅스', unit_id: 1 }]] as any)
+            .mockResolvedValueOnce([[{ day: '2026-10-27' }, { day: '2026-10-28' }]] as any)
+        const rested = await getGamification(7)
+        expect(rested.streak).toBe(2) // 29 를 쉬는 날로 넘겨 27·28 이 이어진다
+        expect(rested.studiedYesterday).toBe(false)
+
+        vi.mocked(db.query)
+            .mockResolvedValueOnce([[{ today: '2026-10-30' }]] as any)
+            .mockResolvedValueOnce([[]] as any)
+            .mockResolvedValueOnce([[{ id: 1, category: '리눅스', unit_id: 1 }]] as any)
+            .mockResolvedValueOnce([[{ day: '2026-10-28' }, { day: '2026-10-29' }]] as any)
+        expect((await getGamification(7)).studiedYesterday).toBe(true)
+    })
 })

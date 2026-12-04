@@ -97,14 +97,14 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
         fetchQuestSets().then(setSets)
         fetchGoals().then(setGoals).catch(() => { /* 목표가 없어도 세트는 고를 수 있다 */ })
         fetchTeamGoal().then(setTeam).catch(() => { /* 팀 목표가 없어도 세트는 고를 수 있다 */ })
-        const noLevel: Gamification = { xp: 0, level: { level: 1, title: '새싹', xp: 0, into: 0, need: 100, pct: 0 }, streak: 0, badges: [] }
+        const noLevel: Gamification = { xp: 0, level: { level: 1, title: '새싹', xp: 0, into: 0, need: 100, pct: 0 }, streak: 0, studiedYesterday: false, badges: [] }
         const gamiReq = fetchGamification()
         // 하루 한 번 홈 인사는 연속 일수·XP 만 있으면 된다. 진행 현황 조회와 따로 판단한다
         gamiReq.then((gami) => {
             if (left) return
             const today = localDay(new Date())
             const lastShown = readDay(greetingDayKey(userId))
-            const hello = homeGreetingToast({ today, lastShown, everShown: lastShown !== null, completed: gami.xp, streak: gami.streak })
+            const hello = homeGreetingToast({ today, lastShown, everShown: lastShown !== null, completed: gami.xp, streak: gami.streak, studiedYesterday: gami.studiedYesterday })
             if (hello) { markDay(greetingDayKey(userId), today); setGreeting(hello) }
         }).catch(() => { /* 연속 일수를 못 받으면 인사를 생략한다 */ })
         Promise.all([fetchProgress(), gamiReq.catch(() => noLevel)]).then(([rows, gami]) => {

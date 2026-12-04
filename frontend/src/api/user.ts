@@ -132,7 +132,7 @@ export async function fetchMonthlyLeaderboard(month?: string): Promise<MonthlyLe
 // XP·레벨·배지·연속 학습일: 규칙의 기준은 서버이고 화면은 그대로 보여 준다.
 export interface Badge { id: string; icon: string; title: string; desc: string; unlocked: boolean }
 export interface LevelInfo { level: number; title: string; xp: number; into: number; need: number; pct: number }
-export interface Gamification { xp: number; level: LevelInfo; streak: number; badges: Badge[] }
+export interface Gamification { xp: number; level: LevelInfo; streak: number; studiedYesterday: boolean; badges: Badge[] }
 
 export async function fetchGamification(): Promise<Gamification> {
   const res = await fetch(`${BASE}/gamification`, { headers: authHeaders() })

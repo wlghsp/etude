@@ -97,7 +97,7 @@ function App() {
     fetchGamification()
       .then((g) => {
         if (cheerEntry.current !== entry || localDay(new Date()) !== today) return
-        const msg = firstPassToast({ today, lastShown: readDay(firstPassDayKey(userId)), streak: g.streak })
+        const msg = firstPassToast({ today, lastShown: readDay(firstPassDayKey(userId)), streak: g.streak, studiedYesterday: g.studiedYesterday })
         if (msg) setDailyToast({ message: msg, entry, userId, day: today }) // 보인 날짜는 화면에 그려진 뒤에 적는다
       })
       .catch(() => { /* 연속 일수를 못 받으면 보이지 않고, 다음 정답에서 다시 시도한다 */ })

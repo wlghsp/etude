@@ -1,6 +1,6 @@
 import { publicSet } from './visibility.js'
 import { db } from '../db.js'
-import { streakFromDays } from './streak.js'
+import { DAY_MS, streakFromDays, toDay, toUtc } from './streak.js'
 import { TITLES, isPerfect, levelOf, recColumns, toRec, xpForLevel, xpOf, type CompletionRec } from './xp.js'
 import { KST_TODAY, kstDay } from './kst.js'
 
@@ -46,7 +46,9 @@ export function levelInfo(xp: number): LevelInfo {
 export function snapshot(recs: CompletionRec[], sets: SetInfo[], today: string, studyDays: string[] = []) {
     const monthCount = new Set(recs.filter((r) => r.day.slice(0, 7) === today.slice(0, 7)).map((r) => r.questSetId)).size // 이번 달 서로 다른 세트 수
     const doneSets = new Set(recs.map((r) => r.questSetId))
-    const streak = streakFromDays(new Set([...recs.map((r) => r.day), ...studyDays]), today)
+    const allDays = new Set([...recs.map((r) => r.day), ...studyDays])
+    const streak = streakFromDays(allDays, today)
+    const studiedYesterday = allDays.has(toDay(toUtc(today) - DAY_MS)) // 어제를 쉬는 날로 넘겨 이어졌는지 화면이 가린다 (spec_daily_streak.md)
     const counts = new Map<number, number>()
     for (const r of recs) counts.set(r.questSetId, (counts.get(r.questSetId) ?? 0) + 1)
     const doneIn = (list: SetInfo[]) => list.length > 0 && list.every((s) => doneSets.has(s.id))
@@ -77,10 +79,10 @@ export function snapshot(recs: CompletionRec[], sets: SetInfo[], today: string, 
     if (categories.size > 0) badges.add('category')
     if ([...counts.values()].some((c) => c >= 3)) badges.add('review')
     if (recs.filter((r) => r.day >= LAUNCH_WEEK.from && r.day <= LAUNCH_WEEK.to).length >= LAUNCH_WEEK.count) badges.add('launch')
-    return { xp: xpOf(recs), streak, badges, units, categories, monthCount }
+    return { xp: xpOf(recs), streak, studiedYesterday, badges, units, categories, monthCount }
 }
 
-export interface Gamification { xp: number; level: LevelInfo; streak: number; badges: Badge[] }
+export interface Gamification { xp: number; level: LevelInfo; streak: number; studiedYesterday: boolean; badges: Badge[] }
 
 export async function getGamification(userId: number): Promise<Gamification> {
     const [todayRows] = await db.query(`SELECT ${KST_TODAY} AS today`) as any[]
@@ -92,5 +94,5 @@ export async function getGamification(userId: number): Promise<Gamification> {
     const recs: CompletionRec[] = (rows as any[]).map(toRec)
     const sets: SetInfo[] = (setRows as any[]).map((s) => ({ id: s.id, category: s.category, unitId: s.unit_id ?? null, advanced: Boolean(s.is_advanced) }))
     const snap = snapshot(recs, sets, (todayRows as any[])[0].today, (passDays as any[]).map((r) => r.day))
-    return { xp: snap.xp, level: levelInfo(snap.xp), streak: snap.streak, badges: BADGES.map((b) => ({ ...b, unlocked: snap.badges.has(b.id) })) }
+    return { xp: snap.xp, level: levelInfo(snap.xp), streak: snap.streak, studiedYesterday: snap.studiedYesterday, badges: BADGES.map((b) => ({ ...b, unlocked: snap.badges.has(b.id) })) }
 }

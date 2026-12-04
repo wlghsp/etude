@@ -11,19 +11,22 @@ export function localDay(d: Date): string {
 }
 
 // completed: 서버 기준 이 계정의 완료 기록이 있는지 판단할 수 (XP 처럼 숨은 세트까지 포함한 값)
-interface HomeInput { today: string; lastShown: string | null; everShown: boolean; completed: number; streak: number }
+// studiedYesterday: 어제 학습했는지. 아니면 쉬는 날로 연속이 이어져도 일수 대신 다시 시작 문구를 보인다
+interface HomeInput { today: string; lastShown: string | null; everShown: boolean; completed: number; streak: number; studiedYesterday: boolean }
 
 /** 홈 인사 문구. 오늘 이미 보였으면 null */
-export function homeGreetingToast({ today, lastShown, everShown, completed, streak }: HomeInput): string | null {
+export function homeGreetingToast({ today, lastShown, everShown, completed, streak, studiedYesterday }: HomeInput): string | null {
     if (lastShown === today) return null
     if (!everShown && completed === 0) return '환영해요! 첫 문제부터 가볍게 시작해 봐요'
-    if (streak > 0) return `다시 왔네요! 🔥 ${streak}일째 학습 중`
+    if (streak > 0 && !studiedYesterday) return '다시 왔네요! 오늘 다시 학습을 시작해요 🔥'
+    if (streak > 0) return `다시 왔네요! 🔥 ${streak}일 연속 문제를 풀었어요`
     return '다시 왔네요! 오늘도 한 문제 해 볼까요?'
 }
 
 /** 오늘 첫 정답 축하 문구. 오늘 이미 보였으면 null */
-export function firstPassToast({ today, lastShown, streak }: { today: string; lastShown: string | null; streak: number }): string | null {
+export function firstPassToast({ today, lastShown, streak, studiedYesterday }: { today: string; lastShown: string | null; streak: number; studiedYesterday: boolean }): string | null {
     if (lastShown === today) return null
+    if (streak > 0 && !studiedYesterday) return streak > 1 ? '🔥 오늘 다시 학습을 시작했어요!' : '🔥 오늘 학습 시작!' // 1이면 처음이거나 쉬다 돌아온 날
     return streak > 0 ? `🔥 오늘도 학습! ${streak}일 연속` : '🔥 오늘도 학습!'
 }
 
