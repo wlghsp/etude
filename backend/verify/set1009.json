@@ -1,0 +1,10 @@
+{
+  "setId": 1009,
+  "answers": {
+    "1": "grep -n '<on_' /srv/vm/db01.xml\nsed -i 's#<on_crash>destroy</on_crash>#<on_crash>coredump-restart</on_crash>#' /srv/vm/db01.xml\ngrep -n '<on_' /srv/vm/db01.xml\n\n# 실제 서버에서는 virsh edit db01 로 고친다. 덤프는 /var/lib/libvirt/qemu/dump 에 쌓이니 디스크 공간도 본다",
+    "2": "grep -n '<on_' /srv/vm/db01.xml\nsed -i 's#<on_reboot>destroy</on_reboot>#<on_reboot>restart</on_reboot>#' /srv/vm/db01.xml\ngrep -n '<on_' /srv/vm/db01.xml\n\n# 설치용으로 잠깐 on_reboot 을 destroy 로 두는 경우가 있는데(설치 뒤 자동 재부팅 막기), 설치가 끝나면 restart 로 되돌려야 한다",
+    "3": "grep -n '<driver' /srv/vm/db01.xml\nsed -i \"s#<driver name='qemu' type='qcow2'/>#<driver name='qemu' type='qcow2' cache='none' io='native' discard='unmap'/>#\" /srv/vm/db01.xml\ngrep -n '<driver' /srv/vm/db01.xml\n\n# cache=none 은 O_DIRECT 로 호스트 캐시를 건너뛰어 DB 의 이중 캐시를 없애고, 정전 때 안전성도 좋다. discard=unmap 은 게스트의 fstrim 이 이미지 크기를 줄이게 한다",
+    "4": "grep -n 'tools-2024.iso' /srv/vm/db01.xml\nsed -i \"s#<source file='/var/lib/libvirt/iso/tools-2024.iso'/>#<source file='/var/lib/libvirt/iso/tools-2024.iso' startupPolicy='optional'/>#\" /srv/vm/db01.xml\ngrep -n 'startupPolicy' /srv/vm/db01.xml\n\n# optional 은 파일이 없으면 그 디스크를 빼고 시작한다. 시작 실패를 막을 뿐이니, 필요 없는 ISO 는 virsh change-media 로 아예 빼 두는 편이 깔끔하다",
+    "5": "sed -i \"s#      <model type='virtio'/>#      <model type='virtio'/>\\n      <bandwidth>\\n        <outbound average='10240'/>\\n      </bandwidth>#\" /srv/vm/db01.xml\nsed -n '/<interface/,/<\\/interface>/p' /srv/vm/db01.xml\n\n# outbound 는 VM 이 내보내는 쪽, inbound 는 VM 이 받는 쪽이다. 실제로는 호스트의 tc 규칙으로 걸리며, 실행 중에는 virsh domiftune 으로도 바꿀 수 있다"
+  }
+}
