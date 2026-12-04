@@ -1,0 +1,10 @@
+{
+  "setId": 1005,
+  "answers": {
+    "1": "dumpe2fs -h /srv/disk/cache.img 2>/dev/null | grep -i 'inode count'\nmke2fs -F -t ext4 -N 40000 -L cache /srv/disk/cache.img\ndumpe2fs -h /srv/disk/cache.img 2>/dev/null | grep -iE 'inode count|volume name'\n\n# -N 은 개수를 직접, -i 는 '바이트 수당 inode 하나'(작을수록 많아진다)로 정한다. inode 가 바닥나면 공간이 남아도 'No space left on device' 가 난다",
+    "2": "dumpe2fs -h /srv/disk/app.img 2>/dev/null | grep -i 'errors behavior'\ntune2fs -e remount-ro /srv/disk/app.img\ndumpe2fs -h /srv/disk/app.img 2>/dev/null | grep -i 'errors behavior'\n\n# continue 는 계속 쓰고, remount-ro 는 읽기 전용으로 바꾸고, panic 은 시스템을 멈춘다. 마운트 옵션 errors= 가 있으면 그것이 먼저다",
+    "3": "dumpe2fs -h /srv/disk/app.img 2>/dev/null | grep -iE 'maximum mount count|check interval'\ntune2fs -c 30 -i 2w /srv/disk/app.img\ndumpe2fs -h /srv/disk/app.img 2>/dev/null | grep -iE 'maximum mount count|check interval'\n\n# -1 이나 0 은 점검하지 않음이다. 큰 디스크는 부팅 때 점검이 오래 걸리니, 끄고 정기 점검을 따로 잡는 곳도 많다",
+    "4": "for n in 1 2 3; do e2fsck -n /srv/disk/disk$n.img >/dev/null 2>&1; echo disk$n $?; done\nfor n in 1 2 3; do e2fsck -fn /srv/disk/disk$n.img >/dev/null 2>&1; echo disk$n $?; done\nfor n in 1 2 3; do e2fsck -fn /srv/disk/disk$n.img >/dev/null 2>&1 || echo disk$n; done > /tmp/broken.txt\ncat /tmp/broken.txt\n\n# -n 은 모든 질문에 no 로 답해 아무것도 고치지 않는다. 마운트된 디스크를 점검할 때도 -n 만 써야 한다",
+    "5": "blkid /srv/disk/logs.img\nu=$(blkid -s UUID -o value /srv/disk/logs.img)\necho \"UUID=$u /var/log/app ext4 defaults,nofail 0 2\" > /tmp/fstab.add\ncat /tmp/fstab.add\n\n# 실제 서버라면 /etc/fstab 에 넣은 뒤 mount -a 나 findmnt --verify 로 재부팅 전에 확인한다. 루트는 passno 1, 나머지는 2, 점검 안 할 것은 0"
+  }
+}
