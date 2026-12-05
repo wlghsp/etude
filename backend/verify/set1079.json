@@ -1,0 +1,10 @@
+{
+  "setId": 1079,
+  "answers": {
+    "1": "sed -i '2a exec 9>/var/lock/settle.lock\\nflock -n 9 || exit 0' /srv/lab/run.sh\ncat /srv/lab/run.sh\n/srv/lab/run.sh & sleep 0.3; /srv/lab/run.sh; echo $?; wait; cat /srv/out/settle.log\n\n# 잠금 파일을 '있으면 건너뜀' 으로 직접 만들면 배치가 죽었을 때 파일이 남아 영영 안 돈다. flock 은 프로세스가 끝나면 커널이 풀어 준다",
+    "2": "sed -i 's#^out=/srv/out/report.csv#final=/srv/out/report.csv; out=/srv/out/.report.csv.tmp#; s#^exit 0#mv \"$out\" \"$final\"#' /srv/lab/report.sh\ncat /srv/lab/report.sh; /srv/lab/report.sh; cat /srv/out/report.csv | head -3\n\n# 읽는 쪽이 있는 파일은 제자리에서 고쳐 쓰지 않는다. 임시 파일에 다 쓰고 rename 으로 바꾸면 읽는 쪽은 옛 파일 아니면 새 파일만 본다",
+    "3": "cat > /srv/lab/all.sh <<'EOF'\n#!/bin/sh\nmkdir -p /srv/out/done\nls /srv/lab/in/*.csv | xargs -P 4 -n 1 /srv/lab/process.sh\nEOF\ntime /srv/lab/all.sh; ls /srv/out/done | wc -l\n\n# 기다림이 대부분인 작업은 나눠 돌리면 시간이 거의 나눈 수만큼 준다. 동시 수는 상대(API, DB)가 견딜 만큼으로 묶어야 한다. 끝없이 늘리면 상대를 쓰러뜨린다",
+    "4": "cat > /srv/lab/nightly.sh <<'EOF'\n#!/bin/sh\nif timeout 2 /srv/lab/sync.sh; then\n  echo \"ok $(date +%s)\" > /srv/out/status\nelse\n  echo \"fail $(date +%s)\" > /srv/out/status\n  exit 1\nfi\nEOF\nHANG=5 /srv/lab/nightly.sh; echo $?; cat /srv/out/status\n\n# 끝나지 않는 배치는 실패한 배치보다 위험하다. 실패는 알림이 가지만 멈춤은 조용하다. 모든 외부 호출과 배치 전체에 시간 제한을 두고, 감시는 '마지막 성공 시각' 이 오래되면 울리게 한다",
+    "5": "sed -i 's#^exit 0#touch $d/_SUCCESS\\nexit 0#' /srv/lab/export.sh\nsed -i 's#\\[ -d $d \\]#[ -f $d/_SUCCESS ]#' /srv/lab/load.sh\nSLOW=1 /srv/lab/export.sh & sleep 0.3; /srv/lab/load.sh; wait; /srv/lab/load.sh\n\n# 여러 파일로 된 출력은 rename 한 번으로 바꿀 수 없으니 '다 끝났다' 는 표시를 마지막에 둔다(Hadoop·Spark 의 _SUCCESS). 읽는 쪽은 표시만 보고 판단한다"
+  }
+}
