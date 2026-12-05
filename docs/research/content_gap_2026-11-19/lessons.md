@@ -185,3 +185,11 @@ k8s 샌드박스 학습자의 `edit` 권한에는 `pods/ephemeralcontainers` 를
 
 - dumpe2fs 전체 출력에는 `Group descriptor size:` 머리말 줄이 있어 `grep -c "^Group "` 이 그룹 수보다 1 크다. `^Group [0-9]` 로 센다(1022, 2026-12-04).
 - findmnt --verify 는 setup 에서 `blkid 이미지` 로 캐시(/run/blkid)에 올려야 LABEL=·UUID= 를 이미지 파일로 풀어 준다(1020).
+
+## 남은 분야 실습 비율 올리기에서 배운 것 (2026-12-05, 1050~1055)
+
+- 채점·정답은 `sh -c`(dash)로 돈다. `$RANDOM` 은 빈 값이라 매번 같은 이름이 나온다(1051). `$(date +%N)` 이나 `od` 로 만든다.
+- 검증은 조건마다 한 번, grade_cmd 전체를 또 한 번 돌린다. 조건이 남긴 키·카운터·프로브가 다음 실행을 깨지 않게 스스로 치운다(1051·1053).
+- Redis `INFO commandstats` 는 Lua(EVAL) 안에서 부른 명령도 센다. "get 을 안 썼는지" 같은 판정은 EVAL 을 쓰는 정답과 부딪친다. EVAL 증가만 본다(1051).
+- `REPLICAOF` 뒤 `master_link_status:up` 은 1초 넘게 걸린다. 최대 8초 기다리는 확인을 둔다(1054).
+- alpine:3.19 busybox 에는 httpd 가 없다. `nc -lk -e` 로 대신한다(1055).
