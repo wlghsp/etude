@@ -1,0 +1,9 @@
+{
+  "setId": 1058,
+  "answers": {
+    "1": "me=$(cat /srv/lab/g1/me.txt)\nr=$(redis-cli -p 6421 zrevrank board $me)\necho $((r + 1)) > /tmp/rank.txt\nredis-cli -p 6421 zrevrange board $((r - 2)) $((r + 2)) > /tmp/around.txt\ncat /tmp/rank.txt /tmp/around.txt\n\n# 정렬된 집합은 순위 조회와 범위 조회가 로그 시간이라 사용자가 수백만이어도 빠르다. DB 의 ORDER BY ... LIMIT 은 매번 정렬하거나 인덱스를 훑는다",
+    "2": "cat > /srv/lab/g2/update.sh <<'EOF'\n#!/bin/sh\nR=\"redis-cli -p 6421\"\n$R hset score \"$1\" \"$2\" >/dev/null\nn=$($R incr seq)\n$R zadd board2 $(( $2 * 1000000000 + 1000000000 - n )) \"$1\" >/dev/null\nEOF\n/srv/lab/g2/update.sh zed 100; /srv/lab/g2/update.sh amy 100; /srv/lab/g2/show.sh\n\n# 같은 점수의 멤버는 Redis 가 이름(사전 순)으로 정한다. 점수 하나에 두 기준을 섞어 담는 것이 흔한 방법이고, 보여 줄 점수는 따로 두거나 나눠서 되돌린다",
+    "3": "sed -i 's/^n=\\$(\\$R get counter)$/n=$($R incr counter)/; /^n=\\$(( \\${n:-0} + 1 ))$/d; /set counter/d' /srv/lab/g3/issue.sh\ncat /srv/lab/g3/issue.sh\nfor s in 1 2 3; do /srv/lab/g3/issue.sh https://example.com/$s & done; wait\n\n# INCR 는 서버 안에서 한 번에 늘리고 돌려줘 두 요청이 같은 번호를 받을 수 없다. 번호가 차례대로라 다음 코드를 짐작할 수 있다는 점은 남는다(필요하면 섞는다)",
+    "4": "cat > /srv/lab/g4/post.sh <<'EOF'\n#!/bin/sh\nR=\"redis-cli -p 6421\"\nif [ \"$($R scard followers:$1)\" -ge 1000 ]; then\n  $R lpush celeb:$1 \"$2\" >/dev/null\nelse\n  $R smembers followers:$1 | awk -v p=\"$2\" '{print \"LPUSH feed:\" $1 \" \" p}' | $R >/dev/null\nfi\nEOF\n/srv/lab/g4/post.sh star 101; /srv/lab/g4/post.sh mina 102; /srv/lab/g4/read.sh u3\n\n# 쓸 때 펼치기는 읽기가 빠르지만 팔로워가 많으면 쓰기가 폭발한다. 유명인만 읽을 때 합치기로 바꾸는 섞은 방식이 흔하다. 대신 읽을 때 일이 조금 늘어난다"
+  }
+}
