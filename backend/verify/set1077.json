@@ -1,0 +1,9 @@
+{
+  "setId": 1077,
+  "answers": {
+    "1": "cat > /srv/lab/job.sh <<'EOF'\n#!/bin/sh\nslot=${SLOT:-$(date +%Y%m%d%H%M)}\nmkdir -p /srv/shared/locks\nmkdir /srv/shared/locks/report-$slot 2>/dev/null || exit 0\necho \"$slot $HOST 일일 보고서 메일 보냄\" >> /srv/shared/report.log\nEOF\nSLOT=a HOST=web1 /srv/lab/job.sh & SLOT=a HOST=web2 /srv/lab/job.sh & wait; cat /srv/shared/report.log\n\n# 서버를 늘리면 '한 번만 해야 하는 일' 이 서버 수만큼 돈다. 공유 저장소의 원자적 잠금, DB 의 유일 키, 또는 예약 작업만 맡는 서버 한 대로 한 번만 돌게 한다(그 서버가 빠지면 아무도 안 돌리는 약점이 있다). 오래된 잠금 디렉터리는 주기적으로 지운다",
+    "2": "per=$(( (300 - 30) / 12 )); echo $per\nsed -i \"s/^db.pool.max=.*/db.pool.max=$per/\" /srv/lab/conf/web*.conf\ngrep -h pool.max /srv/lab/conf/web*.conf | sort | uniq -c\n\n# 서버를 늘릴 때 서버당 풀을 그대로 두면 합이 DB 한도를 넘는다. 서버 수 × 풀 크기를 늘 DB 한도와 함께 보고, 서버가 많으면 앞에 연결 프록시(ProxySQL, PgBouncer 등)를 두어 DB 쪽 연결 수를 묶는다",
+    "3": "cd /srv/lab\nroute() { sort -n \"$1\" | awk 'NR==FNR {p[++n]=$1; s[n]=$2; next}\n  {for (i=1; i<=n; i++) if (p[i] >= $2) {print $1, s[i]; next}; print $1, s[1]}' - keys.txt; }\nroute ring.txt > /tmp/route3.txt\ncat ring.txt web4.points > /tmp/ring4; route /tmp/ring4 > /tmp/route4.txt\npaste -d' ' /tmp/route3.txt /tmp/route4.txt | awk '$2 != $4 {m++} END {printf \"%.3f\\n\", m/NR}' > /tmp/moved.txt; cat /tmp/moved.txt\n\n# 링에서는 새 서버가 자기 점 바로 앞 구간만 가져가므로 약 1/N 만 옮겨진다. 서버마다 점을 여러 개(가상 노드) 두는 것은 구간을 고르게 나누기 위해서다",
+    "4": "mkdir -p /srv/shared/uploads; cd /srv/lab/local\nfor n in $(ls */uploads | grep -v ':' | grep . | sort -u); do\n  k=$(md5sum */uploads/$n 2>/dev/null | cut -d' ' -f1 | sort -u | wc -l)\n  for f in */uploads/$n; do [ -e \"$f\" ] || continue\n    if [ $k = 1 ]; then cp \"$f\" /srv/shared/uploads/$n; else cp \"$f\" /srv/shared/uploads/${f%%/*}-$n; fi\n  done\ndone\nls /srv/shared/uploads | wc -l\n\n# 서버를 여러 대로 늘리려면 서버 로컬에 남는 상태(업로드, 세션, 캐시 파일)를 공유 저장소나 오브젝트 스토리지로 옮겨야 한다. 옮길 때 이름 충돌을 덮어쓰면 누군가의 파일이 조용히 사라진다"
+  }
+}
