@@ -1,0 +1,9 @@
+{
+  "setId": 1075,
+  "answers": {
+    "1": "now=$(cat /srv/lab/now.txt)\nawk -v now=$now '$1>=now-3600 && $1<now {h++; if($2>=500) he++} $1>=now-300 && $1<now {m++; if($2>=500) me++}\n  END {bh=he/h/0.001; bm=me/m/0.001; printf \"1h %.1f\\n5m %.1f\\n%s\\n\", bh, bm, (bh>14.4 && bm>14.4) ? \"page\" : \"ok\"}' /srv/lab/access.log > /tmp/burn.txt\ncat /tmp/burn.txt\n\n# 긴 창은 '정말 많이 쓰고 있나', 짧은 창은 '지금도 계속되나' 를 본다. 둘 다 넘을 때만 호출하면 끝난 장애나 잠깐 튄 오류로 밤에 깨우지 않는다",
+    "2": "cat > /srv/lab/flag.sh <<'EOF'\n#!/bin/sh\npct=$(sed -n 's/^newcart=//p' /srv/lab/rollout.conf)\nh=$(printf '%s' \"newcart:$1\" | cksum | cut -d' ' -f1)\nif [ $((h % 100)) -lt $pct ]; then echo on; else echo off; fi\nEOF\nfor i in $(seq 1 1000); do /srv/lab/flag.sh u$i; done | sort | uniq -c\n\n# 칸 번호가 고정이라 10% → 30% 로 올리면 0~9 칸 사람은 그대로 켜져 있고 10~29 칸이 더해진다. 문제가 생기면 다시 0 으로 내려 바로 끈다",
+    "3": "cat > /srv/lab/app.sh <<'EOF'\n#!/bin/sh\necho '== 홈 =='\necho '주문: 3건'\nf=$(redis-cli -p 6451 get flag:recommend 2>/dev/null)\nif [ \"$f\" = off ]; then echo '추천: 잠시 쉬어요'; else /srv/lab/recommend.sh; fi\necho '== 끝 =='\nEOF\nredis-cli -p 6451 set flag:recommend off; time /srv/lab/app.sh\nredis-cli -p 6451 del flag:recommend; /srv/lab/app.sh\n\n# 킬 스위치는 장애 때 쓰는 것이라 스위치 자체가 장애의 원인이 되면 안 된다. 저장소가 죽으면 안전한 기본값으로 동작하고, 매 요청 원격 조회가 부담이면 몇 초씩 캐시한다",
+    "4": "cd /srv/lab\nfirst=$(awk -F'5xx=' '$2 >= 20' errors.log | sort -n | head -1)\necho \"$first\"\nt=$(echo \"$first\" | cut -d' ' -f1); h=$(echo \"$first\" | cut -d' ' -f2)\nv=$(awk -v t=$t -v h=$h '$3 == h && $1 <= t' deploys.log | sort -n | tail -1 | sed 's/.*version=//')\necho \"$v $t\" > /tmp/culprit.txt; cat /tmp/culprit.txt\n\n# 한 대씩 배포하면 어느 서버부터 문제가 생겼는지가 바로 원인 버전을 가리킨다. 모든 서버에서 '배포 뒤 시작, 다음 배포에서 멈춤' 이 맞는지 확인하고 회고에 남긴다"
+  }
+}
