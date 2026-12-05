@@ -1,0 +1,9 @@
+{
+  "setId": 1070,
+  "answers": {
+    "1": "awk '{n++; sum += $2} END {printf \"요청 %d, 초당 %.1f, 평균 %.0fms\\n\", n, n/60, sum/n}' /srv/lab/requests.log\nawk '{sum += $2} END {printf \"%d\\n\", sum / 60000}' /srv/lab/requests.log > /tmp/inflight.txt\ncat /tmp/inflight.txt\n\n# 초당 약 100건 × 평균 약 0.3초 = 동시에 약 30건. 풀이 이보다 작으면 줄이 생긴다. 2% 의 3초짜리 느린 요청이 평균을 크게 끌어올린다는 것도 보인다",
+    "2": "head -40 /srv/lab/loadtest.csv\nawk -F, 'NR > 2 && !done { if ($2 <= prev * 1.05) { print pc; done = 1 } } NR > 1 { prev = $2; pc = $1 }' /srv/lab/loadtest.csv > /tmp/knee.txt\ncat /tmp/knee.txt\n\n# 한계를 넘으면 처리량은 그대로(또는 조금 줄고)인데 줄 선 시간만 늘어 p99 가 치솟는다. 운영은 이 지점보다 여유 있게(보통 60~70%) 잡는다",
+    "3": "p=$(cat /srv/lab/peak_qps.txt)\nawk -v p=$p '{sum += $2; n++} END {x = p * (sum / n) / 1000; y = int(x); if (x > y) y++; print y}' /srv/lab/queries.log > /tmp/pool.txt\ncat /tmp/pool.txt\n\n# 이 값은 평균이라 순간 몰림과 3% 의 느린 쿼리를 생각해 여유를 더한다. 그렇다고 풀을 크게만 잡으면 DB 의 CPU·디스크가 먼저 한계에 닿아 오히려 느려진다",
+    "4": "t=$(cat /srv/lab/total_items.txt); b=$(wc -c < /srv/lab/sample.jsonl); n=$(wc -l < /srv/lab/sample.jsonl)\necho $(( t * b / n / 1048576 )) > /tmp/cache_mb.txt\ncat /tmp/cache_mb.txt\n\n# 실제 Redis 는 키·자료 구조 오버헤드로 이보다 더 쓴다(작은 값일수록 비율이 크다). 어림한 값의 1.5~2배를 잡고 서버 메모리와 비교한다"
+  }
+}
