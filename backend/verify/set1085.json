@@ -1,0 +1,9 @@
+{
+  "setId": 1085,
+  "answers": {
+    "1": "cat > /srv/lab/submit.sh <<'EOF'\n#!/bin/sh\nh=$(printf '%s\\n%s' \"$1\" \"$2\" | sha256sum | cut -c1-64)\nif [ \"$(redis-cli -p 6481 set dup:$h 1 nx ex 10)\" != OK ]; then echo duplicate; exit 0; fi\necho \"$(date +%s) $1 $2\" >> /srv/lab/orders.log\necho created\nEOF\n/srv/lab/submit.sh mina coffee2; /srv/lab/submit.sh mina coffee2; /srv/lab/submit.sh jun coffee2\n\n# 키가 없으면 '같은 요청' 을 내용으로 정의할 수밖에 없다. 같은 사람이 일부러 같은 주문을 두 번 할 수도 있으니 창을 짧게 두고, 새 앱에는 멱등 키를 보내게 한다",
+    "2": "cat > /srv/lab/consume.sh <<'EOF'\n#!/bin/sh\nR=\"redis-cli -p 6481\"\nnow=$(date +%s)\n$R zremrangebyscore seen -inf $((now - 86400)) >/dev/null\nif [ \"$($R zadd seen nx $now $1)\" != 1 ]; then echo skip; exit 0; fi\necho \"$1\" >> /srv/lab/processed.log\necho done\nEOF\n/srv/lab/consume.sh m1; /srv/lab/consume.sh m1; redis-cli -p 6481 zcard seen\n\n# 중복 기록은 '얼마나 오래 다시 올 수 있나' 만큼만 남기면 된다. 기간을 정해 오래된 것을 지우면 메모리가 한정되고, 기간 밖에서 다시 온 메시지는 다른 방법(업무 키의 유일 제약 등)으로 막는다",
+    "3": "cat > /srv/lab/digest.sh <<'EOF'\n#!/bin/sh\nd=$(date -u +%F); left=$(( 86400 - $(date -u +%s) % 86400 ))\nif [ \"$(redis-cli -p 6481 set digest:$1:$d 1 nx ex $left)\" != OK ]; then echo skip; exit 0; fi\necho \"$d $1\" >> /srv/lab/mail.log\necho sent\nEOF\n/srv/lab/digest.sh mina; /srv/lab/digest.sh mina\n\n# '하루 한 번' 같은 규칙은 기간을 키 이름에 넣고, 기간이 끝나면 키가 사라지게 한다. 자정 바로 전후에 도는 작업이면 날짜를 작업 시작 시각으로 한 번만 정해 쓴다",
+    "4": "cd /srv/lab/uploads\nsha256sum * | sort | while read h f; do\n  if [ \"$h\" = \"$prev\" ]; then ln -f \"$first\" \"$f\"; else prev=$h; first=$f; fi\ndone\nls | wc -l; stat -c %i * | sort -u | wc -l; du -sh .\n\n# 내용 해시로 같은 파일을 찾아 한 벌만 두면(내용 주소 저장) 저장 공간이 준다. 하드 링크는 한쪽을 고치면 다른 이름도 바뀌니, 올린 뒤 바뀌지 않는 파일에만 쓴다. 오브젝트 스토리지에서는 해시를 키로 저장하고 이름은 따로 기록한다"
+  }
+}
