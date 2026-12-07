@@ -1,0 +1,11 @@
+{
+  "setId": 1108,
+  "answers": {
+    "1": "cd /srv/vm\nfor c in copies/*; do echo \"== $c\"; qemu-img compare web01.qcow2 $c; done\nfor c in copies/*; do qemu-img compare -q web01.qcow2 $c || basename $c; done > /tmp/bad.txt\ncat /tmp/bad.txt\n\n# 형식이 다르면 파일 바이트가 달라 md5 비교가 의미 없다. 옮긴 뒤에는 compare 로 내용을 확인한다\n# 크기만 다르고 늘어난 부분이 0 이면 같다고 본다(-s 를 주면 크기까지 따진다)",
+    "2": "cd /srv/vm\nqemu-img map vm7.qcow2\nqemu-img map --output=json vm7.qcow2 | grep '\"depth\": 0' | grep '\"data\": true' | sed 's/.*\"length\": \\([0-9]*\\).*/\\1/' | awk '{s+=$1} END {print s/1048576}' > /tmp/own.txt\ncat /tmp/own.txt\n\n# 오버레이가 작을수록 골든 이미지를 많이 공유한다. 오버레이가 커지면 qemu-img commit 이나 새 골든 이미지를 생각한다\n# map 은 백킹 체인 전체를 따라가며 각 범위가 몇 단계 아래(depth)에서 오는지 알려 준다",
+    "3": "cd /srv/vm\nmd5sum base.qcow2\noff=$(cat want-offset-mib.txt)\nqemu-io -c \"write -P 0x7e ${off}M 1M\" vm1.qcow2\nqemu-io -c \"read -P 0x7e ${off}M 1M\" vm1.qcow2\nqemu-io -c \"read -P 0x7e ${off}M 1M\" base.qcow2    # Pattern verification failed\nmd5sum base.qcow2\n\n# 오버레이(copy-on-write)는 쓰기를 자기 파일에만 담고, 안 바뀐 곳은 백킹 파일에서 읽는다. 그래서 골든 이미지 하나를 여러 VM 이 함께 쓴다\n# 백킹 파일을 직접 고치면 그 위의 모든 오버레이가 깨진다. 백킹 파일은 읽기 전용으로 둔다",
+    "4": "cd /srv/vm\nqemu-img info db01.qcow2\nqemu-img bitmap --remove db01.qcow2 inc-2026-11\nqemu-img bitmap --add db01.qcow2 inc-2026-12-07\nqemu-img info db01.qcow2 | sed -n '/bitmaps/,/refcount/p'\n\n# 비트맵(dirty bitmap)은 마지막 백업 뒤 바뀐 블록을 표시한다. 다음 증분 백업은 표시된 블록만 읽는다(libvirt backup-begin 이 쓰는 방식)\n# 쓸모없는 비트맵을 남겨 두면 쓰기마다 갱신 비용이 들고, 크기가 큰 디스크는 메타데이터도 커진다",
+    "5": "cd /srv/vm\nqemu-img create -f qcow2 --object secret,id=sec0,file=disk.key -o encrypt.format=luks,encrypt.key-secret=sec0 secure.qcow2 1G\nqemu-img info secure.qcow2 | grep -A3 encrypted\nqemu-img info --object secret,id=sec0,file=disk.key --image-opts driver=qcow2,file.filename=secure.qcow2,encrypt.key-secret=sec0\n\n# 비밀번호를 명령줄(data=...)에 쓰면 ps·셸 기록에 남는다. 파일로 넘기고 파일 권한을 600 으로 둔다\n# libvirt 에서는 같은 비밀번호를 virsh secret 으로 등록하고 도메인 XML 의 <encryption format='luks'> 가 가리키게 한다",
+    "6": "cd /srv/vm\ncat note.txt\nqemu-img info app01.qcow2 | grep 'virtual size'\nqemu-img resize app01.qcow2 1G    # 거부된다\nqemu-img resize --shrink app01.qcow2 1G\nqemu-img info app01.qcow2 | grep 'virtual size'\n\n# 줄이기 전에 게스트 안에서 파일시스템·파티션을 먼저 줄여야 한다. 끝을 넘는 데이터는 지워진다\n# XFS 는 줄일 수 없어 이 방법을 못 쓴다. 새 디스크를 만들어 옮긴다"
+  }
+}
