@@ -1,0 +1,9 @@
+{
+  "setId": 1120,
+  "answers": {
+    "1": "cd /tmp/work/q1\ncat README\nsed -i 's/^    image: alpine:3.19/    image: alpine:3.19\\n    stop_signal: SIGQUIT/' compose.yaml\ndocker compose up -d\ntime docker compose stop          # 1초 안에 끝난다\ndocker compose run --rm --no-deps -T --entrypoint cat collector /data/spool   # flushed ...\ndocker compose start\n\n# 앱이 TERM 을 무시하면 grace 시간 내내 기다렸다 KILL 되어 정리 코드가 돌 기회가 없다. nginx(QUIT 로 우아한 종료)처럼 신호가 다른 앱은 stop_signal 로 맞춘다\n# 셸 스크립트가 PID 1 이면 신호 처리기를 직접 달지 않는 한 TERM 이 무시된다. init: true 나 exec 로 실제 프로세스가 신호를 받게 한다",
+    "2": "cd /tmp/work/q2\ndocker compose logs gateway\nsed -i 's/soft: 1024/soft: 8192/; s/hard: 1024/hard: 8192/' compose.yaml\ndocker compose up -d\nsleep 1; docker compose ps; docker compose exec gateway sh -c 'ulimit -n'\n\n# 실제 서버에서는 65536 이상도 흔하다. 컨테이너에 줄 수 있는 최댓값은 Docker 데몬(호스트)의 한도를 넘지 못한다\n# 연결 하나가 파일 하나(소켓)를 쓰므로 동시 연결이 많은 프록시·DB 는 1024 로는 금방 바닥난다\n# 한도는 컨테이너마다 따로라서, 템플릿에서 복사된 작은 값이 서비스 하나만 조용히 막고 있는 경우가 많다",
+    "3": "cd /tmp/work/q3\ndocker compose top worker | wc -l\nsed -i '/^  worker:/a\\    pids_limit: 100' compose.yaml\ndocker compose up -d worker\ndocker inspect -f '{{.HostConfig.PidsLimit}}' $(docker compose ps -q worker)\n\n# 프로세스 수 한도는 포크 폭탄·스레드 누수가 같은 호스트의 다른 컨테이너까지 멈추게 하는 것을 막는다(메모리·CPU 한도와 같은 격리)\n# 한도는 증상을 가둘 뿐이다. 진짜 원인(자식을 거두지 않는 루프)은 따로 고친다",
+    "4": "cd /tmp/work/q4\nf=$(docker compose exec report ls /out | tr -d '\\r')\ndocker compose cp report:/out/$f ./report.csv\nmd5sum report.csv; wc -l report.csv\n\n# 컨테이너 쓰기 층의 파일은 컨테이너와 함께 사라진다. 남겨야 하는 결과물은 처음부터 볼륨이나 바인드 마운트에 쓰게 고친다"
+  }
+}
