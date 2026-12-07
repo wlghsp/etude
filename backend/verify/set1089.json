@@ -1,0 +1,11 @@
+{
+  "setId": 1089,
+  "answers": {
+    "1": "cat > /root/report.py <<'EOF'\nimport openstack\nc = openstack.connect()\nfor s in sorted(c.compute.servers(), key=lambda s: s.name):\n    print(s.name, s.status)\nEOF\n/opt/osc/bin/python /root/report.py\n\n# 파이썬 한 번 기동 + 인증 한 번으로 여러 API 를 부르니, 명령을 여러 번 부르는 셸 스크립트보다 훨씬 빠르다\n# 학습자 이미지의 openstacksdk 는 openstackclient 와 같은 가상 환경(/opt/osc)에 있다",
+    "2": "openstack server show web -f shell -c id -c status --prefix web_ > /root/web.env\n. /root/web.env; echo $web_id $web_status\n\n# -f shell 은 값마다 셸에서 안전하게 쓸 수 있게 따옴표를 붙여 준다. eval \"$(openstack ... -f shell)\" 로 바로 쓸 수도 있다",
+    "3": "cat > /root/wait-ready.sh <<'EOF'\n#!/bin/sh\ni=0\nwhile [ $i -lt 60 ]; do\n  case $(openstack server show \"$1\" -f value -c status) in\n    ACTIVE) echo ready; exit 0;;\n    ERROR) echo failed; exit 1;;\n  esac\n  sleep 1; i=$((i+1))\ndone\necho timeout; exit 2\nEOF\nchmod +x /root/wait-ready.sh\nopenstack server list -c Name -c Status\n/root/wait-ready.sh $(openstack server list --status ACTIVE -f value -c Name); echo $?\n/root/wait-ready.sh $(openstack server list --status ERROR -f value -c Name); echo $?\n\n# openstack server create --wait 도 같은 일을 하지만, 다른 도구가 만든 서버나 rebuild·resize 뒤를 기다릴 때는 이런 스크립트가 필요하다\n# 상태 확인 사이에 쉬지 않으면 API 를 두드려 다른 사람까지 느리게 만든다",
+    "4": "openstack server list --long -c Name -c Status\nopenstack server list --tags autostart --status SHUTOFF -f value -c ID | xargs -r openstack server start\nsleep 3; openstack server list -c Name -c Status\n\n# 태그와 상태로 거르면 '무엇을 켤지' 목록을 스크립트에 적어 둘 필요가 없다. 새 서버에 태그만 붙이면 된다",
+    "5": "openstack server list -f value -c Name | grep '^worker-' | sort > /tmp/now.txt\nsort /root/desired.txt > /tmp/want.txt\ncomm -23 /tmp/want.txt /tmp/now.txt | while read s; do openstack server create --flavor m1.tiny --image cirros --network app-net --wait $s; done\ncomm -13 /tmp/want.txt /tmp/now.txt | xargs -r openstack server delete --wait\nopenstack server list\n\n# '원하는 상태' 를 적어 두고 지금 상태와의 차이만 고치는 방식(reconcile)이 Heat·Terraform·쿠버네티스의 기본 생각이다\n# 여러 번 돌려도 결과가 같고, 이미 맞는 서버는 건드리지 않는다",
+    "6": "openstack server list -f value -c Flavor | sort | uniq -c | awk '{print $2, $1}' > /tmp/flavor_count.txt\ncat /tmp/flavor_count.txt\n\n# 같은 일을 jq 로: openstack server list -f json | jq -r 'group_by(.Flavor)[] | \"\\(.[0].Flavor) \\(length)\"'"
+  }
+}
