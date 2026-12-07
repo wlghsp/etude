@@ -217,7 +217,7 @@ k8s 샌드박스 학습자의 `edit` 권한에는 `pods/ephemeralcontainers` 를
 - 채점이 학습자가 고칠 수 있는 입력 파일(`/root/*.txt`)에서 기대값을 다시 계산하면 입력을 고쳐 통과한다. setup 이 `/var/tmp/.lab_*` 에 사본이나 답을 남기고 채점은 그것을 읽는다(1089~1093 리뷰).
 - 테스트 컨테이너 정리는 `docker ps -aq --filter name=^/os-` 만 쓴다. `name=os-` 는 제어부 `etude-os-*` 까지 지운다.
 
-## 실습 비율 3차에서 배운 것 (2026-12-07, 1100~1114)
+## 실습 비율 3차에서 배운 것 (2026-12-07, 1100~1120)
 
 - 겹침 찾기는 `scripts/content-gen/new_sets/*.py` 만으로 부족하다. 원본이 없는 세트(343·498·228·551·187 등)는 `backend/db/migrations/*.sql` 과 `backend/db/02_content_snapshot.sql` 에만 있다. 문항의 핵심 명령(`health-cmd`, `stop-signal`, `filter volume`, `xfs_metadump`, `label: dos` 등)으로 셋 다 grep 한 뒤 쓴다. 1113·1114 가 이것을 놓쳐 리뷰에서 문항을 바꿨다.
 - 채점 명령 전체(grade_cmd)와 조건 하나하나가 각각 15초 안에 끝나야 한다(`GRADE_TIMEOUT_MS`). 재시도·백오프·느린 서버 실습은 기다림을 0.2초 단위로 줄여 잡는다(1112).
@@ -225,3 +225,7 @@ k8s 샌드박스 학습자의 `edit` 권한에는 `pods/ephemeralcontainers` 를
 - util-linux 2.37 `mkswap` 에는 `-q` 가 없다. 스왑 헤더의 마지막 쪽 번호는 1028바이트의 u32 이고, 쪽 크기는 `getconf PAGESIZE` 로 계산한다. `xfs_db -x` 의 write 는 검증기에 막혀 주 슈퍼블록을 못 깨니 dd 로 지운다. `xfs_db ls` 의 마지막 칸은 `(good)` 이라 이름은 `$(NF-1)`.
 - alpine:3.19 busybox 에는 httpd 애플릿이 없다. 작은 웹 서버는 `nc -lk -p 8080 -e 스크립트`. `{{.Config.Healthcheck.Interval}}` 은 "2s" 로 찍히니 숫자 비교는 `{{json ...}}`(나노초). `docker events --until` 을 주면 바로 끝나 채점에 쓸 수 있다.
 - 실제 fstab 은 스왑 파일을 경로로 적는다. `LABEL=`·`UUID=` 는 블록 장치용이니 스왑 파일 문항에서 fstab 이 UUID 로 찾는다고 쓰지 않는다.
+- 겹침 grep 은 한국어 표현으로도 한다. 1119 의 '배치가 아예 안 돌 때 울리는 검사' 는 영어 키워드(dead man)로는 안 잡혔고 단원 94 의 908·910 에 이미 있었다. 같은 개념의 다른 표기(`stop_signal` 과 `--stop-signal` 처럼)도 함께 찾는다(1120 Q1 은 498 의 docker run 실습과 이웃 주제).
+- verify 는 setup → 정답 → grade_cmd 전체 → 조건 하나씩 순서로 돈다. `명령 > 파일 &` 바로 뒤에 `wc -l < 파일` 을 하면 파일이 아직 안 생겨 대기 루프를 건너뛸 수 있다(먼저 `: > 파일`). `haproxy -sf` 직후에는 옛 프로세스가 잠깐 연결을 더 받으니, 분배를 재는 채점은 옛 프로세스가 사라질 때까지 기다린다(1117).
+- linux-db 는 컨테이너가 새로 뜨면 MariaDB 가 꺼져 있다. DB 를 쓰는 setup 은 `gen_pilot_sets.DBUP` 으로 먼저 띄운다(1118 이 첫 verify 에서 setup-failed).
+- busybox sh 는 프로세스 수 한도에 닿아 fork 가 실패하면 셸 자체가 끝난다. 프로세스를 늘리는 루프는 서브셸로 돌리고 주 프로세스는 `exec sleep` 으로 둔다. 클라우드 dind 의 nofile hard 한도는 20000 이라 ulimits 실습 값은 8192 로 잡았다(1120).
