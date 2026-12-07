@@ -1,0 +1,11 @@
+{
+  "setId": 1103,
+  "answers": {
+    "1": "kubectl get pods\nfor p in app1 app2 app3 app4; do\n  s=$(kubectl get pod $p --no-headers | awk '{print $3}')\n  case $s in\n    ErrImagePull|ImagePullBackOff) r=image;;\n    CrashLoopBackOff|Error|Completed|Running) r=crash;;\n    Pending) r=unschedulable;;\n    CreateContainerConfigError) r=config;;\n  esac\n  echo \"$p $r\"\ndone > /tmp/reasons.txt\ncat /tmp/reasons.txt\n\n# STATUS 는 컨테이너 상태의 reason 을 보여 준다. 컨테이너가 아직 없으면(Pending) 스케줄러 쪽, 있으면 kubelet 쪽 문제다\n# 자세한 원인은 describe 의 Events 와 kubectl logs(crash) 로 이어서 본다",
+    "2": "kubectl get pods --show-labels\nkubectl get pods -l 'tier in (web,api),env!=prod' -o name | cut -d/ -f2 | sort > /tmp/picked.txt\ncat /tmp/picked.txt\n\n# Service·Deployment 도 같은 선택자로 Pod 를 고른다. 레이블은 '무엇인지', 선택자는 '누구를 고를지' 다",
+    "3": "kubectl create deployment shop --image=nginx:1.27-alpine --replicas=2 --dry-run=client -o yaml > /tmp/shop.yaml\nsed -i 's#^        resources: {}#        env: [{name: MODE, value: blue}]\\n        resources: {requests: {cpu: 5m, memory: 8Mi}, limits: {cpu: 50m, memory: 32Mi}}#' /tmp/shop.yaml\ncat /tmp/shop.yaml\nkubectl apply -f /tmp/shop.yaml\nkubectl rollout status deploy/shop\n\n# dry-run=client 는 서버에 보내지 않고 만들 YAML 만 찍는다. 필드 이름·들여쓰기 실수를 줄이는 가장 쉬운 방법이다\n# 파일을 저장소에 두고 apply 하면 그 파일이 기준(선언형)이 된다",
+    "4": "kubectl get pod worker\nkubectl logs worker\nkubectl logs worker --previous\nkubectl logs worker --previous | grep -o 'token=[0-9a-f]*' | cut -d= -f2 > /tmp/token.txt\ncat /tmp/token.txt\n\n# CrashLoopBackOff 일 때 지금 로그가 비어 있으면 --previous 가 죽은 이유를 보여 준다\n# 이전 로그는 바로 앞 한 번분만 남는다. 오래 보관하려면 로그 수집기를 쓴다",
+    "5": "kubectl get pod web -o jsonpath='{.spec.containers[*].name}'; echo\nkubectl logs web -c shipper\nkubectl logs web -c shipper | grep -o 'session=[0-9a-f]*' | cut -d= -f2 > /tmp/session.txt\ncat /tmp/session.txt\n\n# 컨테이너가 여럿이면 kubectl 이 기본 컨테이너(첫째 또는 default-container 어노테이션)를 고른다. exec 도 -c 로 고른다",
+    "6": "kubectl get pods -l temp=true\nkubectl delete pod -l temp=true --grace-period=1\nkubectl get pods --show-labels\n\n# 이름을 하나씩 적으면 빠뜨리거나 잘못 지우기 쉽다. 선택자로 먼저 get 해 보고 같은 선택자로 delete 한다"
+  }
+}
