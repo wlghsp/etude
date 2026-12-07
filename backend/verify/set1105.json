@@ -1,0 +1,11 @@
+{
+  "setId": 1105,
+  "answers": {
+    "1": "cd /tmp/work/worker\ndocker run -d --name w1 worker:1; docker exec w1 ps    # PID 1 이 /bin/sh -c ... 다\nsed -i 's#^CMD .*#CMD [\"/run.sh\"]#' Dockerfile\ncat Dockerfile\ndocker build -t worker:2 .\ndocker run -d --name w2 worker:2; sleep 1; time docker stop w2; docker logs w2; docker inspect -f '{{.State.ExitCode}}' w2\n\n# 셸 형식은 sh 가 PID 1 이 된다. sh 는 신호를 자식에게 넘기지 않아서 stop 의 TERM 이 run.sh 에 닿지 않고, 10초 뒤 KILL 로 죽는다(137)\n# 셸 기능이 꼭 필요하면 CMD [\"sh\", \"-c\", \"exec /run.sh\"] 처럼 마지막에 exec 로 프로세스를 바꿔 끼운다",
+    "2": "cd /tmp/work/report\ndocker build -o /tmp/out .\nls /tmp/out; cat /tmp/out/summary.txt\ndocker images    # 새 이미지가 없다\n\n# CI 에서 바이너리·보고서·정적 파일만 뽑을 때 쓴다. docker create + docker cp 로 꺼내는 것보다 짧고 이미지가 남지 않는다\n# -o type=tar,dest=out.tar 로 tar 하나로 받을 수도 있다",
+    "3": "cd /tmp/work/app\nsed -i 's#^\\# TODO.*#COPY --from=tools:1 /opt/tools/VERSION /usr/local/share/tools-VERSION#' Dockerfile\ncat Dockerfile\ndocker build -t app:1 .\ndocker run --rm app:1\n\n# 공식 이미지에서 바이너리 하나만 가져올 때도 쓴다(예: COPY --from=busybox:1.36 /bin/busybox /bin/busybox)\n# 이미지 이름은 태그나 digest 로 고정해 두어야 빌드할 때마다 같은 파일이 들어온다",
+    "4": "docker image inspect -f '{{json .RootFS.Layers}}' corp/base:1\nbase=$(docker image inspect -f '{{index .RootFS.Layers 1}}' corp/base:1)    # alpine 위에 얹은 corp 레이어\nfor s in alpha bravo charlie delta echo; do\n  [ \"$(docker image inspect -f '{{index .RootFS.Layers 1}}' svc/$s)\" = \"$base\" ] && echo svc/$s\ndone | sort > /tmp/derived.txt\ncat /tmp/derived.txt\n\n# 파일 내용(/etc/corp-base)이 같아도 레이어 지문은 다르다. 이미지의 계보는 레이어로 확인한다\n# 베이스 이미지에 보안 패치가 나오면 이렇게 찾은 이미지들을 다시 빌드해야 한다",
+    "5": "cd /tmp/work/app\necho 'exec \"$@\"' >> entrypoint.sh\ncat entrypoint.sh\ndocker build -t app:2 .\ndocker run --rm app:2 echo hello\ndocker run --rm app:2 sh -c 'echo pid=$$'    # pid=1\n\n# exec 없이 \"$@\" 만 쓰면 명령은 돌지만 sh 가 PID 1 로 남아 docker stop 의 TERM 이 명령에 닿지 않는다\n# 공식 이미지들의 docker-entrypoint.sh 도 준비를 마친 뒤 exec \"$@\" 로 끝난다",
+    "6": "cd /tmp/work/rel\nsed -i '/^FROM /a ARG VERSION' Dockerfile\ncat Dockerfile\ndocker build --build-arg VERSION=$(cat /tmp/work/want) -t rel:1 .\ndocker image inspect -f '{{index .Config.Labels \"org.opencontainers.image.version\"}}' rel:1\ndocker run --rm rel:1\n\n# 멀티 스테이지에서는 단계마다 ARG 를 다시 적어야 그 단계에서 보인다\n# 빌드 인자는 docker history 에 남으니 비밀번호에는 쓰지 않는다(빌드 시크릿을 쓴다)"
+  }
+}
