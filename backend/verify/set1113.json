@@ -1,0 +1,10 @@
+{
+  "setId": 1113,
+  "answers": {
+    "1": "cd /srv/disk\nrm -f swapfile\ndd if=/dev/zero of=swapfile bs=1M count=64 status=none\nchmod 600 swapfile\nmkswap -L swap0 swapfile\nls -ls swapfile; blkid swapfile\n\n# 스왑 파일은 다른 사용자가 읽으면 메모리 내용이 새니 600 으로 둔다\n# ext4·XFS 에서는 fallocate 로 잡은 파일도 쓸 수 있지만, 구멍이 생기는 truncate·cp --sparse 는 안 된다\n# 실제 fstab 에는 스왑 파일을 경로로 적는다(/swapfile none swap sw 0 0). LABEL=·UUID= 는 블록 장치용이다",
+    "2": "cd /srv/disk\nu=$(blkid -o value -s UUID swap2); echo $u\ndd if=/dev/zero bs=1M count=96 status=none >> swap2\nmkswap -U $u -L swap2 swap2\nls -ls swap2; blkid swap2\nod -An -tu4 -j 1028 -N 4 swap2    # 헤더의 마지막 쪽 번호(쪽 수 - 1). 4KiB 쪽이면 32767\n\n# 스왑 헤더(첫 4KiB)의 last_page 가 쓸 수 있는 크기를 정한다. 파일만 키우면 swapon 은 예전 크기만 쓴다\n# 켜져 있는 스왑은 먼저 swapoff 한다. 크기를 바꾸기 어렵다면 두 번째 스왑 파일을 더하고 pri 로 순서를 정해도 된다",
+    "3": "cd /srv/disk\ncp --sparse=always data.img data.img.bak\nxfs_repair -n data.img; echo \"rc=$?\"\nxfs_repair data.img\nxfs_repair -n data.img && echo clean\nxfs_db -r -c 'sb 0' -c 'p magicnum' -c 'ls /etc' data.img\n\n# XFS 는 할당 그룹마다 슈퍼블록 사본이 있어 주 슈퍼블록이 깨져도 되살린다\n# 로그가 더러워 거부되면(-L) 로그의 최근 변경을 버리게 되니, 먼저 마운트로 로그를 재생해 보고 사본을 떠 둔 뒤에 쓴다",
+    "4": "cd /srv/disk\nblkid swap-a swap-b\nswaplabel -U $(cat /proc/sys/kernel/random/uuid) -L swap-b swap-b\nblkid swap-a swap-b\n\n# 디스크·VM 을 복제하면 파일시스템·스왑의 UUID 도 함께 복제된다. 같은 서버에 두 벌이 붙으면 UUID 로 찾는 쪽이 아무거나 고른다\n# 실제 fstab 에서는 스왑 파일을 경로로 적는다. UUID=·LABEL= 은 블록 장치(파티션·LV)를 찾을 때 쓴다",
+    "5": "cd /srv/disk\nsfdisk -d old.img > /root/old.sfdisk\necho 2048,100000 | sfdisk --move-data -N 1 old.img\nsfdisk -d old.img | tail -1\ndd if=old.img bs=512 skip=2048 count=1 status=none | head -c 20; echo\n\n# 표만 고치면 파일시스템은 옛 자리(63)에 있는데 표는 2048 을 가리켜 아무것도 읽히지 않는다\n# --move-data 는 중간에 끊기면 데이터가 반쯤 옮겨진다. 실제 디스크라면 먼저 백업하고, 마운트하지 않은 채로 한다"
+  }
+}
