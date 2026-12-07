@@ -15,7 +15,7 @@ SELECT JSON_ARRAY(JSON_OBJECT(
  'comments', (SELECT COUNT(*) FROM feed_comment WHERE user_id = @uid),
  'likes', (SELECT COUNT(*) FROM feed_like WHERE user_id = @uid),
  'sets', (SELECT JSON_ARRAYAGG(JSON_OBJECT('id', s.id, 'title', s.title, 'cat', s.category, 'adv', s.is_advanced, 'n', (SELECT COUNT(*) FROM quest q WHERE q.quest_set_id = s.id),
-            'kinds', (SELECT JSON_OBJECTAGG(k.kind, k.c) FROM (SELECT kind, COUNT(*) c FROM quest WHERE quest_set_id = s.id GROUP BY kind) k)))
+            'term', (SELECT COUNT(*) FROM quest q WHERE q.quest_set_id = s.id AND q.kind = 'terminal'), 'choice', (SELECT COUNT(*) FROM quest q WHERE q.quest_set_id = s.id AND q.kind = 'choice')))
           FROM quest_set s WHERE s.id IN (SELECT quest_set_id FROM set_completion WHERE user_id = @uid UNION SELECT quest_set_id FROM quest_attempt WHERE user_id = @uid)),
  'completions', (SELECT JSON_ARRAYAGG(JSON_OBJECT(
      'uid', c.user_id, 'id', c.id, 'set', c.quest_set_id, 'at', DATE_FORMAT(c.completed_at, '%Y-%m-%d %H:%i:%s'),
