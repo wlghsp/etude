@@ -1,0 +1,11 @@
+{
+  "setId": 1107,
+  "answers": {
+    "1": "cd /srv/disk\ncat fstab\nblkid data.img\nu=$(sed -n 's/^UUID=\\([^ ]*\\).*/\\1/p' fstab)\nxfs_admin -U $u data.img\nblkid data.img\n\n# 같은 UUID 의 디스크 둘을 한 서버에 붙이면 XFS 는 두 번째를 마운트하지 않는다(nouuid 옵션이 필요). 복제한 디스크는 xfs_admin -U generate 로 새 UUID 를 준다\n# 실무에서는 fstab 을 새 UUID 로 고치는 쪽도 있다(이 실습은 디스크 쪽을 맞춘다). 여러 서버 설정이 옛 UUID 를 가리킬 때는 디스크 쪽이 빠르다",
+    "2": "cd /srv/disk\nmkfs.xfs -L logs -d agcount=8 -b size=4096 -m reflink=0 logs.img\nxfs_db -r -c 'sb 0' -c 'p agcount' -c 'p blocksize' -c 'p fname' logs.img\nxfs_info logs.img | grep -o 'reflink=[01]'\n\n# AG 는 XFS 가 동시에 할당을 나눠 처리하는 단위다. 기본값은 디스크 크기·종류로 정해지니 특별한 이유가 없으면 그대로 둔다\n# XFS 는 줄일 수 없다(xfs_growfs 로 늘리기만 된다). 처음 크기를 넉넉히 잡거나 LVM 위에 만든다",
+    "3": "cd /srv/disk\nprintf 'label: gpt\\n,256MiB,U\\n,512MiB,S\\n,,L\\n' | sfdisk new.img\nsfdisk -d new.img\n\n# sfdisk -d 출력은 그대로 다른 디스크에 넣을 수 있어 같은 구성을 여러 서버에 복제할 때 쓴다\n# 실제 장치(/dev/vdb)에 쓰면 커널에 다시 읽히라고 알린다. 파일은 그 과정이 없다",
+    "4": "cd /srv/disk\nls -lh vdb.img\nsfdisk -d vdb.img\necho ', +' | sfdisk -N 2 vdb.img\nsfdisk -d vdb.img\n\n# 실제 서버에서는 growpart /dev/vdb 2 가 같은 일을 한다. 그 다음 파일시스템을 늘린다(ext4: resize2fs, XFS: 마운트한 채 xfs_growfs)\n# 시작 위치가 바뀌면 그 안의 파일시스템을 잃는다. 늘릴 때는 끝만 옮긴다",
+    "5": "cd /srv/disk\ncat plan.txt\nn=$(sed -n 's/^- vdc\\([0-9]\\): 스왑.*/\\1/p' plan.txt)\nsfdisk --part-type vdc.img $n swap\nsfdisk --part-label vdc.img $n swap0\nsfdisk -d vdc.img\n\n# 파티션 종류는 표에 적힌 표시일 뿐 안의 데이터를 바꾸지 않는다. 스왑으로 쓰려면 mkswap 을 따로 한다\n# systemd 는 GPT 종류로 스왑·루트 등을 알아서 찾기도 해서(GPT 자동 마운트), 종류를 맞게 두는 것이 좋다",
+    "6": "cd /srv/disk\nsfdisk -d vdd.img; wipefs vdd.img    # 아무것도 없다\ncat /root/vdd-2026-12-06.sfdisk\nsfdisk vdd.img < /root/vdd-2026-12-06.sfdisk\nsfdisk -d vdd.img\n\n# 파티션 표는 디스크 앞(과 GPT 는 끝)의 작은 영역일 뿐이라, 같은 값으로 다시 쓰면 안의 데이터는 그대로 다시 보인다\n# 디스크 작업 전에 sfdisk -d /dev/vdX > 파일 로 백업해 두는 습관이 가장 싼 보험이다"
+  }
+}
