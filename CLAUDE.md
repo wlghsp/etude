@@ -3,19 +3,20 @@
 ## 프로젝트: Etude
 
 오케스트로 사내 현장 실습 트레이닝 플랫폼.
-실무자가 현장 작업/장애 사례를 입력하면 AI가 퀘스트로 변환하고, 구성원이 브라우저 터미널에서 직접 실습한다.
+분야(리눅스·k8s·DB·네트워크 등)별 실습·퀴즈 세트를 구성원이 브라우저 터미널에서 직접 풀고, 채점·XP·랭킹으로 학습을 이어간다.
 
 ### 스택
 
 - **프론트**: React + TypeScript (Vite) — `frontend/`
 - **백엔드**: Node.js + Fastify + TypeScript — `backend/`
 - **터미널**: xterm.js + WebSocket
-- **샌드박스**: Docker 컨테이너 (dockerode)
-- **DB**: MariaDB (MVP 이후 도입, 현재는 하드코딩)
-- **AI**: Claude API (퀘스트 자동 생성, MVP 이후)
+- **샌드박스**: Docker 컨테이너 (dockerode), k8s 실습은 vcluster 풀, OpenStack 실습(운영에서는 꺼져 있음)
+- **DB**: MariaDB — 스키마 `backend/db/00_schema.sql`, 변경은 `backend/db/migrations/`
+- **배포**: GitHub Actions `deploy.yml`, 인프라 `infra/terraform/`
 
 ### 문서
 
+- `docs/STATE.md` — 현재 상태(세션 시작 때 먼저 읽는다), `docs/research/content_gap_2026-11-19/lessons.md` — 콘텐츠 작업 교훈
 - `docs/product/okestro_training_platform.md` — 제품 기획/요구사항
 - `docs/etude_dev_plan.md` — 개발 계획 및 아키텍처
 - `docs/ops/` — 운영 가이드 (배포 후 반복 운영 절차), 트러블슈팅 기록 (`troubleshooting_{날짜}_{주제}.md`)
@@ -29,13 +30,13 @@
 
 ### 역할 분담 (구현자 / 리뷰어 / 사용자)
 
-AI 구현 + 독립 AI 리뷰 + 사용자 승인으로 진행한다. 구현 가이드는 쓰지 않는다. 명세와 수용 조건이 작업 지시서다.
+AI 구현 + 독립 AI 리뷰 + 검증으로 진행한다. 구현 가이드는 쓰지 않는다. 명세와 수용 조건이 작업 지시서다.
 
 | 역할 | 담당 | 하는 일 |
 |------|------|---------|
 | 구현자 (Implementer) | 기본값 Claude | 명세·테스트·코드를 작성하고 수정한다. 리뷰 지적을 반영한다. |
-| 리뷰어 (Reviewer) | 기본값 Codex | **읽기 전용**으로 명세와 고정된 diff만 검토한다. 수정하지 않는다. |
-| 사용자 | — | 최종 결정, 수동 검증(화면·서버), 커밋·푸시 승인 |
+| 리뷰어 (Reviewer) | Codex(Mac Studio) 또는 읽기 전용 Sonnet 서브에이전트(클라우드) | **읽기 전용**으로 명세와 고정된 diff만 검토한다. 수정하지 않는다. |
+| 사용자 | — | 최종 결정, 수동 검증(화면·서버), 운영 배포 등 아래 "계속 사용자 승인이 필요한 것" |
 
 - **한 작업 조각 안에서는 역할을 바꾸지 않는다.** 구현한 쪽이 자기 결과를 리뷰하지 않는다.
 - 구현자는 **사용자가 요청한 범위 안에서** 소스(`backend/`, `frontend/` 등)를 직접 수정한다. 범위를 넘는 변경은 먼저 묻는다.
@@ -49,7 +50,7 @@ AI 구현 + 독립 AI 리뷰 + 사용자 승인으로 진행한다. 구현 가�
 2. 구현하고, 통과(GREEN)를 확인한다.
 3. 구현자가 작업을 멈추면, 리뷰어가 읽기 전용으로 검토한다.
 4. 지적 사항을 구현자가 반영한다.
-5. 사용자가 확인한 뒤 커밋을 요청한다.
+5. 리뷰와 검증을 통과하면 master 에 커밋·푸시한다 (아래 "커밋/푸시 규칙").
 
 **리뷰 요청 시 구현자가 함께 전달하는 것**
 
@@ -66,11 +67,11 @@ AI 구현 + 독립 AI 리뷰 + 사용자 승인으로 진행한다. 구현 가�
 
 **리뷰어 호출**
 
-- 구현자가 `scripts/review/codex-review.sh`로 호출한다 (읽기 전용 sandbox, 정제한 임시 worktree에서 실행. 우발적 민감 파일 노출을 막는 allowlist 방식이며 OS 수준의 하드 격리는 아니다). 규칙과 출력 형식(`차단 / 권고 / 참고`, 판정 `PASS | CHANGES_REQUIRED`)은 `scripts/review/prompt.md` 한 곳에만 둔다. 호출마다 프롬프트를 새로 쓰지 않는다.
-- 호출은 구현이 완전히 멈춘 뒤에만 한다. **첫 호출은 사용자 승인을 받는다** (저장소 내용이 외부 서비스로 전송된다).
+- Codex 는 구현자가 `scripts/review/codex-review.sh`로 호출한다 (읽기 전용 sandbox, 정제한 임시 worktree에서 실행. 우발적 민감 파일 노출을 막는 allowlist 방식이며 OS 수준의 하드 격리는 아니다). Codex 가 없는 클라우드에서는 읽기 전용 Sonnet 서브에이전트에 같은 프롬프트를 준다. 규칙과 출력 형식(`차단 / 권고 / 참고`, 판정 `PASS | CHANGES_REQUIRED`)은 `scripts/review/prompt.md` 한 곳에만 둔다. 호출마다 프롬프트를 새로 쓰지 않는다.
+- 호출은 구현이 완전히 멈춘 뒤에만 한다. Codex 로 저장소 내용을 보내는 것은 사용자가 승인했다(2026-12-03).
 - 리뷰어의 결과는 구현자가 축약하지 않고 사용자에게 그대로 전달한다. 구현자는 지적을 반영하거나, 동의하지 않으면 근거를 적어 반박한다. 최종 결정은 사용자가 한다.
 - 리뷰어는 테스트를 실행하지 않는다. 실행 증거는 구현자가 메모로 제공하고 리뷰어는 코드와 대조한다. 명세가 없는 작업은 notes에 목적과 수용 조건 3~5개를 적는다.
-- **승인 주체:** 외부 전송, 상태 변경, 커밋·푸시는 사용자만 승인한다. 리뷰어의 "승인"은 기술적 동의일 뿐 사용자 권한을 대신하지 않는다. 사용자는 첫 승인 때 "같은 파일 범위에서 최대 N회 재검토"까지 함께 승인할 수 있다.
+- **승인 주체:** 승인은 사용자만 한다. 리뷰어의 "승인"은 기술적 동의일 뿐 사용자 권한을 대신하지 않는다.
 - **재검토 상한:** 기본 최대 2회, 보안·인프라·데이터 변경은 최대 3회. 상한에 도달하면 자동으로 반복하지 않는다. 남은 차단과 수용 사유를 기록하고 사용자가 판단한다 (자동 PASS 취급 아님). 새 차단은 신뢰된 단일 개발자·로컬 도구라는 위협 모델에 해당하는지 먼저 판단한다.
 - **reasoning effort:** 일반 코드·테스트 `medium`, 인증·인가·세션·인프라·삭제 `high`, 문서·오탈자는 리뷰 생략 또는 `low` (`--effort`).
 - **검증 표현:** 주장은 `검증됨`(실행 명령과 결과 있음) / `코드상 확인됨`(정적 확인만) / `미검증·추정`(운영·UI·인프라 확인 필요)으로 구분해서 쓴다.
@@ -82,20 +83,19 @@ AI 구현 + 독립 AI 리뷰 + 사용자 승인으로 진행한다. 구현 가�
 - 조건부: 일반 기능 구현, 동작을 유지하는 리팩터링, 의미 있는 테스트 케이스 추가
 - 생략 가능: 오탈자·포맷팅·링크 경로 수정, 자동 생성 산출물, 의미가 바뀌지 않는 비규범 문서 정리. 단, `specs/`·운영 절차·보안 문서는 문서여도 리뷰한다.
 
-병렬 트랙(worktree 분리와 교차 리뷰)은 단일 트랙에서 3~5개 조각을 안정적으로 반복한 뒤 검토한다.
-
 **리뷰 결과 기록**
 
 모든 리뷰 대화를 문서화하지 않는다. 지속 가치가 있는 설계 결정과 위험만 명세에 반영하고, 오타나 구현 실수는 diff에서 고치는 것으로 충분하다.
 
 ### 민감 파일 (모든 에이전트 공통)
 
-다음은 출력·커밋하지 않는다: `.env*`, `backend/db/04_users.sql`, `backend/db/users/users.txt`, Terraform `terraform.tfvars`·state·plan(`*.tfplan`). 필요한 값은 사용자가 직접 확인하게 안내한다.
+다음은 출력·커밋하지 않는다: `.env*`, `backend/db/04_users.sql`, `users.txt`·`created_users.csv`(계정 명단), `feedback*.json`·`feedback_images/`(피드백 내보내기), Terraform `terraform.tfvars`·state·plan(`*.tfplan`). 필요한 값은 사용자가 직접 확인하게 안내한다.
 
 ### 커밋/푸시 규칙
 
-- **사용자가 명시적으로 요청하기 전에는 커밋/푸시하지 않는다.** (구현자·리뷰어 모두)
-- 버그 수정이나 기능 변경 후에는 사용자가 결과를 확인한 뒤 커밋을 요청할 때까지 기다린다.
+- **master 에서 바로 작업한다. PR 은 만들지 않는다. 강제 푸시는 하지 않는다.**
+- 독립 리뷰와 테스트·검증을 통과한 변경(코드·콘텐츠)은 묻지 않고 master 에 커밋·푸시한다 (상시 승인, 2026-12-04). 리뷰어는 커밋·푸시하지 않는다.
+- **계속 사용자 승인이 필요한 것:** 운영 배포(`deploy.yml` 실행), 운영 서버 ssh, 운영 DB 쓰기, 학습자 샌드박스 권한 확대. 학습자가 풀고 있는 시간에는 배포하지 않는다.
 - 규칙·거버넌스 문서의 변경과 기능 구현은 별개의 논리적 변경이므로 커밋을 분리한다.
 
 ---
@@ -106,17 +106,10 @@ AI 구현 + 독립 AI 리뷰 + 사용자 승인으로 진행한다. 구현 가�
 
 초기 개발(Phase별 구조 확립)은 명세 선행으로 끝났다. 지금은 **구조와 계약이 바뀔 때만** 문서를 먼저 쓴다.
 
-- **명세 먼저 (코드보다 문서 먼저)**: 채점 방식, 샌드박스 종류·이미지, 문제 형식, 단원 체계, API/WebSocket 계약, DB 스키마, 인프라·배포처럼 구조가 바뀌는 변경.
-  ```
-  1. docs/ 에서 관련 명세 확인 또는 작성
-  2. 구현 계획을 한 줄로 명시 ("이 문서의 X를 보고 Y를 구현합니다")
-  3. 구현
-  4. 검증 기준 확인
-  ```
-  이때 문서와 코드가 어긋나면 문서가 기준이다.
-- **명세 불필요 (백로그·점검 기준을 따른다)**: 기존 틀 안에서 콘텐츠 세트를 추가·수정하는 작업. 기준은 `docs/research/content_gap_*/gap_*.md` 백로그, `reviews/README.md` 의 점검 기준, `verify:quests`(정답 통과·무행동 실패)이며, **문제 내용의 유일한 출처는 세트 원본 `scripts/content-gen/new_sets/setNNN.py`** 다. 명세 파일(`spec_gap_set*.md`)을 쓴다면 배경·범위·제약(샌드박스 한계 등)만 적고 문제 표는 만들지 않는다 (같은 정보를 두 곳에 두지 않는다).
+- **명세 먼저 (코드보다 문서 먼저)**: 채점 방식, 샌드박스 종류·이미지, 문제 형식, 단원 체계, API/WebSocket 계약, DB 스키마, 인프라·배포처럼 구조가 바뀌는 변경. `docs/` 의 관련 명세를 확인하거나 먼저 쓰고 구현한다. 문서와 코드가 어긋나면 문서가 기준이다.
+- **명세 불필요 (백로그·점검 기준을 따른다)**: 기존 틀 안에서 콘텐츠 세트를 추가·수정하는 작업. 기준은 `docs/research/content_gap_*/gap_*.md` 백로그, `docs/research/content_gap_2026-11-19/reviews/README.md` 의 점검 기준, `verify:quests`(정답 통과·무행동 실패)이며, **문제 내용의 유일한 출처는 세트 원본 `scripts/content-gen/new_sets/setNNN.py`** 다. 명세 파일(`spec_gap_set*.md`)을 쓴다면 배경·범위·제약(샌드박스 한계 등)만 적고 문제 표는 만들지 않는다 (같은 정보를 두 곳에 두지 않는다).
 
-**문서는 줄이지 않고 역할을 나눈다.** 문서는 코드에 없는 것(의도·맥락·시행착오)을 남기려고 쓴다. 기록되지 않은 작업의 흐름에서 의도, 맥락, 반복되는 시행착오가 사라지기 때문이다.
+**문서는 코드에 없는 것(의도·맥락·시행착오)을 남기려고 쓴다.**
 
 | 잃기 쉬운 것 | 남기는 문서 |
 |---|---|
@@ -131,13 +124,6 @@ AI 구현 + 독립 AI 리뷰 + 사용자 승인으로 진행한다. 구현 가�
 ### 트러블슈팅 기록
 
 실제 배포/서버 운영 중 "가이드대로 했는데 안 됨 → 원인 파악 → 해결"을 여러 단계 거친 문제는 세션 로그와 별개로 `docs/ops/troubleshooting_{날짜}_{주제}.md`로 남긴다. 증상-원인-해결 흐름을 비개발자도 따라올 수 있게 쉬운 말로 정리한다. 로컬 개발 중 사소한 오타 수정 정도는 대상이 아니다.
-
-### 컨텍스트 제공 방식
-
-구현 질문 시 관련 문서를 함께 제공한다:
-- 터미널/WebSocket 관련 → `@docs/specs/spec_phase1_terminal.md`
-- 퀘스트/채점 관련 → `@docs/specs/spec_phase2_quest.md` + `@docs/etude_dev_plan.md`
-- 제품 방향/기능 범위 관련 → `@docs/okestro_training_platform.md`
 
 ---
 
@@ -162,7 +148,7 @@ DB → 백엔드 서비스 → 라우터 → 프론트엔드
 ```
 
 - `terminal.ts` — 컨테이너 생성/연결만. 라우팅 모름.
-- `index.ts` — 요청 파싱/응답만. 컨테이너 생성 방법 모름.
+- `routes/*.routes.ts` — 요청 파싱/응답만. 컨테이너 생성 방법 모름.
 - `Terminal.tsx` — WebSocket 연결만. 퀘스트 내용 모름.
 
 ### 프론트엔드 폴더 구조
@@ -184,64 +170,6 @@ DB → 백엔드 서비스 → 라우터 → 프론트엔드
 
 ## 코딩 가이드라인
 
-**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
-
-## 1. Think Before Coding
-
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
-
-Before implementing:
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them - don't pick silently.
-- If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
-
-## 2. Simplicity First
-
-**Minimum code that solves the problem. Nothing speculative.**
-
-- No features beyond what was asked.
-- No abstractions for single-use code.
-- No "flexibility" or "configurability" that wasn't requested.
-- No error handling for impossible scenarios.
-- If you write 200 lines and it could be 50, rewrite it.
-
-Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
-
-## 3. Surgical Changes
-
-**Touch only what you must. Clean up only your own mess.**
-
-When editing existing code:
-- Don't "improve" adjacent code, comments, or formatting.
-- Don't refactor things that aren't broken.
-- Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, mention it - don't delete it.
-
-When your changes create orphans:
-- Remove imports/variables/functions that YOUR changes made unused.
-- Don't remove pre-existing dead code unless asked.
-
-The test: Every changed line should trace directly to the user's request.
-
-## 4. Goal-Driven Execution
-
-**Define success criteria. Loop until verified.**
-
-Transform tasks into verifiable goals:
-- "Add validation" → "Write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
-- "Refactor X" → "Ensure tests pass before and after"
-
-For multi-step tasks, state a brief plan:
-```
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-3. [Step] → verify: [check]
-```
-
-Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
-
----
-
-**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+- 요청 범위만 바꾼다. 인접 코드·주석·포맷을 "개선"하거나 고장 나지 않은 것을 리팩터링하지 않는다. 기존 스타일을 따른다.
+- 내 변경이 쓰지 않게 만든 import·변수·함수만 지운다. 원래 있던 죽은 코드는 말만 하고 지우지 않는다.
+- 요청하지 않은 기능·설정 옵션·한 번만 쓰는 추상화를 만들지 않는다.
