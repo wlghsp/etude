@@ -1,0 +1,10 @@
+{
+  "setId": 1069,
+  "answers": {
+    "1": "openstack server pause cache\nopenstack server suspend batch\nopenstack server shelve old-report\nsleep 5; openstack server list -c Name -c Status\n\n# pause: 메모리에 둔 채 CPU 만 멈춘다(가장 빨리 돌아온다). suspend: 메모리를 디스크에 쓰고 멈춘다(노트북 최대 절전과 비슷)\n# shelve: 이미지로 보관하고 하이퍼바이저에서 내린다(SHELVED_OFFLOADED). 다시 쓰려면 unshelve 로 새로 올린다",
+    "2": "openstack server rescue --image rescue-img web1\nuntil [ \"$(openstack server show web1 -f value -c status)\" = RESCUE ]; do sleep 1; done\nopenstack server unrescue web1\nuntil [ \"$(openstack server show web1 -f value -c status)\" = ACTIVE ]; do sleep 1; done\nopenstack server event list web1\n\n# rescue 는 구조용 이미지로 부팅하고 원래 디스크를 두 번째 디스크로 붙여 준다. 그 안에서 원래 디스크를 마운트해 고친다\n# --image 를 빼면 서버를 만든 이미지로 부팅한다. 원래 디스크가 망가졌을 때를 대비해 구조용 이미지를 따로 둔다",
+    "3": "openstack port create --network backup-net --fixed-ip subnet=backup-sub,ip-address=10.40.0.10 db1-backup\nopenstack server add port db1 db1-backup\nsleep 3; openstack server show db1 -c addresses\n\n# 서버를 끄지 않고 NIC 를 더하거나(add port/network) 뺄(remove port/network) 수 있다. 서버 안에서는 새 장치(eth1)에 주소를 잡아야 쓴다\n# 포트를 먼저 만들면 주소·보안 그룹을 정해 둘 수 있다",
+    "4": "openstack server add security group web2 web-sg\nopenstack server remove security group web2 default\nopenstack server show web2 -c security_groups\nopenstack port list --server web2 -c ID -c 'Security Groups'\n\n# 보안 그룹은 실제로는 포트에 붙는다. server add/remove security group 은 서버의 모든 포트를 한꺼번에 바꾼다\n# 포트마다 다르게 하려면 openstack port set --security-group / --no-security-group 을 쓴다",
+    "5": "while read s t; do openstack server set --property owner=$t --description \"owner: $t\" $s; done < /root/owners.txt\nopenstack server list --long -c Name -c Properties\n\n# 속성(metadata)은 키=값이라 스크립트로 거르기 좋고, 설명은 사람이 읽는 한 줄이다\n# 속성은 서버 안에서도 메타데이터 서비스로 읽힌다. 비밀은 넣지 않는다"
+  }
+}
