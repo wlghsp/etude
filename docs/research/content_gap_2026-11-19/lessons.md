@@ -205,3 +205,15 @@ k8s 샌드박스 학습자의 `edit` 권한에는 `pods/ephemeralcontainers` 를
 - HAProxy 2.4 캐시는 max-age 가 있는 응답만 담는다. `http-response` 에서는 `path_beg` 를 쓸 수 없어 요청 단계에서 txn 변수에 담아 쓴다(1080).
 - MariaDB 10.6 에서 PREPARE 된 XA 트랜잭션은 클라이언트가 끊겨도 남아 `XA RECOVER` 로 보인다. 실습 데이터의 결정은 난수가 아니라 정해진 식으로 만든다(1083).
 - TTL·만료 실습은 상한만 보면 짧은 만료도 통과한다. 방금 건 키의 남은 시간에 하한을 둔다. 오래된 것 지우기 실습은 지우면 안 되는 최근 항목도 심어 "전부 지우기" 를 막는다(1085).
+
+## OpenStack 실습 비율 올리기에서 배운 것 (2026-12-07, 1063~1069·1086~1093)
+
+- 문제마다 새 프로젝트를 받으니 setup 은 openstacksdk 한 프로세스(`os_lab.ospy`)로 만든다. 명령을 여러 번 부르면 한 번에 약 1.6초라 15초 채점 한도를 넘는다.
+- 학습자 쿼터(인스턴스 5·코어 5·RAM 2560MB·네트워크 3·유동 IP 2)를 setup 최악 조합으로 계산한다. m1.small 은 문제당 2대까지. ERROR·SHELVED_OFFLOADED 서버도 쿼터를 차지한다.
+- fake 드라이버: 스냅숏은 queued 에 머물고, resize 는 조용히 실패(이벤트 Error, ACTIVE 유지), anti-affinity 두 번째 서버는 ERROR. 학습자 서버를 public 망에 붙이면 ERROR 가 되므로 "실패한 서버" 재료로 쓴다.
+- `openstack image list --property` 는 클라이언트가 거른다. `--limit 1` 과 같이 쓰면 서버가 준 한 개가 조건에 안 맞아 빈 결과가 난다(1092). `owner` 는 이미지 예약 필드라 속성 이름으로 쓰지 않는다. 새 이미지 기본 가시성은 shared 다.
+- Neutron 정책이 학습자의 `compute:*` 포트 삭제를 403 으로 막는다. `port set --device-owner "" --device ""` 뒤에는 지워진다(1090).
+- `--debug` 출력에서 실제 요청은 `REQ: curl` 줄만 본다. 토큰 응답 본문에 카탈로그 주소가 다 찍혀 그냥 grep 하면 모든 서비스가 잡힌다(1090).
+- 채점이 학습자가 고칠 수 있는 입력 파일(`/root/*.txt`)에서 기대값을 다시 계산하면 입력을 고쳐 통과한다. setup 이 `/var/tmp/.lab_*` 에 사본이나 답을 남기고 채점은 그것을 읽는다(1089~1093 리뷰).
+- 테스트 컨테이너 정리는 `docker ps -aq --filter name=^/os-` 만 쓴다. `name=os-` 는 제어부 `etude-os-*` 까지 지운다.
+
