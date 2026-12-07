@@ -217,3 +217,11 @@ k8s 샌드박스 학습자의 `edit` 권한에는 `pods/ephemeralcontainers` 를
 - 채점이 학습자가 고칠 수 있는 입력 파일(`/root/*.txt`)에서 기대값을 다시 계산하면 입력을 고쳐 통과한다. setup 이 `/var/tmp/.lab_*` 에 사본이나 답을 남기고 채점은 그것을 읽는다(1089~1093 리뷰).
 - 테스트 컨테이너 정리는 `docker ps -aq --filter name=^/os-` 만 쓴다. `name=os-` 는 제어부 `etude-os-*` 까지 지운다.
 
+## 실습 비율 3차에서 배운 것 (2026-12-07, 1100~1114)
+
+- 겹침 찾기는 `scripts/content-gen/new_sets/*.py` 만으로 부족하다. 원본이 없는 세트(343·498·228·551·187 등)는 `backend/db/migrations/*.sql` 과 `backend/db/02_content_snapshot.sql` 에만 있다. 문항의 핵심 명령(`health-cmd`, `stop-signal`, `filter volume`, `xfs_metadump`, `label: dos` 등)으로 셋 다 grep 한 뒤 쓴다. 1113·1114 가 이것을 놓쳐 리뷰에서 문항을 바꿨다.
+- 채점 명령 전체(grade_cmd)와 조건 하나하나가 각각 15초 안에 끝나야 한다(`GRADE_TIMEOUT_MS`). 재시도·백오프·느린 서버 실습은 기다림을 0.2초 단위로 줄여 잡는다(1112).
+- HAProxy tcp-check 는 `inter 1s` 여도 실제로 약 2초마다 돌았다. 고정 sleep 대신 기대 상태가 될 때까지 최대 8초 도는 폴링으로 채점한다(1111).
+- util-linux 2.37 `mkswap` 에는 `-q` 가 없다. 스왑 헤더의 마지막 쪽 번호는 1028바이트의 u32 이고, 쪽 크기는 `getconf PAGESIZE` 로 계산한다. `xfs_db -x` 의 write 는 검증기에 막혀 주 슈퍼블록을 못 깨니 dd 로 지운다. `xfs_db ls` 의 마지막 칸은 `(good)` 이라 이름은 `$(NF-1)`.
+- alpine:3.19 busybox 에는 httpd 애플릿이 없다. 작은 웹 서버는 `nc -lk -p 8080 -e 스크립트`. `{{.Config.Healthcheck.Interval}}` 은 "2s" 로 찍히니 숫자 비교는 `{{json ...}}`(나노초). `docker events --until` 을 주면 바로 끝나 채점에 쓸 수 있다.
+- 실제 fstab 은 스왑 파일을 경로로 적는다. `LABEL=`·`UUID=` 는 블록 장치용이니 스왑 파일 문항에서 fstab 이 UUID 로 찾는다고 쓰지 않는다.
