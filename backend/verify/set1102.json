@@ -1,0 +1,11 @@
+{
+  "setId": 1102,
+  "answers": {
+    "1": "cat /tmp/work/ticket.txt\nip=$(sed 's/.*: //' /tmp/work/ticket.txt)\ndocker run -d --name report --add-host legacy-db:$ip alpine:3.19 sh -c 'while :; do sleep 1; done'\ndocker exec report getent hosts legacy-db\n\n# /etc/hosts 를 exec 로 고치면 컨테이너를 다시 만들 때 사라진다. 옵션으로 주면 설정이 컨테이너 정의에 남는다\n# compose 에서는 extra_hosts 로 쓴다",
+    "2": "docker run -d --name worker --read-only --tmpfs /tmp alpine:3.19 sh -c 'while :; do sleep 1; done'\ndocker exec worker touch /etc/x; echo rc=$?\ndocker exec worker touch /tmp/x; echo rc=$?\n\n# 침입자가 바이너리를 바꿔치기하거나 도구를 내려받아 두기 어렵게 만든다\n# 쓰기가 필요한 곳(로그·캐시)은 tmpfs 나 볼륨으로 따로 연다",
+    "3": "docker run -d --name api --user 1000:1000 --cap-drop ALL --cap-add NET_BIND_SERVICE alpine:3.19 sh -c 'while :; do sleep 1; done'\ndocker exec api id\ndocker inspect -f '{{.HostConfig.CapDrop}} {{.HostConfig.CapAdd}}' api\n\n# 컨테이너의 root 는 기본으로 여러 권한(chown·net_raw 등)을 가진다. 필요 없는 것은 빼 두면 탈출·악용 범위가 줄어든다\n# 이미지가 root 로 파일을 만들어 두었다면 --user 로 바꿨을 때 쓰기 권한 문제가 날 수 있다",
+    "4": "docker run -d --name app --env-file /tmp/work/app.env alpine:3.19 sh -c 'while :; do sleep 1; done'\ndocker exec app env | grep ^APP_\n\n# -e 로 값을 적으면 셸 기록(history)과 ps 에 보인다. env-file 은 파일 권한으로 지킬 수 있다\n# 그래도 docker inspect 에는 값이 그대로 보이니 진짜 비밀은 시크릿(파일 마운트)으로 넘긴다",
+    "5": "docker run --rm badapp; echo rc=$?\ndocker run --rm --entrypoint cat badapp /etc/app/app.conf\ndocker run --rm --entrypoint cat badapp /etc/app/app.conf | sed -n 's/^data_dir=//p' > /tmp/datadir.txt\ncat /tmp/datadir.txt\n\n# ENTRYPOINT 가 있으면 docker run 뒤의 명령은 그 인자로 붙는다. 셸로 들어가려면 --entrypoint sh 를 쓴다\n# docker create 후 docker cp 로 파일만 꺼내는 방법도 있다(컨테이너를 실행하지 않음)",
+    "6": "docker run -d --name sync --restart on-failure:3 alpine:3.19 sh -c 'echo syncing; exit 1'\nsleep 5; docker inspect -f '{{.HostConfig.RestartPolicy.Name}}:{{.HostConfig.RestartPolicy.MaximumRetryCount}} {{.RestartCount}} {{.State.Status}}' sync\ndocker logs sync\n\n# always 는 성공해도 다시 시작하고, unless-stopped 는 사람이 멈춘 것만 존중한다. 끝나야 하는 작업에는 on-failure 가 맞다\n# 재시도 사이 간격은 100ms 부터 두 배씩 늘어난다"
+  }
+}
