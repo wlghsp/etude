@@ -1,0 +1,11 @@
+{
+  "setId": 1101,
+  "answers": {
+    "1": "docker exec spawner ps -o pid,stat,args\ndocker inspect -f '{{json .Config.Cmd}}' spawner\ndocker rm -f spawner\ndocker run -d --init --name spawner --label app=spawner alpine:3.19 sh -c 'while :; do for i in 1 2 3; do (sleep 0.2 &); done; sleep 5; done & exec sleep 100000'\nsleep 7; docker exec spawner ps -o pid,stat,args\n\n# 컨테이너의 PID 1 은 신호 처리와 좀비 거두기를 맡는다. 셸이나 앱이 그 일을 안 하면 --init(compose: init: true)을 쓴다\n# 좀비가 쌓이면 PID 한도(pids-limit)를 다 써서 새 프로세스를 못 만든다",
+    "2": "cat > /root/run-job.sh <<'EOF'\n#!/bin/sh\ndocker start \"$1\" >/dev/null || exit 125\ncode=$(docker wait \"$1\")\ndocker logs \"$1\"\necho \"exit=$code\"\nexit $code\nEOF\nchmod +x /root/run-job.sh\n/root/run-job.sh job-ok; echo rc=$?\n/root/run-job.sh job-bad; echo rc=$?\n\n# docker start -a 도 끝날 때까지 붙어 있지만, wait 는 출력 없이 종료 코드만 돌려줘 스크립트에서 다루기 쉽다\n# CI 에서 작업 컨테이너의 실패를 파이프라인 실패로 이어 주려면 종료 코드를 그대로 넘겨야 한다",
+    "3": "docker events --since 1h --until 0s --filter container=cache --filter event=kill\ndocker events --since 1h --until 0s --filter container=cache --filter event=kill | grep -o 'signal=[0-9]*' | tail -1 | cut -d= -f2 > /tmp/signal.txt\ncat /tmp/signal.txt\n\n# --until 을 주지 않으면 events 는 끝나지 않고 새 이벤트를 계속 기다린다\n# 종료 코드만으로는 신호를 모를 때가 많다(앱이 신호를 받고 exit 1 하면 그냥 1). events 에는 보낸 신호가 남는다",
+    "4": "docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.MemPerc}}'\ndocker stats --no-stream --format '{{.MemPerc}} {{.Name}}' | sort -n | tail -1 | cut -d' ' -f2 > /tmp/biggest.txt\ncat /tmp/biggest.txt\n\n# --no-stream 이 없으면 stats 는 화면을 계속 갱신한다. 스크립트에서는 꼭 붙인다\n# 컨테이너 안의 tmpfs(/dev/shm)에 쓴 파일도 그 컨테이너의 메모리로 잡힌다",
+    "5": "p=$(cat /tmp/work/port)\ndocker ps --filter publish=$p --format '{{.Names}} {{.Ports}}'\ndocker ps --filter publish=$p --format '{{.Names}}' > /tmp/owner.txt\ncat /tmp/owner.txt\n\n# 호스트에서 ss -lntp 로 보면 프로세스가 docker-proxy 로만 보인다. 어느 컨테이너인지는 도커에 물어야 한다",
+    "6": "docker ps -a --filter status=created --format '{{.Names}} {{.Labels}}'\nfor c in $(docker ps -aq --filter status=created); do\n  [ \"$(docker inspect -f '{{index .Config.Labels \"keep\"}}' $c)\" = yes ] || docker rm $c\ndone\ndocker ps -a --format '{{.Names}} {{.Status}}'\n\n# docker container prune 은 created 와 exited 를 모두 지운다. 상태를 골라 지우려면 --filter status=… 로 목록을 만든다"
+  }
+}
