@@ -1,0 +1,9 @@
+{
+  "setId": 1122,
+  "answers": {
+    "1": "cd /srv/st; cat raid.txt\nlv=$(sed -n 's/^RAID 레벨: //p' raid.txt); n=$(sed -n 's/^디스크 수: //p' raid.txt); c=$(sed -n 's/^청크.*: \\([0-9]*\\)KiB/\\1/p' raid.txt)\n[ $lv = 5 ] && d=$((n - 1)) || d=$((n - 2))\nmkfs.xfs -f -d su=${c}k,sw=$d md0.img\nxfs_info md0.img | grep -o 'sunit=[0-9]* *swidth=[0-9]*' | head -1\n\n# 실제 md 장치나 LVM 위에서는 mkfs.xfs 가 구성을 읽어 알아서 맞춘다. 하드웨어 RAID 컨트롤러 뒤의 디스크는 운영체제가 구성을 모르므로 직접 준다\n# 스트라이프에 맞추면 큰 쓰기가 청크 경계를 넘지 않아, 패리티를 다시 계산하려고 읽어 오는 일(read-modify-write)이 줄어든다",
+    "2": "cd /srv/st; xfs_info logs.img | grep -o 'bigtime=[01]\\|inobtcount=[01]'\nxfs_admin -O bigtime=1,inobtcount=1 logs.img\nxfs_info logs.img | grep -o 'bigtime=[01]\\|inobtcount=[01]'\nxfs_admin -u logs.img\nxfs_db -r -c 'ls /data' logs.img\n\n# bigtime 은 xfsprogs 5.10·커널 5.10 부터 생긴 기능으로 시각 범위를 2486년까지 늘린다. 켜면 그보다 옛 커널은 이 파일시스템을 마운트하지 못하니, 켜기 전에 쓰는 서버의 커널을 확인한다\n# 운영 중이라면 먼저 마운트를 풀어야 한다(xfs_admin 은 마운트된 파일시스템을 바꾸지 않는다)",
+    "3": "cd /srv/st; sfdisk -d disk.img\nr=$(sfdisk -d disk.img | grep 'name=\"root\"' | sed 's/^disk.img\\([0-9]*\\) .*/\\1/')\nv=$(sfdisk -d disk.img | grep 'name=\"recovery\"' | sed 's/^disk.img\\([0-9]*\\) .*/\\1/')\nsfdisk --part-attrs disk.img $r LegacyBIOSBootable\nsfdisk --part-attrs disk.img $v RequiredPartition,GUID:63\nsfdisk -d disk.img | grep attrs\n\n# 0번 비트(RequiredPartition)는 '플랫폼에 꼭 필요하니 지우지 말라', 2번 비트(LegacyBIOSBootable)는 BIOS 부트로더용 표시, 48~63번은 파티션 종류마다 뜻이 정해진다\n# systemd 의 파티션 자동 찾기는 63번 비트(no-auto)가 켜진 파티션을 자동으로 마운트하지 않는다",
+    "4": "cd /srv/st; dd if=swap-arm.img bs=1 skip=$((4096 - 10)) count=10 2>/dev/null; echo\nmkswap -p 65536 -L armswap swap-arm.img\ndd if=swap-arm.img bs=1 skip=$((65536 - 10)) count=10 2>/dev/null; echo\nblkid swap-arm.img\n\n# 스왑 머리(헤더)는 첫 페이지를 통째로 쓰고 마지막 쪽 번호도 페이지 단위로 적는다. 그래서 페이지 크기가 다른 커널은 이 머리를 읽지 못한다\n# 다른 아키텍처용 이미지를 미리 만들 때는 대상 서버의 getconf PAGESIZE 를 먼저 확인한다"
+  }
+}
