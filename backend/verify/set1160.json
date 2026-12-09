@@ -1,0 +1,7 @@
+{
+  "setId": 1160,
+  "answers": {
+    "9": "python3 - <<'EOF' > /tmp/unmatched.txt\nstack = []\nans = None\nfor n, line in enumerate(open('/root/algo/site.conf'), 1):\n    for c in line.split('#')[0]:\n        if c == '{':\n            stack.append(n)\n        elif c == '}':\n            if not stack:\n                ans = n\n                break\n            stack.pop()\n    if ans:\n        break\nif ans is None and stack:\n    ans = stack[0]\nprint(ans)\nEOF\ncat /tmp/unmatched.txt\n\n# 스택에 '여는 괄호 자체' 대신 줄 번호를 넣으면 어디서 열었는지 바로 알 수 있다\n# 닫는 줄이 빠진 경우 실제로 빠진 곳은 그 블록 끝이지만, 도구가 가리킬 수 있는 것은 닫히지 않은 여는 줄이다(nginx -t 도 파일 끝에서 오류를 낸다)",
+    "10": "python3 - <<'EOF' > /tmp/deepest.txt\nstack, best = [], []\nfor line in open('/root/algo/trace.log'):\n    _, kind, name = line.split()\n    if kind == 'enter':\n        stack.append(name)\n        if len(stack) > len(best):\n            best = list(stack)\n    else:\n        stack.pop()\nprint(' > '.join(best))\nEOF\ncat /tmp/deepest.txt\n\n# 스택의 지금 모습이 곧 호출 경로다. 디버거의 backtrace, 분산 추적의 부모-자식 span 도 같은 구조\n# 같은 이름이 다시 불려도 스택에는 따로 쌓인다. 이름으로 찾아 지우면(remove) 엉뚱한 칸이 빠진다"
+  }
+}

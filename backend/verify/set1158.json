@@ -1,0 +1,7 @@
+{
+  "setId": 1158,
+  "answers": {
+    "9": "python3 - <<'EOF' > /tmp/peak5m.txt\nts = []\nfor line in open('/root/algo/day.log'):\n    h, m, s = map(int, line[11:19].split(':'))\n    ts.append(h * 3600 + m * 60 + s)\nbest, start, j = 0, None, 0\nfor i in range(len(ts)):\n    if i and ts[i] == ts[i - 1]:\n        continue\n    while j < len(ts) and ts[j] < ts[i] + 300:\n        j += 1\n    if j - i > best:\n        best, start = j - i, ts[i]\nprint(f'{start // 3600:02d}:{start % 3600 // 60:02d}:{start % 60:02d} {best}')\nEOF\ncat /tmp/peak5m.txt\n\n# i 와 j 가 둘 다 앞으로만 가서 O(N). 시작마다 5분을 처음부터 세면 O(N·구간 크기)\n# 같은 초의 둘째 줄부터 시작하면 그 초의 앞 요청을 빼고 세므로 건너뛴다. '>' 비교라 동점이면 먼저 찾은(이른) 시작이 남는다",
+    "10": "python3 - <<'EOF' > /tmp/longest_ok.txt\nerr = [line.rstrip().endswith('status=500') for line in open('/root/algo/req.log')]\nleft = bad = best = 0\nfor right in range(len(err)):\n    bad += err[right]\n    while bad > 3:\n        bad -= err[left]\n        left += 1\n    best = max(best, right - left + 1)\nprint(best)\nEOF\ncat /tmp/longest_ok.txt\n\n# 다른 풀이: 오류 줄 번호 목록 e 의 앞뒤에 -1 과 N 을 덧붙이고, e[k] 와 e[k+4] 사이(양 끝 제외) 길이 e[k+4] - e[k] - 1 의 최대\n# 가변 윈도는 '조건을 지키는 가장 긴/짧은 구간' 문제의 기본형이다"
+  }
+}
