@@ -1,0 +1,7 @@
+{
+  "setId": 1162,
+  "answers": {
+    "9": "python3 - <<'EOF' > /tmp/impact.txt\nfrom collections import defaultdict\nrev = defaultdict(list)\nfor line in open('/root/algo/deps.txt'):\n    svc, _, rest = line.partition(':')\n    for d in rest.split():\n        rev[d].append(svc.strip())\nx = open('/root/algo/target.txt').read().strip()\nseen, stack = {x}, [x]\nwhile stack:\n    for m in rev[stack.pop()]:\n        if m not in seen:\n            seen.add(m)\n            stack.append(m)\nseen.discard(x)\nprint('\\n'.join(sorted(seen)))\nEOF\ncat /tmp/impact.txt\n\n# 의존 목록은 '내가 기대는 것' 방향이라, 영향 범위는 화살표를 뒤집어 따라간다\n# 스택이면 DFS, 큐면 BFS 이고 '전부 찾기'에는 어느 쪽이든 같다. 방문 집합이 순환을 막는다",
+    "10": "python3 - <<'EOF' > /tmp/hops.txt\nfrom collections import defaultdict, deque\ng = defaultdict(list)\nfor line in open('/root/algo/links.txt'):\n    a, b = line.split()\n    g[a].append(b)\n    g[b].append(a)\nt = open('/root/algo/hops_target.txt').read().strip()\ndist = {'bastion': 0}\nq = deque(['bastion'])\nwhile q:\n    u = q.popleft()\n    for v in g[u]:\n        if v not in dist:\n            dist[v] = dist[u] + 1\n            q.append(v)\nprint(dist[t])\nEOF\ncat /tmp/hops.txt\n\n# 큐에서 꺼내는 순서가 거리 순서라, 처음 정한 거리가 최소다. 전체 O(호스트 + 연결)\n# 대상에 닿은 순간 멈춰도 된다. traceroute 가 보여 주는 실제 경로는 라우팅 정책이 정하므로 이 최소와 다를 수 있다"
+  }
+}

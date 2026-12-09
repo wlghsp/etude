@@ -1,0 +1,7 @@
+{
+  "setId": 1164,
+  "answers": {
+    "9": "python3 - <<'EOF' > /tmp/merged.txt\ndef m(s):\n    h, mi = s.split(':')\n    return int(h) * 60 + int(mi)\n\niv = []\nfor line in open('/root/algo/maint.txt'):\n    _, s, e = line.split()\n    iv.append((m(s), m(e)))\niv.sort()\nout = []\nfor s, e in iv:\n    if out and s <= out[-1][1]:\n        out[-1][1] = max(out[-1][1], e)\n    else:\n        out.append([s, e])\nfor s, e in out:\n    print(f'{s // 60:02d}:{s % 60:02d} {e // 60:02d}:{e % 60:02d}')\nEOF\ncat /tmp/merged.txt\n\n# out[-1] 이 '지금 쥔 구간'이라 마지막 구간을 따로 내보낼 필요가 없는 꼴이다\n# 1440 분은 24 시 00 분으로 그대로 찍힌다. 다른 구간 안에 든 구간은 max 덕분에 끝을 당기지 않는다",
+    "10": "python3 - <<'EOF' > /tmp/peak_sessions.txt\ndef sec(s):\n    h, m, x = map(int, s.split(':'))\n    return h * 3600 + m * 60 + x\n\nev = []\nfor line in open('/root/algo/sessions.txt'):\n    _, a, b = line.split()\n    ev.append((sec(a), 1))\n    ev.append((sec(b), -1))\nev.sort()\ncur = best = 0\nat = None\nfor t, d in ev:\n    cur += d\n    if cur > best:\n        best, at = cur, t\nprint(f'{at // 3600:02d}:{at % 3600 // 60:02d}:{at % 60:02d} {best}')\nEOF\ncat /tmp/peak_sessions.txt\n\n# 스위프: 구간을 사건으로 펼쳐 시간순으로 한 번 훑는다. O(N log N)\n# 라이선스 동시 사용 수, 회의실 수, 동시 연결 상한 점검이 모두 이 모양이다"
+  }
+}
