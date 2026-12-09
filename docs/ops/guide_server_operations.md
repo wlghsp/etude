@@ -108,7 +108,7 @@ DB 를 새로 만든 뒤(초기화나 서버 재구축)에는 **회원이 접속
    until docker exec etude-db sh -c 'mariadb -h127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -N -e "SELECT COUNT(*) FROM schema_migrations"' >/dev/null 2>&1; do sleep 2; done
    ```
 3. `scripts/migrate.sh` 를 실행한다. 스냅샷의 적용 기록 뒤에 추가된 마이그레이션만 적용된다. 빼면 스냅샷 시점의 내용으로 열린다.
-4. **분야 공개 범위를 DB 에 먼저 넣는다** (관리자 화면은 아직 열리지 않았다). 이전 서버의 `category_setting` 을 그대로 옮기거나, 공개할 분야만 남기고 나머지를 비공개 행으로 넣는다. 아직 공개하지 않은 새 분야(지금은 `시스템 설계`, `docs/specs/spec_system_design_category.md`)는 이전 서버에 행이 없더라도 반드시 비공개 행을 넣는다.
+4. **분야 공개 범위를 DB 에 먼저 넣는다** (관리자 화면은 아직 열리지 않았다). 이전 서버의 `category_setting` 을 그대로 옮기거나, 공개할 분야만 남기고 나머지를 비공개 행으로 넣는다. 아직 공개하지 않은 새 분야(지금은 `시스템 설계`·`알고리즘`, `docs/specs/spec_system_design_category.md`·`docs/specs/spec_algorithm_category.md`)는 이전 서버에 행이 없더라도 반드시 비공개 행을 넣는다.
    ```bash
    docker exec etude-db sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "SELECT DISTINCT category FROM quest_set"'   # 분야 목록
    docker exec etude-db sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "INSERT INTO category_setting (category, is_public) VALUES (\"도커\", FALSE) ON DUPLICATE KEY UPDATE is_public = FALSE"'   # 비공개로 둘 분야마다

@@ -1,0 +1,7 @@
+{
+  "setId": 1152,
+  "answers": {
+    "9": "python3 - <<'EOF'\nbefore = set(open('/root/algo/inv/before.txt').read().split())\nafter = set(open('/root/algo/inv/after.txt').read().split())\nopen('/tmp/added.txt', 'w').write(''.join(h + '\\n' for h in sorted(after - before)))\nopen('/tmp/removed.txt', 'w').write(''.join(h + '\\n' for h in sorted(before - after)))\nEOF\nwc -l /tmp/added.txt /tmp/removed.txt\n\n# 셸이라면: comm -13 <(sort before.txt) <(sort after.txt) 가 생긴 것, comm -23 이 없어진 것 (comm 은 정렬된 입력이 필요하다)\n# 집합 차는 정렬 없이 O(n), 정렬은 결과를 사람이 보기 좋게 하려고 마지막에 한 번",
+    "10": "python3 - <<'EOF' > /tmp/multi_ip.txt\nfrom collections import defaultdict\nips = defaultdict(set)\nfor line in open('/root/algo/auth.log'):\n    if 'user=' not in line:\n        continue\n    user = line.split('user=')[1].split()[0]\n    ip = line.split('ip=')[1].strip()\n    ips[user].add(ip)\nrows = [(u, len(s)) for u, s in ips.items() if len(s) >= 3]\nfor u, k in sorted(rows, key=lambda t: (-t[1], t[0])):\n    print(u, k)\nEOF\ncat /tmp/multi_ip.txt\n\n# 키(사용자) -> 집합(IP) 로 묶으면 중복이 저절로 빠진다. 셸이라면 user·ip 두 칸을 뽑아 sort -u 한 뒤 사용자로 uniq -c\n# 계정 탈취 의심이나 공유 계정을 찾을 때 자주 쓰는 집계다"
+  }
+}
