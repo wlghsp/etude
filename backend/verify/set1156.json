@@ -1,0 +1,7 @@
+{
+  "setId": 1156,
+  "answers": {
+    "9": "lo=1; hi=2000\nwhile [ $((hi - lo)) -gt 1 ]; do\n  mid=$(( (lo + hi) / 2 ))\n  if /root/algo/builds/check_build $mid; then lo=$mid; else hi=$mid; fi\ndone\necho $hi > /tmp/first_bad.txt\ncat /tmp/first_bad.txt\n\n# 2000 개를 11번(2^11 = 2048) 점검으로 찾는다. lo 는 늘 괜찮은 빌드, hi 는 늘 깨진 빌드로 유지하는 것이 경계 실수를 막는 요령\n# 커밋 단위로 같은 일을 하는 것이 git bisect run 이다(Git 분야 세트 373)",
+    "10": "python3 - <<'EOF' > /tmp/range_count.txt\nimport bisect\nts = [line[:19] for line in open('/root/algo/app.log')]\nprint(bisect.bisect_left(ts, '2026-12-09T10:20:00') - bisect.bisect_left(ts, '2026-12-09T10:15:00'))\nEOF\ncat /tmp/range_count.txt\n\n# 파일을 읽는 데 O(n) 이 들지만, 같은 로그에 구간 질문을 여러 번 할 때는 한 번 읽고 질문마다 O(log n) 이다\n# 셸: awk '$1 >= \"2026-12-09T10:15:00\" && $1 < \"2026-12-09T10:20:00\"' app.log | wc -l (매번 전체를 훑는다)"
+  }
+}

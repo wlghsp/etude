@@ -1,0 +1,7 @@
+{
+  "setId": 1154,
+  "answers": {
+    "9": "python3 - <<'EOF' > /tmp/top5.txt\nimport heapq\nrows = []\nfor line in open('/root/algo/access.log'):\n    f = line.split()\n    if len(f) < 5:\n        continue\n    rows.append((int(f[-1].rstrip('ms')), f[2]))\nfor ms, path in heapq.nsmallest(5, rows, key=lambda t: (-t[0], t[1])):\n    print(ms, path)\nEOF\ncat /tmp/top5.txt\n\n# 셸: awk '{sub(/ms$/, \"\", $5); print $5, $3}' /root/algo/access.log | sort -k1,1nr -k2,2 | head -5\n# 숫자 칸은 -n 으로, 방향은 칸마다 r 을 따로 붙인다. 동점 규칙을 안 정하면 돌릴 때마다 결과가 달라 보일 수 있다",
+    "10": "python3 - <<'EOF'\nimport csv\nwith open('/root/algo/scores.csv') as f:\n    rows = list(csv.DictReader(f))\nrows.sort(key=lambda r: (r['team'], -int(r['score']), r['name']))\nwith open('/tmp/ranked.csv', 'w') as f:\n    f.write('name,team,score\\n')\n    for r in rows:\n        f.write(f\"{r['name']},{r['team']},{r['score']}\\n\")\nEOF\ncat /tmp/ranked.csv\n\n# 셸: (head -1 scores.csv; tail -n +2 scores.csv | sort -t, -k2,2 -k3,3nr -k1,1) — 구분자 -t, 와 칸마다 방향\n# 키를 튜플로 한 번에 주면 방향이 섞여도(점수만 내림차순) 숫자에 - 를 붙여 해결된다"
+  }
+}
