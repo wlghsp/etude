@@ -125,7 +125,7 @@ k8s 실습용 kubeconfig 만드는 법은 [guide_local_dev_env.md](docs/ops/guid
 ## 문서
 
 - [`docs/STATE.md`](docs/STATE.md) — 현재 진행 상태
-- [`docs/product/okestro_training_platform.md`](docs/product/okestro_training_platform.md) — 제품 기획·요구사항
+- [`docs/product/training_platform.md`](docs/product/training_platform.md) — 제품 기획·요구사항
 - [`docs/etude_dev_plan.md`](docs/etude_dev_plan.md) — 아키텍처와 개발 계획
 - [`docs/specs/`](docs/specs/) — 기능별 명세
 - [`docs/ops/`](docs/ops/) — 운영 가이드와 트러블슈팅 기록

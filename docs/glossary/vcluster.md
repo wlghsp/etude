@@ -2,7 +2,7 @@
 
 ## 한 줄 요약
 
-진짜 k8s 클러스터 하나 위에, "완전히 독립된 것처럼 보이는 가짜 클러스터"를 여러 개 만들어주는 도구. Etude에서는 KLID CMP 같은 고급 k8s 실습을 실습자마다 서로 방해 없이 진행하게 해주려고 쓴다.
+진짜 k8s 클러스터 하나 위에, "완전히 독립된 것처럼 보이는 가짜 클러스터"를 여러 개 만들어주는 도구. Etude에서는 CMP 같은 고급 k8s 실습을 실습자마다 서로 방해 없이 진행하게 해주려고 쓴다.
 
 ---
 
@@ -24,7 +24,7 @@ Etude의 기존 k8s 세트(6, 12, 13, 14번)는 **namespace 격리** 방식이�
 - ClusterRole, CRD 같은 **클러스터 전체에 적용되는 리소스** — namespace 하나에 갇혀있는 개념이 아니라서, 애초에 "내 구역 안에서만" 만들 수가 없다.
 - 여러 명이 동시에 똑같은 이름의 namespace(`cmp-gateway` 등)를 만들려고 하면 충돌한다.
 
-KLID CMP(오케스트로 실제 배포 절차) 실습은 정확히 이런 것들을 다룬다 — RBAC 설정, CRD가 있는 Helm 차트 설치, 클러스터 레벨 리소스 조작. namespace 격리로는 이 실습 자체가 성립하지 않는다.
+CMP(사내 제품의 실제 배포 절차) 실습은 정확히 이런 것들을 다룬다 — RBAC 설정, CRD가 있는 Helm 차트 설치, 클러스터 레벨 리소스 조작. namespace 격리로는 이 실습 자체가 성립하지 않는다.
 
 ---
 
@@ -69,13 +69,13 @@ vcluster를 만드는 데 시간이 걸린다(로컬 실측 약 33초 — 클러
 
 ## `POOL_SIZE`가 왜 2인가
 
-지금 서버는 24GB RAM인데, vcluster 1개가 약 200MB밖에 안 쓴다. `POOL_SIZE=2`는 "동시에 2명까지는 기다림 없이 즉시 입장 가능"하다는 뜻이고, 3번째 사람이 몰리면 그 자리에서 새로 만들어(33초 대기) 처리한다(fallback). 지금은 vcluster를 쓰는 실제 콘텐츠(KLID CMP)가 아직 없어서 이 값을 늘릴 필요가 없는 상태다.
+지금 서버는 24GB RAM인데, vcluster 1개가 약 200MB밖에 안 쓴다. `POOL_SIZE=2`는 "동시에 2명까지는 기다림 없이 즉시 입장 가능"하다는 뜻이고, 3번째 사람이 몰리면 그 자리에서 새로 만들어(33초 대기) 처리한다(fallback). 지금은 vcluster를 쓰는 실제 콘텐츠(CMP)가 아직 없어서 이 값을 늘릴 필요가 없는 상태다.
 
 ---
 
 ## 아직 실제로 안 쓰이고 있다는 점
 
-지금(2026-07) 서버에는 vcluster pool 배관(코드)만 준비되어 있고, **실제로 vcluster를 쓰는 퀘스트 세트는 DB에 하나도 없다.** `docker ps`로 봤을 때 vcluster Pod 2개가 조용히 대기하고 있는 게 정상이다 — KLID CMP 콘텐츠가 만들어지면 그때 실제로 쓰이기 시작한다.
+지금(2026-07) 서버에는 vcluster pool 배관(코드)만 준비되어 있고, **실제로 vcluster를 쓰는 퀘스트 세트는 DB에 하나도 없다.** `docker ps`로 봤을 때 vcluster Pod 2개가 조용히 대기하고 있는 게 정상이다 — CMP 콘텐츠가 만들어지면 그때 실제로 쓰이기 시작한다.
 
 ---
 
@@ -86,7 +86,7 @@ vcluster를 만드는 데 시간이 걸린다(로컬 실측 약 33초 — 클러
 | sandbox type | 격리 방식 | 실제 쓰는 세트 (2026-07 기준) | 핸들러 |
 |---|---|---|---|
 | `k8s` | **namespace 격리** — k3d 클러스터를 공유하고 퀘스트별로 `quest-xxxxxxxx` namespace만 따로 씀 | 세트 6(k8s 기초), 12(ConfigMap/Secret), 13(스토리지/네트워크), 14(Helm 기초) | `handleK8sTerminal` (`backend/src/services/terminal.ts`) |
-| `k8s-isolated` | **vcluster 격리** — pool에서 배정받은 vcluster(가짜 클러스터) 안에서 완전 격리 | 아직 DB에 등록된 세트 없음 (KLID CMP 콘텐츠 준비 중) | `handleK8sIsolatedTerminal` (`backend/src/services/terminal.ts`) |
+| `k8s-isolated` | **vcluster 격리** — pool에서 배정받은 vcluster(가짜 클러스터) 안에서 완전 격리 | 아직 DB에 등록된 세트 없음 (CMP 콘텐츠 준비 중) | `handleK8sIsolatedTerminal` (`backend/src/services/terminal.ts`) |
 
 즉 지금 실습자들이 실제로 만나는 "k8s 기초" 같은 세트는 **k3d(namespace 격리)**를 쓰고 있고, vcluster는 아직 실전 투입 전이다. `01_sandbox.sql`에서 어떤 세트가 어느 sandbox_type을 쓰는지 직접 확인하려면:
 
@@ -99,5 +99,5 @@ SELECT id, title, sandbox_type FROM quest_set;
 ## 관련 문서
 
 - [kubeconfig.md](kubeconfig.md) — vcluster도 접속하려면 kubeconfig가 필요하고, 이걸 세션마다 새로 만들어야 하는 이유
-- [spec_phase10_klid_cmp.md](../specs/spec_phase10_klid_cmp.md) — 왜 namespace 격리로 안 되는지에 대한 상세 근거
+- [spec_phase10_cmp.md](../specs/spec_phase10_cmp.md) — 왜 namespace 격리로 안 되는지에 대한 상세 근거
 - [k8s_cluster_isolation.md](../research/k8s_cluster_isolation.md) — namespace 격리 vs k3d per-user vs vcluster 세 가지 방식 비교 검토

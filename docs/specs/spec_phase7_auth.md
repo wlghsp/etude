@@ -69,7 +69,7 @@ CREATE TABLE quest_attempt (
 #### POST /auth/login
 ```json
 // 요청
-{ "email": "name@okestro.com", "password": "..." }
+{ "email": "name@example.com", "password": "..." }
 
 // 응답 (성공)
 { "token": "eyJ...", "user": { "id": 1, "name": "홍길동", "email": "...", "role": "member" } }
@@ -132,10 +132,10 @@ CREATE TABLE quest_attempt (
 관리자 전용. 팀원 계정 생성 (가입 화면 없음, 관리자가 직접 생성).
 ```json
 // 요청
-{ "name": "홍길동", "email": "hong@okestro.com", "password": "임시비번" }
+{ "name": "홍길동", "email": "hong@example.com", "password": "임시비번" }
 
 // 응답
-{ "id": 3, "name": "홍길동", "email": "hong@okestro.com", "role": "member" }
+{ "id": 3, "name": "홍길동", "email": "hong@example.com", "role": "member" }
 ```
 
 #### PATCH /admin/users/:id/password

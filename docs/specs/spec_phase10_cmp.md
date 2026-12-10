@@ -1,8 +1,8 @@
-# Phase 10 명세 — vcluster 전환 + KLID CMP 현장실습
+# Phase 10 명세 — vcluster 전환 + CMP 현장실습
 
 ## 목표
 
-오케스트로 CMP 배포 절차를 현장실습형 퀘스트 세트로 만든다.
+사내 CMP 배포 절차를 현장실습형 퀘스트 세트로 만든다.
 이 실습은 여러 namespace, Helm 배포, ClusterRole/CRD 같은 클러스터 레벨 리소스를 다루므로, 기존 [Phase 6](spec_phase6_k8s.md)의 "클러스터 1개 + namespace 격리" 방식으로는 동시 실습이 불가능하다.
 따라서 실습자마다 완전히 격리된 k8s 환경(vcluster)을 제공하는 것이 이 Phase의 선행 조건이다.
 
@@ -12,7 +12,7 @@
 
 ## 왜 namespace 격리로 안 되는가
 
-`KLID_CMP_deploy_guide.md`의 실습 내용:
+사내 CMP 배포 가이드의 실습 내용:
 
 - `helm install -n cmp-gateway`, `-n iaas-cmp`, `-n paas-cmp` 등 **여러 namespace 생성**을 실습자가 직접 함
 - cmp-gateway가 Istio Gateway, CRD를 사용 — **클러스터 레벨 리소스**
@@ -134,11 +134,11 @@ sed -i '' 's|https://localhost:8443|https://k3d-etude-server-0:30443|' kubeconfi
 
 ---
 
-## 퀘스트 세트 — KLID CMP 배포 실습
+## 퀘스트 세트 — CMP 배포 실습
 
 sandbox_type: `k8s-isolated` / 이미지: `etude-k8s` (기존 이미지 재사용 가능 여부는 구현 시 확인)
 
-`KLID_CMP_deploy_guide.md`의 순서를 그대로 따른다.
+사내 CMP 배포 가이드의 순서를 그대로 따른다.
 
 | 단계 | 실습 내용 | 원본 가이드 섹션 |
 |------|-----------|------------------|
@@ -161,7 +161,7 @@ sandbox_type: `k8s-isolated` / 이미지: `etude-k8s` (기존 이미지 재사�
 ## 범위 밖
 
 - 트러블슈팅형 미션(고장난 상태를 진단/수정) — vcluster 인프라가 자리잡은 뒤 같은 환경 위에서 별도로 검토.
-- `k8s-isolated` 환경에서 RBAC/CRD 전용 별도 퀘스트 세트 — 이 Phase는 KLID CMP 실습에 집중하고, 범용 RBAC/CRD 세트는 추후 별도 검토.
+- `k8s-isolated` 환경에서 RBAC/CRD 전용 별도 퀘스트 세트 — 이 Phase는 CMP 실습에 집중하고, 범용 RBAC/CRD 세트는 추후 별도 검토.
 
 ---
 
@@ -171,5 +171,5 @@ sandbox_type: `k8s-isolated` / 이미지: `etude-k8s` (기존 이미지 재사�
 - [ ] `k8s-isolated` sandbox 타입으로 컨테이너 생성 시 vcluster 자동 생성, kubeconfig 주입 확인
 - [ ] 세션 종료 시 vcluster 자동 삭제 확인
 - [ ] 두 세션을 동시에 열어 `kubectl get nodes`가 서로 다르게 보이는지 확인 (완전 격리 검증)
-- [ ] KLID CMP 배포 절차 7단계를 실제 vcluster 안에서 순서대로 실행해 전체 스택이 기동되는지 확인
+- [ ] CMP 배포 절차 7단계를 실제 vcluster 안에서 순서대로 실행해 전체 스택이 기동되는지 확인
 - [ ] 각 단계 grade_cmd가 실제 배포 상태를 정확히 판별하는지 확인

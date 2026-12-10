@@ -11,9 +11,9 @@
 관리자 계정(admin role)으로 로그인해 JWT 토큰을 받는다.
 
 ```bash
-curl -X POST http://161.33.45.200/auth/login \
+curl -X POST https://etudequest.com/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email": "admin@okestro.com", "password": "실제비밀번호"}'
+  -d '{"email": "admin@example.com", "password": "실제비밀번호"}'
 ```
 
 > `실제비밀번호` 자리에 진짜 비밀번호를 그대로 넣는다. 중괄호(`{}`)는 포함하지 않는다.
@@ -29,9 +29,9 @@ curl -X POST http://161.33.45.200/auth/login \
 매번 복사하기 번거로우면 셸 변수로 저장해두면 편하다 (아래 코드블록만 복사해서 실행 — `>` 기호는 포함하지 않는다):
 
 ```bash
-ADMIN_TOKEN=$(curl -s -X POST http://161.33.45.200/auth/login \
+ADMIN_TOKEN=$(curl -s -X POST https://etudequest.com/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email": "admin@okestro.com", "password": "실제비밀번호"}' \
+  -d '{"email": "admin@example.com", "password": "실제비밀번호"}' \
   | python3 -c "import sys, json; print(json.load(sys.stdin)['token'])")
 ```
 
@@ -44,10 +44,10 @@ ADMIN_TOKEN=$(curl -s -X POST http://161.33.45.200/auth/login \
 ### 한 명만 만들 때
 
 ```bash
-curl -X POST http://161.33.45.200/admin/users \
+curl -X POST https://etudequest.com/admin/users \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"name": "홍길동", "email": "hong@okestro.com", "password": "임시비밀번호"}'
+  -d '{"name": "홍길동", "email": "hong@example.com", "password": "임시비밀번호"}'
 ```
 
 - `role`은 별도로 지정하지 않으며 항상 `member`로 생성된다 (관리자 계정은 DB에서 직접 관리).
@@ -61,9 +61,9 @@ curl -X POST http://161.33.45.200/admin/users \
 `users.txt` — 한 줄에 `이름,이메일` 형식으로 준비:
 
 ```
-홍길동,hong@okestro.com
-김철수,kim@okestro.com
-이영희,lee@okestro.com
+홍길동,hong@example.com
+김철수,kim@example.com
+이영희,lee@example.com
 ```
 
 아래 스크립트를 실행하면 `users.txt`를 한 줄씩 읽어, 전원 동일한 초기 비밀번호로 계정을 생성한다. `INITIAL_PASSWORD`는 실행 전 직접 채워 넣는다 (이 문서에는 실제 값을 적지 않는다 — 커밋되는 문서에 평문 비밀번호를 남기지 않기 위함).
@@ -72,7 +72,7 @@ curl -X POST http://161.33.45.200/admin/users \
 INITIAL_PASSWORD="{공통 초기 비밀번호}"
 
 while IFS=, read -r name email || [ -n "$name" ]; do
-  http_code=$(curl -s -o /tmp/create_user_resp.json -w "%{http_code}" -X POST http://161.33.45.200/admin/users \
+  http_code=$(curl -s -o /tmp/create_user_resp.json -w "%{http_code}" -X POST https://etudequest.com/admin/users \
     -H "Authorization: Bearer $ADMIN_TOKEN" \
     -H "Content-Type: application/json" \
     -d "{\"name\": \"$name\", \"email\": \"$email\", \"password\": \"$INITIAL_PASSWORD\"}")
@@ -99,7 +99,7 @@ done < users.txt
 팀원이 비밀번호를 잊었거나, 임시 비밀번호를 관리자가 강제로 바꿔주고 싶을 때.
 
 ```bash
-curl -X PATCH http://161.33.45.200/admin/users/{userId}/password \
+curl -X PATCH https://etudequest.com/admin/users/{userId}/password \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"password": "{새 비밀번호}"}'
@@ -112,7 +112,7 @@ curl -X PATCH http://161.33.45.200/admin/users/{userId}/password \
 ## 4. 계정 목록 확인
 
 ```bash
-curl http://161.33.45.200/admin/users \
+curl https://etudequest.com/admin/users \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
@@ -128,13 +128,13 @@ curl로 하려면:
 
 ```bash
 # 세트 공개 전환
-curl -X PATCH http://161.33.45.200/admin/quest-sets/{setId} \
+curl -X PATCH https://etudequest.com/admin/quest-sets/{setId} \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"is_public": true}'
 
 # 특정 유저에게 비공개 세트 접근 허용
-curl -X POST http://161.33.45.200/admin/quest-sets/{setId}/access \
+curl -X POST https://etudequest.com/admin/quest-sets/{setId}/access \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"userId": {userId}}'
@@ -146,7 +146,7 @@ curl -X POST http://161.33.45.200/admin/quest-sets/{setId}/access \
 
 계정 생성 후 팀원에게 아래를 전달한다.
 
-- 접속 주소: `http://161.33.45.200`
+- 접속 주소: `https://etudequest.com`
 - 이메일(로그인 ID)
 - 임시 비밀번호
 - (선택) 비밀번호를 안전한 경로로 전달했는지 확인 — curl 명령/응답에 평문 비밀번호가 남으므로 터미널 기록 관리에 주의

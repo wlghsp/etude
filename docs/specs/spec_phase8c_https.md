@@ -14,7 +14,7 @@
 
 - 신규 도메인 구매 (사용자가 직접 진행, 등록기관 임의)
 - Cloudflare에 도메인 연결 (네임서버 변경)
-- Cloudflare DNS에서 A 레코드로 서버 공인 IP(`161.33.45.200`) 연결
+- Cloudflare DNS에서 A 레코드로 서버 공인 IP 연결
 - 서버에 Let's Encrypt(certbot)로 무료 SSL 인증서 발급
 - `nginx.conf`에 443 포트 HTTPS 설정 추가, 80 포트는 443으로 리다이렉트
 - Terraform 보안 그룹에 443 포트 인바운드 규칙 추가
