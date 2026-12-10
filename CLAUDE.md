@@ -2,7 +2,7 @@
 
 ## 프로젝트: Etude
 
-오케스트로 사내 현장 실습 트레이닝 플랫폼.
+사내 현장 실습 트레이닝 플랫폼.
 분야(리눅스·k8s·DB·네트워크 등)별 실습·퀴즈 세트를 구성원이 브라우저 터미널에서 직접 풀고, 채점·XP·랭킹으로 학습을 이어간다.
 
 ### 스택
@@ -17,7 +17,7 @@
 ### 문서
 
 - `docs/STATE.md` — 현재 상태(세션 시작 때 먼저 읽는다), `docs/research/content_gap_2026-11-19/lessons.md` — 콘텐츠 작업 교훈
-- `docs/product/okestro_training_platform.md` — 제품 기획/요구사항
+- `docs/product/training_platform.md` — 제품 기획/요구사항
 - `docs/etude_dev_plan.md` — 개발 계획 및 아키텍처
 - `docs/ops/` — 운영 가이드 (배포 후 반복 운영 절차), 트러블슈팅 기록 (`troubleshooting_{날짜}_{주제}.md`)
 - `docs/specs/` — Phase별 명세
