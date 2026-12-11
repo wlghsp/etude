@@ -229,6 +229,10 @@ k8s 샌드박스 학습자의 `edit` 권한에는 `pods/ephemeralcontainers` 를
 - verify 는 setup → 정답 → grade_cmd 전체 → 조건 하나씩 순서로 돈다. `명령 > 파일 &` 바로 뒤에 `wc -l < 파일` 을 하면 파일이 아직 안 생겨 대기 루프를 건너뛸 수 있다(먼저 `: > 파일`). `haproxy -sf` 직후에는 옛 프로세스가 잠깐 연결을 더 받으니, 분배를 재는 채점은 옛 프로세스가 사라질 때까지 기다린다(1117).
 - linux-db 는 컨테이너가 새로 뜨면 MariaDB 가 꺼져 있다. DB 를 쓰는 setup 은 `gen_pilot_sets.DBUP` 으로 먼저 띄운다(1118 이 첫 verify 에서 setup-failed).
 - busybox sh 는 프로세스 수 한도에 닿아 fork 가 실패하면 셸 자체가 끝난다. 프로세스를 늘리는 루프는 서브셸로 돌리고 주 프로세스는 `exec sleep` 으로 둔다. 클라우드 dind 의 nofile hard 한도는 20000 이라 ulimits 실습 값은 8192 로 잡았다(1120).
+- dind 의 busybox `date` 는 `%N` 을 모른다. 채점마다 다른 이름이 필요하면 `od -An -N4 -tu4 /dev/urandom` 을 쓴다(1124 가 verify 의 두 번째 실행에서 같은 이름을 다시 써 실패).
+- `docker exec` 로 만든 MariaDB 설정 파일은 umask 때문에 누구나 쓸 수 있는 권한이 되고, MariaDB 는 그런 파일을 무시한다. 설정 파일은 `chmod 644` 한다. mariadb-binlog 10.6 은 `binlog_row_metadata=FULL` 이어도 열 이름 대신 `@1` 을 찍는다(1123).
+- util-linux 2.37 sfdisk 스크립트에서 `,1M,종류,name=` 처럼 위치 값과 키를 섞으면 `unsupported command` 다. `size=..., type=..., name=...` 으로 쓴다. `sfdisk -d` 는 경로를 받은 그대로 찍으니 비교 전에 같은 폴더로 cd 한다(1122).
+- `docker build --check` 는 경고가 있으면 종료 코드 1 이라 채점에 바로 쓸 수 있다. `# syntax=` 줄은 프런트엔드 이미지를 받아야 하니 실습 Dockerfile 에 넣지 않는다. 가짜 `.git` 폴더는 buildx 가 git 경고를 찍으니 쓰지 않는다(1124).
 
 ## 알고리즘 코드 실습에서 배운 것 (2026-12-09, 1150~1153)
 
