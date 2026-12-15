@@ -293,4 +293,6 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - 클라우드 환경이 재시작되면 미러 캐시가 비어 Docker Hub 받기 한도(429)에 걸린다. 미러 상류를 `https://mirror.gcr.io` 로 두면 된다.
 - 로컬 DB 에 `scripts/migrate.sh` 를 다시 돌리면 기록되지 않은 `gap_setN.sql` 이 다시 실행되며 그 세트의 display_order 가 0 으로 돌아간다. 이때는 순서 파일을 다시 적용하기보다 빈 DB 에서 전체 마이그레이션을 다시 하는 편이 빠르고 확실하다.
 - OpenStack 실습 setup 은 다시 실행될 수 있다(verify 재시도, 학습자의 다시 시작). 이름이 정해진 애플리케이션 자격 등은 만들기 전에 같은 이름을 지운다(1256 에서 409 Duplicate 로 setup 실패).
+- dumpe2fs 는 8MiB 미만 저널 크기를 `4096k` 처럼 k 로 찍는다. 단위를 가정한 sed 는 verify 3회 중 한 번만 깨질 수 있으니 무작위 값의 모든 경우를 하나씩 돌려 본다. 작은 이미지의 mke2fs 는 1KiB 블록을 고르므로 블록 번호로 dd 할 때는 `-b 4096` 을 적는다.
+- `e2fsck -f` 는 docker exec 에서 터미널이 없어 대화형 수리를 못 하고 실패한다(-p 나 -y 를 준다). linux-net 에는 dnsmasq·dig·udhcpc·python3 가 없어 DHCP 실습은 못 하고, 이름 해석은 perl 응답기 + glibc getent 로 한다.
 
