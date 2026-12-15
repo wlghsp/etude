@@ -291,3 +291,6 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - linux-net 은 /proc/sys 가 읽기 전용이라 sysctl 대신 소켓 옵션·`ip ntable` 로 바꾼다. ntable retrans 는 jiffies 로 반올림된다(250 → 252).
 - docker 29: `docker ps -q --format` 은 format 을 무시한다. `docker events --until 0s` 는 같은 초의 사건을 놓칠 수 있다. 이름 필터는 지운 같은 이름 컨테이너의 사건도 잡는다.
 - 클라우드 환경이 재시작되면 미러 캐시가 비어 Docker Hub 받기 한도(429)에 걸린다. 미러 상류를 `https://mirror.gcr.io` 로 두면 된다.
+- 로컬 DB 에 `scripts/migrate.sh` 를 다시 돌리면 기록되지 않은 `gap_setN.sql` 이 다시 실행되며 그 세트의 display_order 가 0 으로 돌아간다. 이때는 순서 파일을 다시 적용하기보다 빈 DB 에서 전체 마이그레이션을 다시 하는 편이 빠르고 확실하다.
+- OpenStack 실습 setup 은 다시 실행될 수 있다(verify 재시도, 학습자의 다시 시작). 이름이 정해진 애플리케이션 자격 등은 만들기 전에 같은 이름을 지운다(1256 에서 409 Duplicate 로 setup 실패).
+
