@@ -1,0 +1,8 @@
+{
+  "setId": 927,
+  "answers": {
+    "1": "cat > /srv/lab/q1/page.sh <<'EOF'\n#!/bin/sh\nR=\"redis-cli -p 6498\"\nif [ -n \"$1\" ]; then\n  c=$(printf '%s' \"$1\" | base64 -d 2>/dev/null)\n  echo \"$c\" | grep -qxE '[0-9]+:p[0-9]+' || { echo 커서 오류; exit 2; }\n  s=${c%%:*}; i=${c#*:}\n  out=$( { $R zrevrangebyscore feed $s $s withscores | paste -d' ' - - | awk -v i=$i '$1 < i'\n          $R zrevrangebyscore feed \"($s\" -inf withscores limit 0 5 | paste -d' ' - -; } | head -5)\nelse\n  out=$($R zrevrange feed 0 4 withscores | paste -d' ' - -)\nfi\n[ -n \"$out\" ] || exit 0\necho \"$out\" | cut -d' ' -f1\n[ $(echo \"$out\" | wc -l) = 5 ] && echo \"next $(echo \"$out\" | tail -1 | awk '{printf \"%s:%s\", $2, $1}' | base64)\"\nexit 0\nEOF\nc=$(/srv/lab/q1/page.sh | tail -1 | cut -d' ' -f2); echo \"$c\" | base64 -d; echo; /srv/lab/q1/page.sh \"$c\"; /srv/lab/q1/page.sh abc; echo $?\n\n# 같은 점수의 글은 (점수, 글번호) 쌍으로 이어 받아야 쪽 경계에서 빠지지 않는다. 커서는 감싸서 그대로 돌려받는 값으로 주고, 돌려받으면 모양부터 확인한다",
+    "2": "sed -i '/^ms=/i exec 9>$D/lock.$S; flock 9' /srv/lab/q2/newid.sh\nsed -n 4,7p /srv/lab/q2/newid.sh\n\n# 같은 밀리초 안 순번은 \"읽고, 하나 올리고, 쓰는\" 세 단계라 여러 프로세스가 끼어들면 같은 값을 낸다. 읽기부터 쓰기까지를 잠금 안에 넣는다. 시계를 읽는 것도 잠금 안에 있어야 밀리초가 뒤섞이지 않는다",
+    "3": "sed -i '/^if \\[ \"$ms\" = \"$last\" \\]/i [ \"$ms\" -lt \"$last\" ] \\&\\& { echo \"시계 되돌림: 마지막 $last, 지금 $ms\" >&2; exit 1; }' /srv/lab/q3/newid.sh\nsed -n 8,10p /srv/lab/q3/newid.sh\n\n# 시계가 뒤로 가면 이미 지나간 밀리초가 다시 오고, 순번은 0 부터 다시 세어 이미 낸 ID 를 또 낸다. 마지막으로 쓴 밀리초를 기억해 그보다 앞이면 발급하지 않는다(짧으면 기다리고, 길면 거절하고 알린다)"
+  }
+}
