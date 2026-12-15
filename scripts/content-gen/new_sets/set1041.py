@@ -75,7 +75,7 @@ b = SetBuilder(1041, '레지스트리에서 하는 배포 관리: 커밋 해시 
                'CI 가 만든 이미지가 레지스트리에서 어떻게 관리되는지 진짜 docker 와 레지스트리(registry:2)로 해 봅니다. 커밋 해시로 태그를 붙여 올리고, '
                '스테이징에서 검증한 이미지를 다시 빌드하지 않고 운영 태그로 올리고, 배포 파일에 digest 를 고정하고, 지금 운영 중인 이미지가 몇 번 빌드인지 찾고, '
                '보존 규칙에 따라 지울 태그 목록을 만듭니다. Jenkins·Harbor 를 쓰는 현장에서도 레지스트리에서 일어나는 일은 같습니다.',
-               'docker', '미들웨어', 23, 0, '🏷️',
+               'docker', '배포 파이프라인', 156, 0, '🏷️',
                [{"title": "docker image tag", "url": "https://docs.docker.com/reference/cli/docker/image/tag/"},
                 {"title": "docker image pull (digest 로 받기)", "url": "https://docs.docker.com/reference/cli/docker/image/pull/#pull-an-image-by-digest-immutable-identifier"},
                 {"title": "Distribution 레지스트리 API", "url": "https://distribution.github.io/distribution/spec/api/"}], 1041)

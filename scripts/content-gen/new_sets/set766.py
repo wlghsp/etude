@@ -30,7 +30,7 @@ APPLY = "docker exec gw nginx -t && docker exec gw nginx -s reload"
 
 b = SetBuilder(766, 'Nginx 리버스 프록시 실습: 연결·접두사·헤더·이중화·413·502/504',
                'HAProxy 와 함께 가장 흔한 웹 프록시인 Nginx 를 직접 만져 봅니다. 백엔드로 연결하기, 경로 접두사 떼고 전달하기, 원래 Host 와 클라이언트 주소 넘기기, 서버 두 대 이중화, 413 업로드 제한, 502 와 504 를 로그로 구분해 고치기, 설정 오류를 하나씩 찾아 끊김 없이 반영하기, 정적 파일과 SPA 서빙까지 도커 컨테이너 안의 nginx 로 실습합니다.',
-               'docker', '미들웨어', 13, 90, '🌐',
+               'docker', '로드밸런서', 142, 90, '🌐',
                [{"title": "Nginx proxy_pass (ngx_http_proxy_module)", "url": "https://nginx.org/en/docs/http/ngx_http_proxy_module.html"}, {"title": "Nginx upstream", "url": "https://nginx.org/en/docs/http/ngx_http_upstream_module.html"}, {"title": "Nginx 설정 시작 가이드", "url": "https://nginx.org/en/docs/beginners_guide.html"}], 766)
 
 b.use_case = 'Nginx 뒤 서비스가 502·504·413 을 내거나 새로고침에 404 가 날 때, 로그로 원인을 가리고 설정을 고쳐 끊김 없이 반영할 수 있어요.'

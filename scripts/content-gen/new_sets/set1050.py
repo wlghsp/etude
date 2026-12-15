@@ -77,7 +77,7 @@ b = SetBuilder(1050, '비밀이 샌 저장소와 인증서 다루기: 유출 커
                '시크릿 사고는 대개 저장소와 인증서에서 납니다. 진짜 git 과 openssl 로, 기록 속에 숨은 비밀번호를 찾고, 모든 기록에서 지워 되살릴 수 없게 하고, '
                '다음에는 커밋 단계에서 막는 훅을 걸고, 실수로 추적 중인 .env 를 로컬 값은 지키며 저장소에서 빼 봅니다. 이어서 곧 만료될 인증서를 골라내고, '
                '여러 키 가운데 인증서와 짝이 맞는 키를 찾아 안전한 권한으로 둡니다.',
-               'linux', '미들웨어', 28, 0, '🔑',
+               'linux', '배포 파이프라인', 157, 0, '🔑',
                [{"title": "git log -G / -S (Pro Git)", "url": "https://git-scm.com/docs/git-log"},
                 {"title": "git filter-branch", "url": "https://git-scm.com/docs/git-filter-branch"},
                 {"title": "GitHub: 저장소에서 민감한 데이터 제거", "url": "https://docs.github.com/ko/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository"},

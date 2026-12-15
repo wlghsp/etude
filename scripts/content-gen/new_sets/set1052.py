@@ -109,7 +109,7 @@ b = SetBuilder(1052, 'HAProxy 의 Prometheus 메트릭 직접 읽기: /metrics �
                'Prometheus 가 긁어 가는 /metrics 를 진짜 HAProxy 에서 열고, 쌓이는 카운터로 장애를 찾아봅니다. 메트릭 엔드포인트를 안쪽에만 열고, '
                '5xx 를 내는 서버, 백엔드의 오류 비율, 두 번 긁어서 구하는 초당 요청 수(rate 를 손으로), 응답이 느린 서버를 메트릭만 보고 가려냅니다. '
                'PromQL 의 rate()·sum by 가 속에서 무엇을 계산하는지 손으로 해 보는 실습입니다.',
-               'linux', '미들웨어', 18, 0, '📈',
+               'linux', '관측', 145, 0, '📈',
                [{"title": "HAProxy Prometheus exporter", "url": "https://github.com/haproxy/haproxy/blob/master/addons/promex/README"},
                 {"title": "Prometheus 메트릭 종류(카운터·게이지)", "url": "https://prometheus.io/docs/concepts/metric_types/"},
                 {"title": "PromQL rate()", "url": "https://prometheus.io/docs/prometheus/latest/querying/functions/#rate"},

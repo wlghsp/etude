@@ -53,7 +53,7 @@ SERVED_FP = "echo | openssl s_client -connect localhost:8443 -servername shop.ex
 
 b = SetBuilder(1023, 'HAProxy TLS 손연습: 인증서를 PEM 하나로, TLS 끝내기, HTTP 를 HTTPS 로, HSTS, 끊김 없이 인증서 바꾸기',
                '앞 퀴즈에서 본 HAProxy 의 TLS 설정을 진짜 haproxy 와 openssl 로 해 봅니다. 인증서는 실습용으로 자체 서명한 것이라 curl 에 -k 를 줘서 확인합니다.',
-               'linux', '미들웨어', 13, 0, '🔐',
+               'linux', '로드밸런서', 141, 0, '🔐',
                [{"title": "HAProxy 2.4 설정 설명서: bind ssl crt", "url": "https://docs.haproxy.org/2.4/configuration.html#5.1-crt"}, {"title": "openssl-x509(1)", "url": "https://www.openssl.org/docs/man3.0/man1/openssl-x509.html"}], 1023)
 b.use_case = '로드밸런서에서 HTTPS 를 받아 뒤 서버에는 HTTP 로 넘길 때, 사이트를 HTTPS 로만 쓰게 할 때, 인증서가 만료되기 전에 서비스를 끊지 않고 바꿀 때 써요.'
 

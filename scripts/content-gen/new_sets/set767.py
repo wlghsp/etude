@@ -105,7 +105,7 @@ chmod +x /srv/lab/slow-report.sh; : > /srv/lab/calls.log
 
 b = SetBuilder(767, 'Redis 운영 손연습: 적중률 계산, 키 묶음별 메모리, slowlog 로 범인 찾기, 유휴 연결 정리, 저장 실패로 막힌 쓰기, 지워도 되는 키만 밀어내기, 느린 스크립트 앞 캐시',
                '설정 파일로 띄운 Redis 서버를 운영자의 눈으로 점검하고 고칩니다. INFO 통계로 캐시 적중률을 구하고, KEYS 없이 키 이름 묶음별 메모리 사용량을 합산하고, slowlog 기준을 낮춰 느린 명령을 보낸 앱을 찾습니다. 연결 한도가 거의 찬 서버에서 놀고 있는 연결만 정리하고, 디스크 저장 실패로 쓰기가 거부된 서버를 되살리고, 메모리가 차도 영구 키는 지키고 만료 키만 밀려나게 설정합니다. 마지막으로 느린 스크립트 앞에 Redis 캐시를 두는 셸 스크립트를 만듭니다.',
-               'linux', '미들웨어', 25, 90, '🧰',
+               'linux', '데이터베이스', 31, 90, '🧰',
                [{"title": "Redis 설정 (redis.conf)", "url": "https://redis.io/docs/latest/operate/oss_and_stack/management/config/"},
                 {"title": "Redis 를 캐시로 쓰기 (eviction 정책)", "url": "https://redis.io/docs/latest/develop/reference/eviction/"},
                 {"title": "Redis 영속성 (RDB·AOF)", "url": "https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/"},

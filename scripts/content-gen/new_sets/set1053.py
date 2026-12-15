@@ -84,7 +84,7 @@ b = SetBuilder(1053, 'Redis 로 만드는 단순한 작업 큐의 함정: 안전
                '메시지 브로커가 없을 때 흔히 Redis 의 List·Pub/Sub·Sorted Set 으로 작업 큐를 만듭니다. 진짜 Redis 로, 꺼낸 뒤 작업자가 죽어도 잃지 않게 꺼내기, '
                '죽은 작업자가 남긴 작업을 끝난 것과 안 끝난 것으로 나눠 되살리기, Pub/Sub 이 누구에게 전달되는지, 끝없이 커지는 목록에 상한 걸기, '
                '시각이 된 재시도 작업만 큐로 옮기기, 가장 밀린 큐 찾기를 직접 해 봅니다.',
-               'linux', '미들웨어', 19, 0, '📬',
+               'linux', '메시지 큐', 149, 0, '📬',
                [{"title": "Redis List (큐 패턴)", "url": "https://redis.io/docs/latest/develop/data-types/lists/"},
                 {"title": "RPOPLPUSH 와 안전한 큐", "url": "https://redis.io/docs/latest/commands/rpoplpush/"},
                 {"title": "Redis Pub/Sub", "url": "https://redis.io/docs/latest/develop/interact/pubsub/"},

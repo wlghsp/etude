@@ -70,7 +70,7 @@ b = SetBuilder(1051, 'Redis 로 만드는 분산 락과 동시성 제어: 토큰
                '여러 서버가 같은 Redis 를 함께 쓸 때 생기는 동시성 문제를 진짜 Redis 로 겪어 봅니다. 토큰과 만료 시간으로 락을 잡고, 남의 락을 지우지 않게 '
                '확인과 삭제를 한 번에 하고, 락이 만료된 뒤 늦게 도착한 쓰기를 펜싱 토큰으로 막습니다. 만료 없이 쌓인 요청 제한 카운터, 동시에 사면 초과 판매되는 재고, '
                '앱이 죽으며 남긴 만료 없는 락도 직접 고칩니다. 채점은 여러분이 쓴 스크립트를 여러 번, 일부는 동시에 실행해 봅니다.',
-               'linux', '미들웨어', 27, 0, '🔒',
+               'linux', '데이터베이스', 31, 0, '🔒',
                [{"title": "SET (NX, PX)", "url": "https://redis.io/docs/latest/commands/set/"},
                 {"title": "Redis 분산 락 패턴", "url": "https://redis.io/docs/latest/develop/use/patterns/distributed-locks/"},
                 {"title": "EVAL (Lua 스크립트)", "url": "https://redis.io/docs/latest/commands/eval/"},

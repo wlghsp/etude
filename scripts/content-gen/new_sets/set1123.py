@@ -25,7 +25,7 @@ AWK = ("awk '/^### (INSERT INTO|UPDATE|DELETE FROM) /{op=($2==\"INSERT\")?\"c\":
 b = SetBuilder(1123, '메시징·CDC 실습 4: 로그 기반 CDC — 커넥터가 읽을 수 있는 binlog, 커넥터 계정 권한, binlog 를 변경 이벤트로, 저장된 위치부터 이어 읽기',
                'Debezium 같은 로그 기반 CDC 커넥터가 MariaDB 에서 무엇을 읽는지 직접 해 봅니다. 커넥터가 요구하는 binlog 설정과 계정 권한을 맞추고, '
                'binlog 를 표 하나의 변경 이벤트로 바꿔 보고, 커넥터가 죽었다 살아날 때처럼 저장된 위치부터 이어 읽습니다.',
-               'linux-db', '미들웨어', 19, 0, '🔁',
+               'linux-db', '메시지 큐', 150, 0, '🔁',
                [{"title": "Debezium MySQL/MariaDB connector: setting up", "url": "https://debezium.io/documentation/reference/stable/connectors/mysql.html#setting-up-mysql"},
                 {"title": "MariaDB: Binary Log Formats", "url": "https://mariadb.com/kb/en/binary-log-formats/"},
                 {"title": "MariaDB: mariadb-binlog options", "url": "https://mariadb.com/kb/en/mariadb-binlog-options/"},

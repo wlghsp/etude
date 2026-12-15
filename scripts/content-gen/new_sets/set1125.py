@@ -32,7 +32,7 @@ def dig(ref):
 b = SetBuilder(1125, '레지스트리 운영 실습 3: 멀티 아키텍처 인덱스 묶기, arm64 가 빠진 태그 찾기, 인덱스째 DR 복사, 새 CI 러너도 쓰는 레지스트리 빌드 캐시',
                'x86 과 ARM 서버가 섞인 환경에서 레지스트리를 다룹니다. 플랫폼별로 올라온 이미지를 하나의 태그로 묶고, ARM 노드에서 받을 수 없는 태그를 찾고, '
                '다른 레지스트리로 모든 플랫폼을 그대로 복사하고, 매번 새로 뜨는 CI 러너가 레지스트리의 빌드 캐시를 쓰게 합니다.',
-               'docker', '미들웨어', 23, 0, '📦',
+               'docker', '배포 파이프라인', 156, 0, '📦',
                [{"title": "docker buildx imagetools create", "url": "https://docs.docker.com/reference/cli/docker/buildx/imagetools/create/"},
                 {"title": "Docker: Multi-platform images", "url": "https://docs.docker.com/build/building/multi-platform/"},
                 {"title": "Docker: Registry cache", "url": "https://docs.docker.com/build/cache/backends/registry/"},

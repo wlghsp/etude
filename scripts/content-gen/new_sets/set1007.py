@@ -75,7 +75,7 @@ S6 = awk(r'''BEGIN{srand(); split("gateway order-api payment-db",sv," "); first=
 
 b = SetBuilder(1007, '장애 기록 읽고 복구 판단하기: 먼저 띄울 Galera 노드, Primary 에서 떨어진 노드, IST 와 SST, 리더 없는 파티션, ISR 복귀 확인, 처음 난 오류',
                '앞 퀴즈에서 본 Galera·Kafka 장애 복구 절차를 현장에서 모은 파일로 직접 판단해 봅니다. 전체 정지 뒤 어느 노드를 먼저 띄울지, 어떤 노드가 클러스터에서 떨어졌는지, 다시 붙을 때 어떻게 따라잡았는지, 어떤 파티션이 멈췄고 아직 덜 복구됐는지, 여러 서비스 로그 중 어디서 먼저 오류가 났는지 찾습니다.',
-               'linux', '미들웨어', 24, 0, '🚒',
+               'linux', '메시지 큐', 151, 0, '🚒',
                [{"title": "Galera 클러스터 재시작", "url": "https://galeracluster.com/library/training/tutorials/restarting-cluster.html"}, {"title": "Kafka 운영 문서", "url": "https://kafka.apache.org/documentation/#operations"}], 1007)
 b.use_case = 'DB 클러스터가 전부 내려간 뒤 다시 올리거나, Kafka 브로커를 되살린 뒤 복구가 끝났는지 확인하거나, 장애 원인 서비스를 찾을 때 써요.'
 

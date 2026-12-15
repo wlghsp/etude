@@ -96,7 +96,7 @@ RELOAD = f"haproxy -c -f {C}\nhaproxy -D -f {C} -p /run/haproxy.pid -sf $(cat /r
 
 b = SetBuilder(1025, 'HAProxy 세션 고정과 기다림 다루기: 쿠키로 같은 서버에, 죽은 서버의 손님 넘기기, 느린 서버 끊기, 동시 연결 상한과 대기열, TCP 에서 같은 서버로',
                '앞 퀴즈에서 본 HAProxy 의 세션 고정·redispatch·timeout·maxconn 을 진짜 haproxy 로 해 봅니다. 뒤 서버는 응답에 자기 이름(A·B)을 돌려주고, 느린 서버는 5초 뒤에 답합니다.',
-               'linux', '미들웨어', 13, 0, '🍪',
+               'linux', '로드밸런서', 141, 0, '🍪',
                [{"title": "HAProxy 2.4 설정 설명서: cookie", "url": "https://docs.haproxy.org/2.4/configuration.html#4-cookie"}, {"title": "HAProxy 2.4 설정 설명서: timeout server", "url": "https://docs.haproxy.org/2.4/configuration.html#4-timeout%20server"}], 1025)
 b.use_case = '로그인 세션을 서버 메모리에 두는 옛 앱을 여러 대로 늘릴 때, 서버 한 대가 죽어도 손님을 잃지 않게 할 때, 느린 백엔드 때문에 프록시 연결이 쌓일 때 써요.'
 

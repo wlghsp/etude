@@ -113,7 +113,7 @@ def same(f, h):
 b = SetBuilder(1115, 'Elasticsearch 운영 출력 손연습: _bulk 실패 항목, 거절된 것만 다시 보내기, 느린 검색, 힙이 찬 노드, 매핑 폭발, 거절 수 증가분',
                'Elasticsearch 를 운영하며 받는 응답과 로그를 python3·awk·sed 로 직접 다룹니다. _bulk 응답에서 실패한 문서를 뽑고, 429 로 거절된 것만 다시 보낼 요청을 만들고, '
                '검색 slowlog 에서 느린 질의를 찾고, _cat/nodes 에서 힙이 찬 데이터 노드를 고르고, 매핑의 필드 수를 세고, thread_pool 의 거절 수를 증가분으로 봅니다.',
-               'linux', '미들웨어', 22, 0, '🔎',
+               'linux', 'Elasticsearch', 153, 0, '🔎',
                [{"title": "Elasticsearch: Bulk API", "url": "https://www.elastic.co/guide/en/elasticsearch/reference/current/docs-bulk.html"},
                 {"title": "Elasticsearch: Slow log", "url": "https://www.elastic.co/guide/en/elasticsearch/reference/current/index-modules-slowlog.html"},
                 {"title": "Elasticsearch: Mapping limit settings", "url": "https://www.elastic.co/guide/en/elasticsearch/reference/current/mapping-settings-limit.html"},

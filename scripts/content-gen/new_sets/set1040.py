@@ -93,7 +93,7 @@ b = SetBuilder(1040, 'Redis Stream 으로 해 보는 메시지 큐 운영: 그�
                '앞 퀴즈에서 본 컨슈머 그룹·오프셋·lag·DLQ 를 진짜 메시지 저장소에서 직접 다뤄 봅니다. 샌드박스의 Redis Stream 은 Kafka 처럼 '
                '메시지를 순서대로 쌓아 두고, 그룹마다 어디까지 읽었는지(오프셋)와 받았지만 처리 확인을 안 한 메시지(pending)를 따로 기억합니다. '
                '그룹을 처음부터 읽게 만들기, 밀린 양 세기, 장애 시각부터 다시 처리하게 되돌리기, 계속 실패하는 메시지를 DLQ 로 빼기, 아직 필요한 메시지는 남기고 정리하기를 합니다.',
-               'linux', '미들웨어', 19, 0, '📮',
+               'linux', '메시지 큐', 149, 0, '📮',
                [{"title": "Redis Streams 소개", "url": "https://redis.io/docs/latest/develop/data-types/streams/"},
                 {"title": "XREADGROUP", "url": "https://redis.io/docs/latest/commands/xreadgroup/"},
                 {"title": "XPENDING", "url": "https://redis.io/docs/latest/commands/xpending/"},

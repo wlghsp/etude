@@ -56,7 +56,7 @@ S6 = (PREP + f"; mkdir -p /backup/vault; rm -f /backup/vault/*; for d in 1 2 3 7
 
 b = SetBuilder(1008, 'Vault 운영 기록 읽고 고치기: 봉인 해제에 더 필요한 키, KV v2 정책 경로, 최소 권한, 만료 없는 토큰, 스냅샷 cron 의 %, 오래된 스냅샷 정리',
                '앞 퀴즈에서 본 Vault 의 봉인·정책·토큰·백업을 현장 파일로 직접 다뤄 봅니다. 상태 출력에서 남은 키 수를 읽고, KV v2 정책 경로와 앱 권한을 고치고, 만료 없는 토큰을 찾고, 스냅샷 cron 줄과 보관 정리를 손봅니다.',
-               'linux', '미들웨어', 28, 0, '🔐',
+               'linux', '배포 파이프라인', 157, 0, '🔐',
                [{"title": "Vault 정책", "url": "https://developer.hashicorp.com/vault/docs/concepts/policies"}, {"title": "KV v2 시크릿 엔진", "url": "https://developer.hashicorp.com/vault/docs/secrets/kv/kv-v2"}, {"title": "Raft 스냅샷", "url": "https://developer.hashicorp.com/vault/docs/commands/operator/raft"}], 1008)
 b.use_case = 'Vault 를 재시작한 뒤 봉인을 풀거나, 앱이 비밀을 못 읽을 때 정책을 고치거나, 보안 점검과 백업 운영을 할 때 써요.'
 

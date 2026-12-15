@@ -81,7 +81,7 @@ b = SetBuilder(1054, 'Redis 복제 장애 직접 고치기: 붙지 않는 복제
                '진짜 Redis 서버 여러 개로 복제를 만들어 두고, 현장에서 자주 나는 복제 장애를 직접 고쳐 봅니다. 비밀번호가 달라 붙지 않는 복제본, '
                'primary 가 죽었을 때 복제본을 올리고 나머지를 옮겨 붙이기, 다시 살아난 옛 primary 를 데이터를 잃지 않는 방향으로 붙이기, '
                '쓰기가 열려 있던 복제본에서 갈라진 키 찾기, 복제본이 없으면 쓰기를 거부하는 안전장치까지 다룹니다.',
-               'linux', '미들웨어', 24, 0, '🪞',
+               'linux', '데이터베이스', 31, 0, '🪞',
                [{"title": "Redis replication", "url": "https://redis.io/docs/latest/operate/oss_and_stack/management/replication/"},
                 {"title": "REPLICAOF", "url": "https://redis.io/docs/latest/commands/replicaof/"},
                 {"title": "INFO replication", "url": "https://redis.io/docs/latest/commands/info/"},

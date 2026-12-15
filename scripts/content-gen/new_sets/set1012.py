@@ -74,7 +74,7 @@ S5 = PREP + "; " + put(f"{R}/definitions.json", DEFS)
 
 b = SetBuilder(1012, 'RabbitMQ 운영 출력 읽고 고치기: 소비자 없는 큐, ack 안 한 메시지, topic 패턴, 재시작하면 사라지는 큐, DLX 넣기',
                '앞 퀴즈에서 본 RabbitMQ 의 큐·바인딩·ack·지속성·Dead Letter 를 rabbitmqctl 출력과 정의 파일로 직접 다뤄 봅니다. 실제 서버에서는 같은 출력을 rabbitmqctl list_queues·list_bindings 로 봅니다.',
-               'linux', '미들웨어', 19, 0, '🐇',
+               'linux', '메시지 큐', 149, 0, '🐇',
                [{"title": "RabbitMQ 큐", "url": "https://www.rabbitmq.com/docs/queues"}, {"title": "RabbitMQ Dead Letter Exchanges", "url": "https://www.rabbitmq.com/docs/dlx"}, {"title": "RabbitMQ 튜토리얼: Topics", "url": "https://www.rabbitmq.com/tutorials/tutorial-five-python"}], 1012)
 b.use_case = '메시지가 큐에 쌓여 줄지 않거나, 메시지가 엉뚱한 큐로 가거나, 브로커 재시작 뒤 메시지가 사라지거나, 실패한 메시지를 따로 모으려 할 때 써요.'
 

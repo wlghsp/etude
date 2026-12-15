@@ -74,7 +74,7 @@ def prop(key):
 
 b = SetBuilder(1015, 'Kafka 컨슈머와 프로듀서 운영 손연습: 노는 컨슈머, 한 파티션에 몰린 lag, 되돌리면 다시 처리할 건수, 따라잡는 시간, 잃지 않는 프로듀서',
                '앞 퀴즈에서 본 컨슈머 그룹·lag·오프셋 되돌리기·전달 보장을 kafka-consumer-groups 출력과 프로듀서 설정으로 직접 다뤄 봅니다. 이 실습 환경에는 Kafka 가 없어서 실제 명령의 출력을 읽고 고칩니다.',
-               'linux', '미들웨어', 27, 0, '📨',
+               'linux', '메시지 큐', 148, 0, '📨',
                [{"title": "Kafka 운영: 컨슈머 그룹 관리", "url": "https://kafka.apache.org/documentation/#basic_ops_consumer_group"}, {"title": "Kafka 프로듀서 설정", "url": "https://kafka.apache.org/documentation/#producerconfigs"}], 1015)
 b.use_case = '컨슈머를 늘렸는데 처리량이 그대로일 때, lag 이 한쪽에만 쌓일 때, 오프셋을 되돌리기 전에 영향을 볼 때, 결제처럼 잃으면 안 되는 메시지를 보낼 때 써요.'
 

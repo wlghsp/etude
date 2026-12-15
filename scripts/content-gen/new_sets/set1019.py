@@ -77,7 +77,7 @@ BEGIN{ srand(); k=int(rand()*5)+1; ans=""; f="/srv/es/cat-shards.txt";
 
 b = SetBuilder(1019, 'Elasticsearch ILM 운영 손연습: ERROR 에서 멈춘 인덱스, 보관 기간 바꾸기, 복제까지 넣은 디스크 계산, 너무 큰 샤드',
                '앞 퀴즈에서 본 ILM(인덱스 수명 관리)과 샤드 운영을 실제 응답과 정책 파일로 다뤄 봅니다. 이 실습 환경에는 Elasticsearch 가 없어서, API 응답과 같은 꼴의 파일을 읽고 고칩니다.',
-               'linux', '미들웨어', 22, 0, '🗂️',
+               'linux', 'Elasticsearch', 153, 0, '🗂️',
                [{"title": "Elasticsearch ILM", "url": "https://www.elastic.co/guide/en/elasticsearch/reference/current/index-lifecycle-management.html"}, {"title": "샤드 크기 정하기", "url": "https://www.elastic.co/guide/en/elasticsearch/reference/current/size-your-shards.html"}], 1019)
 b.use_case = '로그 인덱스가 지워지지 않고 쌓일 때, 보관 기간을 바꿀 때, 로그 클러스터의 디스크를 정할 때, 샤드가 너무 커서 복구가 느릴 때 써요.'
 

@@ -94,7 +94,7 @@ docker images --format '{{.Repository}}:{{.Tag}}' | grep '^localhost:5000/' | xa
 b = SetBuilder(1109, '레지스트리 운영 실습 2: DR 로 릴리스 복제, 테스트 통과해야 push, 덮어쓰인 태그 찾기, 이동 태그, 남은 로그인 정보, 백업 전 읽기 전용',
                '진짜 registry:2 와 docker 로 CI/CD 에서 레지스트리를 다룹니다. 릴리스 태그만 DR 레지스트리로 digest 그대로 복제하고, 테스트를 통과해야만 push 하는 CI 스크립트를 쓰고, '
                '릴리스 뒤에 덮어쓰인 태그를 digest 기록으로 찾고, 1·1.4·latest 같은 이동 태그를 옮기고, CI 러너에 남은 로그인 정보를 읽고 지우고, 백업 전에 레지스트리를 읽기 전용으로 돌립니다.',
-               'docker', '미들웨어', 23, 0, '📦',
+               'docker', '배포 파이프라인', 156, 0, '📦',
                [{"title": "Distribution registry configuration", "url": "https://distribution.github.io/distribution/about/configuration/"},
                 {"title": "docker login: credential store", "url": "https://docs.docker.com/reference/cli/docker/login/"},
                 {"title": "Registry HTTP API V2", "url": "https://distribution.github.io/distribution/spec/api/"}], 1109)
