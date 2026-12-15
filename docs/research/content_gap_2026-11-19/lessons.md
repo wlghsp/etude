@@ -277,3 +277,6 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - `emit_new_sets.py` 기본 모드는 마이그레이션·fixture 만 새로 쓰고 로컬 DB 의 문제는 바꾸지 않는다. 그래서 원본을 고친 뒤 파일을 지우고 기본 모드로 다시 만들면 `verify:quests` 가 옛 체크로 돌아 "통과" 가 고친 내용을 증명하지 못한다(920~931 에서 세 에이전트 중 둘이 이렇게 했다). 고친 뒤에는 `--rewrite` 로 로컬 DB 까지 맞추고 verify 한다. 클라우드 컨테이너도 `scripts/dev-up.sh --no-k8s` + `scripts/migrate.sh` 로 etude-db 를 띄우면 `--rewrite` 가 된다.
 - 여러 에이전트가 한 작업 트리에서 단원별 세트를 나눠 만들 때는 순서 마이그레이션·STATE·명세·quiz-proofs 같은 공용 파일은 조율자 한 명만 쓴다.
 
+## 순서 배치 파일 이름은 200자를 넘으면 안 된다 (2026-12-15, lab_ratio_127)
+
+- `schema_migrations.name` 은 VARCHAR(200) 이다. z 를 하나씩 늘리는 이름은 lab_ratio_127 에서 201자가 되어 `migrate.sh` 가 ERROR 1406 으로 멈췄다(운영 배포도 같은 곳에서 멈춘다). 이후 순서 배치는 `2026-12-15_lab_ratio_NNN.sql` 처럼 날짜와 세 자리 번호로 짓는다. 이름을 옮길 때는 같은 분야의 display_order 를 바꾸는 더 늦은 파일이 없는지 보고, 빈 DB 에서 전체 migrate 를 돌려 기존 DB 와 순서가 같은지 비교한다.
