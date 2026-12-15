@@ -1,0 +1,9 @@
+{
+  "setId": 1250,
+  "answers": {
+    "1": "cat /var/log/worker.1.log; /srv/lab/app.sh start 2; cat /srv/lab/worker.conf\nsed -i 's/^reuseport = .*/reuseport = yes/' /srv/lab/worker.conf\n/srv/lab/app.sh restart 1\n/srv/lab/app.sh start 2\np=$(sed -n 's/^port = //p' /srv/lab/worker.conf); ss -tlnp \"sport = :$p\"\nfor i in 1 2 3 4 5 6 7 8; do nc -w1 127.0.0.1 $p </dev/null; done\n\n# 커널이 연결마다 두 소켓 중 하나를 골라 그 소켓의 대기열에 넣는다. 그래서 한쪽이 바빠도 그쪽 몫의 연결은 그쪽에서 기다린다\n# socket(7): 같은 포트를 나누려면 모든 프로세스의 실효 uid 가 같아야 한다(다른 사용자가 포트를 가로채지 못하게 하는 장치)",
+    "2": "cat /srv/lab/policy.txt /srv/lab/agents.txt; ss -ulnp\nfor p in $(awk '{print $2}' /srv/lab/agents.txt); do /srv/lab/udpcheck.pl $p; echo \"  (종료 코드 $?)\"; done\nprintf 'timeout = 1.5\\nconnect = yes\\n' > /srv/lab/udpcheck.conf\nfor p in $(awk '{print $2}' /srv/lab/agents.txt); do /srv/lab/udpcheck.pl $p; echo \"  (종료 코드 $?)\"; done\n\n# timeout 만 줄이면 죽은 에이전트는 여전히 UNKNOWN 이고, 너무 줄이면 늦게 답하는 web2 까지 UNKNOWN 이 된다\n# 에이전트가 다른 서버에 있고 중간 방화벽이 ICMP 를 막는다면 connect 해도 오류가 오지 않아 UNKNOWN 으로 남는다",
+    "3": "cat /srv/lab/README; t=$(sed -n 's/^target = //p' /srv/lab/trapd.conf)\nip route; ip route get $t; ip route get $t oif mgmt0\ntimeout 2 tcpdump -lni up0p udp\nsed -i 's/^device =.*/device = mgmt0/' /srv/lab/trapd.conf\n/srv/lab/app.sh restart\ntimeout 2 tcpdump -c 3 -lni mg0p udp\n\n# 소스 주소도 mgmt0 의 주소(…0.2)로 바뀐다\n# 같은 일을 프로그램 밖에서 하려면 VRF 장치나 ip rule 로 경로를 나눈다. 이 실습은 규칙을 바꾸지 않는 조건이라 소켓 옵션을 쓴다",
+    "4": "cat /srv/lab/README; ss -xlp | grep -i lockd\npid=$(cat /run/lab/lockd.pid); a=$(ss -xlpH | grep \"pid=$pid,\" | awk '{print $5}')\necho \"socket = $a\" > /srv/lab/lockctl.conf\nperl /srv/lab/lockctl.pl status\n\n# abstract 소켓은 파일이 없으니 파일 권한(chmod·chown)으로 막을 수 없다. unix(7) 대로 같은 네트워크 네임스페이스 안의 이름이라, 이름을 알면 붙을 수 있다\n# 대신 소켓이 모두 닫히면 이름도 사라져(unix(7)) 소켓 파일만 남는 일은 생기지 않는다"
+  }
+}
