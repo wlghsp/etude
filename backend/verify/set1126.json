@@ -1,0 +1,9 @@
+{
+  "setId": 1126,
+  "answers": {
+    "1": "cd /srv/st; fdisk -l vdb.img | tail -6\nsfdisk -r vdb.img\nsfdisk -d vdb.img | grep '^vdb'\n\n# 파티션 표의 항목 순서만 바꾸고, 위치와 파티션 UUID(PARTUUID)는 그대로다. 그래서 PARTUUID·UUID 로 적은 fstab 은 영향이 없다\n# 반대로 /dev/vdb2 처럼 번호로 적은 설정(fstab, 부트로더, 스크립트)은 가리키는 곳이 바뀌니 함께 고친다",
+    "2": "cd /srv/st; sfdisk -d disk.img | grep '^disk'\nfor s in $(sfdisk -d disk.img | sed -n 's/.*start= *\\([0-9]*\\),.*/\\1/p'); do blkid -p -O $((s * 512)) disk.img; done\nsfdisk --wipe-partitions always disk.img < plan.sfdisk\nfor s in $(sfdisk -d disk.img | sed -n 's/.*start= *\\([0-9]*\\),.*/\\1/p'); do blkid -p -O $((s * 512)) disk.img; echo \"start=$s rc=$?\"; done\n\n# 그냥 sfdisk disk.img < plan.sfdisk 로 나누면 'Partition #2 contains a xfs signature.' 만 찍고 서명은 남긴다\n# 이미 그렇게 나눴다면 파티션 자리의 서명을 따로 지운다. 실제 장치라면 wipefs -a /dev/sdX2 처럼 파티션 장치에 대고 지운다",
+    "3": "cd /srv/st; cat request.txt\nls=$(sed -n 's/^로그 크기: \\([0-9]*\\)MiB/\\1/p' request.txt); lb=$(sed -n 's/^이름표: //p' request.txt)\nmkfs.xfs -f -L $lb -l logdev=nvme-log.img,size=${ls}m data.img\nxfs_info data.img | grep '^log'\nblkid data.img nvme-log.img\n\n# 외부 로그 XFS 는 마운트할 때도 로그 장치를 알려 줘야 한다: mount -o logdev=/dev/nvme0n1p3 /dev/sdb /var/mail (fstab 네 번째 칸에도 logdev=)\n# 외부 로그를 쓰는 XFS 는 마운트할 때 logdev= 로 그 로그 장치를 함께 줘야 한다",
+    "4": "cd /srv/st; blkid sdb.img sdc1.img sdc2.img\nu=$(blkid -o value -s UUID sdb.img)\nfor l in sdc1.img sdc2.img; do [ \"$(blkid -o value -s LOGUUID $l)\" = \"$u\" ] && log=$l; done; echo \"log=$log\"\nxfs_repair -n -l $log sdb.img 2>&1 | grep -i nlink\nxfs_repair -l $log sdb.img >/dev/null 2>&1\nxfs_repair -n -l $log sdb.img >/dev/null 2>&1 && echo clean; blkid sdb.img\n\n# 이 이미지에서 남의 로그(다른 쪽 sdc)로 xfs_repair 를 돌려 보면, 데이터 쪽 슈퍼블록 UUID 가 그 로그의 UUID 로 바뀌고\n# 다시 점검할 때 AG 헤더와 inode 마다 UUID 가 안 맞는다는 오류가 쏟아진다. 외부 로그를 줄 때는 LOGUUID 부터 맞춰 본다"
+  }
+}
