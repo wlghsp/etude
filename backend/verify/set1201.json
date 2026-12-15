@@ -1,0 +1,10 @@
+{
+  "setId": 1201,
+  "answers": {
+    "1": "grep -i alarm /srv/rabbit/alarms.txt\nawk '/Memory alarm|disk space alarm/{print $NF}' /srv/rabbit/alarms.txt > /tmp/alarm.txt\nawk -F'\\t' '$3==\"blocked\"' /srv/rabbit/connections.txt | wc -l >> /tmp/alarm.txt\ncat /tmp/alarm.txt\n\n# 메모리가 vm_memory_high_watermark 를 넘거나 디스크 여유가 disk_free_limit 아래로 내려가면 클러스터 전체의 발행이 멈춘다(소비는 계속된다).\n# 소비자를 살리거나 늘려 큐를 비우는 것이 먼저다. 상한만 올리면 노드가 메모리 부족으로 죽을 수 있다",
+    "2": "awk -F'\\t' 'NR>2{print $2}' /srv/rabbit/connections.txt | sort | uniq -c | sort -n | tail -n 1 | awk '{print $2; print $1}' > /tmp/leak.txt\ncat /tmp/leak.txt\n\n# 요청마다 연결을 새로 열고 닫지 않는 코드가 흔한 원인이다. 연결은 오래 쓰고, 일은 채널로 나눈다.\n# 연결마다 채널이 하나뿐이면 연결을 다시 쓰지 않는다는 신호다",
+    "3": "grep -c 'result=nack' /srv/rabbit/consumer.log\ngrep 'result=nack' /srv/rabbit/consumer.log | grep -o 'message_id=[^ ]*' | sort | uniq -c | awk '$1>1{sub(\"message_id=\", \"\", $2); print $2}' > /tmp/poison.txt\ncat /tmp/poison.txt\n\n# 고칠 수 없는 메시지(형식 오류)를 requeue 하면 큐 맨 앞에 다시 와서 영원히 실패한다(poison message).\n# 몇 번 실패하면 requeue=false 로 거절해 DLX 로 보내거나, 쿼럼 큐의 배달 횟수 상한을 둔다",
+    "4": "sed -i 's/\"x-dead-letter-exchange\": \"invoice.dlx\"/\"x-dead-letter-exchange\": \"invoice.dlx\",\\n        \"x-delivery-limit\": 5/' /srv/rabbit/definitions.json\npython3 -m json.tool /srv/rabbit/definitions.json\n\n# 쿼럼 큐는 메시지마다 되돌아온(실패한 배달) 횟수를 센다. 상한을 넘으면 메시지를 버리거나, DLX 가 있으면 그쪽으로 보낸다.\n# 실제로는 정의 파일 대신 정책으로 거는 경우가 많다: rabbitmqctl set_policy ... '{\"delivery-limit\":5}' --apply-to quorum_queues",
+    "5": "awk -F'\\t' 'NR>3{gsub(/[][]/, \"\", $4); gsub(/[][]/, \"\", $5); m=split($4, a, \",\"); o=($5==\"\")? 0 : split($5, b, \",\"); if(o*2<=m) print $1}' /srv/rabbit/quorum.txt > /tmp/unavailable.txt\n[ -s /tmp/unavailable.txt ] || echo NONE > /tmp/unavailable.txt\ncat /tmp/unavailable.txt\n\n# 쿼럼 큐는 Raft 로 복제본 과반이 동의해야 쓰고 읽는다. 과반을 잃으면 리더를 뽑지 못해 그 큐만 멈춘다(데이터는 남은 복제본에 있다).\n# 내려간 노드를 되살리는 것이 먼저다. 복제본을 5개로 둔 큐는 두 대가 내려가도 버틴다"
+  }
+}

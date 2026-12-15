@@ -1,0 +1,10 @@
+{
+  "setId": 1200,
+  "answers": {
+    "1": "grep UNKNOWN /srv/kafka/app.log\ncat /srv/kafka/topics.txt\nsed -i 's/^topic=payment$/topic=payments/' /srv/kafka/app.properties\ncat /srv/kafka/app.properties\n\n# 브로커가 토픽을 자동으로 만들지 않으면(auto.create.topics.enable=false) 오타 난 이름은 메타데이터 조회에서 계속 실패하다가 시간 초과가 난다.\n# 자동 생성이 켜져 있으면 오히려 기본 설정(파티션 1개 등)의 엉뚱한 토픽이 조용히 생기므로 더 늦게 발견된다",
+    "2": "du -s /srv/kafka/data/* | sort -n | tail\ndu -s /srv/kafka/data/* | awk '{t=$2; sub(\".*/\", \"\", t); sub(/-[0-9]+$/, \"\", t); s[t]+=$1} END{for(k in s) print s[k], k}' | sort -n | tail -n 1 | awk '{print $2}' > /tmp/top_topic.txt\ncat /tmp/top_topic.txt\n\n# 파티션 하나만 보면 다른 토픽이 커 보일 수 있다. 토픽 단위로 더해야 보관 기간(retention.ms)이나 압축을 손볼 대상이 나온다",
+    "3": "cat /srv/kafka/df.txt /srv/kafka/usage.log\nav=$(awk 'NR==2{print $4+0}' /srv/kafka/df.txt)\ngrowth=$(awk '!/^#/{v[++n]=$3} END{print v[n]-v[n-1]}' /srv/kafka/usage.log)\necho $((av / growth)) > /tmp/hours.txt\ncat /tmp/hours.txt\n\n# 브로커 디스크가 가득 차면 그 로그 디렉터리가 오프라인이 되고 브로커가 멈출 수 있다. 그 전에 큰 토픽의 retention 을 줄이거나 디스크를 늘린다",
+    "4": "grep -c LeaveGroup /srv/kafka/consumer.log\nworst=$(awk '/batch done/{split($7,r,\"=\"); split($8,e,\"=\"); v=e[2]/r[2]; if(v>m) m=v} END{print m}' /srv/kafka/consumer.log)\nn=$(awk -v w=$worst 'BEGIN{print int(300000/2/w)}')\nsed -i \"s/^max.poll.records=.*/max.poll.records=$n/\" /srv/kafka/consumer.properties\ncat /srv/kafka/consumer.properties\n\n# poll() 사이가 max.poll.interval.ms 를 넘으면 컨슈머는 그룹에서 빠지고(LeaveGroup) 파티션이 다른 컨슈머로 넘어간다. 커밋 전이던 배치는 다시 처리된다.\n# 한 번에 받는 양을 줄이면 배치가 짧아진다. 간격을 늘리는 방법도 있지만 진짜 멈춘 컨슈머를 알아채는 시간도 함께 늘어난다",
+    "5": "cat /srv/kafka/describe.txt /srv/kafka/earliest.txt\nawk 'NR==FNR{split($0,a,\":\"); early[a[2]]=a[3]; next} FNR>1 && $4<early[$3] {t+=early[$3]-$4} END{print t+0}' /srv/kafka/earliest.txt /srv/kafka/describe.txt > /tmp/lost.txt\ncat /tmp/lost.txt\n\n# 이런 파티션을 다시 읽으면 오프셋이 범위 밖이라 auto.offset.reset 에 따라 earliest(남은 것부터) 나 latest(지금부터)로 옮겨진다. 어느 쪽이든 지워진 구간은 되살릴 수 없다.\n# 컨슈머가 오래 멈출 수 있는 토픽은 보관 기간을 그만큼 길게 잡거나 lag 알림을 둔다"
+  }
+}
