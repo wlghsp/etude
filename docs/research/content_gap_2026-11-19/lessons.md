@@ -309,3 +309,13 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - dumpe2fs 는 8MiB 미만 저널 크기를 `4096k` 처럼 k 로 찍는다. 단위를 가정한 sed 는 verify 3회 중 한 번만 깨질 수 있으니 무작위 값의 모든 경우를 하나씩 돌려 본다. 작은 이미지의 mke2fs 는 1KiB 블록을 고르므로 블록 번호로 dd 할 때는 `-b 4096` 을 적는다.
 - `e2fsck -f` 는 docker exec 에서 터미널이 없어 대화형 수리를 못 하고 실패한다(-p 나 -y 를 준다). linux-net 에는 dnsmasq·dig·udhcpc·python3 가 없어 DHCP 실습은 못 하고, 이름 해석은 perl 응답기 + glibc getent 로 한다.
 
+## 실습 비율 3차 1269~1278 에서 배운 것 (2026-12-16)
+
+- `resize2fs` 를 일반 파일에 돌리면 파일 길이를 새 파일시스템 크기로 자른다. `disk.raw?offset=X` 로 디스크 이미지 통째에 돌리면 offset 을 빼지 않아 이미지 뒤쪽(백업 GPT 포함)이 잘린다. 파티션을 dd 로 떼어 늘린 뒤 `conv=notrunc` 로 되돌려 넣는다(1269).
+- `docker exec` 의 umask 는 000 이라 setup 이 만든 파일이 666/777 이 된다. 권한을 따지는 실습은 setup 에서 `umask 022` 를 먼저 한다(1272).
+- busybox `ip route show default` 는 거르지 않고 모든 경로를 찍는다. awk 로 `default` 줄을 고른다. 도커 29 는 한 글자 컨테이너 이름을 거부한다. 빈 이름 붙은 볼륨은 새 컨테이너마다 이미지 내용으로 다시 채워진다(1274).
+- Compose v5.8 에서 config 를 `file:` 에서 `content:` 로 바꾸고 `up -d` 만 하면 컨테이너를 다시 만들지 않고 "device or resource busy" 로 실패한다. `--force-recreate` 로 된다. `compose down` 은 `run -d` 로 띄운 컨테이너를 지우지 않았다(1275).
+- linux-net 클라우드 커널에는 htb·tbf·pfifo·bfifo qdisc 와 u32 분류기만 있다(netem·fq_codel 없음). 필터가 가리키는 htb 클래스는 지울 수 없다("HTB class in use"). htb 잎은 작은 pfifo 를 붙여야 드롭이 난다(1278).
+- 무작위 크기 조합을 쓰는 setup 은 모든 조합이 들어맞는지 산술로 따져 본다. 1271 Q4 는 1 GiB 디스크에서 조합의 3/8 이 파티션 표를 못 만들었는데 손 시험에서는 안 걸렸다(리뷰가 찾음).
+- "그대로 둔다" 가드는 `&&` 로 판정에 이어야 한다. `가드 && x; 본 검사` 처럼 `;` 로 끊으면 가드가 아무것도 막지 못한다(1273 리뷰 차단).
+
