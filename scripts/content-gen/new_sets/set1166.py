@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab
+from algo_lab import Lab, quest
 # 세트 1166: 알고리즘 단원 132(정렬과 Top-K) 코드 실습 2 — 1155 뒤. 코드 실습만 4개.
 # 근거: 2026-12-13 Jiho "진행"(알고리즘 실습 비율 38.9% → 45% 이상, 코드 실습 세트 4개 1166~1169). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 학습자는 /root/algo/<이름>.py 를 처음부터 쓰고(뼈대만), 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
@@ -111,20 +111,17 @@ def big():
 ''', '--- yesterday\nkim 70\nlee 90\npark 80\nchoi 60\n--- today\nkim 95\nlee 90\npark 90\njung 85\nchoi 50\n', big_limit=3)
 
 b = SetBuilder(1166, '정렬과 힙으로 풀기 2: 흐르는 중앙값, 숫자가 섞인 이름 정렬, 자주 나온 오류 K 개, 순위 변화',
-               '빈 python3 파일에서 시작해 정렬·힙 프로그램을 더 씁니다. 응답 시간이 하나씩 들어올 때마다 중앙값(힙 두 개), web2 가 web10 보다 앞에 오는 이름 정렬, '
+               '편집기에 파이썬 코드를 써서 정렬·힙 프로그램을 더 씁니다. 응답 시간이 하나씩 들어올 때마다 중앙값(힙 두 개), web2 가 web10 보다 앞에 오는 이름 정렬, '
                '가장 자주 나온 오류 메시지 K 개(동점 규칙), 어제와 오늘의 순위 변화를 구하고, 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
                'linux', '알고리즘', 132, 65, '📊',
                [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},
                 {"title": "Python 문서: Sorting HOW TO", "url": "https://docs.python.org/3/howto/sorting.html"}], 1166)
 b.use_case = '값이 계속 들어오는 상황의 중앙값, 사람이 읽기 좋은 호스트 이름 순서, 동점까지 정한 Top-K 와 순위 비교를 큰 데이터에서도 바로 낼 수 있어요.'
 
-INTRO = ('\n\n파일 `{p}` 에 입력을 읽는 뼈대만 있습니다. 예시 입력은 `{e}`, 실행은 `python3 {p} < {e}` 입니다. '
-         '채점은 예시 입력, 숨은 입력 여러 개(빈 입력·동점 포함){big}로 돌립니다.')
 
 
 def lab(L, title, desc, hint, sol):
-    big = ', **큰 입력(3초 한도)** ' if L.big_limit else ' '
-    b.nt(title, desc + INTRO.format(p=L.path, e=L.ex_path, big=big), hint, sol, L.setup(), L.checks(chk))
+    quest(b, chk, L, title, desc, hint, sol)
 
 
 lab(MED, '응답 시간이 들어올 때마다 중앙값',

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Quest } from '../types'
-import { gradeQuest, answerChoice, revealAnswer, fetchAid, GradeRequestError } from '../api/quest'
+import { gradeQuest, answerChoice, revealAnswer, fetchAid, GradeRequestError, saveCode } from '../api/quest'
+import { codeRunErrorMessage } from '../codeRunError'
 import { solutionSteps } from '../solutionSteps'
 import { useQuestTimer, formatClock, formatDuration } from './useQuestTimer'
 import { useCountdown } from './useCountdown'
@@ -57,6 +58,12 @@ function Description({ text, prominent = false }: { text: string; prominent?: bo
 }
 
 // 정답을 맞혔을 때 박스 위에서 한 번 떨어지는 색종이 (고정된 값이라 다시 그려도 모양이 바뀌지 않는다)
+// 코드 편집기 문제에서 채점 전 저장이 실패했을 때 (안내 문구를 예시 실행과 같게 쓴다)
+class CodeSaveError extends Error {
+    cause: unknown
+    constructor(cause: unknown) { super('code save failed'); this.cause = cause }
+}
+
 const CONFETTI_COLORS = ['bg-success', 'bg-primary', 'bg-info', 'bg-on-surface']
 function Confetti() {
     return (
@@ -95,6 +102,7 @@ interface Props {
     gradeRequest?: number // 휴대폰 터미널 쪽의 채점하기: 값이 바뀌면 채점을 시작한다 (docs/specs/spec_mobile_quest_layout.md)
     leftIndices?: Set<number> // 한 번 열었다가 풀지 않고 떠난 문제들 (진행 칸에 "건너뜀"으로 보인다)
     onJump?: (index: number) => void // 진행 칸을 눌러 그 문제로 바로 간다
+    getCode?: () => string // 코드 편집기 문제: 채점 전에 실습 환경에 저장할 편집기 글 (docs/specs/spec_code_editor_quests.md)
 }
 
 // 진행 칸 상태별 모양. 색만으로 구분하지 않게 ✓·링·테두리를 함께 쓴다
@@ -123,6 +131,7 @@ const TYPE_TIPS: Record<string, string> = {
     choice: '알맞은 보기 하나를 고르고 정답 확인을 눌러요. 틀리면 그 보기가 지워지니 다시 골라 보세요.',
     order: '아래 카드를 순서대로 누르면 차례로 놓여요. 놓은 카드는 화살표로 자리를 바꿀 수 있어요.',
     fill: '아래 칩을 누르면 빈칸이 차례로 채워져요. 채운 빈칸을 누르면 다시 비워져요.',
+    code: '오른쪽 편집기(휴대폰은 위의 코드 탭)에 파이썬 코드를 쓰고, 예시로 실행해 본 뒤 채점하기를 눌러요.',
 }
 
 // 틀렸을 때의 첫 줄. 탓하지 않고 다시 해 볼 마음이 들게 공감하는 말로 쓰고, 틀린 횟수에 따라 돌아가며 보여 준다.
@@ -134,7 +143,7 @@ function successLine(attempts: number, helped: boolean, questIndex: number): str
     return ['한 번에 해냈어요! 멋져요', '깔끔해요! 이제 손에 익었어요', '바로 맞혔네요, 감이 좋아요'][questIndex % 3]!
 }
 
-export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour, hidden = false, gradeRequest = 0, leftIndices, onJump }: Props) {
+export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour, hidden = false, gradeRequest = 0, leftIndices, onJump, getCode }: Props) {
     const timer = useQuestTimer(sessionId, quest.id)
     const left = useCountdown(run ? run.deadlineMs : null)
     const exam = run !== null || quest.timed === true // 시작 응답 전에도 서버가 붙인 표시로 시험형을 안다
@@ -197,9 +206,10 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     const isOrder = quest.kind === 'order'
     const isFill = quest.kind === 'fill'
     // 처음 만나는 문제 형식이면 조작 방법을 한 줄로 알려 준다. 형식마다 한 번만, 닫으면 다시 보이지 않는다
-    const tipKey = `etude.typeTip.${quest.kind}`
+    const tipKind = quest.editor ? 'code' : quest.kind
+    const tipKey = `etude.typeTip.${tipKind}`
     const [typeTipSeen, setTypeTipSeen] = useState(() => { try { return localStorage.getItem(tipKey) === '1' } catch { return true } })
-    const typeTip = typeTipSeen ? null : TYPE_TIPS[quest.kind] ?? null
+    const typeTip = typeTipSeen ? null : TYPE_TIPS[tipKind] ?? null
     const dismissTypeTip = () => { setTypeTipSeen(true); try { localStorage.setItem(tipKey, '1') } catch { /* 다음에 한 번 더 보일 수 있다 */ } }
     // 처음 보인 순간 본 것으로 적는다 (이번에는 그대로 보이고, 닫지 않아도 다음 문제부터는 안 보인다)
     useEffect(() => { if (typeTip) { try { localStorage.setItem(tipKey, '1') } catch { /* 다음에 한 번 더 보일 수 있다 */ } } }, [typeTip, tipKey])
@@ -310,6 +320,11 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                 }
                 return
             }
+            // 코드 편집기 문제는 편집기 글을 먼저 실습 환경에 저장한다. 저장이 안 되면 채점하지 않는다 (옛 파일로 채점되지 않게)
+            if (quest.editor) {
+                if (!getCode) throw new CodeSaveError(new Error('편집기 글을 읽을 수 없음'))
+                try { await saveCode(containerId, quest.id, sessionId, getCode(), false) } catch (e) { throw new CodeSaveError(e) }
+            }
             const data = await gradeQuest(containerId, quest.id, sessionId, timer.getSeconds(), hintUsed, solutionUsed)
             setResult(data.passed)
             setCheckResults(Array.isArray(data.checks) ? data.checks.map((c: { passed: boolean }) => c.passed) : null)
@@ -324,8 +339,9 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
             }
         } catch (err) {
             setResult(null)
-            if (err instanceof GradeRequestError && err.expired) { onExpire?.(); return }
-            setGradeError(gradeErrorMessage(err, quest.kind === 'terminal'))
+            const cause = err instanceof CodeSaveError ? err.cause : err
+            if (cause instanceof GradeRequestError && cause.expired) { onExpire?.(); return }
+            setGradeError(err instanceof CodeSaveError ? codeRunErrorMessage(err.cause) : gradeErrorMessage(err, quest.kind === 'terminal'))
         } finally {
             setLoading(false)
             setTab('task') // 채점 중에 탭을 바꿨어도 결과가 보이게
@@ -362,7 +378,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
             className="w-full py-3 rounded-lg bg-info text-white font-sans text-label-caps hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-2"
         >
             <span className="material-symbols-outlined text-[16px]">check_circle</span>
-            {loading ? '채점 중...' : waitingTerminal ? '터미널이 연결되면 채점할 수 있어요' : isOrder && !pickReady ? `카드를 모두 놓아 주세요 (${picks.length}/${quest.choices?.length ?? 0})` : isFill && !pickReady ? `빈칸을 모두 채워 주세요 (${picks.filter((p) => p !== null).length}/${picks.length})` : isChoice && selected === null ? '보기를 골라 주세요' : isPick ? '정답 확인' : '채점하기'}
+            {loading ? '채점 중...' : waitingTerminal ? (quest.editor ? '실행 환경이 준비되면 채점할 수 있어요' : '터미널이 연결되면 채점할 수 있어요') : isOrder && !pickReady ? `카드를 모두 놓아 주세요 (${picks.length}/${quest.choices?.length ?? 0})` : isFill && !pickReady ? `빈칸을 모두 채워 주세요 (${picks.filter((p) => p !== null).length}/${picks.length})` : isChoice && selected === null ? '보기를 골라 주세요' : isPick ? '정답 확인' : '채점하기'}
         </button>
     )
     const prevButton = (
@@ -727,7 +743,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                                     <button onClick={() => { if (!modelOpen) void loadAid('solution'); setModelOpen((v) => !v) }} aria-expanded={modelOpen} className="flex items-center gap-1 font-sans text-label-caps text-success hover:underline">
                                         <span className="material-symbols-outlined text-[18px]">{modelOpen ? 'expand_less' : 'expand_more'}</span>모범 풀이 보기 (다른 방법과 비교해 보세요)
                                     </button>
-                                    {modelOpen && <div className="mt-2">{aidText.solution !== undefined ? <SolutionSteps text={resolve(aidText.solution)} /> : <AidPending error={aidError} />}</div>}
+                                    {modelOpen && <div className="mt-2">{aidText.solution !== undefined ? (quest.editor ? <CodeSolution text={aidText.solution} /> : <SolutionSteps text={resolve(aidText.solution)} />) : <AidPending error={aidError} />}</div>}
                                 </div>
                             )}
                             {index < total - 1 && !allDone
@@ -756,9 +772,9 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
 
                     {tab === 'solution' && !isPick && (
                         <div className="border border-warning/40 bg-surface-container p-4">
-                            <div className="font-sans text-label-caps text-warning mb-1 flex items-center gap-1.5"><span className="material-symbols-outlined text-[16px]">task_alt</span>풀이: 한 단계씩 따라 쳐 보세요</div>
-                            <p className="mb-3 font-sans text-code-sm text-on-surface-variant">따라 해서 맞혀도 완료로 인정돼요. 명령 옆 복사 버튼으로 터미널에 붙여 넣을 수 있어요.</p>
-                            {aidText.solution !== undefined ? <SolutionSteps text={resolve(aidText.solution)} /> : <AidPending error={aidError} />}
+                            <div className="font-sans text-label-caps text-warning mb-1 flex items-center gap-1.5"><span className="material-symbols-outlined text-[16px]">task_alt</span>{quest.editor ? '풀이: 코드를 읽고 직접 써 보세요' : '풀이: 한 단계씩 따라 쳐 보세요'}</div>
+                            <p className="mb-3 font-sans text-code-sm text-on-surface-variant">{quest.editor ? '따라 해서 맞혀도 완료로 인정돼요. 코드 복사로 편집기에 붙여 넣을 수 있어요.' : '따라 해서 맞혀도 완료로 인정돼요. 명령 옆 복사 버튼으로 터미널에 붙여 넣을 수 있어요.'}</p>
+                            {aidText.solution !== undefined ? (quest.editor ? <CodeSolution text={aidText.solution} /> : <SolutionSteps text={resolve(aidText.solution)} />) : <AidPending error={aidError} />}
                             <button onClick={() => setTab('task')} className="mt-4 border border-outline-variant hover:bg-surface-container-high px-3 py-1.5 font-sans text-label-caps text-on-surface transition-colors">문제로 돌아가기</button>
                         </div>
                     )}
@@ -824,6 +840,18 @@ function SolutionSteps({ text }: { text: string }) {
                 </li>
             ))}
         </ol>
+        </div>
+    )
+}
+
+// 코드 편집기 문제의 풀이: 셸 단계가 아니라 코드 한 덩어리 (docs/specs/spec_code_editor_quests.md)
+function CodeSolution({ text }: { text: string }) {
+    const [copied, setCopied] = useState(false)
+    const copy = () => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500) }).catch(() => {}) }
+    return (
+        <div className="space-y-2">
+            <button onClick={copy} className="rounded-md border border-outline-variant px-2 py-0.5 font-sans text-label-caps text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface">{copied ? '복사됨' : '코드 복사'}</button>
+            <pre className="overflow-x-auto rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 font-mono text-code-sm text-on-surface">{text}</pre>
         </div>
     )
 }

@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab
+from algo_lab import Lab, quest
 # 세트 1155: 알고리즘 단원 132(정렬과 Top-K) 코드 실습 — 1154(퀴즈) 뒤. 코드 실습 5 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 학습자는 /root/algo/<이름>.py 를 처음부터 쓰고(뼈대만), 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
@@ -128,20 +128,17 @@ def cases():
 ''', '1.10.0\n1.9.2\nv1.2.10\n1.2.9\n2.0.0\n1.9.2\n')
 
 b = SetBuilder(1155, '정렬로 풀기: 가장 느린 K 개, 로그 합치기, 동점 순위, 팀별 상위 3명, 버전 정렬',
-               '빈 python3 파일에서 시작해 정렬 키와 힙으로 운영 데이터를 다룹니다. 가장 느린 요청 K 개, 시각순 로그 여러 개 합치기, 동점이 있는 순위, 팀마다 상위 3명, '
+               '편집기에 파이썬 코드를 써서 정렬 키와 힙으로 운영 데이터를 다룹니다. 가장 느린 요청 K 개, 시각순 로그 여러 개 합치기, 동점이 있는 순위, 팀마다 상위 3명, '
                '`1.10.0` 과 `1.9.2` 를 바르게 놓는 버전 정렬을 쓰고, 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
                'linux', '알고리즘', 132, 60, '🥇',
                [{"title": "Python 문서: Sorting HOW TO", "url": "https://docs.python.org/3/howto/sorting.html"},
                 {"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"}], 1155)
 b.use_case = '순위표, 느린 요청 보고서, 여러 서버 로그 합치기처럼 "어떤 순서로 보여 줄지"를 동점·형식까지 정확히 맞춰 만들 수 있어요.'
 
-INTRO = ('\n\n파일 `{p}` 에 입력을 읽는 뼈대만 있습니다. 예시 입력은 `{e}`, 실행은 `python3 {p} < {e}` 입니다. '
-         '채점은 예시 입력과 숨은 입력 여러 개(빈 입력 포함){big}로 돌립니다.')
 
 
 def lab(L, title, desc, hint, sol):
-    big = ', **큰 입력(3초 한도)** ' if L.big_limit else ''
-    b.nt(title, desc + INTRO.format(p=L.path, e=L.ex_path, big=big), hint, sol, L.setup(), L.checks(chk))
+    quest(b, chk, L, title, desc, hint, sol)
 
 
 lab(TOPK, '가장 느린 요청 K 개',

@@ -4,6 +4,12 @@ import { db } from '../db.js'
 import type { Quest, QuestSet } from '../types.js'
 import { visibleSet } from './visibility.js'
 import { firstSeenFor } from './first-seen.js'
+import { parseCodeEditor } from './code-run.js'
+
+function publicEditor(raw: unknown) {
+  const e = parseCodeEditor(raw)
+  return e ? { stdin: e.stdin, expected: e.expected, starter: e.starter } : null
+}
 
 export async function execCheck(container: Docker.Container, cmd: string[], timeoutMs = 15000): Promise<boolean> {
   const exec = await container.exec({ Cmd: cmd })
@@ -102,12 +108,12 @@ function parseDocs(raw: unknown): Array<{ title: string; url: string }> | null {
 export async function getQuests(questSetId: number): Promise<Quest[]> {
   // answer_index, answer_spec, explanation 은 일부러 조회하지 않는다 (정답이 화면으로 나가면 안 된다)
   const [rows] = await db.query(
-    'SELECT id, title, description, hint, solution, setup_cmd, kind, choices, template, docs, checks FROM quest WHERE quest_set_id = ? ORDER BY order_index',
+    'SELECT id, title, description, hint, solution, setup_cmd, kind, choices, template, docs, checks, code_editor FROM quest WHERE quest_set_id = ? ORDER BY order_index',
     [questSetId]
   )
   const firstSeen = await firstSeenFor(questSetId) // 처음 나오는 명령 안내 (docs/specs/spec_first_seen_terms.md)
   // 힌트·풀이 글은 보내지 않고 있는지만 알린다. 글은 POST /quest-sets/:id/aid 로 받고, 그때 서버가 사용을 기록한다 (docs/specs/spec_anti_cheat.md)
-  return (rows as any[]).map(({ checks, docs, hint, solution, ...r }) => ({
+  return (rows as any[]).map(({ checks, docs, hint, solution, code_editor, ...r }) => ({
     ...r,
     has_hint: Boolean(hint?.trim()),
     has_solution: Boolean(solution?.trim()),
@@ -118,6 +124,7 @@ export async function getQuests(questSetId: number): Promise<Quest[]> {
     // 조건의 이름만 내보낸다. 채점 명령(cmd)은 학습자에게 보내지 않는다.
     check_labels: parseChecks(checks)?.map((c) => c.label) ?? null,
     first_seen: firstSeen.get(r.id) ?? [],
+    editor: publicEditor(code_editor), // 코드 편집기 문제 (docs/specs/spec_code_editor_quests.md). 파일 경로는 빼고 보낸다
   })) as Quest[]
 }
 

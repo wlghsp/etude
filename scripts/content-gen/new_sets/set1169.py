@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab
+from algo_lab import Lab, quest
 # 세트 1169: 알고리즘 단원 131(해시와 집합) 코드 실습 2 — 1153 뒤. 코드 실습만 4개.
 # 근거: 2026-12-13 Jiho "진행"(알고리즘 실습 비율 38.9% → 45% 이상, 코드 실습 세트 4개 1166~1169). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 학습자는 /root/algo/<이름>.py 를 처음부터 쓰고(뼈대만), 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
@@ -119,19 +119,17 @@ def big():
 ''', 's1\ns2\ns3\ns2\ns4\ns5\ns6\ns3\ns7\n', big_limit=3)
 
 b = SetBuilder(1169, '해시로 풀기 2: LRU 캐시, 요청과 응답 짝 맞추기, 합이 K 인 구간, 중복 없는 가장 긴 구간',
-               '빈 python3 파일에서 시작해 사전·집합 프로그램을 더 씁니다. 용량이 정해진 LRU 캐시의 적중·실패 수, 요청과 응답을 id 로 짝지어 응답 시간 구하기, '
+               '편집기에 파이썬 코드를 써서 사전·집합 프로그램을 더 씁니다. 용량이 정해진 LRU 캐시의 적중·실패 수, 요청과 응답을 id 로 짝지어 응답 시간 구하기, '
                '변화량의 합이 K 인 연속 구간 수(누적합과 Counter), 같은 세션 id 가 다시 나오지 않는 가장 긴 구간을 구하고, 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
                'linux', '알고리즘', 131, 45, '🗃️',
                [{"title": "Python 문서: collections.OrderedDict", "url": "https://docs.python.org/3/library/collections.html#collections.OrderedDict"},
                 {"title": "Python 문서: collections.Counter", "url": "https://docs.python.org/3/library/collections.html#collections.Counter"}], 1169)
 b.use_case = '캐시가 얼마나 맞는지, 응답이 오지 않은 요청이 몇 개인지, 합이 맞는 기간이 몇 번인지를 사전 하나로 한 번 훑어 답할 수 있어요.'
 
-INTRO = ('\n\n파일 `{p}` 에 입력을 읽는 뼈대만 있습니다. 예시 입력은 `{e}`, 실행은 `python3 {p} < {e}` 입니다. '
-         '채점은 예시 입력, 숨은 입력 여러 개(빈 입력·경계 포함), **큰 입력(3초 한도)** 으로 돌립니다.')
 
 
 def lab(L, title, desc, hint, sol):
-    b.nt(title, desc + INTRO.format(p=L.path, e=L.ex_path), hint, sol, L.setup(), L.checks(chk))
+    quest(b, chk, L, title, desc, hint, sol)
 
 
 lab(LRU, 'LRU 캐시의 적중과 실패',

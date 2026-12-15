@@ -84,3 +84,79 @@ class Lab:
         if self.big_limit:
             out.append(chk(big_label or f'큰 입력을 {self.big_limit}초 안에 끝낸다', self._check('big')))
         return out
+
+
+# ---- 코드 편집기 문제 (docs/specs/spec_code_editor_quests.md) ----
+# 화면은 터미널 대신 편집기로 푼다. 문제 글에는 파일 경로·명령을 쓰지 않고, 입력·출력 예시는 기준 풀이로 만든다.
+import re as _re
+
+_BAD = ('/root', 'python3 ', '.py`', 'cat >', '_example.txt')
+
+
+def _expected(L):
+    ns = {}
+    exec(L.code, ns)
+    return ns['solve'](L.example).rstrip('\n')
+
+
+def editor(L):
+    return dict(file=L.path, stdin=L.example, expected=_expected(L), starter=L.starter)
+
+
+def _split_example(paras):
+    """'예시 입력…의 답은 …' 문단(과 뒤따르는 코드 블록)을 빼고, 괄호 속 설명을 예시 풀이로 돌려준다."""
+    out, why, i = [], [], 0
+    while i < len(paras):
+        p = paras[i]
+        if p.startswith('예시 입력'):
+            m = _re.search(r'입니다\((.*)\)\.(.*)$', p, _re.S)
+            if m:
+                why.append((m.group(1) + ('. ' + m.group(2).strip() if m.group(2).strip() else '')).strip())
+            i += 1
+            if i < len(paras) and paras[i].startswith('```'):
+                i += 1
+                # 코드 블록 바로 뒤의 설명 문단 (예: "`/login` 은 … 입니다.")
+                if i < len(paras) and not paras[i].startswith(('-', '```', '예')) and '입니다' in paras[i] and len(paras[i]) < 200:
+                    why.append(paras[i]); i += 1
+            continue
+        out.append(p)
+        i += 1
+    return out, why
+
+
+def quest_text(L, desc, subject=None):
+    paras = [p for p in desc.split('\n\n') if '/root/algo' not in p]
+    pre = f'`{L.name}.py` '
+    if paras[0].startswith(pre + '의 입력'):
+        paras[0] = paras[0][len(pre + '의 '):]
+    elif paras[0].startswith(pre + '는 '):
+        paras[0] = (subject or '이 프로그램은 ') + paras[0][len(pre + '는 '):]
+    body, why = _split_example(paras)
+    ex_in = L.example if L.example.endswith('\n') else L.example + '\n'
+    text = '\n\n'.join(body)
+    text += f'\n\n**입력 예시**\n\n```\n{ex_in}```\n\n**출력 예시**\n\n```\n{_expected(L)}\n```'
+    if why:
+        text += '\n\n**예시 풀이** ' + ' '.join(why)
+    big = f', **큰 입력({L.big_limit}초 안에)**' if L.big_limit else ''
+    text += f'\n\n채점은 위 예시, 숨은 입력 여러 개(빈 입력·경계 포함){big}으로 합니다.'
+    return text
+
+
+def code_only(sol):
+    """풀이 탭용: 'cat > 파일 <<EOF … EOF' + 실행 명령 + '# 설명' 에서 코드와 설명 주석만 남긴다."""
+    m = _re.match(r"cat > (\S+) <<'EOF'\n(.*?)\nEOF\n(.*)$", sol, _re.S)
+    assert m, '풀이가 cat > 파일 <<\'EOF\' 꼴이 아니다'
+    rest = [x for x in m.group(3).split('\n') if x.strip() and not x.startswith('python3 ')]
+    assert all(x.startswith('#') for x in rest), rest
+    return m.group(2) + ('\n\n' + '\n'.join(rest) if rest else '')
+
+
+def quest(b, chk, L, title, desc, hint, sol, subject=None):
+    """편집기 문제 하나를 세트에 넣는다. sol 은 지금처럼 파일을 쓰는 셸 명령(verify:quests 가 돌린다), 화면의 풀이는 코드만."""
+    text = quest_text(L, desc, subject)
+    for s in (text, hint):
+        bad = [w for w in _BAD if w in s]
+        assert not bad, f'{L.name}: 문제 글·힌트에 파일 경로·명령이 있다 {bad}'
+    b.nt(title, text, hint, code_only(sol), L.setup(), L.checks(chk))
+    b.Q[-1]['verify'] = sol
+    b.Q[-1]['editor'] = editor(L)

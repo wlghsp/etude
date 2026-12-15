@@ -251,7 +251,9 @@ export async function loadPath(questSetId: number): Promise<PathQuest[]> {
   const hit = pathCache.get(category)
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.path
   const [rows] = await db.query(
-    `SELECT s.id AS setId, q.id AS questId, q.kind, COALESCE(q.solution, '') AS solution,
+    `SELECT s.id AS setId, q.id AS questId, q.kind,
+            -- 코드 편집기 문제의 풀이는 셸 명령이 아니라 파이썬 코드다 (docs/specs/spec_code_editor_quests.md)
+            IF(q.code_editor IS NULL, COALESCE(q.solution, ''), '') AS solution,
             CONCAT(COALESCE(q.description, ''), '\n', COALESCE(q.hint, '')) AS text, s.is_public AS isPublic
      FROM quest q JOIN quest_set s ON s.id = q.quest_set_id LEFT JOIN unit u ON u.id = s.unit_id
      WHERE s.category = ?

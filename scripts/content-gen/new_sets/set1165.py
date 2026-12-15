@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab
+from algo_lab import Lab, quest
 # 세트 1165: 알고리즘 단원 137(구간과 탐욕) 코드 실습 — 1164(퀴즈) 뒤. 코드 실습 4 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 학습자는 /root/algo/<이름>.py 를 처음부터 쓰고(뼈대만), 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
@@ -122,18 +122,16 @@ def big():
 ''', '540 1080 60\n600 650\n540 590\n640 700\n780 800\n700 760\n', big_limit=3)
 
 b = SetBuilder(1165, '구간과 탐욕으로 풀기: 시간대 합치기, 필요한 회의실 수, 작업 최대로 넣기, 첫 빈 시간',
-               '빈 python3 파일에서 시작해 구간 프로그램을 씁니다. 겹치거나 맞닿은 시간대 합치기, 동시에 필요한 회의실 수(스위프), 겹치지 않게 넣을 수 있는 작업의 최대 수(끝나는 시각순 탐욕), '
+               '편집기에 파이썬 코드를 써서 구간 프로그램을 씁니다. 겹치거나 맞닿은 시간대 합치기, 동시에 필요한 회의실 수(스위프), 겹치지 않게 넣을 수 있는 작업의 최대 수(끝나는 시각순 탐욕), '
                '모두의 일정 사이에서 원하는 길이의 첫 빈 시간을 구하고, 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
                'linux', '알고리즘', 137, 160, '📅',
                [{"title": "Python 문서: Sorting HOW TO", "url": "https://docs.python.org/3/howto/sorting.html"}], 1165)
 b.use_case = '일정·점검·작업 시간이 수십만 개여도 정렬 한 번과 한 번 훑기로 합치고, 세고, 골라 넣을 수 있어요.'
 
-INTRO = ('\n\n파일 `{p}` 에 입력을 읽는 뼈대만 있습니다. 예시 입력은 `{e}`, 실행은 `python3 {p} < {e}` 입니다. '
-         '채점은 예시 입력, 숨은 입력 여러 개(빈 입력·맞닿은 구간 포함), **큰 입력(3초 한도)** 으로 돌립니다.')
 
 
 def lab(L, title, desc, hint, sol):
-    b.nt(title, desc + INTRO.format(p=L.path, e=L.ex_path), hint, sol, L.setup(), L.checks(chk))
+    quest(b, chk, L, title, desc, hint, sol)
 
 
 lab(MERGE, '겹치거나 맞닿은 시간대 합치기',
@@ -171,7 +169,7 @@ lab(JOBS, '겹치지 않게 작업 최대로 넣기',
 lab(FREE, '모두가 비는 첫 시간',
     '`first_free.py` 의 입력 첫 줄은 `하루시작 하루끝 필요길이`(분), 다음 줄부터 팀원들의 바쁜 일정 `시작 끝`(정렬 안 됨, 겹칠 수 있음)입니다. '
     '하루 안에서 아무 일정과도 겹치지 않는 **길이 필요길이 이상의 빈 시간 중 가장 이른 시작**을 출력하세요. 일정의 끝 시각부터는 비어 있고, 회의는 하루끝까지 끝나야 합니다. 없으면 `none` 입니다.\n\n'
-    '예시 입력(09:00~18:00 을 분으로, 60분 필요)의 답은 `800` 입니다.',
+    '예시 입력의 답은 `800` 입니다(09:00~18:00 을 분으로 적은 540~1080 에서 60분이 필요합니다. 빈 틈 590~600, 760~780 은 짧고, 800 부터는 끝까지 비어 있습니다).',
     '일정을 시작순으로 정렬하고, "지금까지 바쁜 끝" `t` 를 하루시작에서 출발해 일정마다 `max(t, 끝)` 으로 늘이세요. 다음 일정의 시작(하루끝보다 늦으면 하루끝)과 `t` 사이가 필요길이 이상이면 `t` 가 답입니다. 마지막엔 하루끝과의 틈도 봅니다. '
     '분마다 모든 일정을 확인하면 하루가 1억 분인 큰 입력에서 끝나지 않습니다.',
     "cat > /root/algo/first_free.py <<'EOF'\nimport sys\n\nlines = sys.stdin.read().split('\\n')\nday_s, day_e, need = map(int, lines[0].split())\niv = sorted(tuple(map(int, x.split())) for x in lines[1:] if x.strip())\nt = day_s\nans = None\n"

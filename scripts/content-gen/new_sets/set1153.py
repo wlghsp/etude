@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab
+from algo_lab import Lab, quest
 # 세트 1153: 알고리즘 단원 131(해시와 집합) 코드 실습 — 1152(퀴즈) 뒤. 코드 실습 5 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "알고리즘 분야 작업 시작하자" → 계획안 "진행", "일단 파이썬으로만". 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 학습자는 /root/algo/<이름>.py 를 처음부터 쓰고(입력을 읽는 뼈대만 준다), 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
@@ -154,19 +154,17 @@ def big():
     big_limit=3)
 
 b = SetBuilder(1153, '해시로 풀기: 설정 비교, 첫 중복, 합이 맞는 쌍, 같은 묶음, 경로별 최다 IP',
-               '빈 python3 파일에서 시작해 해시(딕셔너리·집합)로 운영 데이터를 다룹니다. 설정 두 벌의 차이, 처음 다시 나온 거래 ID, 합이 목표 금액인 두 결제, '
+               '편집기에 파이썬 코드를 써서 해시(딕셔너리·집합)로 운영 데이터를 다룹니다. 설정 두 벌의 차이, 처음 다시 나온 거래 ID, 합이 목표 금액인 두 결제, '
                '설치 패키지가 같은 서버 묶음, 경로마다 가장 많이 부른 IP 를 구하고, 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
                'linux', '알고리즘', 131, 40, '🗂️',
                [{"title": "Python 문서: dict", "url": "https://docs.python.org/3/library/stdtypes.html#mapping-types-dict"},
                 {"title": "Python 문서: set, frozenset", "url": "https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset"}], 1153)
 b.use_case = '두 목록을 맞춰 보거나 같은 것끼리 묶는 일을, 무엇을 키로 삼을지 정해 한 번 훑기로 끝낼 수 있어요.'
 
-INTRO = ('\n\n파일 `{p}` 에 입력을 읽는 뼈대만 있습니다. 예시 입력은 `{e}`, 실행은 `python3 {p} < {e}` 입니다. '
-         '채점은 예시 입력, 숨은 입력 여러 개(빈 입력 포함), **큰 입력(3초 한도)** 으로 돌립니다.')
 
 
 def lab(L, title, desc, hint, sol):
-    b.nt(title, desc + INTRO.format(p=L.path, e=L.ex_path), hint, sol, L.setup(), L.checks(chk))
+    quest(b, chk, L, title, desc, hint, sol)
 
 
 lab(DIFF, '설정 두 벌 비교하기',

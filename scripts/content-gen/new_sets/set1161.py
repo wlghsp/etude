@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab
+from algo_lab import Lab, quest
 # 세트 1161: 알고리즘 단원 135(스택과 큐) 코드 실습 — 1160(퀴즈) 뒤. 코드 실습 4 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 학습자는 /root/algo/<이름>.py 를 처음부터 쓰고(뼈대만), 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
@@ -129,20 +129,17 @@ def cases():
 ''', '/var/log/../lib/mysql/\n/etc/./nginx//conf.d\n/../tmp\n/home/app/releases/v2/../../current/./bin\n')
 
 b = SetBuilder(1161, '스택과 큐로 풀기: 괄호 검사, 더 높은 날까지, 윈도 최댓값, 경로 정리',
-               '빈 python3 파일에서 시작해 스택과 덱으로 프로그램을 씁니다. 괄호 짝과 오류 위치, 디스크 사용량이 더 높아지는 날까지 며칠인지(단조 스택), '
+               '편집기에 파이썬 코드를 써서 스택과 덱으로 프로그램을 씁니다. 괄호 짝과 오류 위치, 디스크 사용량이 더 높아지는 날까지 며칠인지(단조 스택), '
                '연속 K 개의 최댓값(단조 덱), `..`·`.` 가 섞인 경로 정리를 하고, 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
                'linux', '알고리즘', 135, 120, '🗂️',
                [{"title": "Python 문서: 리스트를 스택으로 쓰기", "url": "https://docs.python.org/3/tutorial/datastructures.html#using-lists-as-stacks"},
                 {"title": "Python 문서: collections.deque", "url": "https://docs.python.org/3/library/collections.html#collections.deque"}], 1161)
 b.use_case = '"다음에 더 커지는 때", "최근 K 개 중 최댓값"처럼 매번 뒤나 앞을 다시 훑기 쉬운 계산을 스택과 덱으로 한 번에 끝낼 수 있어요.'
 
-INTRO = ('\n\n파일 `{p}` 에 입력을 읽는 뼈대만 있습니다. 예시 입력은 `{e}`, 실행은 `python3 {p} < {e}` 입니다. '
-         '채점은 예시 입력, 숨은 입력 여러 개(경계 포함){big}로 돌립니다.')
 
 
 def lab(L, title, desc, hint, sol):
-    big = ', **큰 입력(3초 한도)** ' if L.big_limit else ' '
-    b.nt(title, desc + INTRO.format(p=L.path, e=L.ex_path, big=big), hint, sol, L.setup(), L.checks(chk))
+    quest(b, chk, L, title, desc, hint, sol)
 
 
 lab(BRK, '괄호 짝과 오류 위치',

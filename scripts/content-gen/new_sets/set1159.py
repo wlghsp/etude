@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab
+from algo_lab import Lab, quest
 # 세트 1159: 알고리즘 단원 134(투 포인터와 윈도우) 코드 실습 — 1158(퀴즈) 뒤. 코드 실습 4 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 학습자는 /root/algo/<이름>.py 를 처음부터 쓰고(뼈대만), 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
@@ -124,18 +124,16 @@ def big():
 ''', '6 5\n130\n100\n104\n200\n135\n98\n', big_limit=3)
 
 b = SetBuilder(1159, '윈도우로 풀기: 가장 바쁜 K 분, 사용자별 처리율 제한, 모든 노드가 보고한 최단 구간, 가까운 값 쌍',
-               '빈 python3 파일에서 시작해 구간을 밀며 한 번에 훑는 프로그램을 씁니다. 연속 K 분 합의 최대, 사용자별 "W 초에 L 번" 제한 판정, 모든 노드가 한 번씩 보고한 가장 짧은 구간, '
+               '편집기에 파이썬 코드를 써서 구간을 밀며 한 번에 훑는 프로그램을 씁니다. 연속 K 분 합의 최대, 사용자별 "W 초에 L 번" 제한 판정, 모든 노드가 한 번씩 보고한 가장 짧은 구간, '
                '차이가 D 이하인 값 쌍의 수를 구하고, 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
                'linux', '알고리즘', 134, 100, '🧮',
                [{"title": "Python 문서: collections.deque", "url": "https://docs.python.org/3/library/collections.html#collections.deque"}], 1159)
 b.use_case = '연속 구간을 묻는 계산을 구간마다 다시 세지 않고 밀고 가서, 데이터가 수십만 줄이어도 한 번 훑는 시간에 끝낼 수 있어요.'
 
-INTRO = ('\n\n파일 `{p}` 에 입력을 읽는 뼈대만 있습니다. 예시 입력은 `{e}`, 실행은 `python3 {p} < {e}` 입니다. '
-         '채점은 예시 입력, 숨은 입력 여러 개(경계 포함), **큰 입력(3초 한도)** 으로 돌립니다.')
 
 
 def lab(L, title, desc, hint, sol):
-    b.nt(title, desc + INTRO.format(p=L.path, e=L.ex_path), hint, sol, L.setup(), L.checks(chk))
+    quest(b, chk, L, title, desc, hint, sol)
 
 
 lab(WSUM, '요청이 가장 많은 연속 K 분',

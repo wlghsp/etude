@@ -3,6 +3,8 @@ import { Terminal, type TerminalStatus } from './components/Terminal'
 import { useTerminalFontSize } from './components/useTerminalFontSize'
 import { FeedbackButton } from './components/FeedbackButton'
 import { QuestPanel } from './components/QuestPanel'
+import { CodePane } from './components/CodePane'
+import { clearDraft, loadDraft, saveDraft } from './codeDraft'
 import { isSameGradeOrigin, type GradeOrigin } from './gradeOrigin'
 import { SetComplete, type QuestRecord } from './components/SetComplete'
 import { SetSelect } from './pages/SetSelect'
@@ -123,6 +125,9 @@ function App() {
   if (paneScope !== paneScopeSeen) { setPaneScopeSeen(paneScope); setMobilePane('task') }
   // 터미널 쪽의 채점하기: 값을 올리면 문제 패널이 채점을 시작한다
   const [gradeRequest, setGradeRequest] = useState(0)
+  // 코드 편집기 문제 (docs/specs/spec_code_editor_quests.md): 오른쪽 칸의 코드|터미널 탭과 편집기 글 (문제별, 브라우저에 남긴다)
+  const [rightTab, setRightTab] = useState<'code' | 'terminal'>('code')
+  const [codeState, setCodeState] = useState<{ questId: number; code: string } | null>(null)
   const panesRef = useRef<HTMLElement>(null)
   useEffect(() => { try { localStorage.setItem('etude.split', String(Math.round(splitPct))) } catch { /* 기억하지 못해도 화면은 그대로다 */ } }, [splitPct])
   // 처음 문제 화면에 들어온 사람에게만 둘러보기를 한 번 띄운다. 화면이 자리 잡은 뒤에 띄워야 위치를 바로 잰다
@@ -431,6 +436,9 @@ function App() {
   const termKey = `${sandboxType === 'docker-persistent' ? `set-${selectedSetId}` : questIndex}-${resetKey}`
   const containerId = conn?.key === termKey ? conn.id : ''
   const preparing = showTerminal && conn?.key !== termKey
+  const codeQuest = showTerminal && quest?.editor ? quest : null
+  const code = codeQuest ? (codeState?.questId === codeQuest.id ? codeState.code : loadDraft(user.id, codeQuest.id, codeQuest.editor!.starter)) : ''
+  const showCode = codeQuest !== null && rightTab === 'code'
 
   return (
     <div className="dark h-dvh flex flex-col bg-surface overflow-hidden relative">
@@ -480,8 +488,8 @@ function App() {
                 onClick={() => setMobilePane(pane)}
                 className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 font-sans text-label-caps transition-colors ${mobilePane === pane ? 'bg-info text-white' : 'text-on-surface-variant hover:text-on-surface'}`}
               >
-                <span className="material-symbols-outlined text-[18px]">{pane === 'task' ? 'assignment' : 'terminal'}</span>
-                {pane === 'task' ? '문제' : '터미널'}
+                <span className="material-symbols-outlined text-[18px]">{pane === 'task' ? 'assignment' : codeQuest ? 'code' : 'terminal'}</span>
+                {pane === 'task' ? '문제' : codeQuest ? '코드' : '터미널'}
                 {pane === 'terminal' && <span className={`w-2 h-2 rounded-full ${TERMINAL_STATUS_VIEW[terminalStatus].dot}`} aria-label={TERMINAL_STATUS_VIEW[terminalStatus].label}></span>}
               </button>
             ))}
@@ -547,6 +555,7 @@ function App() {
               onPrev={() => goToQuest(questIndex - 1)}
               onNext={() => goToQuest(questIndex + 1)}
               onJump={goToQuest}
+              getCode={codeQuest ? () => code : undefined}
               onFinish={() => setSummaryOpen(true)}
               run={run}
               onExpire={handleExpire}
@@ -568,9 +577,20 @@ function App() {
           <section data-tour="terminal" className={`relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden border border-outline-variant bg-surface-container-lowest ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'task' ? 'md:hidden' : ''} ${mobilePane === 'task' ? 'max-md:hidden' : ''}`}>
             <div className="h-9 border-b border-outline-variant flex items-center px-4 bg-surface justify-between shrink-0">
               <div className="flex items-center gap-4">
+                {codeQuest ? (
+                  <div role="tablist" aria-label="코드와 터미널 전환" className="flex items-center gap-1">
+                    {(['code', 'terminal'] as const).map((t) => (
+                      <button key={t} role="tab" aria-selected={rightTab === t} onClick={() => setRightTab(t)}
+                        className={`flex items-center gap-1.5 rounded-md px-2 py-0.5 font-sans text-label-caps ${rightTab === t ? 'bg-info/15 text-info' : 'text-on-surface-variant hover:text-on-surface'}`}>
+                        <span className="material-symbols-outlined text-[16px]">{t === 'code' ? 'code' : 'terminal'}</span>{t === 'code' ? '코드' : '터미널'}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
                 <span className="font-sans text-label-caps text-on-surface flex items-center gap-2">
                   <span className="material-symbols-outlined text-[16px]">terminal</span> 터미널
                 </span>
+                )}
               </div>
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1">
@@ -592,6 +612,25 @@ function App() {
                 <PaneToggle active={maximized === 'terminal'} onClick={() => setMaximized(maximized === 'terminal' ? null : 'terminal')} />
               </div>
             </div>
+            {codeQuest && (
+              <div className={showCode ? 'flex-1 min-h-0' : 'hidden'}>
+                <CodePane
+                  key={codeQuest.id}
+                  questId={codeQuest.id}
+                  expected={codeQuest.editor!.expected}
+                  code={code}
+                  onCodeChange={(c) => { setCodeState({ questId: codeQuest.id, code: c }); saveDraft(user.id, codeQuest.id, c) }}
+                  onResetCode={() => { clearDraft(user.id, codeQuest.id); setCodeState({ questId: codeQuest.id, code: codeQuest.editor!.starter }) }}
+                  containerId={containerId}
+                  sessionId={sessionId}
+                  graded={completedIndices.has(questIndex)}
+                  onGrade={() => { setMobilePane('task'); if (!completedIndices.has(questIndex)) setGradeRequest((n) => n + 1) }}
+                  fontSize={Math.max(14, termFont.fontSize)}
+                />
+              </div>
+            )}
+            {/* 코드 편집기 문제에서도 터미널은 연결해 둔다 (실습 환경이 터미널 연결에 묶여 있다). 코드 탭일 때는 숨기기만 한다 */}
+            <div className={showCode ? 'hidden' : 'contents'}>
             {quest
               ? <Terminal
                   key={termKey}
@@ -612,7 +651,7 @@ function App() {
               : null
             }
             {/* 휴대폰 터미널 쪽: 채점하면 문제 쪽으로 돌아가 결과를 본다 (docker-persistent 세트의 객관식 문제처럼 터미널로 채점하지 않는 문제에서는 없다) */}
-            {quest?.kind === 'terminal' && (
+            {quest?.kind === 'terminal' && !showCode && (
               <div className="md:hidden shrink-0 border-t border-outline-variant bg-surface p-2">
                 <button
                   data-mobile-grade
@@ -625,7 +664,8 @@ function App() {
                 </button>
               </div>
             )}
-            {preparing && (
+            </div>
+            {preparing && !showCode && (
               <div className="absolute inset-0 flex items-center justify-center bg-surface/90 z-50">
                 <LoadingScreen message="실습 환경을 준비하고 있어요" sub={[waitHint(sandboxType)]} />
               </div>

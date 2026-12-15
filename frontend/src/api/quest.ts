@@ -43,6 +43,18 @@ export async function gradeQuest(
   })
 }
 
+// 코드 편집기 문제: 편집기 글을 실습 환경에 저장하고, run 이면 예시 입력으로 돌린다 (docs/specs/spec_code_editor_quests.md)
+export interface CodeRunResult { saved: true; stdout?: string; stderr?: string; exitCode?: number | null; timedOut?: boolean; ms?: number }
+export async function saveCode(containerId: string, questId: number, sessionId: string, code: string, run: boolean): Promise<CodeRunResult> {
+  const r = await fetch(`${BASE}/code`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ containerId, questId, sessionId, code, run }),
+  })
+  if (!r.ok) throw await requestError(r)
+  return r.json()
+}
+
 // 세트 완료 기록을 저장한다. 서버가 이 세션의 채점 기록으로 직접 확인한 뒤에만 저장하고, 같은 세션의 중복 요청은 한 번만 저장된다.
 // 새로 저장했을 때만 이번에 얻은 XP 와 레벨 변화(전·후)가 함께 온다.
 // XP 는 항목별(parts)로 온다: 기본·퍼펙트·한 번에 맞히기·복습·연속 학습·하루 3세트. gain 은 parts 의 합 (docs/specs/spec_xp_rules_v2.md)

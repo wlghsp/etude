@@ -10,6 +10,7 @@ import { questRoutes } from './routes/quest.routes.js'
 import { feedbackRoutes } from './routes/feedback.routes.js'
 import { healthRoutes } from './routes/health.routes.js'
 import { feedRoutes } from './routes/feed.routes.js'
+import { codeRoutes } from './routes/code.routes.js'
 import { MAX_FILES, MAX_FILE_BYTES } from './services/feedback-attachments.js'
 
 // 앱 구성만 한다. 기동 정리·종료 훅·listen 같은 인프라 작업은 index.ts가 맡는다.
@@ -29,6 +30,7 @@ export async function buildApp(options: { logger?: boolean } = {}) {
     await app.register(feedbackRoutes)
     await app.register(healthRoutes)
     await app.register(feedRoutes)
+    await app.register(codeRoutes)
 
     return app
 }

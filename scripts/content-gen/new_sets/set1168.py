@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab
+from algo_lab import Lab, quest
 # 세트 1168: 알고리즘 단원 136(그래프) 코드 실습 2 — 1163 뒤. 코드 실습만 4개.
 # 근거: 2026-12-13 Jiho "진행"(알고리즘 실습 비율 38.9% → 45% 이상, 코드 실습 세트 4개 1166~1169). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 학습자는 /root/algo/<이름>.py 를 처음부터 쓰고(뼈대만), 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
@@ -177,18 +177,16 @@ def big():
 ''', '9 8 2\nweb1 lb\nlb web2\nweb2 app1\napp1 db1\ndb1 backup\ncache app1\njump bastion\nweb1 jump\nweb1\n', big_limit=3)
 
 b = SetBuilder(1168, '그래프로 풀기 2: 빌드 총시간, 랙 통로 최단 거리, 신호 없는 구역, K 홉 안 전파',
-               '빈 python3 파일에서 시작해 그래프 프로그램을 더 씁니다. 의존이 있는 빌드 단계를 동시에 돌릴 때의 총시간(가장 긴 경로), 격자로 그린 데이터센터 통로의 최단 거리(격자 BFS), '
+               '편집기에 파이썬 코드를 써서 그래프 프로그램을 더 씁니다. 의존이 있는 빌드 단계를 동시에 돌릴 때의 총시간(가장 긴 경로), 격자로 그린 데이터센터 통로의 최단 거리(격자 BFS), '
                '신호가 없는 구역의 수와 가장 큰 구역(재귀 없는 영역 채우기), 여러 감염 호스트에서 K 홉 안에 닿는 호스트 수(여러 출발점 BFS)를 구하고, 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
                'linux', '알고리즘', 136, 145, '🗺️',
                [{"title": "Python 문서: collections.deque", "url": "https://docs.python.org/3/library/collections.html#collections.deque"}], 1168)
 b.use_case = '파이프라인이 최소 몇 분 걸리는지, 지도에서 몇 칸 걸리는지, 끊긴 구역이 몇 개인지, 장애가 몇 단계 안에 어디까지 번지는지를 크기와 상관없이 계산할 수 있어요.'
 
-INTRO = ('\n\n파일 `{p}` 에 입력을 읽는 뼈대만 있습니다. 예시 입력은 `{e}`, 실행은 `python3 {p} < {e}` 입니다. '
-         '채점은 예시 입력, 숨은 입력 여러 개(빈 입력·경계 포함), **큰 입력(3초 한도)** 으로 돌립니다.')
 
 
 def lab(L, title, desc, hint, sol):
-    b.nt(title, desc + INTRO.format(p=L.path, e=L.ex_path), hint, sol, L.setup(), L.checks(chk))
+    quest(b, chk, L, title, desc, hint, sol)
 
 
 lab(BUILD, '빌드 단계를 동시에 돌릴 때 총시간',

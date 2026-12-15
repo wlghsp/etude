@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab
+from algo_lab import Lab, quest
 # 세트 1151: 알고리즘 단원 130(복잡도 감각) 코드 실습 — 1150(퀴즈) 뒤. 코드 실습 5 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "알고리즘 분야 작업 시작하자" → 계획안 "진행", "일단 파이썬으로만". 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 학습자는 /root/algo/<이름>.py 를 고치고, 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
@@ -204,12 +204,10 @@ b = SetBuilder(1151, '느린 스크립트를 빠르게: 데이터가 커져도 �
                 {"title": "Python 문서: collections", "url": "https://docs.python.org/3/library/collections.html"}], 1151)
 b.use_case = '작은 데이터로는 멀쩡하던 스크립트가 운영 데이터에서 멈출 때, 반복 안의 숨은 반복을 찾아 몇 줄만 바꿔 고칠 수 있어요.'
 
-INTRO = ('\n\n파일은 `{p}` 이고 예시 입력은 `{e}` 입니다. `python3 {p} < {e}` 로 돌려 볼 수 있습니다. '
-         '채점은 예시 입력, 숨은 입력 여러 개, **큰 입력(3초 한도)** 으로 돌립니다. 출력 형식은 바꾸지 마세요.')
 
 
 def lab(L, title, desc, hint, sol):
-    b.nt(title, desc + INTRO.format(p=L.path, e=L.ex_path), hint, sol, L.setup(), L.checks(chk))
+    quest(b, chk, L, title, desc + '\n\n편집기에 지금 코드가 들어 있습니다. 같은 답을 내면서 큰 입력도 시간 안에 끝나게 고치세요. 출력 형식은 바꾸지 마세요.', hint, sol, subject='지금 코드는 ')
 
 
 lab(DEDUP, '중복 요청 ID 걸러내기',

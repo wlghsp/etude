@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab
+from algo_lab import Lab, quest
 # 세트 1157: 알고리즘 단원 133(이진 탐색) 코드 실습 — 1156(퀴즈) 뒤. 코드 실습 4 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 학습자는 /root/algo/<이름>.py 를 처음부터 쓰고(뼈대만), 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
@@ -147,18 +147,16 @@ def big():
     big_limit=3)
 
 b = SetBuilder(1157, '이진 탐색으로 풀기: 시간 구간 세기, 최소 용량, IP 주인 찾기, 직전 배포',
-               '빈 python3 파일에서 시작해 정렬된 데이터와 이진 탐색으로 질문이 많은 입력을 처리합니다. 시간 구간마다 개수 세기, 작업을 정해진 창에 나눠 넣을 최소 용량(답을 이진 탐색), '
+               '편집기에 파이썬 코드를 써서 정렬된 데이터와 이진 탐색으로 질문이 많은 입력을 처리합니다. 시간 구간마다 개수 세기, 작업을 정해진 창에 나눠 넣을 최소 용량(답을 이진 탐색), '
                'IP 가 어느 대역 소유인지, 장애 시각 직전의 배포를 구하고, 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
                'linux', '알고리즘', 133, 80, '🎯',
                [{"title": "Python 문서: bisect", "url": "https://docs.python.org/3/library/bisect.html"}], 1157)
 b.use_case = '정렬해 둔 표에 질문이 수십만 개 몰려도 질문마다 몇 번 비교로 답하고, "최소 얼마면 되나"를 계산으로 찾아낼 수 있어요.'
 
-INTRO = ('\n\n파일 `{p}` 에 입력을 읽는 뼈대만 있습니다. 예시 입력은 `{e}`, 실행은 `python3 {p} < {e}` 입니다. '
-         '채점은 예시 입력, 숨은 입력 여러 개(빈 목록 포함), **큰 입력(3초 한도)** 으로 돌립니다.')
 
 
 def lab(L, title, desc, hint, sol):
-    b.nt(title, desc + INTRO.format(p=L.path, e=L.ex_path), hint, sol, L.setup(), L.checks(chk))
+    quest(b, chk, L, title, desc, hint, sol)
 
 
 lab(RANGE, '시간 구간마다 이벤트 수 세기',

@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab
+from algo_lab import Lab, quest
 # 세트 1163: 알고리즘 단원 136(그래프) 코드 실습 — 1162(퀴즈) 뒤. 코드 실습 4 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 학습자는 /root/algo/<이름>.py 를 처음부터 쓰고(뼈대만), 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
@@ -178,19 +178,17 @@ def big():
 ''', 'web1 lb\nweb2 lb\ndb1 db2\nbackup\napp1 web1\n', big_limit=3)
 
 b = SetBuilder(1163, '그래프로 풀기: 의존 순서, 최소 홉, 최소 지연, 네트워크 묶음',
-               '빈 python3 파일에서 시작해 그래프 프로그램을 씁니다. 동률 규칙이 있는 서비스 시작 순서(순환이면 CYCLE), 한 출발점에서 여러 호스트까지의 최소 홉, '
+               '편집기에 파이썬 코드를 써서 그래프 프로그램을 씁니다. 동률 규칙이 있는 서비스 시작 순서(순환이면 CYCLE), 한 출발점에서 여러 호스트까지의 최소 홉, '
                '지연이 가장 작은 경로(다익스트라), 서로 이어진 호스트 묶음의 수와 가장 큰 묶음을 구하고, 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
                'linux', '알고리즘', 136, 140, '🧭',
                [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},
                 {"title": "Python 문서: graphlib", "url": "https://docs.python.org/3/library/graphlib.html"}], 1163)
 b.use_case = '서비스·호스트가 수만 개여도 시작 순서, 닿는 데 드는 단계와 지연, 끊긴 묶음을 한 번 훑는 시간 안에 계산할 수 있어요.'
 
-INTRO = ('\n\n파일 `{p}` 에 입력을 읽는 뼈대만 있습니다. 예시 입력은 `{e}`, 실행은 `python3 {p} < {e}` 입니다. '
-         '채점은 예시 입력, 숨은 입력 여러 개(경계 포함), **큰 입력(3초 한도)** 으로 돌립니다.')
 
 
 def lab(L, title, desc, hint, sol):
-    b.nt(title, desc + INTRO.format(p=L.path, e=L.ex_path), hint, sol, L.setup(), L.checks(chk))
+    quest(b, chk, L, title, desc, hint, sol)
 
 
 lab(ORDER, '서비스 시작 순서 (동률은 이름순)',

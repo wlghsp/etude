@@ -37,6 +37,15 @@ def USE_CASE_SQL(b, sid):
     return f"\nALTER TABLE quest_set ADD COLUMN IF NOT EXISTS use_case VARCHAR(255) NULL;\nUPDATE quest_set SET use_case = '{sq(text)}' WHERE id = {sid};"
 
 
+# 코드 편집기 문제 (docs/specs/spec_code_editor_quests.md). 열 추가 전에 세트 마이그레이션이 돌 수 있어 열을 함께 보장한다
+def EDITOR_SQL(bs):
+    ups = [f"UPDATE quest SET code_editor = {lit(j(q['editor']))} WHERE quest_set_id = {b.sid} AND order_index = {q['n']};"
+           for b in bs for q in b.Q if q.get('editor')]
+    if not ups:
+        return ''
+    return '\nALTER TABLE quest ADD COLUMN IF NOT EXISTS code_editor JSON NULL;\n' + '\n'.join(ups) + '\n'
+
+
 class SetBuilder:
     def __init__(self, sid, title, desc, sandbox, category, unit_id, display_order, icon, docs, pos_seed):
         self.sid, self.title, self.desc, self.sandbox, self.category = sid, title, desc, sandbox, category
@@ -73,7 +82,7 @@ def rows_of(b):
         k = q['kind']
         if k == 'terminal':
             grade = ' && '.join(f'( {c["cmd"]} )' for c in q['checks'])
-            answers[str(q['n'])] = q['sol']
+            answers[str(q['n'])] = q.get('verify', q['sol'])  # 편집기 문제는 화면 풀이(코드)와 검증용 정답 명령이 다르다
             vals = [lit(q['title']), lit(q['desc']), lit(q['hint']), lit(q['sol']), lit(j(sh(q['setup']))), lit(j(sh(grade))), "'terminal'", 'NULL', 'NULL', 'NULL', 'NULL', 'NULL',
                     lit(j([dict(label=c['label'], cmd=sh(c['cmd'])) for c in q['checks']])), lit(doc)]
         elif k == 'choice':
@@ -96,7 +105,7 @@ UPDATE quest_set SET display_order = {b.display_order}, unit_id = (SELECT id FRO
 """
     for q, r in zip(b.Q, rows):
         mig += f"\nINSERT INTO quest ({COLS})\nSELECT {r[1:-1]}\nFROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = {sid} AND order_index = {q['n']});\n"
-    return mig
+    return mig + EDITOR_SQL([b])
 
 
 SYNC_COLS = ['title', 'description', 'hint', 'solution', 'setup_cmd', 'grade_cmd', 'kind', 'choices', 'answer_index', 'explanation', 'answer_spec', 'template', 'checks', 'docs']
@@ -113,7 +122,9 @@ def sync_sql(bs):
             "CREATE TEMPORARY TABLE tmp_quest_sync LIKE quest;\n"
             f"INSERT INTO tmp_quest_sync ({COLS}) VALUES\n  " + ',\n  '.join(rows) + ';\n'
             f"UPDATE quest q JOIN tmp_quest_sync t ON q.quest_set_id = t.quest_set_id AND q.order_index = t.order_index SET {upd};\n"
-            "DROP TEMPORARY TABLE tmp_quest_sync;\n")
+            "DROP TEMPORARY TABLE tmp_quest_sync;\n"
+            + ''.join(f"UPDATE quest_set SET description = {lit(b.desc)} WHERE id = {b.sid};\n" for b in bs)  # 세트 설명도 원본과 맞춘다
+            + EDITOR_SQL(bs))
 
 
 def preview(b):
