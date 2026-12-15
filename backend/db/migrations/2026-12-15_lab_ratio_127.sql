@@ -1,5 +1,5 @@
 -- 스왑·XFS·파티션 실습 6 (2026-12-05, 실습 비율 보강).
--- 이름은 ..._gap_reorder_lab_ratio_126.sql(z 159개) 뒤에 오게 지었다. 분야 전체를 절댓값으로 적어 다시 실행해도 결과가 같다.
+-- 이름은 ..._gap_reorder_lab_ratio_126.sql(z 이름) 뒤에 온다(이름 길이 200자 제한 때문에 z 대신 이 형식). 분야 전체를 절댓값으로 적어 다시 실행해도 결과가 같다.
 UPDATE quest_set SET display_order = 620 WHERE id = 376;
 UPDATE quest_set SET display_order = 621 WHERE id = 593;
 UPDATE quest_set SET display_order = 622 WHERE id = 582;

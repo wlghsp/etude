@@ -1,5 +1,5 @@
 -- ip·ss 손연습 2 (2026-12-05, 실습 비율 보강).
--- 이름은 ..._gap_reorder_lab_ratio_127.sql(z 160개) 뒤에 오게 지었다. 분야 전체를 절댓값으로 적어 다시 실행해도 결과가 같다.
+-- 이름은 2026-12-15_lab_ratio_127.sql 뒤에 온다(이름 길이 200자 제한 때문에 z 대신 이 형식). 분야 전체를 절댓값으로 적어 다시 실행해도 결과가 같다.
 UPDATE quest_set SET display_order = 90 WHERE id = 845;
 UPDATE quest_set SET display_order = 91 WHERE id = 379;
 UPDATE quest_set SET display_order = 92 WHERE id = 826;
