@@ -283,3 +283,11 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 ## 순서 배치 파일 이름은 200자를 넘으면 안 된다 (2026-12-15, lab_ratio_127)
 
 - `schema_migrations.name` 은 VARCHAR(200) 이다. z 를 하나씩 늘리는 이름은 lab_ratio_127 에서 201자가 되어 `migrate.sh` 가 ERROR 1406 으로 멈췄다(운영 배포도 같은 곳에서 멈춘다). 이후 순서 배치는 `2026-12-15_lab_ratio_NNN.sql` 처럼 날짜와 세 자리 번호로 짓는다. 이름을 옮길 때는 같은 분야의 display_order 를 바꾸는 더 늦은 파일이 없는지 보고, 빈 DB 에서 전체 migrate 를 돌려 기존 DB 와 순서가 같은지 비교한다.
+
+## 병렬 실습 작성에서 배운 것 (2026-12-15, 1136~1149)
+
+- 구현 서브에이전트는 setN.py 작성과 drun 시험만 하고, emit·순서 배치·verify·커밋은 본 세션이 한다. 같은 분야의 새 세트 두 개가 display_order 0 에 있으면 순서 배치가 "not contig" 로 멈추므로 다른 쪽을 잠시 다른 분야로 옮긴다.
+- 리뷰가 되풀이해 잡은 것: 관찰하지 못한 동작을 사실처럼 쓴 문장, "그대로 두세요"에 대한 가드 검사 누락, 커널·도구 기본값을 검사에 박아 넣은 것(setup 에서 기록해 비교한다).
+- linux-net 은 /proc/sys 가 읽기 전용이라 sysctl 대신 소켓 옵션·`ip ntable` 로 바꾼다. ntable retrans 는 jiffies 로 반올림된다(250 → 252).
+- docker 29: `docker ps -q --format` 은 format 을 무시한다. `docker events --until 0s` 는 같은 초의 사건을 놓칠 수 있다. 이름 필터는 지운 같은 이름 컨테이너의 사건도 잡는다.
+- 클라우드 환경이 재시작되면 미러 캐시가 비어 Docker Hub 받기 한도(429)에 걸린다. 미러 상류를 `https://mirror.gcr.io` 로 두면 된다.
