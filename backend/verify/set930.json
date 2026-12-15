@@ -1,0 +1,8 @@
+{
+  "setId": 930,
+  "answers": {
+    "1": "cat > /srv/lab/c1/timed.sh <<'EOF'\n#!/bin/sh\nnow() { echo $(( $(cut -d' ' -f1 /proc/uptime | tr -d .) * 10 )); }\ns=$(now)\n\"$@\"\ne=$(now)\necho \"elapsed_ms=$((e - s))\"\nEOF\n/srv/lab/c1/timed.sh sh -c 'sleep 0.3; echo -3600000 > /srv/lab/c1/offset; sleep 0.3'; echo 0 > /srv/lab/c1/offset\n\n# 벽시계는 NTP·사람이 옮길 수 있어 두 번 읽은 값의 차이가 경과 시간이 아니다. 걸린 시간·타임아웃은 뒤로 가지 않는 단조 시계로 잰다",
+    "2": "sed -i 's#^ord=.*#ord=$($R incr seq:profile)#' /srv/lab/c2/save.sh\n/srv/lab/c2/save.sh a 첫값; sleep 1; /srv/lab/c2/save.sh b 나중값; redis-cli -p 6431 hget profile:1 val\n\n# 서버마다 시계가 달라 '나중 시각이 이긴다' 는 시계가 늦은 서버의 나중 쓰기를 버린다. 순서는 각자의 시계가 아니라 한곳에서 하나씩 늘리는 번호로 매긴다",
+    "3": "sed -i -e '/expireat/d' -e '/^exp=/d' -e 's#^$R set sess:$tok \"$1\" >/dev/null#$R set sess:$tok \"$1\" ex 600 >/dev/null#' /srv/lab/c3/login.sh\nt=$(/srv/lab/c3/login.sh kim); redis-cli -p 6431 ttl sess:$t\n\n# 다른 서버의 시계로 계산한 만료 시각은 두 시계의 차이만큼 어긋난다. 만료를 판단하는 쪽(저장소)에 남은 시간을 넘기면 그 쪽 시계 하나로만 판단한다"
+  }
+}
