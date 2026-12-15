@@ -233,6 +233,11 @@ k8s 샌드박스 학습자의 `edit` 권한에는 `pods/ephemeralcontainers` 를
 - `docker exec` 로 만든 MariaDB 설정 파일은 umask 때문에 누구나 쓸 수 있는 권한이 되고, MariaDB 는 그런 파일을 무시한다. 설정 파일은 `chmod 644` 한다. mariadb-binlog 10.6 은 `binlog_row_metadata=FULL` 이어도 열 이름 대신 `@1` 을 찍는다(1123).
 - util-linux 2.37 sfdisk 스크립트에서 `,1M,종류,name=` 처럼 위치 값과 키를 섞으면 `unsupported command` 다. `size=..., type=..., name=...` 으로 쓴다. `sfdisk -d` 는 경로를 받은 그대로 찍으니 비교 전에 같은 폴더로 cd 한다(1122).
 - `docker build --check` 는 경고가 있으면 종료 코드 1 이라 채점에 바로 쓸 수 있다. `# syntax=` 줄은 프런트엔드 이미지를 받아야 하니 실습 Dockerfile 에 넣지 않는다. 가짜 `.git` 폴더는 buildx 가 git 경고를 찍으니 쓰지 않는다(1124).
+- 병렬 작성(2026-12-15, 1126~1135): 구현 에이전트마다 시험 컨테이너를 따로 주고(lt-a, dt-b, ldb-c …), 에이전트는 세트 파일 작성과 drun 시험만 한다. 생성(emit)·순서 배치·verify·커밋은 본 세션이 차례로 한다. 세트 파일을 `python3 setN.py` 로 돌리면 preview 가 로컬 DB 에 display_order 0 으로 넣으므로, 같은 분야에 새 세트가 둘이면 reorder.py 가 'not contig' 로 멈춘다(하나를 잠시 다른 분야로 옮겨 하나씩 배치).
+- `xfs_repair -l` 에 다른 서버의 로그를 주면 경고만 하고 데이터 UUID 를 로그 쪽으로 바꿔 버린다. sfdisk 를 스크립트로 쓰면 새 파티션 안의 옛 서명이 남으니 `--wipe-partitions always`. sfdisk 2.37 은 `sector-size:` 머리를 무시하고 512 로 쓴다(4Kn 은 `fdisk -b 4096`). `grain:` 은 크기를 가장 가까운 배수로 반올림한다.
+- Compose 는 `depends_on` 만 바뀌면 컨테이너를 다시 만들지 않아 라벨이 옛 값이다(채점은 `docker compose config`). MariaDB 한 문장 `DROP INDEX ft, ADD FULLTEXT` 는 새 불용어 표를 적용하지 않는다(두 문장이나 OPTIMIZE). InnoDB FULLTEXT 에는 50% 문턱이 없다.
+- linux-net 시험 컨테이너는 PID 1 이 `sleep infinity` 라 죽인 프로세스가 좀비로 남아 `kill -0` 이 통과한다(소켓은 ss 로 본다). `sh -c '...패턴...'` 안의 `pkill -f 패턴` 은 자기 셸을 죽인다. `ip rule flush` 는 main·default 규칙까지 지운다. 여러 조각의 check 를 이을 때 조각마다 `set -- ...;` 가 있으면 `;` 가 `&&` 사슬을 끊는다. dport 규칙에 ipproto 를 안 주면 UDP 도 걸린다.
+- dind 안 컨테이너에는 `cpuset.cpus.effective` 가 없다(`/proc/1/status` 의 Cpus_allowed_list 를 본다). busybox pgrep 에는 `-c` 가 없다. OpenStack 학습자 이미지에는 ssh-keygen 이 없다(지문은 `base64 -d | md5sum`).
 
 ## 알고리즘 코드 실습에서 배운 것 (2026-12-09, 1150~1153)
 
@@ -266,3 +271,12 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 ## 연속으로 뽑은 무작위 사건은 서로 붙을 수 있다 (2026-12-15, 1215)
 
 카운터 재시작 위치를 `random.sample` 로 두 곳 뽑으면 이웃할 수 있고, 그때 두 번째 재시작 값이 첫 번째보다 크면 파일에서는 재시작으로 보이지 않아 정답과 기준 풀이가 약 4% 어긋났다. verify 3회로는 잡히지 않는다. 무작위 사건이 겹치거나 붙는 경우를 생성기에서 막고, 생성기를 수천 번 돌려 기준 풀이와 비교한다.
+
+## 생성물을 지우고 다시 emit 하면 로컬 DB 는 옛 문제 그대로다 (2026-12-15, 920~931)
+
+- `emit_new_sets.py` 기본 모드는 마이그레이션·fixture 만 새로 쓰고 로컬 DB 의 문제는 바꾸지 않는다. 그래서 원본을 고친 뒤 파일을 지우고 기본 모드로 다시 만들면 `verify:quests` 가 옛 체크로 돌아 "통과" 가 고친 내용을 증명하지 못한다(920~931 에서 세 에이전트 중 둘이 이렇게 했다). 고친 뒤에는 `--rewrite` 로 로컬 DB 까지 맞추고 verify 한다. 클라우드 컨테이너도 `scripts/dev-up.sh --no-k8s` + `scripts/migrate.sh` 로 etude-db 를 띄우면 `--rewrite` 가 된다.
+- 여러 에이전트가 한 작업 트리에서 단원별 세트를 나눠 만들 때는 순서 마이그레이션·STATE·명세·quiz-proofs 같은 공용 파일은 조율자 한 명만 쓴다.
+
+## 순서 배치 파일 이름은 200자를 넘으면 안 된다 (2026-12-15, lab_ratio_127)
+
+- `schema_migrations.name` 은 VARCHAR(200) 이다. z 를 하나씩 늘리는 이름은 lab_ratio_127 에서 201자가 되어 `migrate.sh` 가 ERROR 1406 으로 멈췄다(운영 배포도 같은 곳에서 멈춘다). 이후 순서 배치는 `2026-12-15_lab_ratio_NNN.sql` 처럼 날짜와 세 자리 번호로 짓는다. 이름을 옮길 때는 같은 분야의 display_order 를 바꾸는 더 늦은 파일이 없는지 보고, 빈 DB 에서 전체 migrate 를 돌려 기존 DB 와 순서가 같은지 비교한다.

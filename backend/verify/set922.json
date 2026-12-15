@@ -1,0 +1,8 @@
+{
+  "setId": 922,
+  "answers": {
+    "1": "cat > /srv/lab/r1/wait.sh <<'EOF'\n#!/bin/sh\nw=$(( ($1 + $2 - 1) / $2 ))\nshuf -i 0-$(( w * 1000 - 1 )) -n 1\nEOF\nfor i in 1 2 3; do /srv/lab/r1/wait.sh 60000 5000; done; /srv/lab/r1/wait.sh 300 5000\n\n# 같은 순간에 끊긴 연결이 같은 시간만큼 기다리면 같은 순간에 다시 몰린다. 받는 쪽이 견딜 만한 창(끊긴 수 ÷ 초당 받을 수)에 고르게 펴면 몰림이 그 속도로 묶인다",
+    "2": "sed -i 's/set online:$1 1/set online:$1 1 ex 90/' /srv/lab/r2/heartbeat.sh\n/srv/lab/r2/heartbeat.sh mina; redis-cli -p 6420 ttl online:mina\n\n# 앱이 죽거나 망이 끊기면 \"나간다\" 를 보낼 수 없다. 접속 표시는 만료로 사라지게 하고, 하트비트가 만료를 계속 미루게 한다",
+    "3": "sed -i 's/^last=.*/last=$($R hvals read:$1:$2 | sort -n | tail -1); last=${last:-0}/' /srv/lab/r3/unread.sh\n/srv/lab/r3/unread.sh mina 42 phone; /srv/lab/r3/unread.sh mina 42 pc\n\n# 기기마다 읽은 위치는 따로 두되(어디서부터 불러올지에 쓴다), 안 읽은 수는 그 사람이 어느 기기에서든 읽은 가장 앞선 위치로 센다"
+  }
+}
