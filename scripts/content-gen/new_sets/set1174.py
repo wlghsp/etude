@@ -100,9 +100,10 @@ def big():
 ''', '--- files\n/var/log/nginx/access.log\n/etc/nginx/nginx.conf\n/var/log/nginx/error.log\n/var/log/mysql/slow.log\n/etc/hosts\n/var/lib/mysql/ibdata1\n'
      '--- queries\n/var/log/\n/var/log/nginx/\n/etc/\n/var/l\n/srv/\n', big_limit=3)
 
-# 실측: 바른 풀이 큰 입력 0.43초(서버 4000 × 칸 100, 질의 10만), 질의마다 서버별 슬라이스 sum 으로 더하는 풀이는 timeout 40(순수 이중 반복이면 더 느림),
-#   서버(행)마다 1차원 누적 합만 두고 질의마다 서버를 도는 풀이(O(질의 × 서버))도 timeout 40.
-#   다만 시간 칸(열)마다 1차원 누적 합을 두고 질의마다 칸을 도는 풀이(O(질의 × 칸))는 칸이 100개뿐이라 2.2초로 통과한다(행·열 둘 다 막으려면 표가 너무 커짐)
+# 실측(etude-linux, python 3.10, --cpus=1): 큰 입력(서버 700 × 칸 700, 질의 16만, 질의는 서버·칸 모두 표의 절반 넘게 걸치게) 바른 풀이 0.41~0.49초.
+#   서버(행)마다 1차원 누적 합을 두고 질의마다 서버를 도는 풀이(O(질의 × 서버)) 24.8초, 칸(열)마다 1차원 누적 합을 두고 질의마다 칸을 도는 풀이(O(질의 × 칸)) 24.3초,
+#   질의마다 서버별 슬라이스 sum 으로 더하는 풀이는 timeout 40. 정사각형에 가깝게 해 행·열 어느 쪽으로 돌아도 질의마다 수백 번 돈다(답은 136만~507만, 0·전체 합 아님).
+#   걱정: 열 방향 누적 합을 서버 줄 리스트로 두고 질의마다 sum(V[s2][t1-1:t2]) - sum(V[s1-1][t1-1:t2]) 처럼 C 수준 슬라이스 sum 으로 빼면 1.3초로 통과한다(한도 3초의 절반 아래라 환경 따라 갈리지는 않음)
 GRID = Lab('grid_sum', r'''
 import random
 def solve(inp):
@@ -121,11 +122,14 @@ def solve(inp):
         s1, s2, t1, t2 = map(int, x.split())
         out.append(str(P[s2][t2] - P[s1 - 1][t2] - P[s2][t1 - 1] + P[s1 - 1][t1 - 1]))
     return '\n'.join(out)
-def gen(r, R, C, q, hi):
+def gen(r, R, C, q, hi, wide=False):
     g = ''.join(' '.join(str(r.randint(0, hi) if r.random() < 0.7 else 0) for _ in range(C)) + '\n' for _ in range(R))
     qs = []
     for _ in range(q):
-        a, b = sorted((r.randint(1, R), r.randint(1, R))); c, d = sorted((r.randint(1, C), r.randint(1, C)))
+        if wide:
+            a, b, c, d = r.randint(1, R // 4), r.randint(R - R // 4, R), r.randint(1, C // 4), r.randint(C - C // 4, C)
+        else:
+            a, b = sorted((r.randint(1, R), r.randint(1, R))); c, d = sorted((r.randint(1, C), r.randint(1, C)))
         qs.append(f'{a} {b} {c} {d}\n')
     return f'{R} {C}\n' + g + '---\n' + ''.join(qs)
 def cases():
@@ -135,7 +139,7 @@ def cases():
     cs += [gen(r, 5, 7, 30, 9), gen(r, 60, 200, 2000, 50)]
     return cs
 def big():
-    return gen(random.Random(11746), 4000, 100, 100000, 30)
+    return gen(random.Random(11746), 700, 700, 160000, 30, wide=True)
 ''', '3 4\n0 2 1 0\n5 0 0 3\n1 1 4 0\n---\n1 3 1 4\n2 3 1 2\n1 1 2 3\n2 2 4 4\n', big_limit=3)
 
 
@@ -220,7 +224,7 @@ lab(GRID, '서버×시간 구간의 오류 합',
     '`grid_sum.py` 의 입력 첫 줄은 `R C`(서버 R 대, 시간 칸 C 개), 다음 R 줄은 서버마다 칸별 오류 수 C 개, 그다음 `---` 줄 아래가 질의 `s1 s2 t1 t2` 입니다. '
     '질의마다 서버 s1~s2, 칸 t1~t2(1부터 세고 양끝 포함) 안의 오류 수 합을 한 줄씩 출력하세요. 입력이 비어 있으면 아무것도 출력하지 않습니다.\n\n'
     '예시 입력의 답은 `17 7 3 3` 을 한 줄씩 쓴 것입니다(둘째 질의는 서버 2~3, 칸 1~2 라 5+0+1+1).',
-    '질의마다 칸을 모두 더하면 질의 하나에 수만 칸입니다. `P[i][j]` = 서버 1~i, 칸 1~j 의 합을 미리 만들어 두면(`P[i][j] = P[i-1][j] + 이 서버의 칸 1~j 합`) '
+    '질의마다 칸을 모두 더하면 질의 하나에 수십만 칸이고, 서버마다(또는 칸마다) 1차원 누적 합만 두어도 질의마다 수백 번 돕니다. `P[i][j]` = 서버 1~i, 칸 1~j 의 합을 미리 만들어 두면(`P[i][j] = P[i-1][j] + 이 서버의 칸 1~j 합`) '
     '질의 합은 `P[s2][t2] - P[s1-1][t2] - P[s2][t1-1] + P[s1-1][t1-1]` 로 네 칸만 봅니다. 두 번 뺀 모서리를 한 번 더해 주는 것을 잊지 마세요.',
     "cat > /root/algo/grid_sum.py <<'EOF'\nimport sys\n\nlines = sys.stdin.read().split('\\n')\nif lines[0].strip():\n    R, C = map(int, lines[0].split())\n"
     "    P = [[0] * (C + 1) for _ in range(R + 1)]\n    for i in range(1, R + 1):\n        row = list(map(int, lines[i].split()))\n        run = 0\n"
