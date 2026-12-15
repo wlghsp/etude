@@ -1,0 +1,8 @@
+{
+  "setId": 926,
+  "answers": {
+    "1": "cat > /srv/lab/p1/page.sh <<'EOF'\n#!/bin/sh\nR=\"redis-cli -p 6496\"\nc=${1:-+inf}\n$R zrevrangebyscore feed \"($c\" -inf withscores limit 0 5 | paste -d' ' - - | awk '{print $1; n++; s = $2} END{if (n == 5) print \"next\", s}'\nEOF\nc=$(/srv/lab/p1/page.sh | tail -1 | cut -d' ' -f2); redis-cli -p 6496 zadd feed 9999999999999 new1 >/dev/null; /srv/lab/p1/page.sh $c; redis-cli -p 6496 zrem feed new1\n\n# 쪽 번호는 \"앞에서 몇 개 건너뛸지\" 라서 그 사이 앞에 글이 늘거나 줄면 밀리거나 당겨진다. 마지막으로 본 값보다 뒤를 달라고 하면 앞쪽이 바뀌어도 이어진다",
+    "2": "cat > /srv/lab/p2/page.sh <<'EOF'\n#!/bin/sh\nF=/srv/lab/p2/posts.txt\nt=9999999999; i=0\n[ -n \"$1\" ] && { t=${1%%:*}; i=${1#*:}; }\nawk -v t=$t -v i=$i '$1 < t || ($1 == t && $2 < i)' $F | head -5 | awk '{print $2; n++; c = $1 \":\" $2} END{if (n == 5) print \"next\", c}'\nEOF\n/srv/lab/p2/page.sh; /srv/lab/p2/page.sh $(/srv/lab/p2/page.sh | tail -1 | cut -d' ' -f2)\n\n# 정렬 값이 같은 글끼리의 순서를 유일한 값(글번호)으로 정하고, 커서에 둘을 함께 넣어야 쪽 경계의 동점 글이 빠지거나 겹치지 않는다",
+    "3": "sed -i 's/ms \\* 4096 + seq/ms * 4194304 + S * 4096 + seq/' /srv/lab/p3/newid.sh\ntail -1 /srv/lab/p3/newid.sh; SERVER=1 /srv/lab/p3/newid.sh; SERVER=2 /srv/lab/p3/newid.sh\n\n# 여러 서버가 묻지 않고 ID 를 만들려면, 서버마다 겹치지 않는 자리(서버 번호)를 ID 안에 둔다. 앞자리가 시각이라 ID 순서는 만든 순서와 대략 같다. 유닉스 밀리초를 그대로 2^22 배 하면 2039년쯤 64비트를 넘으니, 실제로는 서비스 시작 시각 같은 기준을 빼서 쓴다"
+  }
+}
