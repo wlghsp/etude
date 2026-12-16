@@ -335,3 +335,13 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - PID 1 이 자식을 거두지 않는 컨테이너(`sleep infinity`)에서는 끝난 프로세스가 좀비로 남아 `kill -0` 이 계속 참이다. "살아 있나" 확인은 `/proc/PID/stat` 의 상태가 Z 가 아닌지도 본다(재검토 뒤 직접 시험하다 발견).
 - 기다리는 루프에서 띄운 프로세스가 죽었는지도 본다. 안 그러면 설정 오류로 바로 죽어도 30초를 다 기다리고 원인 없이 실패한다.
 - 단일 브로커(RF 1)에서 `min.insync.replicas=2` 로 acks=all 쓰기가 막히는 상황은 재현되지 않았다. 여러 브로커가 필요한 장애는 이 샌드박스로 만들지 않는다.
+
+## 비공개 분야 빈틈 채우기에서 배운 것 (2026-12-16, 1350~1366)
+
+- 세트 마이그레이션 이름(`2026-11-19_gap_setNNNN.sql`)은 늘 날짜가 이르다. 같은 묶음에서 새 단원을 만드는 파일(예: `2026-12-15_middleware_split.sql`)보다 앞서므로 `unit_id = (SELECT ...)` 가 새 설치·배포에서 NULL 이 된다(1200~1232 31세트). 새 단원을 쓰는 세트는 뒤에 오는 순서 파일에서 unit_id 까지 절댓값으로 넣는다. 점검: 새 설치 DB 에서 `SELECT COUNT(*) FROM quest_set WHERE unit_id IS NULL`.
+- `emit` 은 문제 형식이 3종 이상이어야 한다. 실습만 있는 세트는 객관식 1·빈칸 1 을 넣었다.
+- `src/verify/untaught.ts` 는 `npx tsx --env-file=.env` 로 돌려야 DB 에 붙는다.
+- `openstack volume backup show` 에는 parent_id 가 없다(cinder `api/views/backups.py`). 증분 사슬은 같은 volume_id·data_timestamp·is_incremental 로 따라간다(1358).
+- 현재 swift SLO 는 세그먼트 최소 1바이트만 본다(min_segment_size 는 더 이상 설정이 아님, 1356).
+- 클라우드 컨테이너에서 실습 이미지 빌드: 프록시가 평문 http 를 405 로 막으므로 apt 소스를 https 로 바꾸고 `Acquire::https::CAInfo` 에 프록시 CA 를 주는 임시 Dockerfile 변형으로 빌드한다(저장소 파일은 그대로).
+- 오래 걸리는 풀이를 가정한 TTL·만료는 학습자가 몇십 분 걸려도 버티게 잡는다(1359 리뷰 차단).
