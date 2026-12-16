@@ -19,8 +19,7 @@ export const STEADY_MIN_DAYS = 3
 export const STREAK_MIN_DAYS = 3
 /** 몰입상: 하루에 끝낸 서로 다른 세트 최소 수 (2026-12-02 사용자 결정) */
 export const BURST_MIN_SETS = 10
-/** 시간 투자상: 최근 7일 풀이 시간 최소 (초). 누적 학습 시간: 최소 (초) (2026-12-16 사용자 요청: XP 만이 아니라 들인 시간도 칭찬) */
-export const TIME_WEEK_MIN_SEC = 30 * 60
+/** 누적 학습 시간: 최소 (초) (2026-12-16 사용자 요청: XP 만이 아니라 들인 시간도 칭찬. 최근 7일 시간 상은 열공상과 겹쳐 보류) */
 export const TIME_TOTAL_MIN_SEC = 60 * 60
 /** 풀이 시간은 화면 타이머 값이라 문제당 이 시간으로 자른다 (탭을 열어 둔 채 자리를 비운 시간이 부풀지 않게) */
 export const TIME_CAP_PER_QUEST_SEC = 30 * 60
@@ -33,7 +32,7 @@ export function formatStudyTime(sec: number): string {
 }
 
 export interface ReportAward {
-    key: string // 큰 상: streak | week | time | firstTry | perfect | review, 소박한 상: steady | timeTotal | dawn | owl | weekend | grit | cheer | growth | field:{분야}
+    key: string // 큰 상: streak | week | firstTry | perfect | review, 소박한 상: steady | timeTotal | dawn | owl | weekend | grit | cheer | growth | field:{분야}
     icon: string
     title: string
     desc: string
@@ -90,9 +89,8 @@ export function buildReport(input: ReportInput): Report {
         return withTies && cut ? sorted.filter((e) => e.value >= cut.value) : sorted.slice(0, TOP)
     }
 
-    const weekStart = toDay(toUtc(input.today) - 6 * DAY_MS)
-    const secondsOf = (inWeek: boolean) => input.members.map((m) => {
-        const sec = input.daySeconds.filter((d) => d.userId === m.id && (!inWeek || (d.day >= weekStart && d.day <= input.today))).reduce((s, d) => s + Number(d.sec), 0)
+    const totalSeconds = input.members.map((m) => {
+        const sec = input.daySeconds.filter((d) => d.userId === m.id).reduce((s, d) => s + Number(d.sec), 0)
         return { userId: m.id, value: sec }
     })
 
@@ -100,8 +98,6 @@ export function buildReport(input: ReportInput): Report {
     const awards: ReportAward[] = [
         { key: 'streak', icon: '🔥', title: '연속 학습왕', desc: `지금 가장 오래 연속으로 학습하고 있어요 (${STREAK_MIN_DAYS}일 이상)`, entries: rank(streaks, false, STREAK_MIN_DAYS), empty: `${STREAK_MIN_DAYS}일 연속 학습하면 이름이 올라가요 🔥` },
         { key: 'week', icon: '💪', title: '이번 주 열공상', desc: '최근 7일에 XP를 가장 많이 얻었어요', entries: rank(input.members.map((m) => ({ userId: m.id, value: weekXpOf.get(m.id) ?? 0, display: `${weekXpOf.get(m.id) ?? 0} XP` }))) },
-        // XP 는 적어도 시간을 들여 푼 사람을 따로 칭찬한다 (2026-12-16 사용자 요청)
-        { key: 'time', icon: '⏳', title: '시간 투자상', desc: '최근 7일에 문제를 푸는 데 시간을 가장 많이 들였어요', entries: rank(secondsOf(true).map((t) => ({ ...t, display: formatStudyTime(t.value) })), false, TIME_WEEK_MIN_SEC), empty: `최근 7일에 ${formatStudyTime(TIME_WEEK_MIN_SEC)} 이상 풀면 이름이 올라가요 ⏳` },
         {
             key: 'firstTry', icon: '🎯', title: '정답률 왕', desc: `문제를 한 번에 가장 많이 맞혔어요 (시도 ${FIRST_TRY_MIN_ATTEMPTS}개 이상)`,
             entries: rank(input.firstTry.filter((f) => Number(f.total) >= FIRST_TRY_MIN_ATTEMPTS).map((f) => {
@@ -121,6 +117,7 @@ export function buildReport(input: ReportInput): Report {
     const mvp = top ? { ...top, streak: top.streak >= STREAK_MIN_DAYS ? top.streak : 0 } : null
 
     // 소박한 상: 기준을 넘은 사람만, 한 상에 3줄까지 (넘친 동점은 more)
+    const weekStart = toDay(toUtc(input.today) - 6 * DAY_MS)
     // 화면 카드 높이를 맞추려고 3줄까지만 내리고, 3등과 동점이라 넘친 사람은 수(more)로만 알린다 (2026-12-02)
     const minor = (key: string, icon: string, title: string, desc: string, items: Array<{ userId: number; value: number }>, unit: string, min = 1): ReportAward => {
         const all = rank(items.map((i) => ({ ...i, display: `${i.value}${unit}` })), true, min)
@@ -136,7 +133,7 @@ export function buildReport(input: ReportInput): Report {
         { ...minor('steady', '🌱', '꾸준상', `최근 7일 중 ${STEADY_MIN_DAYS}일 이상 학습한 사람, 많은 순이에요`, input.members.map((m) => ({ userId: m.id, value: steadyDays(m.id) })).filter((i) => i.value >= STEADY_MIN_DAYS), '일'),
             empty: `최근 7일 중 ${STEADY_MIN_DAYS}일 이상 학습하면 이름이 올라가요 🌱` },
         { key: 'timeTotal', icon: '🕰️', title: '누적 학습 시간', desc: `지금까지 문제를 푸는 데 들인 시간이 가장 길어요 (${TIME_TOTAL_MIN_SEC / 3600}시간 이상)`,
-            entries: rank(secondsOf(false).map((t) => ({ ...t, display: formatStudyTime(t.value) })), false, TIME_TOTAL_MIN_SEC) },
+            entries: rank(totalSeconds.map((t) => ({ ...t, display: formatStudyTime(t.value) })), false, TIME_TOTAL_MIN_SEC) },
         minor('dawn', '🌅', '새벽형', '아침 5~8시에 세트를 끝낸 횟수가 가장 많아요', slot((t) => t.dawn), '번'),
         minor('owl', '🦉', '올빼미', '밤 10시~새벽 4시에 세트를 끝낸 횟수가 가장 많아요', slot((t) => t.owl), '번'),
         minor('weekend', '🏖️', '주말 열공', '주말에 세트를 가장 많이 끝냈어요', slot((t) => t.weekend), '번'),

@@ -61,7 +61,7 @@ describe('buildReport', () => {
     it('기록이 없으면 상은 있고 수상자는 비어 있다', () => {
         const r = buildReport({ ...empty, today: '2026-10-30' })
 
-        expect(r.awards.map((a) => a.key)).toEqual(['streak', 'week', 'time', 'firstTry', 'perfect', 'review'])
+        expect(r.awards.map((a) => a.key)).toEqual(['streak', 'week', 'firstTry', 'perfect', 'review'])
         expect(r.awards.every((a) => a.entries.length === 0)).toBe(true)
         expect(r.mvp).toBeNull()
     })
@@ -198,19 +198,6 @@ describe('buildReport — 소박한 상', () => {
         expect(minor(r, 'grit').more).toBeUndefined()
     })
 
-    it('시간 투자상: 최근 7일(한국 시간 날짜) 풀이 시간이 긴 순서, 30분 미만은 올리지 않는다. XP 가 적어도 시간이 길면 앞선다 (2026-12-16)', () => {
-        const r = buildReport({ ...empty, today: '2026-10-30',
-            weekXp: [{ userId: 1, xp: 900 }, { userId: 2, xp: 100 }],
-            daySeconds: [
-                { userId: 1, day: '2026-10-30', sec: 1500 },                                     // 25분: 기준 미만
-                { userId: 2, day: '2026-10-29', sec: 3600 }, { userId: 2, day: '2026-10-24', sec: 664 }, // 24일은 7일 안 (24~30일)
-                { userId: 2, day: '2026-10-23', sec: 99999 },                                    // 8일 전은 빼고
-                { userId: 3, day: '2026-10-30', sec: 1800 },
-            ] })
-
-        expect(award(r, 'time').entries.map((e) => [e.userName, e.value, e.display])).toEqual([['나', 4264, '1시간 11분'], ['다', 1800, '30분']])
-    })
-
     it('누적 학습 시간: 모든 기간 풀이 시간 합, 1시간 이상만 소박한 상에 올린다', () => {
         const r = buildReport({ ...empty, today: '2026-10-30',
             daySeconds: [
@@ -220,10 +207,6 @@ describe('buildReport — 소박한 상', () => {
             ] })
 
         expect(minor(r, 'timeTotal').entries.map((e) => [e.userName, e.display])).toEqual([['가', '5시간 4분'], ['다', '1시간 0분']])
-    })
-
-    it('시간 투자상은 수상자가 없으면 기준을 안내한다', () => {
-        expect(award(buildReport({ ...empty, today: '2026-10-30' }), 'time').empty).toContain('30분')
     })
 
     it('값이 있는 상만 내려 준다 (꾸준상만 빈 안내와 함께 남는다)', () => {
@@ -267,7 +250,7 @@ describe('getReport', () => {
             .mockResolvedValueOnce([[{ user_id: 1, category: '리눅스', n: 3 }]] as any) // 분야별 세트
             .mockResolvedValueOnce([[]] as any)                                 // 응원
             .mockResolvedValueOnce([[{ user_id: 1, d: '2026-10-30', n: 10 }]] as any) // 날마다 서로 다른 세트 수
-            .mockResolvedValueOnce([[{ user_id: 1, d: '2026-10-30', sec: '2400' }]] as any) // 날마다 풀이 시간
+            .mockResolvedValueOnce([[{ user_id: 1, d: '2026-10-30', sec: '4000' }]] as any) // 날마다 풀이 시간
             .mockResolvedValueOnce([[{ id: 1, user_id: 1, quest_set_id: 1, day: '2026-10-30', quest_count: 4, hint_free_count: 0, solution_free_count: 0 }]] as any) // 이번 주 XP 용 완료 기록
 
         const r = await getReport()
@@ -289,7 +272,8 @@ describe('getReport', () => {
         expect(minor(r, 'burst').entries[0]).toMatchObject({ userName: '가', value: 10 })
         const burstSql = vi.mocked(db.query).mock.calls.map((c) => String(c[0])).find((q) => q.includes('COUNT(DISTINCT quest_set_id)') && q.includes('GROUP BY user_id, d'))!
         expect(burstSql).toContain('completed_at + INTERVAL 9 HOUR') // 날짜는 한국 시간
-        expect(award(r, 'time').entries[0]).toMatchObject({ userName: '가', value: 2400, display: '40분' })
+        expect(minor(r, 'timeTotal').entries[0]).toMatchObject({ userName: '가', value: 4000, display: '1시간 6분' })
+        expect(r.awards.some((a) => a.key === 'time')).toBe(false) // 최근 7일 시간 상은 보류 (2026-12-16 사용자 결정)
         // 풀이 시간은 화면이 보낸 값이라 문제당 30분으로 자른다 (탭을 열어 둔 채 자리를 비운 시간이 부풀지 않게)
         const timeSql = vi.mocked(db.query).mock.calls.map((c) => String(c[0])).find((q) => q.includes('total_seconds'))!
         expect(timeSql).toContain('LEAST(total_seconds, quest_count * 1800)')
