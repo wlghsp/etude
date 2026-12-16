@@ -6,7 +6,7 @@ import { getSetupCmd } from './quest.js'
 import { assignFromPool, releaseVcluster } from './vcluster-pool.js'
 import { registerSession, removeSession } from './session-registry.js'
 import { createSessionAccess, destroySessionAccess } from './k8s-session.js'
-import { sandboxLimits } from './sandbox-limits.js'
+import { sandboxLimits, type SandboxClass } from './sandbox-limits.js'
 import { privilegedSandboxHost, dindMirrorCmd, sandboxNetworkHost, netLabHost } from './sandbox-runtime.js'
 import { installKubeconfig, waitForKubeApi } from './container-kubeconfig.js'
 import { newOsSessionName, createOsSession, installOsCredentials, endOsSession, OS_SESSION_LABEL } from './openstack-session.js'
@@ -182,6 +182,8 @@ export async function handleTerminal(
             prepared = await handleOpenstackTerminal(docker, config, questId, ctx)
         } else if (sandboxType === 'linux-net') {
             prepared = await handleDefaultTerminal(docker, config, questId, ctx, netLabHost())
+        } else if (sandboxType === 'linux-kafka') {
+            prepared = await handleDefaultTerminal(docker, config, questId, ctx, sandboxNetworkHost(), 'kafka')
         } else {
             prepared = await handleDefaultTerminal(docker, config, questId, ctx)
         }
@@ -203,13 +205,13 @@ export async function handleTerminal(
     }
 }
 
-// host: 네트워크·권한. 기본은 실습 네트워크(SANDBOX_NETWORK), linux-net 은 netLabHost()
-async function handleDefaultTerminal(docker: Docker, config: { image: string, binds: string[] | null }, questId: number | null, ctx: TerminalCtx, host: object = sandboxNetworkHost()): Promise<PreparedTerminal> {
+// host: 네트워크·권한. 기본은 실습 네트워크(SANDBOX_NETWORK), linux-net 은 netLabHost(). limits: 자원 등급(linux-kafka 는 kafka)
+async function handleDefaultTerminal(docker: Docker, config: { image: string, binds: string[] | null }, questId: number | null, ctx: TerminalCtx, host: object = sandboxNetworkHost(), limits: SandboxClass = 'default'): Promise<PreparedTerminal> {
   const container = await docker.createContainer({
     Env: SANDBOX_ENV,
     Image: config.image,
     Labels: { etude: 'sandbox'},
-    HostConfig: { Binds: config.binds ?? [], ...sandboxLimits('default'), ...host },
+    HostConfig: { Binds: config.binds ?? [], ...sandboxLimits(limits), ...host },
     Cmd: ['/bin/bash'],
     AttachStdin: true,
     AttachStdout: true,

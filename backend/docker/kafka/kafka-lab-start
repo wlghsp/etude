@@ -1,0 +1,72 @@
+#!/bin/sh
+# 단일 노드 KRaft 브로커를 새로 띄운다(퀘스트 setup 이 부른다). 이미 떠 있으면 끄고 데이터를 지운 뒤 다시 띄운다.
+# 사용: kafka-lab-start [추가 server.properties 줄 ...]   예) kafka-lab-start 'log.retention.ms=60000'
+# 접속 주소: localhost:9092. 끝나면 "kafka ready" 를 찍는다. 30초 안에 안 뜨거나 브로커가 죽으면 로그 끝을 찍고 1 로 끝난다.
+# 브로커는 PID 파일로 끈다(명령줄 패턴으로 찾으면 그 문자열을 담은 학습자 셸·setup 셸까지 죽일 수 있다).
+set -e
+KDIR=/opt/kafka
+DATA=/var/lib/kafka
+CONF=/etc/kafka-lab/server.properties
+LOG=/var/log/kafka-lab.log
+PIDFILE=/run/kafka-lab.pid
+
+# 좀비(끝났지만 부모가 거두지 않은 프로세스, PID 1 이 sleep 같은 경우)는 죽은 것으로 본다
+alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null && [ "$(sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -c1)" != Z ]; }
+# PID 파일의 PID 가 정말 브로커인지(컨테이너가 다시 시작돼 PID 가 다른 프로세스에 쓰였을 수 있다)
+is_broker() { alive "$1" && grep -q "kafka.Kafka" "/proc/$1/cmdline" 2>/dev/null; }
+
+if [ -f "$PIDFILE" ]; then
+    old=$(cat "$PIDFILE")
+    if is_broker "$old"; then
+        kill "$old" 2>/dev/null || true
+        i=0; while alive "$old" && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done
+        if alive "$old"; then
+            kill -9 "$old" 2>/dev/null || true
+            i=0; while alive "$old" && [ $i -lt 25 ]; do sleep 0.2; i=$((i+1)); done
+        fi
+        if alive "$old"; then echo "old kafka broker ($old) did not stop" >&2; exit 1; fi
+    fi
+    rm -f "$PIDFILE"
+fi
+rm -rf "$DATA" && mkdir -p "$DATA" /etc/kafka-lab
+
+# log.retention.bytes: 파티션마다 100MB 를 넘으면 오래된 세그먼트를 지운다(컨테이너 디스크가 끝없이 늘지 않게). 추가 줄로 덮어쓸 수 있다.
+cat > "$CONF" <<CFG
+process.roles=broker,controller
+node.id=1
+controller.quorum.voters=1@localhost:9093
+listeners=PLAINTEXT://localhost:9092,CONTROLLER://localhost:9093
+advertised.listeners=PLAINTEXT://localhost:9092
+controller.listener.names=CONTROLLER
+listener.security.protocol.map=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+log.dirs=$DATA
+num.partitions=1
+offsets.topic.replication.factor=1
+transaction.state.log.replication.factor=1
+transaction.state.log.min.isr=1
+group.initial.rebalance.delay.ms=0
+num.network.threads=2
+num.io.threads=2
+background.threads=2
+log.retention.bytes=104857600
+CFG
+for line in "$@"; do echo "$line" >> "$CONF"; done
+
+KAFKA_HEAP_OPTS="-Xms32m -Xmx128m" "$KDIR/bin/kafka-storage.sh" format -t "$(KAFKA_HEAP_OPTS='-Xmx64m' "$KDIR/bin/kafka-storage.sh" random-uuid)" -c "$CONF" >/dev/null
+# exec 로 띄워 PID 가 java 프로세스와 같게 한다
+KAFKA_HEAP_OPTS="-Xms128m -Xmx256m" LOG_DIR=/var/log/kafka-lab-logs nohup sh -c 'exec "$0" "$1"' "$KDIR/bin/kafka-server-start.sh" "$CONF" >"$LOG" 2>&1 &
+pid=$!
+echo "$pid" > "$PIDFILE"
+
+i=0
+while [ $i -lt 150 ]; do
+    if ! alive "$pid"; then
+        echo "kafka broker exited while starting:" >&2; tail -20 "$LOG" >&2; exit 1
+    fi
+    if grep -q 'Kafka Server started' "$LOG" 2>/dev/null && nc -z localhost 9092 2>/dev/null; then
+        echo "kafka ready"; exit 0
+    fi
+    sleep 0.2; i=$((i+1))
+done
+echo "kafka did not start in 30s:" >&2; tail -20 "$LOG" >&2
+exit 1

@@ -49,6 +49,8 @@ export function k8sIsolatedProfile(networkMode: string): SandboxProfile {
 
 // linux-net: 네트워크 실전 실습 (docs/specs/spec_linux_net_sandbox.md). 앱은 기본 핸들러에 netLabHost() 를 준다
 export const NET_LAB_PROFILE: SandboxProfile = { netLab: true }
+// linux-kafka: 앱과 같은 kafka 자원 등급, 기본 실습 네트워크 (docs/specs/spec_kafka_sandbox.md)
+export const KAFKA_PROFILE: SandboxProfile = { limitClass: 'kafka' }
 
 // openstack: OpenStack 실습 (docs/specs/spec_openstack_lab.md 5절). 실습망·기본 상한은 앱과 같다
 export const OPENSTACK_PROFILE: SandboxProfile = { openstack: true }

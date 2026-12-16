@@ -1,0 +1,17 @@
+# 메시지 큐 실습용 (sandbox 타입 linux-kafka). 기본 리눅스 이미지 위에 Java 17 런타임과 Apache Kafka 3.9(KRaft, ZooKeeper 없음)만 더한다.
+# 브로커는 이미지에서 띄우지 않는다. 퀘스트 setup 이 `kafka-lab-start` 로 단일 노드 브로커를 띄운다(명세: docs/specs/spec_kafka_sandbox.md).
+FROM etude-linux:latest
+ARG KAFKA_VERSION=3.9.1
+# 체크섬 출처: https://archive.apache.org/dist/kafka/3.9.1/kafka_2.13-3.9.1.tgz.sha512 (버전을 바꾸면 같은 곳에서 다시 받는다)
+ARG KAFKA_SHA512=1ea204ba73411737a275429ca976d440f007ff0957b90b19be41dc5a4bae52617267769be9f0b5791714d0b3c4c760605bd426faea39edd90763585523fa2cfe
+RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jre-headless procps \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors -o /tmp/kafka.tgz https://archive.apache.org/dist/kafka/${KAFKA_VERSION}/kafka_2.13-${KAFKA_VERSION}.tgz \
+    && echo "${KAFKA_SHA512}  /tmp/kafka.tgz" | sha512sum -c - \
+    && tar -xzf /tmp/kafka.tgz -C /opt && mv /opt/kafka_2.13-${KAFKA_VERSION} /opt/kafka \
+    && rm -rf /tmp/kafka.tgz /opt/kafka/site-docs
+COPY docker/kafka/kafka-lab-start /usr/local/bin/kafka-lab-start
+RUN chmod 755 /usr/local/bin/kafka-lab-start
+# 학습자는 kafka-topics.sh 처럼 쓴다. 도구 JVM 힙은 작게(브로커와 같은 컨테이너 메모리 상한 안에서 돈다)
+ENV PATH="/opt/kafka/bin:${PATH}" \
+    KAFKA_HEAP_OPTS="-Xms32m -Xmx128m"

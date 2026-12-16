@@ -2,7 +2,7 @@
 // 서버는 4 vCPU / 23GB이고 DB, backend, k3d가 같은 호스트에서 돈다. 앱의 컨테이너 생성과 채점 검증 러너가 같은 값을 쓴다.
 // 참고: 이 상한은 Privileged 컨테이너의 탈출을 막지 못한다 (그건 spec_privileged_sandbox_isolation.md의 별도 문제).
 
-export type SandboxClass = 'default' | 'k8s' | 'dind' | 'systemd'
+export type SandboxClass = 'default' | 'k8s' | 'dind' | 'systemd' | 'kafka'
 
 const MiB = 1024 ** 2
 
@@ -14,6 +14,8 @@ const LIMITS: Record<SandboxClass, { memoryMiB: number; cpus: number; pids: numb
     dind: { memoryMiB: 1536, cpus: 2, pids: 2048 },
     // systemd와 패키지 설치(dnf)
     systemd: { memoryMiB: 1024, cpus: 1, pids: 1024 },
+    // Kafka 브로커 JVM(약 280MiB) 과 도구 JVM 이 함께 돈다. 도구를 몇 개 겹쳐 돌려도 남게 (docs/specs/spec_kafka_sandbox.md)
+    kafka: { memoryMiB: 1024, cpus: 1, pids: 512 },
 }
 
 export function sandboxLimits(kind: SandboxClass) {

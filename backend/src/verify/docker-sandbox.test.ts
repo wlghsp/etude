@@ -16,7 +16,7 @@ vi.mock('../services/openstack-session.js', () => ({
 }))
 vi.mock('node:fs/promises', async (orig) => ({ ...(await orig<typeof import('node:fs/promises')>()), readFile: vi.fn(async () => 'VCLUSTER-ADMIN-KUBECONFIG') }))
 
-import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE, NET_LAB_PROFILE, OPENSTACK_PROFILE, k8sIsolatedProfile } from './docker-sandbox.js'
+import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE, NET_LAB_PROFILE, KAFKA_PROFILE, OPENSTACK_PROFILE, k8sIsolatedProfile } from './docker-sandbox.js'
 import { createOsSession, installOsCredentials, endOsSession } from '../services/openstack-session.js'
 import { createVcluster, releaseVcluster } from '../services/vcluster-pool.js'
 import { sandboxLimits } from '../services/sandbox-limits.js'
@@ -202,6 +202,16 @@ describe('dockerSandboxFactory', () => {
             expect(host.CapAdd).toEqual(['NET_ADMIN'])
             expect(host.Privileged).toBeUndefined()
             expect(host.Memory).toBe(sandboxLimits('default').Memory)
+        })
+
+        it('linux-kafka 프로필은 앱과 같게 실습 네트워크에 kafka 상한으로, 권한을 더하지 않는다 (docs/specs/spec_kafka_sandbox.md)', async () => {
+            vi.stubEnv('SANDBOX_NETWORK', 'etude-sandbox')
+            const host = await hostOf(KAFKA_PROFILE)
+            expect(host.NetworkMode).toBe('etude-sandbox')
+            expect(host.Memory).toBe(sandboxLimits('kafka').Memory)
+            expect(host.PidsLimit).toBe(sandboxLimits('kafka').PidsLimit)
+            expect(host.CapAdd).toBeUndefined()
+            expect(host.Privileged).toBeUndefined()
         })
 
         it('프로필이 네트워크를 정하면(k8s) SANDBOX_NETWORK보다 프로필을 따른다', async () => {
