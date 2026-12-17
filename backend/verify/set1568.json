@@ -1,0 +1,7 @@
+{
+  "setId": 1568,
+  "answers": {
+    "7": "python3 - <<'EOF'\np = '/srv/lab/bench.py'\ns = open(p).read()\ns = s.replace(\"\"\"        pass\n\"\"\", \"\"\"        if first is None and chunk.choices and chunk.choices[0].delta.content:\n            first = time.perf_counter()\n\"\"\")\ns = s.replace(\"\"\"    # TODO 2: result[model] = {\"ttft_ms\": 첫 토큰까지, \"total_ms\": 끝까지} (밀리초, round 로 정수)\n\"\"\", \"\"\"    result[model] = {\"ttft_ms\": round((first - t0) * 1000), \"total_ms\": round((end - t0) * 1000)}\n\"\"\")\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/bench.py\n# etude-a: 첫 토큰은 늦지만(약 0.7초) 빨리 끝난다. etude-b: 바로 보이기 시작하지만 끝까지는 더 오래 걸린다\n\n# 채팅처럼 사람이 보는 화면은 첫 토큰 시간, 일괄 처리는 전체 시간을 기준으로 모델을 고른다",
+    "8": "python3 - <<'EOF'\np = '/srv/lab/pct.py'\ns = open(p).read()\ns = s.replace(\"\"\"    # TODO 1\n    return 0\n\"\"\", \"\"\"    return values[math.ceil(p / 100 * len(values)) - 1]\n\"\"\")\ns = s.replace(\"\"\"    # TODO 2: 한 줄에 \"경로 avg=평균 p50=… p95=… p99=…\" 를 찍는다(평균은 round 로 정수)\n\"\"\", \"\"\"    print(f\"{route} avg={round(sum(v) / len(v))} p50={pct(v, 50)} p95={pct(v, 95)} p99={pct(v, 99)}\")\n\"\"\")\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/pct.py\n\n# 평균은 대부분의 빠른 요청에 묻혀 느린 꼬리를 숨긴다. 목표(SLO)와 알림은 p95·p99 로 잡는다"
+  }
+}
