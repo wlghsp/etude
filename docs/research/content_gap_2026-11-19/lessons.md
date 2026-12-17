@@ -385,3 +385,12 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - 첫 열이 범위인 결합 인덱스도 key_len 에 둘째 열이 잡힐 수 있다(`cust_id BETWEEN 10 AND 20 AND status='D'` 가 key_len 8). "key_len = 구간을 좁힌 열" 로 단정하는 문구를 쓰지 않는다.
 - EXPLAIN 의 rows 예상은 STATS_SAMPLE_PAGES 를 둬도 실행마다 조금 달라진다(497525, 498852). 채점은 r_rows·r_loops·Handler 합처럼 실제 값으로 하고, 보기 속 예상 수치는 "약"으로 읽히게 쓴다.
 - 데이터베이스 분야에 EXPLAIN·튜닝 세트(505·506·773·802·815)가 이미 많다. SQL 튜닝 세트는 시작 전에 그 문제 제목을 훑고, 기초 반복이 아닌 각도(여러 줄 계획, r_loops, 조건이 붙는 단계, 옵티마이저 비용 비교)를 고른다.
+
+## 새 실습 이미지와 시범 세트에서 배운 것 (2026-12-17, linux-comm·linux-nosql, 1650·1690)
+
+- psql 의 백틱(`\set x \`echo $(( RANDOM % 4 ))\``)은 `/bin/sh`(dash)로 돌아 `$RANDOM` 이 비고 늘 0 이다. verify 는 고정값에서도 정답 통과·무행동 실패가 나와 이 결함을 못 잡는다(리뷰가 잡았다). 난수는 setup 의 bash 에서 만들어 `psql -v 이름=값` 으로 넘기고, 같은 setup 을 여러 번 돌려 기대값이 바뀌는지 본다.
+- Ubuntu 22.04 apt 의 python3-grpcio 1.30 은 이 클라우드 컨테이너에서 `grpc.server()` 가 CPU 를 쓰며 멈췄다. PyPI 1.68.1(해시 고정)은 0.1초. apt 의 python3-websockets 10.1 명령줄 클라이언트는 Python 3.10 에서 깨진다.
+- TimescaleDB 의 연속 집계·압축은 Timescale License 부분이라 PGDG 패키지(Apache 판)에는 없다. packagecloud 저장소는 서명된 CDN 주소로 넘어가 클라우드 프록시에서 막혀, 소스(태그+커밋 고정)에서 빌드한다. `round(locf(...))`·`to_char(time_bucket_gapfill(...))` 는 오류라 서브쿼리 바깥에서 바꾼다.
+- MongoDB 복제셋을 다시 띄울 때 정상 종료를 기다리면 primary 가 secondary 를 10초까지 기다려 20초가 걸린다. 데이터를 지울 것이라 바로 SIGKILL 하고, 선거 시간 제한을 2초로 두면 3노드가 약 3.4초에 뜬다.
+- h2load 는 서버의 SETTINGS_MAX_CONCURRENT_STREAMS 를 넘겨 스트림을 열고, 넘친 요청은 실패로 센다. 학습자가 `-m 1` 로 피하지 못하게 걸린 시간 상한을 함께 본다.
+

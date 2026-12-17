@@ -39,6 +39,13 @@
 - 로컬 DB 재구성(2026-11-23): 적용 기록 518개(저장소 590개)에 문제 id 도 운영과 9천여 건 어긋나 있어, 덤프를 스크래치에 백업한 뒤 새 설치 순서(00_schema → 02_content_snapshot → 04_users → migrate 0개)로 다시 만들었다. 학습 기록 등 로컬 테스트 데이터는 지워짐. 시드 점검 통과(로컬 = 스냅샷), 세트 1 채점 13/13. `검증됨`.
 - 운영 DB 와 `00_schema.sql` 차이: 운영에는 `quest_set.unit_id` 외래키가 없다(열 순서 외 유일한 차이). 기록만 함.
 
+## 서비스 간 통신·NoSQL·시계열 분야 (2026-12-17, 동료 "통신 방식을 더", "시계열 DB 와 실시간 처리", 사용자 "NoSQL도 필요하긴하지" → 안에 "진행")
+
+- 2026-12-03 의 "NoSQL 제외" 결정을 사용자가 바꿨다. 명세 `docs/specs/spec_comm_nosql_sandbox.md`.
+- 비공개 새 분야 2개: `서비스 간 통신`(단원 180~185, 세트 1650~1689, 샌드박스 linux-comm), `NoSQL·시계열`(단원 186~195, 세트 1690~1749, linux-nosql·등급 nosql 1GiB). 구조·이미지 master 0e92865, 시범 세트 1650(HTTP/1.1·HTTP/2)·1690(TimescaleDB 기초) 72485fb. 미배포.
+- 실습 서버는 setup 이 띄운다: `comm-lab-start [http grpc tls]`, `tsdb-lab-start`, `mongo-lab-start [--replset N]`. 세트 공통 도구 `new_sets/comm_lab.py`·`nosql_lab.py`.
+- 남은 것: 나머지 단원(181~185, 186~192, 194~195), 운영 ARM 에서 이미지 빌드 시간·메모리 측정(배포는 사용자 승인), 원본 Dockerfile 그대로의 빌드(클라우드는 프록시 변형으로만 빌드).
+
 ## SQL 튜닝 분야 (2026-12-17, 동료 "sqlp 급으로 DB 딥다이브 가능한가요" → 사용자 계획안에 "진행")
 
 - 명세 `docs/specs/spec_sql_tuning_category.md`. 비공개 새 분야 `SQL 튜닝`, 단원 170~178(9개), 세트 1600~1649, 샌드박스 linux-db(MariaDB 10.6.23) 그대로, 실습 50% 이상. 구조 마이그레이션 `2026-11-19_gap_set000_sql_tuning_units.sql`(master 66b73a8).
