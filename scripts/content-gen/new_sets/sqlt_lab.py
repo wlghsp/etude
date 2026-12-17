@@ -18,7 +18,7 @@ def sqlrun(sql, db=''):
 
 # 주문 50만 건 + 고객 5만 명. 값은 seq 로만 정해져 실행마다 같다.
 #  orders.cust_id: 0~49999 고르게(고객마다 10건), status: A(60%) B(25%) C(10%) D(4%) E(1%) — 한 고객의 주문 10건도 상태가 섞인다
-#  (seq % 100 만 쓰면 cust_id=(seq*7)%50000 과 맞물려 한 고객의 주문이 모두 같은 상태가 된다. FLOOR(seq/50000) 로 섞는다), amount: 0~9972, created_at: 2026-01-01 부터 1년 안
+#  (seq % 100 만 쓰면 cust_id=(seq*7)%50000 과 맞물려 한 고객의 주문이 모두 같은 상태가 된다. FLOOR(seq/50000) 로 섞는다), amount: 0~9972, created_at: 2026-01-01 ~ 2026-12-20 (12월 주문은 20일까지)
 #  customers.grade: G/S/B, region: r0~r16, phone: '010' + 8자리 문자열
 SHOP = ("DROP DATABASE IF EXISTS shop; CREATE DATABASE shop; USE shop; "
         "CREATE TABLE customers (id INT PRIMARY KEY, name VARCHAR(20) NOT NULL, grade CHAR(1) NOT NULL, region VARCHAR(10) NOT NULL, phone VARCHAR(20) NOT NULL) ENGINE=InnoDB STATS_SAMPLE_PAGES=200; "
