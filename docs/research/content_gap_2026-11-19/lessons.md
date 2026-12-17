@@ -396,6 +396,9 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - 학습자에게 보이는 문구에 다른 세트 번호("1608 에서 봤습니다")를 쓰지 않는다. 학습자는 번호를 모른다. 개념 이름으로 쓴다.
 - (1621) 통계 표(`mysql.innodb_index_stats`)에 값을 써서 낡은 통계를 만들 때는 `STATS_AUTO_RECALC=0` 을 CREATE INDEX·ANALYZE **앞에** 둔다. 뒤에 두면 백그라운드 재계산이 써 둔 값을 덮어, 빠르게 도는 verify 에서만 실패한다.
 - (1621) 10.6 기본 `use_stat_tables=PREFERABLY_FOR_QUERIES` 에서는 평범한 `ANALYZE TABLE` 이 열 통계(EITS)를 모으지 않는다. 인덱스 없는 열의 선택도는 `PERSISTENT FOR COLUMNS (...)` 로 모아야 계획에 반영된다(533667 → 3502 페이지).
+- (1627) 실습 setup·채점 셸에는 mysqld_safe 가 백그라운드로 떠 있다. 동시 실행을 만들 때 그냥 `wait` 를 쓰면 서버까지 기다려 멈춘다. `( ... ) & p1=$!` 로 PID 를 잡아 `wait $p1 $p2` 로 기다린다. `A && B & ` 는 && 목록 전체가 백그라운드로 가므로 `{ ...; }` 로 묶는다.
+- (1627) 10.6.23 의 LATEST DETECTED DEADLOCK 끝 줄 `WE ROLL BACK TRANSACTION (n)` 이 실제로 롤백된 쪽과 다르게 나온 적이 있다(실제 희생자는 ERROR 1213 을 받은 쪽·남은 데이터로 확인). 희생자 번호를 채점하지 않는다.
+- (1625) `python3 setNNNN.py`(preview)는 로컬 DB 에 세트를 바로 넣는다. 그 뒤 고친 세트를 처음 emit 하면 마이그레이션의 NOT EXISTS 가드에 걸려 DB 가 옛 내용으로 남으므로, preview 한 세트는 늘 `--rewrite` 로 다시 낸다.
 
 ## 새 실습 이미지와 시범 세트에서 배운 것 (2026-12-17, linux-comm·linux-nosql, 1650·1690)
 
