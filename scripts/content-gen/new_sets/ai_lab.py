@@ -35,7 +35,8 @@ def setup(llm_conf, body='', files=None, after=''):
     after: 서버가 뜬 뒤 도는 셸. 그 안에서 서버를 부르면 끝에 요청 기록을 비워 학습자 기록과 섞이지 않게 한다."""
     s = COMMON
     for p, t in (files or {}).items():
-        s += put(p, t) + '\n'
+        d = p.rsplit('/', 1)[0]
+        s += (f'mkdir -p {d} && ' if d != L else '') + put(p, t) + '\n'
     if llm_conf is not None:
         s += put(f'{L}/llm.json', json.dumps(llm_conf, ensure_ascii=False)) + '\n'
     s += body + '\nllm-lab-start >/dev/null\n'

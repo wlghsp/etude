@@ -157,6 +157,9 @@ class ChatTest(unittest.TestCase):
             self.assertEqual(json.loads(r['choices'][0]['message']['content']), {'ok': True})
             r = s2.chat(messages=[{'role': 'user', 'content': 'x'}])[2]
             self.assertEqual(r['choices'][0]['message']['content'], '그냥 글')
+            logs = s2.logs()
+            self.assertEqual(logs[-2].get('response_format'), 'json_object')  # 채점이 JSON 모드를 켰는지 본다
+            self.assertNotIn('response_format', logs[-1])
         finally:
             s2.close()
 

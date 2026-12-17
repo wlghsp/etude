@@ -422,6 +422,9 @@ class Handler(BaseHTTPRequestHandler):
                 if 'max_completion_tokens' in body:  # 새 이름도 같은 칸에 남긴다(서버는 둘을 같게 다룬다)
                     rec['max_tokens'] = body['max_completion_tokens']
                 rec['messages'] = body.get('messages')
+                rf = body.get('response_format')
+                if isinstance(rf, dict) and rf.get('type'):
+                    rec['response_format'] = rf['type']
                 if body.get('tools'):
                     rec['tools'] = [t.get('function', {}).get('name') for t in body['tools'] if isinstance(t, dict)]
             self.brain.check_rate(key)
