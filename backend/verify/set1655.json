@@ -1,0 +1,7 @@
+{
+  "setId": 1655,
+  "answers": {
+    "7": "for p in $(cat /srv/lab/ports.txt); do\n  if redis-cli -p $p ping 2>/dev/null | grep -q PONG; then k=redis\n  elif curl -sk -m 2 -o /dev/null https://localhost:$p/; then k=h2-tls\n  elif curl -s -m 2 -o /dev/null --http1.1 http://localhost:$p/; then k=http1\n  elif grpcurl -plaintext -max-time 2 localhost:$p list >/dev/null 2>&1; then k=grpc\n  else k=h2c; fi\n  echo \"$p $k\"\ndone | tee /srv/lab/answer.txt\n\n# 포트 번호만 보고 짐작하지 말고 말을 걸어 본다. TLS 는 ALPN(openssl s_client -alpn h2)으로 무엇을 하는지도 알 수 있다",
+    "8": "curl -sI \"$(cat /srv/lab/url.txt)\" | grep -i alt-svc\ncurl -sI \"$(cat /srv/lab/url.txt)\" | grep -i alt-svc | sed -E 's/.*h3=\":([0-9]+)\".*ma=([0-9]+).*/\\1 \\2/' > /srv/lab/h3.txt\ncat /srv/lab/h3.txt\n\n# 같은 호스트의 다른 포트로 HTTP/3 를 알릴 수 있다. 방화벽이 그 UDP 포트를 막으면 브라우저는 조용히 TCP 로 돌아가므로, HTTP/3 가 실제로 쓰이는지는 브라우저 개발자 도구의 Protocol(h3) 로 확인한다"
+  }
+}

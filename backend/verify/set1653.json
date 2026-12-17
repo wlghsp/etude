@@ -1,0 +1,9 @@
+{
+  "setId": 1653,
+  "answers": {
+    "5": "curl -si localhost:8080/flaky | head -5                  # 503 과 Retry-After: 1 확인 (이것도 한 번의 시도. 채점은 이 한 번의 바로 다음 간격은 보지 않는다)\ncurl -sf --retry 5 localhost:8080/flaky > /srv/lab/result.json\ncat /srv/lab/result.json\ngrep /flaky /var/log/commlab/http.log                      # 약 1초 간격\n\n# --retry 는 408·429·500·502·503·504 를 일시 오류로 보고 Retry-After(없으면 1초부터 두 배씩)만큼 기다린다.\n# -f 가 없으면 실패 응답 본문도 출력에 이어 붙는다",
+    "6": "KEY=$(cat /proc/sys/kernel/random/uuid)\nfor i in 1 2 3; do\n  code=$(curl -s -o /tmp/r.json -w \"%{http_code}\" -X POST -H \"Idempotency-Key: $KEY\" -H \"Content-Type: application/json\" -d @/srv/lab/order.json localhost:8080/orders)\n  echo \"try $i: $code\"; case $code in 200|201) break;; esac; sleep 1\ndone\njq -r .order_id /tmp/r.json > /srv/lab/order_id.txt\ncat /var/log/commlab/orders.log      # 한 줄\n\n# 키 없이 다시 보내면 504 뒤의 재시도가 주문을 하나 더 만든다. 같은 키면 서버가 처음 결과(200)를 돌려준다",
+    "7": "cat > /srv/lab/call.sh <<'EOF'\n#!/bin/sh\nfor i in 1 2 3; do\n  curl -sf -m 1 \"localhost:8080/slow?ms=$1\" && exit 0\ndone\nexit 1\nEOF\nsh /srv/lab/call.sh 150; echo \"rc=$?\"\ntime sh /srv/lab/call.sh 4321; echo \"rc=$?\"   # 약 3초, rc=1\n\n# 시간 제한이 없으면 느린 상대 하나 때문에 호출한 쪽의 연결·스레드가 모두 묶인다.\n# 시도마다 제한 × 횟수가 곧 이 호출의 전체 시간 예산이다(여기서는 약 3초)",
+    "8": "w=0.2\nwhile ! curl -sf localhost:8080/flaky > /srv/lab/result.json; do\n  sleep $w\n  w=$(awk \"BEGIN{print $w*2}\")\ndone\ncat /srv/lab/result.json\ngrep /flaky /var/log/commlab/http.log | awk 'NR>1{printf \"%.2f\\n\", $1-p} {p=$1}'   # 0.2 0.4 0.8 1.6 쯤\n\n# 장애가 길수록 덜 자주 두드려 회복할 틈을 준다. 실제로는 최대 간격·최대 횟수(또는 전체 시간)도 함께 정한다"
+  }
+}
