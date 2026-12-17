@@ -1,0 +1,8 @@
+{
+  "setId": 1697,
+  "answers": {
+    "6": "python3 - <<'PY'\nring = [l.split() for l in open('/srv/lab/ring.txt') if l.startswith('10.')]\nnodes = sorted((int(r[-1]), r[0]) for r in ring)\nout = []\nfor line in open('/srv/lab/keys.txt'):\n    k, t = line.split(); t = int(t)\n    i = next((n for n, (tk, _) in enumerate(nodes) if tk >= t), 0)\n    out.append(k + ' ' + ' '.join(nodes[(i + j) % len(nodes)][1] for j in range(3)))\nopen('/srv/lab/replicas.txt', 'w').write('\\n'.join(out) + '\\n')\nPY\ncat /srv/lab/replicas.txt\n\n# 실제 기본값은 노드마다 vnode 토큰 16개(num_tokens)라 범위가 잘게 섞이고, NetworkTopologyStrategy 는 랙·데이터센터가 겹치지 않게 고른다",
+    "7": "awk '$1 == \"DN\" {print $2}' /srv/lab/status.txt > /tmp/down\nwhile read -r id k cl; do\n  alive=0\n  for ip in $(grep \"^$k \" /srv/lab/endpoints.txt | cut -d' ' -f2-); do grep -qx \"$ip\" /tmp/down || alive=$((alive+1)); done\n  case $cl in ONE) need=1;; TWO|QUORUM) need=2;; ALL) need=3;; esac\n  [ $alive -ge $need ] && echo \"$id ok\" || echo \"$id fail\"\ndone < /srv/lab/requests.txt > /srv/lab/result.txt\ncat /srv/lab/result.txt\n\n# 같은 키라도 복제본이 어느 노드냐에 따라 결과가 갈린다. 실패한 쓰기도 일부 복제본에는 남을 수 있어(롤백 없음) 재시도는 멱등하게 짠다",
+    "8": "awk -F': ' '/^Keyspace/{ks=$2} /Table:/{t=ks\".\"$2}\n  /Compacted partition maximum bytes/{if ($2+0 > bm) {bm=$2+0; big=t}}\n  /Average tombstones per slice/{if ($2+0 > tm) {tm=$2+0; tomb=t}}\n  END{print \"big=\" big \" tomb=\" tomb}' /srv/lab/tablestats.txt > /srv/lab/check.txt\ncat /srv/lab/check.txt\n\n# 파티션이 수백 MB 면 파티션 키에 시간 버킷을 넣어 쪼갠다. tombstone 이 많으면 지우는 패턴(큐처럼 쓰기)을 TTL·시간 단위 테이블로 바꾼다"
+  }
+}

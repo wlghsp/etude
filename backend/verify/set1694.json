@@ -1,0 +1,9 @@
+{
+  "setId": 1694,
+  "answers": {
+    "5": "mongosh --quiet --port 27017 --eval 'rs.status().members.forEach(m => print(m.name, m.stateStr))'\nmongosh --quiet --port 27017 --eval 'db.hello().primary' | cut -d: -f2 > /srv/lab/primary.txt\ncat /srv/lab/primary.txt\n\n# 드라이버는 복제셋 URI 로 붙으면 이렇게 primary 를 찾아 쓰기를 보낸다. 노드 하나의 주소만 박아 두면 장애 조치 뒤에 쓰기가 실패한다",
+    "6": "P=$(mongosh --quiet --port 27017 --eval 'db.hello().primary' | cut -d: -f2); echo \"old primary $P\"\nkill -9 $(cat /run/mongolab/$((P - 27017)).pid)\nfor q in 27017 27018 27019; do [ $q = $P ] || OTHER=$q; done\nuntil N=$(mongosh --quiet --port $OTHER --eval 'db.hello().primary' 2>/dev/null) && echo \"$N\" | grep -q '^localhost:' && [ \"$N\" != localhost:$P ]; do sleep 0.5; done   # 옛 primary 가 사라질 때까지\nmongosh --quiet --port $OTHER --eval 'db.hello().primary' | cut -d: -f2 | tee /srv/lab/new_primary.txt\nmongosh --quiet \"mongodb://127.0.0.1:27017,127.0.0.1:27018,127.0.0.1:27019/lab?replicaSet=rs0\" --eval \"db.items.insertOne({_id: 'after-failover'})\"\n\n# 과반(3개 중 2개)이 남아 있으므로 새 primary 를 뽑는다. 장애 조치 동안(약 2초) 쓰기는 실패하므로 앱은 재시도 가능한 쓰기(retryWrites, 기본 켬)로 넘긴다",
+    "7": "B=$(cat /srv/lab/backup_node.txt)\nmongosh --quiet --port 27017 --eval \"const c = rs.conf(); c.members.find(m => m.host.endsWith(':$B')).priority = 0; rs.reconfig(c)\"\nmongosh --quiet --port 27017 --eval 'rs.conf().members.forEach(m => print(m.host, m.priority, m.votes))'\n\n# priority 0 은 복제·투표는 하고 primary 후보에서만 빠진다. hidden 을 함께 켜면 앱의 읽기 대상에서도 빠지고, 지연 복제(secondaryDelaySecs)용 노드도 이렇게 만든다",
+    "8": "sed -i \"s/{w: 3}/{w: 'majority', wtimeout: 3000}/\" /srv/lab/app.sh\ngrep writeConcern /srv/lab/app.sh\nsh /srv/lab/app.sh\n\n# w: 1 로 낮추면 멈추지는 않지만 장애 조치 때 롤백될 수 있다. 과반이 살아 있는 한 'majority' 는 바로 끝나고, wtimeout 은 과반마저 늦을 때의 안전장치다"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "setId": 1695,
+  "answers": {
+    "5": "set -- $(cat /srv/lab/tags.txt)\nfor id in $(redis-cli SINTER tag:$1 tag:$2); do redis-cli --raw HMGET product:$id name price | paste -sd\" \"; done | sort -k2,2n -k1,1 > /srv/lab/hit.txt\ncat /srv/lab/hit.txt\n\n# 정렬까지 Redis 에서 하려면 가격 정렬 집합 idx:price 를 두고 ZINTERSTORE 로 교집합과 점수를 함께 얻는다",
+    "6": "eval $(tr \" \" \"\\n\" < /srv/lab/task.txt | sed \"s/^/T_/\")    # T_keep, T_from, T_to\nredis-cli ZREMRANGEBYRANK feed:u7 0 $(( -T_keep - 1 ))\nredis-cli ZCARD feed:u7\nredis-cli --raw ZRANGEBYSCORE feed:u7 $T_from $T_to > /srv/lab/range.txt\ncat /srv/lab/range.txt\n\n# ZREMRANGEBYRANK key 0 -(N+1) 은 최근 N 개만 남긴다. 실제로는 ZADD 와 함께 MULTI 로 묶어 넣을 때마다 자른다",
+    "7": "for i in $(seq 1 40); do\n  j=$(redis-cli --raw GET user:$i)\n  printf \"MULTI\\nDEL user:%s\\nHSET user:%s name %s city %s points %s\\nEXEC\\n\" $i $i \"$(echo \"$j\" | jq -r .name)\" \"$(echo \"$j\" | jq -r .city)\" \"$(echo \"$j\" | jq -r .points)\" | redis-cli >/dev/null\ndone\nU=$(sed -E \"s/.*user=([0-9]+).*/\\1/\" /srv/lab/task.txt); A=$(sed -E \"s/.*add=([0-9]+).*/\\1/\" /srv/lab/task.txt)\nredis-cli HINCRBY user:$U points $A\nredis-cli HGETALL user:$U\n\n# 이제 포인트 하나를 바꿀 때 문서 전체를 읽고 쓸 필요가 없고, 동시에 올려도 값이 사라지지 않는다",
+    "8": "M=$(cat /srv/lab/me.txt)\necho \"mutual $(redis-cli SINTER following:$M followers:$M | sort -n | paste -sd\" \")\" > /srv/lab/rel.txt\nredis-cli SUNIONSTORE tmp:fof $(redis-cli SMEMBERS following:$M | sed \"s/^/following:/\") >/dev/null\nredis-cli SADD tmp:me $M >/dev/null\necho \"rec $(redis-cli SDIFF tmp:fof following:$M tmp:me | sort -n | paste -sd\" \")\" >> /srv/lab/rel.txt\nredis-cli DEL tmp:fof tmp:me >/dev/null\ncat /srv/lab/rel.txt\n\n# 관계를 양쪽 방향 집합으로 함께 저장해 두면(쓰기 두 번) 어느 쪽 질문이든 집합 연산 한 번으로 답한다"
+  }
+}
