@@ -129,7 +129,7 @@ b.nt('지금 리더 Pod 를 찾아 지우기',
 b.choice('replicas 1 만으로는 부족한 까닭',
          '정기 작업 스케줄러를 `replicas: 1` 인 Deployment 로 띄웠습니다. 그래도 **잠깐 둘이 동시에 돌 수 있는** 때로 알맞은 것은?',
          '1번에서 바꾸기 전 전략을 떠올려 보세요.',
-         ['롤링 업데이트 중 새 Pod 가 뜬 뒤 옛 Pod 가 내려가기 전', 'kubectl get pods 로 목록을 볼 때', 'Pod 의 readinessProbe 가 실패할 때', 'Service 가 없을 때'], 0,
+         ["롤링 업데이트 중 새 Pod 가 뜬 뒤 옛 Pod 가 내려가기 전", "kubectl get pods 로 목록을 조회해 Pod 정보를 다시 읽어 올 때", "Pod 의 readinessProbe 가 실패해 Service 에서 잠시 빠졌을 때", "Service 가 없어 스케줄러 Pod 를 가리키는 주소가 정해지지 않았을 때"], 0,
          '롤링 업데이트(maxSurge 1)는 새 Pod 를 먼저 띄우고 옛 Pod 를 내리므로 잠깐 둘이 돕니다. Recreate 로 막을 수 있지만, 노드와 연락이 끊겨 옛 Pod 가 살아 있는 채로 새 Pod 가 뜨는 경우까지 막으려면 앱이 Lease 같은 잠금을 함께 씁니다. 나머지 보기는 Pod 수와 상관이 없습니다.')
 
 b.fill('리더 이름이 적힌 필드', 'Lease 에서 **지금 잠금을 쥔 후보의 이름**을 읽는 jsonpath 입니다. 빈칸을 채우세요.', '3번에서 읽은 필드입니다.',

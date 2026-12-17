@@ -11,7 +11,7 @@ b = SetBuilder(509, 'SQL 중급 (1) 함수: 문자열·숫자·날짜·NULL, CAS
                [{"title": "MariaDB 함수", "url": "https://mariadb.com/kb/en/built-in-functions/"}, {"title": "MariaDB NULL 값", "url": "https://mariadb.com/kb/en/null-values/"}], 2)
 
 b.choice('NULL 은 값이 아니다', '`members` 의 `nick`(별명) 칸은 비어 있는 사람이 있습니다. 비어 있는 칸은 **NULL**(값이 없음) 입니다. `SELECT NULL = NULL;` 의 결과는 무엇일까요?', 'NULL 은 "모른다"에 가깝습니다. 모르는 것 둘이 같은지는 알 수 없습니다.',
-         ['NULL (참도 거짓도 아님)', '1 (참)', '0 (거짓)', '오류가 난다'], 0,
+         ["NULL (참도 거짓도 아님)", "1 (참, 둘 다 값이 없으므로 같음)", "0 (거짓, NULL 끼리는 항상 다름)", "오류 (NULL 은 = 로 비교할 수 없음)"], 0,
          'NULL 이 끼어든 비교는 참(1)도 거짓(0)도 아닌 NULL 이 됩니다. 그래서 NULL 인 행을 찾을 때는 `= NULL` 이 아니라 `IS NULL` 을 씁니다. 그리고 NULL 이 섞인 계산이나 결과를 보기 좋게 바꿔 주는 함수가 다음 문제부터 나옵니다.')
 b.nt('IFNULL: 비어 있으면 다른 값으로', '`club` 데이터베이스의 `members` 테이블에서 `nick` 이 비어(NULL) 있는 사람은 **`none`** 으로 보이게 하려 합니다. `name` 과, 별명(비어 있으면 `none`)을 조회해 **`/tmp/q2.txt`** 에 저장하세요. 열 이름 없이 값만 저장하려면 `mariadb -N` 을 쓰세요.\n\n`IFNULL(값, 대체값)` 은 값이 NULL 이면 대체값을, 아니면 값을 그대로 돌려줍니다.',
      '`mariadb -N club -e "SELECT name, IFNULL(nick, ...) FROM members" > 파일` 형태입니다. 대체값 `none` 은 문자열이라 따옴표로 감쌉니다. 바깥 따옴표와 겹치지 않게 안쪽은 작은따옴표를 쓰세요.',

@@ -21,7 +21,7 @@ b.nt('모든 조합 만들기 (CROSS JOIN)', '쇼핑몰에서 **크기(`sizes`: 
      "mariadb -N hr -e 'SELECT s.label, c.name FROM sizes s CROSS JOIN colors c' > /tmp/combo.txt\ncat /tmp/combo.txt\n\n# 행 수는 3 x 2 = 6. 조건 없는 JOIN 은 곱한 만큼 행이 나온다. 의도한 경우(조합 만들기)에만 쓴다",
      HR, [chk('줄 수가 맞다', '[ "$(grep -c . /tmp/combo.txt)" = 6 ]'), chk('L 과 blue 조합이 있다', 'grep -q "^L.blue$" /tmp/combo.txt')])
 b.choice('CROSS JOIN 의 행 수', '크기 테이블이 4행, 색상 테이블이 5행입니다. `SELECT * FROM sizes CROSS JOIN colors` 는 몇 행을 돌려줄까요?', '짝짓는 방법은 "모든 행 × 모든 행" 입니다.',
-         ['20행', '9행', '5행', '4행'], 0,
+         ["20행 (4 × 5)", "9행 (4 + 5)", "5행 (큰 쪽 기준)", "4행 (왼쪽 테이블 기준)"], 0,
          'CROSS JOIN 은 한쪽의 모든 행을 다른 쪽의 모든 행과 짝지어 4 × 5 = 20 행이 나옵니다. 행이 많은 두 테이블에 실수로 `ON` 을 빠뜨리면 결과가 폭발적으로 커집니다.')
 b.nt('직원과 상사 이름 함께 보기 (SELF JOIN)', '`emp` 테이블의 `manager_id` 는 **같은 테이블의 다른 직원 `id`** 를 가리킵니다(상사). 같은 테이블을 두 번 쓰려면 **서로 다른 별칭**이 필요합니다. `emp e` (직원)와 `emp m` (상사)를 `e.manager_id = m.id` 로 `JOIN` 해서 **직원 이름과 상사 이름**을 `/tmp/boss.txt` 에 저장하세요. (제목 줄 없이)',
      '`FROM emp e JOIN emp m ON e.manager_id = m.id` 입니다. 같은 테이블이어도 `e`, `m` 으로 나누면 서로 다른 테이블처럼 쓸 수 있습니다. `SELECT e.name, m.name` 으로 뽑으세요.',
@@ -46,7 +46,7 @@ b.fill('중복을 남기는 합치기', '두 `SELECT` 결과를 **중복을 지�
        'SELECT email FROM list_a UNION {0} SELECT email FROM list_b;', ['ALL', 'FULL', 'EACH', 'KEEP'], [0],
        '`UNION ALL` 은 중복을 제거하지 않고 모든 행을 그대로 이어 붙입니다. 그냥 `UNION` 은 중복을 제거합니다. 나머지는 UNION 뒤에 올 수 있는 키워드가 아닙니다.')
 b.choice('FULL OUTER JOIN 이 필요할 때', '양쪽 테이블의 짝 없는 행까지 **모두** 남기고 싶습니다(FULL OUTER JOIN). MariaDB 에는 `FULL JOIN` 문법이 없습니다. 어떻게 같은 결과를 만들까요?', '앞에서 배운 LEFT JOIN, RIGHT JOIN, UNION 을 조합해 보세요.',
-         ['`LEFT JOIN` 결과와 `RIGHT JOIN` 결과를 `UNION` 으로 합친다', '`CROSS JOIN` 을 쓴다', '`INNER JOIN` 에 `WHERE` 를 더한다', '`UNION ALL` 만 쓰면 된다'], 0,
-         '`LEFT JOIN` 은 왼쪽을, `RIGHT JOIN` 은 오른쪽을 모두 남깁니다. 둘을 `UNION` 으로 합치면 양쪽이 모두 남고, 짝이 있는 행의 중복은 `UNION` 이 제거합니다. `UNION ALL` 이면 짝이 있는 행이 두 번 나옵니다.')
+         ["`LEFT JOIN` 결과와 `RIGHT JOIN` 결과를 `UNION` 으로 합친다", "`CROSS JOIN` 으로 모든 짝을 만든 뒤 `DISTINCT` 로 중복을 없앤다", "`INNER JOIN` 에 `WHERE ... IS NULL` 을 더해 짝 없는 행을 남긴다", "`LEFT JOIN` 과 `RIGHT JOIN` 결과를 조건 없이 `UNION ALL` 로 이어 붙인다"], 0,
+         "`LEFT JOIN` 은 왼쪽을, `RIGHT JOIN` 은 오른쪽을 모두 남깁니다. 둘을 `UNION` 으로 합치면 양쪽이 모두 남고, 짝이 있는 행의 중복은 `UNION` 이 제거합니다. 조건 없이 `UNION ALL` 로 이으면 짝이 있는 행이 두 번 나옵니다. `CROSS JOIN` 은 짝이 맞지 않는 조합까지 만들고, `INNER JOIN` 은 짝 없는 행을 처음부터 버리므로 `WHERE` 로 되살릴 수 없습니다.")
 
 if __name__ == '__main__': preview(b)

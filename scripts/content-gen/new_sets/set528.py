@@ -20,7 +20,7 @@ b = SetBuilder(528, '사설 레지스트리 쓰기: 이름 구조·tag·push·pu
 b.choice('이미지 이름 읽기',
          '이미지 이름 `registry.example.com:5000/team/web:2.1` 에서 **레지스트리 서버의 주소**에 해당하는 부분은 어디인가요?',
          '이름은 `/` 로 나뉩니다. 맨 앞 조각이 서버처럼 보이는지(도메인·포트) 살펴보세요.',
-         ['registry.example.com:5000', 'team/web', 'web:2.1', '2.1'], 0,
+         ["registry.example.com:5000", "team/web:2.1", "example.com:5000/team/web", "web:2.1"], 0,
          '이미지 이름은 `주소:포트/저장소:태그` 구조입니다. `registry.example.com:5000` 이 레지스트리 주소, `team/web` 이 저장소(이미지 이름), `2.1` 이 태그입니다. 주소를 생략하면 도커는 Docker Hub(`docker.io`)로 간주합니다.')
 
 # 2 ------------------------------------------------------------
@@ -83,14 +83,14 @@ b.nt('레지스트리에서 받아 다른 이름으로 쓰기',
 b.choice('주소를 생략하면',
          '레지스트리 주소 없이 `docker pull nginx` 만 실행하면 도커는 실제로 어디서 어떤 이름으로 받나요?',
          '주소·네임스페이스·태그를 모두 생략했을 때의 기본값을 떠올려 보세요.',
-         ['docker.io/library/nginx:latest (Docker Hub 의 공식 이미지, 태그 latest)', 'localhost:5000/nginx:latest (내 컴퓨터 레지스트리)', '가장 최근에 받은 레지스트리의 nginx', '현재 폴더의 nginx 파일'], 0,
+         ["docker.io/library/nginx:latest (Docker Hub 공식 이미지, 태그 latest)", "localhost:5000/nginx:latest (내 컴퓨터에서 도는 로컬 레지스트리, 태그 latest)", "docker.io/nginx/nginx:stable (Docker Hub 의 nginx 회사 계정 이미지, 태그 stable)", "마지막으로 로그인한 레지스트리의 nginx:latest (로그인 기록을 따라 주소를 고른다)"], 0,
          '주소를 생략하면 Docker Hub(`docker.io`), 공식 이미지는 `library/` 네임스페이스, 태그를 생략하면 `latest` 가 기본입니다. 그래서 `nginx` 는 `docker.io/library/nginx:latest` 와 같습니다.')
 
 # 10 -----------------------------------------------------------
 b.choice('push 가 거부될 때',
          '`docker tag alpine myapp:1.0` 만 한 뒤 `docker push myapp:1.0` 을 실행했더니 아래처럼 실패했습니다. 가장 알맞은 원인은?\n```\ndenied: requested access to the resource is denied\n```',
          '`myapp:1.0` 에는 레지스트리 주소가 있나요? 주소가 없을 때 도커가 어디로 올리려는지 생각해 보세요.',
-         ['이름에 레지스트리 주소가 없어 Docker Hub 로 올리려다 권한이 없어서 거부되었다 (localhost:5000/myapp:1.0 으로 tag 해야 한다)', '내 레지스트리 컨테이너가 꺼져 있다', '이미지 크기가 너무 크다', '태그가 숫자라서 올릴 수 없다'], 0,
+         ["이름에 레지스트리 주소가 없어 Docker Hub 로 올리려다 권한이 없어 거부됐다 (localhost:5000/myapp:1.0 으로 tag 해야 한다)", "localhost:5000 의 내 레지스트리 컨테이너가 꺼져 있어 push 를 받지 못했다 (docker start registry 로 다시 켜야 한다)", "alpine 이미지가 레지스트리 업로드 한도보다 커서 거부되었다 (docker image prune 으로 정리한 뒤 다시 push 해야 한다)", "숫자로 시작하는 태그는 올릴 수 없어 거부되었다 (myapp:v1.0 처럼 문자로 시작하게 tag 해야 한다)"], 0,
          '주소가 없는 이름은 Docker Hub 로 간주되므로, 로그인하지 않았거나 그 네임스페이스 권한이 없으면 거부됩니다. 내 레지스트리로 보내려면 먼저 `docker tag alpine localhost:5000/myapp:1.0` 처럼 주소를 붙인 뒤 push 합니다. 레지스트리가 꺼져 있으면 `connection refused` 류의 다른 메시지가 나옵니다.')
 
 # 11 -----------------------------------------------------------
@@ -106,7 +106,7 @@ b.nt('레지스트리 데이터를 볼륨에 보관하기',
 b.choice('docker login 이 하는 일',
          '비밀번호가 필요한 레지스트리에 `docker login registry.example.com` 으로 로그인했습니다. 이에 대한 설명으로 알맞은 것은?',
          '로그인은 한 번 하면 다음 push·pull 에서 다시 묻지 않습니다. 그 정보가 어딘가에 남아 있어야 합니다.',
-         ['인증 정보가 사용자 홈의 ~/.docker/config.json 에 레지스트리 주소별로 저장되고, docker logout 으로 지운다', '로그인하면 그 서버의 모든 이미지가 내 컴퓨터로 자동으로 내려받아진다', '로그인 정보는 컨테이너 안에만 저장되어 컨테이너를 지우면 로그아웃된다', '로그인은 push 에만 필요하고 비공개 이미지를 pull 할 때는 필요 없다'], 0,
+         ["인증 정보가 ~/.docker/config.json 에 레지스트리 주소별로 저장되고, docker logout 으로 지운다", "로그인하면 그 서버에 있는 모든 이미지와 태그가 ~/.docker 아래로 자동으로 내려받아져 다음 pull 이 빨라진다", "인증 정보는 도커 데몬 메모리에만 저장되어, 데몬이나 컴퓨터를 다시 켜면 자동으로 로그아웃된다", "로그인은 push 에만 필요하고, 비공개 이미지라도 pull 할 때는 인증 없이 받을 수 있다"], 0,
          '`docker login` 은 서버 주소별로 인증 정보를 `~/.docker/config.json` 에 저장하며(자격 증명 도우미를 설정하지 않으면 base64 로 인코딩된 형태라 암호화는 아니므로 파일 권한에 주의), `docker logout 주소` 로 지웁니다. 비공개 이미지는 pull 할 때도 로그인이 필요합니다. 이 실습 레지스트리(`localhost:5000`)는 인증이 없어 로그인이 필요 없습니다.')
 
 # 13 -----------------------------------------------------------

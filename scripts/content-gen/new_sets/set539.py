@@ -98,7 +98,7 @@ b.nt('패키지 완전 삭제: remove 와 purge',
 b.choice('Could not get lock 은 왜 나올까',
          '다음 두 터미널에서 같은 시각에 패키지 도구를 돌렸습니다.\n\n```\n터미널 A: apt-get install -y some-package      (진행 중)\n터미널 B: apt-get install -y other-package\nE: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 1234 (apt-get)\n```\n\n이 오류가 가리키는 사실로 알맞은 것은 무엇일까요?',
          '오류 메시지에 "held by process" 와 프로세스 번호가 있습니다. 패키지 DB 를 동시에 고치면 어떻게 될지 생각해 보세요.',
-         ['패키지 DB 가 깨지지 않도록 한 번에 하나만 쓰게 하는 잠금이 걸려 있고, 지금은 다른 프로세스가 쥐고 있다', '저장소 서버가 응답하지 않는다', '현재 사용자에게 패키지를 설치할 권한이 없다', '디스크가 가득 차서 쓸 수 없다'], 0,
+         ["패키지 DB 가 깨지지 않도록 한 번에 하나만 쓰게 하는 잠금이 걸려 있고, 지금은 다른 프로세스가 쥐고 있다", "저장소 서버가 응답하지 않아, 패키지 목록을 받는 동안 걸어 둔 다운로드 잠금이 풀리지 않고 그대로 남아 있다", "현재 사용자에게 패키지 DB 를 고칠 권한이 없어서, 잠금 파일을 만들거나 열지 못하고 설치가 거부됐다", "디스크가 가득 차서 잠금 파일을 새로 쓸 수 없어, 다른 프로세스가 만든 잠금이 그대로 남아 있다"], 0,
          'apt/dpkg 는 설치 DB 를 동시에 고치지 않도록 `/var/lib/dpkg/lock*` 잠금 파일을 씁니다. 메시지의 번호(PID)가 지금 잠금을 쥔 프로세스이고, 보통은 끝날 때까지 기다리는 것이 맞습니다(`ps` 로 확인). 권한 부족은 `Permission denied`, 디스크 부족은 `No space left on device`, 저장소 문제는 `Failed to fetch` 계열로 나타납니다. 잠금 파일을 함부로 지우지 않습니다.')
 
 # 11 rpm -qf
@@ -112,7 +112,7 @@ b.choice('Rocky 에서 파일 주인 패키지 찾기',
 b.choice('apt·dpkg 와 dnf·rpm 대응 중 틀린 것',
          'Ubuntu(apt·dpkg)와 Rocky(dnf·rpm)의 명령을 짝지어 놓았습니다. **잘못 짝지은 것**은 무엇일까요?',
          '"목록만 새로 받는" 동작과 "실제로 새 버전으로 바꾸는" 동작을 구분해 보세요.',
-         ['`apt-get update`(저장소 목록만 갱신) = `dnf update`(패키지를 새 버전으로 업그레이드)', '`apt-get install 이름` = `dnf install 이름`', '`dpkg -i 파일.deb` = `rpm -ivh 파일.rpm`', '`dpkg -l` = `rpm -qa`'], 0,
+         ["`apt-get update`(저장소 목록만 갱신) = `dnf update`(패키지를 새 버전으로 업그레이드)", "`apt-get install 이름`(저장소에서 받아 의존성까지 설치) = `dnf install 이름`(의존성을 풀어 저장소에서 설치)", "`dpkg -i 파일.deb`(패키지 파일 하나를 직접 설치) = `rpm -ivh 파일.rpm`(받아 둔 rpm 파일로 설치)", "`dpkg -l`(설치된 패키지 목록 보기) = `rpm -qa`(설치된 패키지 전체 조회)"], 0,
          '`apt-get update` 는 설치 가능한 패키지 **목록만** 새로 받고, 패키지를 바꾸지 않습니다. `dnf update` 는 목록 확인과 함께 **업그레이드까지** 하므로 `apt-get update && apt-get upgrade` 쪽에 가깝고, 목록만 갱신하는 쪽은 `dnf makecache` 입니다. 나머지 셋은 알맞은 짝입니다. 저장소 설정 파일도 apt 는 `/etc/apt/sources.list`, dnf 는 `/etc/yum.repos.d/*.repo` 로 다릅니다.')
 
 if __name__ == '__main__':

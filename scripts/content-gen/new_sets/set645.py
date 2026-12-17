@@ -95,7 +95,7 @@ b.nt('ConfigMap 을 바꾸고 Pod 에 반영하기',
       chk('Pod 가 새 값을 쓴다', 'pods=$(' + K + ' get pods -l app=greeter --no-headers | grep -v Terminating | awk \'{print $1}\'); [ "$(echo $pods | wc -w)" -ge 2 ] || exit 1; bad=0; for p in $pods; do [ "$(' + K + ' logs $p 2>/dev/null)" = welcome ] || bad=1; done; [ $bad = 0 ]')])
 # 8
 b.choice('재시도해도 소용없는 실패', 'Job 의 컨테이너가 설정 파일이 잘못돼 종료 코드 42 로 끝납니다. 몇 번을 다시 해도 같은 결과입니다. 쓸데없는 재시도를 막고 Job 을 바로 실패로 끝내는 가장 알맞은 방법은?', '1번 실습에서 한 일입니다.',
-         ['podFailurePolicy 에 종료 코드 42 일 때 FailJob 규칙을 둔다', 'backoffLimit 을 더 크게 올린다', 'restartPolicy 를 Always 로 바꾼다', 'ttlSecondsAfterFinished 를 0 으로 둔다'], 0,
+         ["podFailurePolicy 에 종료 코드 42 일 때 FailJob 규칙을 둔다", "backoffLimit 을 더 크게 올려 재시도 사이 간격이 길어지게 한다", "restartPolicy 를 Always 로 바꿔 같은 Pod 안에서만 다시 시작하게 한다", "ttlSecondsAfterFinished 를 0 으로 두어 실패한 Pod 를 바로 끝낸다"], 0,
          '`podFailurePolicy` 는 실패한 Pod 의 종료 코드를 보고 Job 을 바로 실패시키거나(FailJob) 재시도 횟수에서 빼는 등의 규칙을 정합니다. backoffLimit 을 올리면 재시도만 늘고, Job 의 Pod 는 restartPolicy 가 Always 일 수 없으며, ttlSecondsAfterFinished 는 끝난 Job 을 치우는 시간일 뿐 실패 처리와 상관없습니다.')
 # 9
 b.fill('평문으로 쓰는 Secret 필드', 'Secret YAML 에서 값을 base64 로 바꾸지 않고 평문으로 적으려고 합니다. 빈칸에 들어갈 필드 이름은?', '3번 실습의 오류를 떠올려 보세요.',

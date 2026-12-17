@@ -135,13 +135,13 @@ b.nt('경보를 울려야 할 Deployment 만 가려내기',
 b.choice('어떤 신호부터 볼까',
          '결제 API 서버의 대시보드를 처음 만듭니다. 이 서비스가 사용자에게 제대로 일하고 있는지 보려면 먼저 어떤 세 숫자를 둘까요?',
          '1번에서 뽑은 세 숫자를 떠올려 보세요.',
-         ['초당 요청 수, 실패한(5xx) 요청 비율, 응답 시간(백분위)', 'CPU 사용률, 메모리 사용률, 디스크 사용률', 'Pod 수, 노드 수, 네임스페이스 수', '배포 횟수, 커밋 수, 이미지 크기'], 0,
+         ["초당 요청 수, 실패한(5xx) 요청 비율, 응답 시간(백분위)", "CPU 사용률, 메모리 사용률, 디스크 사용률(노드와 Pod 단위 평균)", "실행 중인 Pod 수, Ready 상태인 노드 수, 재시작한 컨테이너 수", "하루 배포 횟수, 머지된 커밋 수, 배포한 이미지 크기"], 0,
          '요청을 받는 서비스는 RED(Rate·Errors·Duration)로 사용자가 겪는 상태를 먼저 봅니다. CPU·메모리 같은 자원 숫자는 USE(Utilization·Saturation·Errors)로 원인을 좁힐 때 보는 쪽이에요. 자원이 한가해도 사용자는 오류를 겪을 수 있습니다.')
 
 b.choice('metrics-server 와 kube-state-metrics',
          '"Deployment 의 원하는 복제본 수와 가용 복제본 수" 를 지표로 모아 경보를 걸고 싶습니다. 어디서 오는 지표를 써야 할까요?',
          '하나는 Pod 가 지금 쓰는 CPU·메모리, 다른 하나는 API 오브젝트의 상태를 지표로 바꿉니다.',
-         ['kube-state-metrics: API 오브젝트의 spec·status 를 지표로 내보낸다', 'metrics-server: kubelet 에서 CPU·메모리 사용량을 모은다', 'kubectl top: 결과를 파일로 남겨 둔다', '컨테이너 로그: 복제본 수를 줄마다 찍는다'], 0,
+         ["kube-state-metrics: API 오브젝트의 spec·status 를 지표로 내보낸다", "metrics-server: kubelet 에서 CPU·메모리 사용량을 모아 HPA 와 kubectl top 에 준다", "kubectl top: 실행할 때마다 Pod 사용량을 보여 주고 결과를 파일로 남겨 둔다", "컨테이너 로그: 앱이 시작할 때 현재 복제본 수를 줄마다 찍어 남긴다"], 0,
          'metrics-server 는 지금 쓰는 CPU·메모리만 잠깐 들고 있어 `kubectl top` 과 HPA 가 씁니다(기록을 남기지 않아요). 복제본 수, 재시작 횟수, Job 성공 여부처럼 오브젝트의 상태는 kube-state-metrics 가 지표로 바꿔 Prometheus 같은 수집기가 모읍니다.')
 
 b.fill('지표 API 경로', 'Pod 의 CPU·메모리 사용량을 담은 지표 API 를 직접 부르는 명령입니다. 빈칸을 채우세요.', '`kubectl top` 이 내부에서 부르는 API 그룹이에요.',

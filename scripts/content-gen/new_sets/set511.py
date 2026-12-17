@@ -27,10 +27,10 @@ b.choice('API 그룹 때문에 안 되는 Role', 'Deployment 를 읽게 하려�
          ['Deployment 는 apps 그룹이라 apps 가 필요하다', 'verbs 에 delete 가 빠져서 읽기가 막혀 있다', 'Role 이 아니라 Pod 정의 안에 권한을 적어야 한다', 'resources 이름은 항상 대문자로 적어야 한다'], 0,
          '빈 문자열 그룹은 core 그룹(Pod·ConfigMap·Secret·Service 등)입니다. Deployment 는 `apps` 그룹이라 `apiGroups: ["apps"]` 로 적어야 하고, kubectl 에서는 `--resource=deployments.apps` 처럼 씁니다. 그룹이 다르면 같은 이름의 규칙이어도 적용되지 않습니다.')
 b.choice('ServiceAccount 를 연결할 때', 'Pod 안의 앱이 API 에 접근할 때 쓰는 계정은 사람이 아니라 ServiceAccount 입니다. 그 계정에 RoleBinding 으로 권한을 줄 때 주체(subject)를 가리키는 방법으로 알맞은 것은?', '이 계정은 네임스페이스에 속하므로 이름만으로는 부족할 수 있습니다.',
-         ['kind 는 ServiceAccount, 이름·네임스페이스를 적는다', 'kind 를 User 로 하고 이름만 적는다', 'Pod 의 이름을 적으면 그 Pod 에 적용된다', '노드의 이름을 적으면 그 노드의 Pod 에 적용된다'], 0,
+         ["kind 는 ServiceAccount, 이름·네임스페이스를 적는다", "kind 는 User 로 두고 ServiceAccount 의 이름만 적는다", "kind 는 Pod, 이름을 적으면 그 Pod 의 앱에 적용된다", "kind 는 Node, 노드 이름을 적으면 그 노드의 Pod 에 적용된다"], 0,
          'ServiceAccount 는 네임스페이스에 속한 계정이라 subject 에 kind: ServiceAccount, name, namespace 를 적습니다. 사용자(User)와는 다른 종류입니다. 시험할 때의 주체 이름은 `system:serviceaccount:네임스페이스:이름` 입니다.')
 b.choice('최소 권한 원칙', '앱 하나가 ConfigMap 을 읽기만 하면 되는데, 편하게 쓰려고 `resources: ["*"]`, `verbs: ["*"]` 로 Role 을 만들자는 의견이 나왔습니다. 가장 알맞은 판단은?', '필요한 것보다 큰 권한은 사고 때 피해 범위를 키웁니다.',
-         ['필요한 resource·verb 만 적은 Role 로 준다', '와일드카드로 한 번에 주는 것이 가장 안전하다', '권한은 많을수록 관리가 쉬워 좋다', '네임스페이스와 무관해 신경 쓸 필요가 없다'], 0,
+         ["필요한 resource·verb 만 적은 Role 로 준다", "와일드카드로 한 번에 주는 편이 빠뜨린 권한이 없어 가장 안전하다", "권한은 넉넉할수록 나중에 Role 을 고칠 일이 없어 관리가 쉽다", "Role 은 네임스페이스와 무관하게 적용되니 범위는 신경 쓸 필요가 없다"], 0,
          '최소 권한 원칙에 따라 필요한 리소스·동작만 주고 범위도 좁게(네임스페이스 Role) 둡니다. 와일드카드는 나중에 추가된 리소스까지 자동으로 포함해 앱이 탈취됐을 때 피해가 커집니다.')
 b.choice('권한 회수', '사용자 jane 에게 주었던 Pod 읽기 권한을 거두려 합니다. 그 Role 은 다른 사용자에게도 연결되어 있습니다. 가장 알맞은 방법은?', '목록은 그대로 두고 연결만 끊는 방법을 생각해 보세요.',
          ['jane 을 가리키는 RoleBinding 을 삭제한다', '그 Role 을 삭제해 모든 연결을 없앤다', '네임스페이스를 삭제해 모든 것을 정리한다', 'jane 의 Pod 를 모두 삭제해 권한을 없앤다'], 0,

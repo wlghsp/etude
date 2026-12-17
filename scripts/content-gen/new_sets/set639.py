@@ -92,7 +92,7 @@ b.nt('있으면 업그레이드, 없으면 설치',
              chk('있을 때는 업그레이드된다', H + ' uninstall shop >/dev/null 2>&1; bash /tmp/deploy.sh >/dev/null 2>&1 && bash /tmp/deploy.sh >/dev/null 2>&1 && [ "$(' + LAST('revision') + ')" = 2 ]')])
 # 9
 b.choice('이름이 이미 쓰이고 있다는 오류', '배포 중 `Error: INSTALLATION FAILED: cannot re-use a name that is still in use` 가 났습니다. 가장 알맞은 대응은?', 'install 과 upgrade 가 각각 어떤 상황에서 쓰는 명령인지 떠올려 보세요.',
-         ['이미 있는 릴리스이므로 helm upgrade(또는 upgrade --install)로 바꾼다', '네임스페이스를 지우고 다시 install 한다', '릴리스 이름 뒤에 날짜를 붙여 새로 install 한다', 'helm repo update 를 실행한 뒤 다시 install 한다'], 0,
+         ["이미 있는 릴리스이므로 helm upgrade(또는 upgrade --install)로 바꾼다", "네임스페이스를 지워 남은 리소스를 정리한 뒤 helm install 을 다시 실행한다", "릴리스 이름 뒤에 날짜를 붙여 겹치지 않는 이름으로 새로 install 한다", "helm repo update 로 차트 저장소를 갱신한 뒤 같은 이름으로 다시 install 한다"], 0,
          '`install` 은 새 릴리스만 만들 수 있습니다. 이미 있는 릴리스는 `upgrade` 로 바꾸고, 배포 스크립트에서는 있든 없든 되는 `upgrade --install` 을 씁니다. 네임스페이스를 지우면 다른 리소스까지 사라지고, 이름을 바꾸면 같은 앱이 두 벌 떠서 포트·리소스가 겹칩니다. 저장소 갱신은 이 오류와 상관없습니다.')
 # 10
 b.choice('get values 와 get values --all', '`helm get values shop` 과 `helm get values shop --all` 의 차이로 맞는 것은?', '3번 실습에서 파일에 무엇이 들어갔는지 떠올려 보세요.',

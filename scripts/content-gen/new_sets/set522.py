@@ -9,7 +9,7 @@ b = SetBuilder(522, 'SQL 중급 (3) 서브쿼리와 EXISTS: 스칼라·IN 서브
                [{"title": "MariaDB 서브쿼리", "url": "https://mariadb.com/kb/en/subqueries/"}, {"title": "MariaDB EXISTS", "url": "https://mariadb.com/kb/en/subqueries-and-exists/"}], 2)
 
 b.choice('서브쿼리는 어디에 쓸까', '`WHERE amount > (SELECT AVG(amount) FROM orders)` 처럼 **괄호 안에 또 다른 SELECT** 를 넣은 것을 서브쿼리라고 합니다. 이 문장에서 괄호 안 `SELECT` 는 무엇을 돌려줄까요?', '`AVG` 는 여러 행을 합쳐 하나의 값으로 만듭니다.',
-         ['값 하나(평균), 바깥 쿼리가 이 값과 비교한다', '주문 전체 행 목록', 'TRUE 또는 FALSE', '테이블 이름'], 0,
+         ["값 하나(평균), 바깥 쿼리가 이 값과 비교한다", "주문 전체 행 목록, 바깥 쿼리가 행마다 하나씩 대조한다", "TRUE 또는 FALSE, 바깥 쿼리가 그대로 조건으로 쓴다", "평균 열이 담긴 임시 테이블, 바깥 쿼리가 JOIN 한다"], 0,
          '`AVG` 는 값 하나를 돌려주므로 이 서브쿼리는 "값 하나"(스칼라 서브쿼리)입니다. 비교 연산자(`>`, `=`)에는 값 하나가 와야 합니다. 값이 여러 개 나오는 서브쿼리는 `IN` 과 함께 쓰고, 행이 있는지만 볼 때는 `EXISTS` 를 씁니다.')
 b.nt('평균보다 큰 주문 찾기 (스칼라 서브쿼리)', '`mall` 데이터베이스에는 `members`(회원), `orders`(주문: `member_id` 가 회원 번호, `amount` 가 금액), `coupon_used`(쿠폰을 쓴 회원 번호) 테이블이 있습니다. 평균 금액을 직접 적지 말고 **서브쿼리로 계산**해서, **금액이 전체 주문 평균보다 큰 주문의 `id`** 를 `/tmp/big.txt` 에 저장하세요. (제목 줄 없이 `id` 만)',
      '`WHERE amount > (SELECT AVG(amount) FROM orders)` 모양입니다. `mariadb -N mall -e "..."` 의 출력을 `>` 로 저장합니다.',
@@ -23,7 +23,7 @@ b.order('IN 서브쿼리 조립', '주문한 적 있는 회원의 이름을 **�
         ['WHERE id IN (', 'SELECT name', ')', 'FROM members', 'SELECT member_id FROM orders', 'ORDER BY name'], [1, 3, 0, 4, 2, 5],
         '바깥 쿼리 `SELECT name FROM members WHERE id IN (` 다음에 서브쿼리 `SELECT member_id FROM orders` 가 오고 `)` 로 닫습니다. `ORDER BY` 는 바깥 쿼리의 맨 끝입니다.')
 b.choice('EXISTS 는 무엇을 확인할까', '`EXISTS (SELECT 1 FROM orders o WHERE o.member_id = m.id)` 는 바깥 쿼리의 회원 한 명마다 안쪽 쿼리를 실행합니다. `EXISTS` 가 결과로 보는 것은 무엇일까요?', '`IN` 은 값 목록을 보지만 `EXISTS` 는 다른 것을 봅니다.',
-         ['안쪽 쿼리에 결과 행이 하나라도 있는가(참/거짓)', '안쪽 쿼리가 돌려준 값의 합계', '안쪽 쿼리가 돌려준 첫 번째 값', '안쪽 쿼리가 돌려준 행의 개수'], 0,
+         ["안쪽 쿼리에 결과 행이 하나라도 있는가(참/거짓)", "안쪽 쿼리가 돌려준 값의 합계가 0보다 큰가", "안쪽 쿼리가 돌려준 첫 번째 값이 NULL 이 아닌가", "안쪽 쿼리가 돌려준 행의 개수(회원별 주문 수)"], 0,
          '`EXISTS` 는 안쪽 쿼리에 행이 하나라도 있으면 참, 없으면 거짓입니다. 어떤 값을 고르는지는 상관없어서 관례로 `SELECT 1` 을 씁니다. 안쪽에서 바깥 테이블(`m.id`)을 참조하므로 회원마다 한 번씩 확인하는 셈입니다.')
 b.nt('큰 주문을 한 회원 (EXISTS)', '`mall` 데이터베이스(`mariadb -N mall -e \'쿼리\'`)를 씁니다. `members`(id, name), `orders`(id, member_id, amount), `coupon_used`(member_id). `EXISTS` 로 **80000 이상인 주문을 한 적 있는 회원**의 이름을 `/tmp/whale.txt` 에 저장하세요. 바깥은 `members m`, 안쪽은 `orders o` 로 두고 `o.member_id = m.id` 로 회원과 연결합니다. (제목 줄 없이)',
      '`WHERE EXISTS (SELECT 1 FROM orders o WHERE o.member_id = m.id AND ...)` 모양입니다. 금액 조건은 안쪽 `WHERE` 에 `AND` 로 더하세요.',

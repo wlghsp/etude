@@ -106,10 +106,7 @@ b.nt('unmet dependencies: 필요한 버전이 저장소에 없다',
 b.choice('NO_PUBKEY 오류의 원인과 올바른 조치',
          '외부 저장소를 추가한 뒤 `apt update` 를 하니 다음 출력이 나왔습니다. (주소와 키 값은 예시입니다.)\n\n```\nW: GPG error: https://repo.example.com/apt stable InRelease: The following signatures couldn\'t be verified because the public key is not available: NO_PUBKEY 4F2A9C1D7B3E5A60\nE: The repository \'https://repo.example.com/apt stable InRelease\' is not signed.\n```\n\n원인과 가장 알맞은 조치는 무엇일까요?',
          '`NO_PUBKEY` 는 서명을 확인할 공개키가 이 서버에 없다는 뜻입니다. 믿을 수 있는 출처가 어디인지 생각해 보세요.',
-         ['저장소가 서명한 공개키가 서버에 없다. 저장소 운영처가 공개한 키를 받아 키 파일로 두고 `signed-by` 로 지정한다',
-          '저장소 서버가 꺼져 있다. 잠시 뒤 `apt update` 를 다시 실행한다',
-          '디스크가 가득 찼다. `apt clean` 으로 공간을 확보한다',
-          '검증이 귀찮으니 모든 외부 저장소 줄에 `[trusted=yes]` 를 붙여 서명 검사를 끈다'], 0,
+         ["저장소가 서명한 공개키가 서버에 없다. 저장소 운영처가 공개한 키를 받아 키 파일로 두고 `signed-by` 로 지정한다", "저장소 서버가 잠시 꺼져 있어 서명 파일을 받지 못했다. 서버가 돌아올 때까지 기다렸다가 `apt update` 를 다시 실행한다", "디스크가 가득 차서 내려받은 서명 파일을 저장하지 못했다. `apt clean` 으로 캐시를 지워 공간을 확보한 뒤 다시 실행한다", "서명 검증만 실패했을 뿐이므로, 외부 저장소 줄에 `[trusted=yes]` 를 붙여 서명 검사를 끄고 다시 실행한다"], 0,
          '`NO_PUBKEY` 는 저장소 목록의 서명을 검증할 공개키가 없다는 뜻이라, 운영처가 공개한 키를 받아 키링에 두고 `signed-by` 로 지정하는 것이 정석입니다. 서버가 꺼졌다면 접속 오류가, 디스크가 가득 찼다면 공간 부족 오류가 나옵니다. `trusted=yes` 는 서명 검사를 통째로 끄는 것이라 변조된 패키지도 막지 못하므로, 직접 만든 로컬 연습 저장소가 아니면 쓰지 않습니다.')
 
 # 10 빈칸
@@ -126,10 +123,7 @@ b.order('패키지 설치 실패를 진단하는 순서', '`apt-get install` 이
 b.choice('Temporary failure resolving 의 원인',
          '`apt update` 가 다음과 같이 실패했습니다. (주소는 예시입니다.)\n\n```\nErr:1 https://repo.example.com/apt stable InRelease\n  Temporary failure resolving \'repo.example.com\'\nW: Failed to fetch https://repo.example.com/apt/dists/stable/InRelease  Temporary failure resolving \'repo.example.com\'\n```\n\n가장 먼저 의심할 것은 무엇일까요?',
          '`resolving` 은 이름을 주소로 바꾸는 단계를 뜻합니다. 서명이나 잠금과는 다른 단계에서 난 오류입니다.',
-         ['이름을 IP 주소로 바꾸지 못했다. DNS 설정(`/etc/resolv.conf`)과 서버의 네트워크 연결을 확인한다',
-          '저장소 서명용 공개키가 없다. 키를 등록한다',
-          '다른 프로세스가 dpkg 잠금을 쥐고 있다. 그 프로세스를 확인한다',
-          '패키지가 hold 되어 있다. `apt-mark unhold` 를 한다'], 0,
+         ["이름을 IP 주소로 바꾸지 못했다. DNS 설정(`/etc/resolv.conf`)과 서버의 네트워크 연결을 확인한다", "저장소 서명용 공개키가 서버에 없다. 운영처가 공개한 키를 받아 키 파일로 두고 `signed-by` 로 등록한다", "다른 프로세스가 dpkg 잠금을 쥐고 있다. `ps` 로 그 프로세스를 확인하고 끝날 때까지 기다린다", "저장소의 패키지가 hold 되어 있다. `apt-mark showhold` 로 확인하고 `apt-mark unhold` 로 푼다"], 0,
          '`Temporary failure resolving` 은 저장소 서버 이름을 IP 로 바꾸는 DNS 조회에 실패했다는 뜻이라, DNS 설정과 네트워크 연결부터 봅니다. 공개키 문제는 `NO_PUBKEY`·`is not signed` 로, 잠금은 `Could not get lock` 으로, hold 는 `kept back` 으로 나타납니다.')
 
 if __name__ == '__main__':

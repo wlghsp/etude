@@ -119,11 +119,8 @@ b.nt('총 시간 1위 쿼리 고치고, 통계를 비운 뒤 다시 재서 확�
 b.choice('다이제스트가 같은 쿼리',
          '쿼리 요약표는 "쿼리 모양" 마다 한 줄입니다. 아래 네 쿼리 중 **나머지 셋과 다른 줄**로 묶이는 것은?',
          '요약표를 만들 때 서버가 쿼리에서 무엇을 ? 로 바꾸는지, 무엇은 그대로 두는지 생각해 보세요.',
-         ["SELECT COUNT(*) FROM orders WHERE coupon = 'C100' AND amount > 0",
-          "SELECT COUNT(*) FROM orders WHERE coupon = 'C200'",
-          "SELECT COUNT(*) FROM orders WHERE coupon = 'C300'",
-          "select count(*) from orders where coupon = 'C999'"], 0,
-         '다이제스트는 숫자·문자열 같은 값을 `?` 로 바꾸고 공백·대소문자를 정리한 쿼리 모양의 해시입니다. 그래서 값만 다른 두 번째·세 번째와 소문자로 쓴 네 번째는 모두 `SELECT COUNT ( * ) FROM orders WHERE coupon = ?` 한 줄로 묶이고, 조건이 하나 더 붙은 첫 번째는 모양이 달라 다른 줄이 됩니다. 덕분에 값이 매번 바뀌는 앱 쿼리를 모양별로 모아 횟수와 시간을 합산할 수 있습니다. 반대로 같은 일을 하는 쿼리라도 조건 순서나 열 목록이 다르면 다른 줄로 나뉩니다.')
+         ["SELECT COUNT(*) FROM orders WHERE coupon = 'C100' AND amount > 0", "SELECT COUNT(*) FROM orders WHERE coupon = 'SPRING-SALE-2026-C200'", "SELECT COUNT(*) FROM orders WHERE coupon = 'WELCOME-C300'", "select count(*) from orders where coupon = 'VIP-ONLY-C999'"], 0,
+         "다이제스트는 숫자·문자열 같은 값을 `?` 로 바꾸고 공백·대소문자를 정리한 쿼리 모양의 해시입니다. 그래서 값만 다른 첫 번째·두 번째와 소문자로 쓴 네 번째는 값의 길이와 상관없이 모두 `SELECT COUNT ( * ) FROM orders WHERE coupon = ?` 한 줄로 묶이고, 조건이 하나 더 붙은 세 번째는 모양이 달라 다른 줄이 됩니다. 덕분에 값이 매번 바뀌는 앱 쿼리를 모양별로 모아 횟수와 시간을 합산할 수 있습니다. 반대로 같은 일을 하는 쿼리라도 조건 순서나 열 목록이 다르면 다른 줄로 나뉩니다.")
 b.choice('슬로우 로그 대신 요약표를 볼 때',
          '슬로우 로그(`long_query_time` 1초)와 performance_schema 쿼리 요약표가 모두 켜져 있습니다. 서버 CPU 가 높은 원인을 찾을 때 **요약표가 슬로우 로그보다 나은 점**으로 맞는 것은?',
          '2번 과제에서 총 시간 1위였던 쿼리가 슬로우 로그에 남았을지 생각해 보세요.',

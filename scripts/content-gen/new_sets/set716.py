@@ -129,7 +129,7 @@ printf 'end\n' > f.txt && git commit -qam 'feat: 마무리'
       chk('태그는 하나만 새로 생겼다', '[ "$(' + G + ' tag | tr "\\n" " ")" = "v0-start " ]')])
 # 9
 b.choice('커밋한 날짜까지 과거로', '4번 실습처럼 `--date` 로 작성 날짜(AuthorDate)를 과거로 정한 커밋을 만들었습니다. `git log --format=fuller` 로 보니 커밋한 날짜(CommitDate)는 여전히 지금입니다. 이 날짜까지 과거로 맞추려면 어떻게 할까요?', '`git log --format=fuller` 로 두 날짜를 나란히 열어 보세요.',
-         ['GIT_COMMITTER_DATE 환경 변수를 함께 준다', '`--date` 를 한 번 더 준다', '`--commit-date` 옵션을 더한다', 'core.commitDate 설정을 바꾼다'], 0,
+         ["`GIT_COMMITTER_DATE` 환경 변수를 함께 준다", "`--date` 를 한 번 더 주면 두 번째 값이 커밋한 날짜가 된다", "`--commit-date` 옵션을 더해 커밋한 날짜를 따로 지정한다", "`git config core.commitDate` 설정을 과거 날짜로 바꾼다"], 0,
          '`--date` 와 `GIT_AUTHOR_DATE` 는 작성 날짜만 정하고, 커밋한 날짜는 `GIT_COMMITTER_DATE` 환경 변수로 따로 정합니다. `--date` 를 여러 번 줘도 작성 날짜 하나만 바뀌고, `--commit-date` 옵션과 `core.commitDate` 설정은 Git 에 없습니다. 기본 `git log` 가 보여 주는 날짜는 작성 날짜입니다.')
 # 10
 b.fill('버전 순서로 정렬해 목록 보기', '`v1.9.0`, `v1.10.0` 같은 태그를 **버전 숫자로 비교해, 가장 높은 버전이 맨 위에 오도록** 나열하는 명령을 완성하세요.', '5번 실습에서 고른 정렬 기준입니다. 맨 앞 글자 하나가 순서의 방향을 정합니다.',

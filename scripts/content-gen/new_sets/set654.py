@@ -100,7 +100,7 @@ b.nt('Deployment 의 Available 조건 읽기',
       chk('Available 조건의 status 와 reason 이 한 줄로 맞다', 'v=$(' + K + " get deploy api -o jsonpath='{.status.conditions[?(@.type==\"Available\")].status} {.status.conditions[?(@.type==\"Available\")].reason}'); [ -n \"$v\" ] && [ \"$(tr -s '[:space:]' ' ' < /tmp/cond.txt | sed 's/ $//')\" = \"$v\" ] && [ \"$(grep -c . /tmp/cond.txt)\" = 1 ]")])
 # 8
 b.choice('컨테이너가 재시작되면 사라지는 것', 'Pod 안의 컨테이너 하나가 죽어서 **같은 Pod 안에서 재시작**됐습니다. 재시작 뒤에 **더는 남아 있지 않은 것**은?', '3·4번 실습에서 무엇이 그대로이고 무엇이 새로 시작했는지 떠올려 보세요.',
-         ['컨테이너 안에서 이미지 위에 직접 만들어 둔 파일', 'emptyDir 볼륨에 만들어 둔 파일', 'Pod 의 IP 주소와 Pod 고유 ID', 'Pod 상태에 기록된 재시작 횟수 값'], 0,
+         ["컨테이너 안에서 이미지 위에 직접 만들어 둔 파일", "같은 Pod 의 emptyDir 볼륨에 컨테이너가 써 둔 파일", "Pod 에 배정된 IP 주소와 Pod 고유 ID(UID)", "Pod 상태(status)에 기록된 이 컨테이너의 재시작 횟수(restartCount) 값"], 0,
          '컨테이너가 재시작되면 이미지에서 새로 시작하므로 컨테이너의 쓰기 가능한 층에 직접 쓴 파일은 사라집니다. Pod 는 그대로여서 IP·고유 ID·emptyDir 파일은 남고, 재시작 횟수는 오히려 늘어납니다. Pod 를 지우면 emptyDir 도 함께 사라집니다.')
 # 9
 b.fill('직전 종료 이유 한 칸 읽기', '컨테이너가 재시작되어 지금은 Running 인 Pod `web` 에서, **직전에 죽은 이유**(예: `OOMKilled`, `Error`)만 표로 보려고 합니다. 빈칸에 알맞은 경로를 고르세요.', '지금 상태(state)는 Running 이라 종료 정보가 없습니다. 지난 상태를 담는 필드를 떠올려 보세요.',

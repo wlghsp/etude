@@ -55,8 +55,8 @@ b.nt('원격 접속 호스트 제한하기', '백업 계정 **`backup`@`%`** 는
      mk("CREATE USER \"backup\"@\"%\" IDENTIFIED BY \"BackPass1\"; GRANT SELECT, LOCK TABLES ON shop.* TO \"backup\"@\"%\";"),
      [chk('backup 계정은 localhost 하나뿐이다', one('SELECT GROUP_CONCAT(host) FROM mysql.user WHERE user="backup"') + ' | grep -qx localhost'), chk('권한이 유지됐다', one('SELECT GROUP_CONCAT(privilege_type ORDER BY privilege_type) FROM information_schema.schema_privileges WHERE grantee LIKE "%backup%" AND table_schema="shop"') + ' | grep -qx "LOCK TABLES,SELECT"'), chk('비밀번호가 유지됐다', 'mariadb -ubackup -pBackPass1 -N -e "SELECT 1" | grep -qx 1')])
 b.choice('가장 안전한 앱 계정 설계', '앱 서버(`192.0.2.10`) 한 곳에서만 `shop` 데이터베이스의 데이터를 조회·추가·수정·삭제하는 앱 계정을 만듭니다. 가장 안전한 정의는 무엇인가요?', '두 가지를 모두 좁혀 보세요. 접속할 수 있는 위치(계정의 호스트 부분)와 줄 권한의 범위입니다.',
-         ["`'app'@'192.0.2.10'` 에 `shop.*` 의 `SELECT, INSERT, UPDATE, DELETE` 만 준다", "`'app'@'%'` 에 `*.*` 의 `ALL PRIVILEGES` 를 준다", "`'app'@'localhost'` 에 `*.*` 의 `ALL PRIVILEGES` 를 준다", "`'root'@'%'` 를 앱과 같이 쓴다"], 0,
-         '접속 위치를 앱 서버 한 곳으로 좁히고, 권한도 필요한 DB 와 필요한 동작으로만 제한한 것이 최소 권한입니다. `%` 는 어디서든 접속을 허용하고, `*.* ALL PRIVILEGES` 는 서버 전체 관리자 권한이며, root 를 공유하면 앱이 침해될 때 서버 전체가 넘어갑니다. (localhost 로만 적으면 다른 서버의 앱은 접속하지 못합니다.)')
+         ["`'app'@'192.0.2.10'` 에 `shop.*` 의 `SELECT, INSERT, UPDATE, DELETE` 만 준다", "`'app'@'%'` 에 `shop.*` 의 `ALL PRIVILEGES` 를 주고 비밀번호를 길게 정한다", "`'app'@'localhost'` 에 `shop.*` 의 `SELECT, INSERT, UPDATE, DELETE` 만 준다", "`'root'@'192.0.2.10'` 를 만들어 앱 서버에서만 root 로 접속하게 한다"], 0,
+         "접속 위치를 앱 서버 한 곳으로 좁히고, 권한도 필요한 DB 와 필요한 동작으로만 제한한 것이 최소 권한입니다. `%` 는 어디서든 접속을 허용하고, `ALL PRIVILEGES` 는 테이블 삭제·권한 부여까지 포함하므로 비밀번호를 길게 해도 최소 권한이 아닙니다. root 는 앱 서버에서만 접속하게 해도 앱이 침해되면 서버 전체가 넘어갑니다. localhost 로만 적으면 다른 서버(192.0.2.10)의 앱은 접속하지 못합니다.")
 b.fill('접속 직후 켜질 기본 역할 지정', '`alice` 에게 역할을 줬는데 접속하면 권한이 없다고 나옵니다. 접속하자마자 `reader_role` 이 **자동으로 켜지게** 하는 구문의 빈칸을 채우세요.', '역할은 부여만 해서는 켜지지 않습니다. "기본으로 켤 역할"을 계정에 대해 지정합니다.',
        "SET DEFAULT ROLE reader_role {0} 'alice'@'localhost';", ['FOR', 'TO', 'ON', 'FROM'], [0],
        '`SET DEFAULT ROLE 역할 FOR 계정` 이 접속 때 자동으로 켤 역할을 정합니다. TO, ON, FROM 은 이 구문에 쓰이지 않습니다. 부여(`GRANT 역할 TO 계정`)와 활성화는 별개입니다.')

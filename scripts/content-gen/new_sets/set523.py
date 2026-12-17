@@ -12,8 +12,8 @@ b = SetBuilder(523, 'SQL 윈도 함수·WITH 입문: WITH(CTE), ROW_NUMBER, RANK
                [{"title": "MariaDB 윈도 함수", "url": "https://mariadb.com/kb/en/window-functions/"}, {"title": "MariaDB WITH(CTE)", "url": "https://mariadb.com/kb/en/with/"}], 3)
 
 b.choice('WITH 는 무엇을 하나', '긴 쿼리의 중간 결과에 **이름을 붙여** 두고, 아래 `SELECT` 에서 그 이름을 테이블처럼 쓰는 문법이 있습니다. `WITH passed AS (SELECT * FROM scores WHERE score >= 85) SELECT * FROM passed;` 에서 `passed` 는 무엇일까요?', '`AS (...)` 안의 쿼리에 붙인 이름입니다. 진짜 테이블을 만드는 문장은 `CREATE TABLE` 입니다.',
-         ['괄호 안 쿼리 결과에 붙인 임시 이름 (이 쿼리가 끝나면 사라짐)', '디스크에 저장되는 새 테이블', '`scores` 테이블의 새 이름', '인덱스의 이름'], 0,
-         '`WITH 이름 AS (쿼리)` 로 만든 것을 CTE(공통 테이블 식)라 부릅니다. 이 문장 하나가 실행되는 동안만 존재하는 임시 이름이라 테이블이 새로 생기지 않고, 복잡한 쿼리를 단계로 나눠 읽기 쉽게 만들 때 씁니다.')
+         ["괄호 안 쿼리 결과에 붙인 임시 이름 (이 쿼리가 끝나면 사라짐)", "디스크에 새로 저장되어 다음 쿼리에서도 쓸 수 있는 테이블", "`scores` 테이블에 영구로 붙인 다른 이름(별칭)", "괄호 안 쿼리 결과로 만든 뷰 (`DROP VIEW` 를 하기 전까지 남음)"], 0,
+         "`WITH 이름 AS (쿼리)` 로 만든 것을 CTE(공통 테이블 식)라 부릅니다. 이 문장 하나가 실행되는 동안만 존재하는 임시 이름이라 테이블이나 뷰가 새로 생기지 않고, 복잡한 쿼리를 단계로 나눠 읽기 쉽게 만들 때 씁니다.")
 b.nt('WITH 로 이름 붙여 쓰기', INTRO + '\n\n`scores` 는 반별(`class`) 시험 점수 8건(`student`, `score`)입니다. **85점 이상** 만 뽑은 결과에 `WITH` 로 `passed` 라는 이름을 붙이고, 그 `passed` 에서 **반별 인원 수**(별칭 `cnt`)를 구해 `class`, `cnt` 를 `class` 순서로 **`/tmp/q2.txt`** 에 저장하세요.',
      '`WITH passed AS (SELECT ... WHERE ...) SELECT class, COUNT(*) AS cnt FROM passed GROUP BY class ORDER BY class` 모양입니다. 괄호 안에는 조건 거르기만 둡니다.',
      "mariadb -N school -e 'WITH passed AS (SELECT * FROM scores WHERE score >= 85) SELECT class, COUNT(*) AS cnt FROM passed GROUP BY class ORDER BY class' > /tmp/q2.txt\ncat /tmp/q2.txt\n\n# 괄호 안 결과에 passed 라는 이름을 붙이고, 바깥 SELECT 에서 테이블처럼 쓴다",

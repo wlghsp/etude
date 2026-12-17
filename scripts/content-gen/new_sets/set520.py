@@ -96,8 +96,8 @@ b.order('Permission denied 를 푸는 순서', '컨테이너가 마운트한 곳
 # 12 ------------------------------------------------------------
 b.choice('디스크 정리 중 가장 위험한 명령', '운영 호스트의 디스크가 찼습니다. 다음 중 **데이터를 잃을 위험이 가장 큰 명령**은 어느 것일까요?',
          '이름 있는 볼륨에는 데이터베이스 파일 같은 보존해야 할 데이터가 들어 있을 수 있습니다. 어느 명령이 볼륨까지 건드리는지 보세요.',
-         ['`docker system prune -a --volumes -f`', '`docker system df -v`', '`docker container prune -f`', '`docker image prune -f`'], 0,
-         '`--volumes` 를 주면 컨테이너가 쓰지 않는 볼륨까지 지우고, `-a` 는 쓰이지 않는 이미지 전체를, `-f` 는 확인 없이 실행합니다. 지금 멈춰 있는 컨테이너의 볼륨이면 영구 데이터도 사라질 수 있습니다. `df -v` 는 조회만 하고, `container prune` 과 `image prune` 은 각각 종료된 컨테이너와 태그 없는 이미지만 지웁니다. 정리 전에는 `docker system df -v` 와 `docker volume ls` 로 무엇이 지워질지 먼저 확인하세요.')
+         ["`docker system prune -a --volumes -f`", "`docker volume ls -f dangling=true`", "`docker container prune -f --filter until=24h`", "`docker image prune -a -f --filter until=72h`"], 0,
+         "`--volumes` 를 주면 컨테이너가 쓰지 않는 볼륨까지 지우고, `-a` 는 쓰이지 않는 이미지 전체를, `-f` 는 확인 없이 실행합니다. 지금 멈춰 있는 컨테이너의 볼륨이면 영구 데이터도 사라질 수 있습니다. `volume ls` 는 조회만 하고, `container prune` 은 멈춘 지 오래된 컨테이너를, `image prune -a` 는 쓰이지 않는 이미지만 지우며 볼륨은 건드리지 않습니다. 정리 전에는 `docker system df -v` 와 `docker volume ls` 로 무엇이 지워질지 먼저 확인하세요.")
 
 if __name__ == '__main__':
     preview(b)

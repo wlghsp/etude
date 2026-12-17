@@ -62,7 +62,7 @@ b.nt('시험용 자체 서명 인증서 만들기', '테스트 서버에 쓸 **�
      PKI66, [chk('인증서와 키가 있다', '[ -s /tmp/my.pem ] && [ -s /tmp/my.key ]'), chk('CN 이 test.example.com 이다', 'openssl x509 -in /tmp/my.pem -noout -subject | grep -q "test.example.com"'), chk('SAN 에 이름이 있다', 'openssl x509 -in /tmp/my.pem -noout -ext subjectAltName | grep -q "DNS:test.example.com"'), chk('유효 기간이 약 30일이다', 'openssl x509 -in /tmp/my.pem -noout -checkend $((29*86400)) >/dev/null && ! openssl x509 -in /tmp/my.pem -noout -checkend $((31*86400)) >/dev/null')])
 # 8
 b.choice('인증서를 갱신했는데도 expired 오류', '서버 인증서를 새로 발급해 교체했는데, 일부 클라이언트에서 여전히 `certificate has expired` 오류가 납니다. 먼저 확인할 것으로 가장 알맞은 것은?', '오류가 나는 클라이언트와 정상인 클라이언트의 차이를 찾아 보세요.',
-         ['새 인증서가 안 들어간 서버나 틀린 클라이언트 시계', '서버의 CPU 사용률이 높아져 만료된 것', '인증서 파일 용량이 커져 만료된 것', '서버 포트를 443 에서 바꾸지 않은 것'], 0,
+         ["새 인증서가 안 들어간 서버나 틀린 클라이언트 시계", "서버의 CPU 사용률이 높아져 TLS 핸드셰이크가 늦어지며 만료로 판정된 것", "인증서 파일 용량이 커져 클라이언트가 체인 끝까지 읽지 못하고 만료로 본 것", "서버 포트를 443 에서 바꾸지 않아 클라이언트가 예전 인증서를 캐시에서 꺼내 쓴 것"], 0,
          'expired 는 클라이언트가 본 인증서의 유효 기간이 지났다는 판단입니다. 일부만 실패한다면 일부 서버·로드 밸런서에 새 인증서가 안 들어갔거나, 중간 장비가 옛 것을 내밀거나, 클라이언트 시계가 틀린 경우가 많습니다. s_client 로 문제 대상에 직접 접속해 notAfter 를 확인합니다. CPU 사용률·파일 용량·포트 번호와는 무관합니다.')
 # 9
 b.choice('인증서의 CN 은 맞는데 이름 불일치', '인증서의 CN 은 `shop.example.com` 인데, 브라우저가 `www.shop.example.com` 으로 접속하자 이름 불일치 오류를 냈습니다. 가장 알맞은 원인은?', '요즘 브라우저는 무엇을 기준으로 이름을 비교하나요?',

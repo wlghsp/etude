@@ -46,7 +46,7 @@ b.nt('서버가 안 뜬다 (1): 데이터 디렉터리 권한', '재부팅 뒤 M
 
 b.choice('에러 로그에서 원인이 되는 줄 찾기', '서버가 안 뜨는 상황에서 오류 로그를 열었더니 아래 줄들이 있었습니다.\n\n```\n[ERROR] InnoDB: The data file \'./ibdata1\' must be writable\n[ERROR] Plugin \'InnoDB\' registration as a STORAGE ENGINE failed.\n[ERROR] Could not open mysql.plugin table: "Table \'mysql.plugin\' doesn\'t exist"\n[ERROR] Failed to initialize plugins.\n[ERROR] Aborting\n```\n\n이 중 **진짜 원인**을 가리키는 줄은 어느 것일까요?',
          '`[ERROR]` 가 여러 줄이면 원인과 그 여파가 섞여 있습니다. 시간 순서로 어느 쪽이 먼저 일어났는지 생각해 보세요.',
-         ['첫 번째 줄: 데이터 파일을 쓸 수 없다 (나머지는 그 여파로 이어진 오류)', '두 번째 줄: InnoDB 플러그인 등록 실패', '마지막 줄: Aborting (서버가 중단됨)', '네 번째 줄: 플러그인 초기화 실패'], 0,
+         ["첫 번째 줄: 데이터 파일을 쓸 수 없다 (나머지는 그 여파로 이어진 오류)", "두 번째 줄: InnoDB 플러그인 등록 실패 (저장 엔진이 없으니 이것이 원인)", "마지막 줄: Aborting (서버가 최종적으로 멈춘 이유를 알려 줌)", "세 번째 줄: mysql.plugin 테이블이 없다 (시스템 테이블이 지워진 문제)"], 0,
          '로그는 위에서 아래로 시간순입니다. 첫 `[ERROR]` 가 가장 먼저 터진 문제이고, 뒤의 줄들은 그 때문에 연달아 실패한 결과입니다. `Aborting` 은 서버가 끝났다는 마지막 알림일 뿐 원인이 아닙니다. 그래서 로그를 읽을 때는 맨 아래가 아니라 **첫 ERROR 줄**부터 봅니다.')
 
 b.nt('서버가 안 뜬다 (2): 설정 파일의 오타', '튜닝하느라 설정 파일 `/etc/mysql/mariadb.conf.d/91-tune.cnf` 를 고친 뒤 MariaDB 가 올라오지 않습니다. 오류 로그(`' + ELOG + '`)를 읽고 원인을 고쳐 서버를 띄우세요. 서버는 `nohup mysqld_safe >/dev/null 2>&1 &` 로 띄웁니다.\n\n의도한 설정은 **최대 접속 수 300** 입니다. 서버가 뜬 뒤 실제 `max_connections` 값이 300 이어야 합니다.',

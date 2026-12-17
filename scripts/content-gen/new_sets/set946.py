@@ -194,19 +194,13 @@ b.nt('Pod 하나를 지우지 않고 트래픽에서만 빼기',
 b.choice('ready=false 인 엔드포인트',
          'Pod 가 준비 검사에 실패하면 그 Service 의 EndpointSlice 에는 어떻게 나타날까요?',
          '3번에서 `rm /tmp/ready` 뒤에 EndpointSlice 를 어떻게 읽었는지 떠올려 보세요.',
-         ['주소는 목록에 남고 ready 가 false 가 되며, kube-proxy 는 그 주소로 요청을 보내지 않는다',
-          'Pod 가 다시 시작될 때까지 주소가 목록에서 바로 지워진다',
-          '주소와 ready=true 가 그대로 남고, 요청을 받은 Pod 가 거절한다',
-          'EndpointSlice 전체가 지워졌다가 Pod 가 준비되면 다시 만들어진다'], 0,
+         ["주소는 남고 ready 가 false 가 되며, kube-proxy 는 그 주소로 요청을 보내지 않는다", "Pod 가 다시 시작될 때까지 주소가 목록에서 바로 지워지고, kube-proxy 규칙에서도 빠진다", "주소와 ready=true 가 그대로 남고, kube-proxy 가 보낸 요청을 그 Pod 가 받아서 거절한다", "EndpointSlice 전체가 지워졌다가, Pod 가 다시 준비되면 컨트롤러가 새로 만든다"], 0,
          '준비 검사 실패는 Pod 를 재시작시키지 않고 트래픽에서만 뺍니다. EndpointSlice 에는 주소가 남고 `conditions.ready` 가 false 로 바뀌어, kube-proxy 같은 소비자가 이 조건을 보고 그 주소를 고르지 않아요. 그래서 1번에서 "엔드포인트는 있는데 ready=false" 와 "엔드포인트가 아예 없음"을 구별할 수 있었습니다.')
 
 b.choice('라벨을 떼어 뺄 때 생기는 일',
          'Deployment(복제본 3)의 Pod 하나를 조사하려고 `kubectl label pod 그Pod app=debug --overwrite` 로 셀렉터 라벨을 바꿨습니다. 그 뒤 일어나는 일로 맞는 것은?',
          'Service 와 ReplicaSet 은 둘 다 같은 라벨로 Pod 를 고릅니다.',
-         ['Service 에서 빠지고, ReplicaSet 도 그 Pod 를 놓아 새 Pod 를 하나 만든다. 뺀 Pod 는 나중에 직접 지워야 한다',
-          'Service 에서만 빠지고 ReplicaSet 은 계속 그 Pod 를 3개 중 하나로 센다',
-          '라벨이 바뀐 Pod 는 ReplicaSet 이 곧바로 지운다',
-          '셀렉터 라벨은 만든 뒤 바꿀 수 없어 명령이 거부된다'], 0,
+         ["Service 와 ReplicaSet 에서 모두 빠져 새 Pod 가 하나 생기고, 뺀 Pod 는 직접 지워야 한다", "Service 에서만 빠지고, ReplicaSet 은 소유 관계가 남아 계속 그 Pod 를 3개 중 하나로 센다", "라벨이 바뀐 Pod 는 ReplicaSet 이 곧바로 지우고, 원래 라벨로 새 Pod 를 하나 만든다", "셀렉터에 쓰인 라벨은 Pod 를 만든 뒤 바꿀 수 없어 API 서버가 명령을 거부한다"], 0,
          'ReplicaSet 은 라벨이 맞는 Pod 만 자기 것으로 셉니다. 라벨이 바뀐 Pod 는 주인 없는 Pod 가 되어 그대로 남고, 개수를 채우려고 새 Pod 가 생겨요. 준비 검사로 빼는 방법은 Pod 수가 바뀌지 않지만 그 앱에 준비 상태를 바꿀 수단이 있어야 합니다.')
 
 b.fill('Service 의 EndpointSlice 고르기', 'Service `orders` 의 EndpointSlice 만 보는 명령입니다. 빈칸을 채우세요.', 'EndpointSlice 는 이름이 Service 이름과 다를 수 있어 라벨로 고릅니다.',

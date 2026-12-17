@@ -87,14 +87,14 @@ b.nt('컨테이너가 시작하자마자 종료될 때',
 b.choice('manifest unknown 읽기',
          '`docker pull nginx:1.99.99` 를 실행했더니 아래 오류가 났습니다. 가장 알맞은 원인은 무엇인가요?\n```\nError response from daemon: manifest for nginx:1.99.99 not found: manifest unknown\n```',
          '메시지가 "무엇을 찾지 못했다"고 하는지 읽어 보세요. 이미지 이름과 태그 중 어느 쪽 이야기인가요?',
-         ['레지스트리에 nginx 이미지는 있지만 1.99.99 라는 태그가 없다 (태그 오타·없는 버전)', '레지스트리에 로그인하지 않았다', '내 컴퓨터의 디스크가 가득 찼다', '도커 데몬이 꺼져 있다'], 0,
+         ["레지스트리에 nginx 이미지는 있지만 1.99.99 라는 태그가 없다", "레지스트리에 로그인하지 않아 공식 이미지의 태그 목록을 읽을 권한이 없다", "내 컴퓨터 디스크가 가득 차서 받은 manifest 를 저장하지 못하고 버렸다", "도커 데몬이 꺼져 있어 레지스트리에 manifest 를 요청하지 못했다"], 0,
          '`manifest unknown`(not found)은 요청한 이름:태그의 이미지 정보가 레지스트리에 없다는 뜻입니다. 이미지 이름은 있고 태그만 없는 경우가 대표적입니다. 로그인 문제는 `pull access denied`·`unauthorized`, 디스크는 `no space left on device`, 데몬이 꺼진 경우는 `Cannot connect to the Docker daemon` 으로 나옵니다.')
 
 # 10 -----------------------------------------------------------
 b.choice('apt-get: not found 의 원인',
          'alpine 이미지로 빌드하던 중 아래 오류가 났습니다. 원인은 무엇인가요?\n```\n/bin/sh: apt-get: not found\n... did not complete successfully: exit code: 127\n```',
          '종료 코드 127 은 "명령을 찾을 수 없음"입니다. 이 이미지가 어떤 배포판 계열인지 생각해 보세요.',
-         ['alpine 에는 apt-get 이 없다 (패키지 관리자는 apk)', '인터넷이 끊겨서 apt-get 이 응답하지 않는다', 'Dockerfile 에 USER 를 지정하지 않았다', '빌드 캐시가 오래되었다'], 0,
+         ["alpine 에는 apt-get 이 없다 (패키지 관리자는 apk)", "인터넷이 끊겨서 apt-get 이 패키지 목록을 받지 못하고 응답 없이 끝났다", "Dockerfile 에 USER 를 지정하지 않아 root 가 아닌 사용자로 apt-get 을 실행했다", "빌드 캐시가 오래되어 예전 단계의 apt-get 경로를 찾지 못했다"], 0,
          '`not found`·종료 코드 127 은 그 이름의 실행 파일이 이미지에 없다는 뜻입니다. alpine 은 `apk add` 를, Debian·Ubuntu 계열은 `apt-get` 을 씁니다. 네트워크 문제는 다운로드 단계에서 다른 메시지로 실패합니다.')
 
 # 11 -----------------------------------------------------------
