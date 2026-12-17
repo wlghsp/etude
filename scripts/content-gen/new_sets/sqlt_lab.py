@@ -142,3 +142,15 @@ def pages_accessed(path, db='shop', secs=5):
 def pages_below(path, limit, db='shop'):
     """읽은 InnoDB 페이지 수(논리 읽기)가 한도 아래인지. 보조 인덱스 → 표 행 찾기(랜덤 액세스)가 Handler 합에 잡히지 않을 때 쓴다."""
     return one_select(path) + f" && n=\"$({pages_accessed(path, db)})\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]"
+
+
+def rows_locked(stmt, db='shop', iso='REPEATABLE READ', secs=5):
+    """정해진 문장을 트랜잭션 안에서 실행하고 그 트랜잭션이 잠근 행 수(INNODB_TRX.trx_rows_locked)를 낸 뒤 ROLLBACK 한다.
+    INNODB_TRX 는 0.1초마다 새로 채우는 캐시라 0.3초 기다린 뒤 읽는다. 문장이 실패하면 빈 값."""
+    sql = (f"SET SESSION TRANSACTION ISOLATION LEVEL {iso}; START TRANSACTION; SET STATEMENT max_statement_time={secs} FOR {stmt}; DO SLEEP(0.3); "
+           "SELECT CONCAT('locked=', trx_rows_locked) FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id = CONNECTION_ID(); ROLLBACK;")
+    return f"mariadb -N {db} -e {shq(sql)} 2>/dev/null | sed -n 's/^locked=//p'"
+
+
+def locks_below(stmt, limit, db='shop'):
+    return f"n=\"$({rows_locked(stmt, db)})\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]"

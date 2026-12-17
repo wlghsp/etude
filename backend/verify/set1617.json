@@ -1,0 +1,7 @@
+{
+  "setId": 1617,
+  "answers": {
+    "1": "mariadb shop -e \"START TRANSACTION; UPDATE orders SET memo = CONCAT(memo, '*') WHERE status = 'E' AND amount < 100; DO SLEEP(0.3); SELECT trx_rows_locked FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id = CONNECTION_ID(); ROLLBACK;\"   # 약 1만\nmariadb shop -e \"CREATE INDEX ix_status_amount ON orders (status, amount)\"\nmariadb shop -e \"EXPLAIN UPDATE orders SET memo = CONCAT(memo, '*') WHERE status = 'E' AND amount < 100\"   # range ix_status_amount, rows 52\nmariadb shop -e \"START TRANSACTION; UPDATE orders SET memo = CONCAT(memo, '*') WHERE status = 'E' AND amount < 100; DO SLEEP(0.3); SELECT trx_rows_locked FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id = CONNECTION_ID(); ROLLBACK;\"   # 약 100",
+    "2": "mariadb shop -e \"EXPLAIN SELECT id FROM orders WHERE status = 'B' ORDER BY created_at, id LIMIT 10 FOR UPDATE\"   # range ix_status + Using filesort\nmariadb shop -e \"CREATE INDEX ix_status_created ON orders (status, created_at)\"\nmariadb shop -e \"EXPLAIN SELECT id FROM orders WHERE status = 'B' ORDER BY created_at, id LIMIT 10 FOR UPDATE\"   # ref ix_status_created, 정렬 없음\nmariadb shop -e \"START TRANSACTION; SELECT id FROM orders WHERE status = 'B' ORDER BY created_at, id LIMIT 10 FOR UPDATE; DO SLEEP(0.3); SELECT trx_rows_locked FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id = CONNECTION_ID(); ROLLBACK;\"   # 약 20\n# 보조 인덱스 뒤에 PK(id)가 붙어 있어 (status, created_at) 만으로 ORDER BY created_at, id 순서가 된다"
+  }
+}
