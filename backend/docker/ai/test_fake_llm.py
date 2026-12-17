@@ -350,5 +350,86 @@ class LogTest(unittest.TestCase):
             s.close()
 
 
+def cos(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+class EmbeddingTest(unittest.TestCase):
+    def setUp(self):
+        self.s = Server(dict(BASE, synonyms=[['휴가', '연차']]))
+
+    def tearDown(self):
+        self.s.close()
+
+    def emb(self, inp, **kw):
+        st, _, text = self.s.call('/v1/embeddings', dict({'model': 'etude-embed', 'input': inp}, **kw))
+        return st, json.loads(text)
+
+    def test_shape_and_norm(self):
+        st, r = self.emb(['휴가 신청 방법', 'disk full'])
+        self.assertEqual(st, 200)
+        self.assertEqual(r['object'], 'list')
+        self.assertEqual([d['index'] for d in r['data']], [0, 1])
+        v = r['data'][0]['embedding']
+        self.assertEqual(len(v), fake_llm.EMBED_DIM)
+        self.assertAlmostEqual(cos(v, v), 1.0, places=5)
+        self.assertEqual(r['usage']['prompt_tokens'], fake_llm.count_tokens('휴가 신청 방법') + fake_llm.count_tokens('disk full'))
+
+    def test_single_string_and_repeatable(self):
+        a = self.emb('휴가 신청')[1]['data'][0]['embedding']
+        b = self.emb('휴가 신청')[1]['data'][0]['embedding']
+        self.assertEqual(a, b)
+
+    def test_similar_texts_are_closer(self):
+        q, near, far = [d['embedding'] for d in self.emb(['휴가는 언제 신청하나요', '휴가 신청은 일주일 전까지', '디스크 사용량 알림 설정'])[1]['data']]
+        self.assertGreater(cos(q, near), cos(q, far))
+
+    def test_synonyms(self):
+        a, b, c = [d['embedding'] for d in self.emb(['연차', '휴가', '출장'])[1]['data']]
+        self.assertGreater(cos(a, b), 0.99)
+        self.assertLess(cos(a, c), 0.5)
+
+    def test_errors(self):
+        self.assertEqual(self.emb('x', model='etude-mini')[0], 400)
+        self.assertEqual(self.emb([])[0], 400)
+        self.assertEqual(self.emb(5)[0], 400)            # 문자열도 배열도 아닌 input 도 연결을 끊지 않고 400
+        self.assertEqual(self.emb([1, 2])[0], 400)
+        self.assertEqual(self.emb(['a'] * 257)[0], 400)  # 한 요청 256 개 한도
+        st, _, _ = self.s.call('/v1/embeddings', {'model': 'etude-embed', 'input': 'x'}, key='bad')
+        self.assertEqual(st, 401)
+
+    def test_logged(self):
+        self.emb(['a', 'b'])
+        rec = self.s.logs()[-1]
+        self.assertEqual(rec['path'], '/v1/embeddings')
+        self.assertEqual(rec['inputs'], 2)
+
+
+class RagRuleTest(unittest.TestCase):
+    CONF = dict(BASE, rules=[{'if': {'last': 'user'}, 'rag': {'min_overlap': 2, 'none': '자료에서 찾을 수 없습니다.'}}])
+
+    def ask(self, s, ctx, q, where='system'):
+        msgs = [{'role': 'system', 'content': '자료만 보고 답한다.\n' + ctx}, {'role': 'user', 'content': q}] if where == 'system' \
+            else [{'role': 'user', 'content': ctx + '\n질문: ' + q}]
+        return s.chat(messages=msgs, temperature=0)[2]['choices'][0]['message']['content']
+
+    def test_picks_best_line_with_citation(self):
+        s = Server(self.CONF)
+        try:
+            ctx = '[hr-1] 연차 휴가는 입사일 기준으로 매년 15일을 준다.\n[it-7] 비밀번호는 90일마다 바꾼다.'
+            self.assertEqual(self.ask(s, ctx, '비밀번호는 며칠마다 바꾸나요?'), '비밀번호는 90일마다 바꾼다. [it-7]')
+            self.assertEqual(self.ask(s, ctx, '비밀번호는 며칠마다 바꾸나요?', where='user'), '비밀번호는 90일마다 바꾼다. [it-7]')
+        finally:
+            s.close()
+
+    def test_no_match(self):
+        s = Server(self.CONF)
+        try:
+            self.assertEqual(self.ask(s, '[hr-1] 연차 휴가는 매년 15일을 준다.', '서버 디스크 증설 절차는?'), '자료에서 찾을 수 없습니다.')
+            self.assertEqual(self.ask(s, '', '서버 디스크 증설 절차는?'), '자료에서 찾을 수 없습니다.')
+        finally:
+            s.close()
+
+
 if __name__ == '__main__':
     unittest.main()

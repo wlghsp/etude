@@ -2,16 +2,20 @@
 # 실습용 가짜 LLM 서버 (docs/specs/spec_ai_category.md). OpenAI Chat Completions API 의 일부를 흉내 낸다.
 # 진짜 모델이 아니다: 답은 설정 파일의 규칙(rules)으로 정해져 늘 같고, 그래서 채점이 흔들리지 않는다.
 # 표준 라이브러리만 쓴다. 실행: python3 fake_llm.py --config /srv/lab/llm.json [--port 8080] [--log 파일]
-import argparse, json, math, os, random, re, threading, time, uuid
+import argparse, hashlib, json, math, os, random, re, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # 토큰 규칙(이 실습 서버만의 단순한 규칙): 영어 단어 하나, 한글 글자 하나, 숫자 한 자리, 그 밖의 기호 하나가 각각 토큰 하나
 _TOKEN = re.compile(r'[A-Za-z]+|[0-9]|[가-힣]|[^\sA-Za-z0-9가-힣]')
+EMBED_DIM = 128    # 임베딩 길이
+_FEAT = re.compile(r'[a-z]+|[0-9]+|[가-힣]+')
 MSG_OVERHEAD = 3    # 메시지마다 붙는 토큰(역할 표시 등)
 REPLY_OVERHEAD = 3  # 답을 시작하는 표시
 DEFAULT_CONF = {
     'keys': ['sk-etude-local'],
     'models': {'etude-mini': {'context': 2048}, 'etude-large': {'context': 8192}},
+    'embed_models': ['etude-embed'],
+    'synonyms': [],   # [['휴가', '연차'], ...] 같은 무리의 낱말은 첫 낱말로 바꿔 센다(임베딩·rag 규칙)
     'rules': [],
     'fallback': '죄송합니다. 그 질문에는 답할 수 없습니다.',
 }
@@ -19,6 +23,31 @@ DEFAULT_CONF = {
 
 def count_tokens(text):
     return len(_TOKEN.findall(text or ''))
+
+
+def features(text, synonyms=()):
+    """임베딩·rag 규칙이 쓰는 특징: 영어 낱말(소문자), 숫자 묶음, 한글은 두 글자씩(한 글자면 그대로)."""
+    text = (text or '').lower()
+    for group in synonyms:
+        for w in group[1:]:
+            text = text.replace(w.lower(), group[0].lower())
+    out = []
+    for m in _FEAT.findall(text):
+        if '가' <= m[0] <= '힣':
+            out += [m] if len(m) == 1 else [m[i:i + 2] for i in range(len(m) - 1)]
+        else:
+            out.append(m)
+    return out
+
+
+def embed(text, synonyms=()):
+    """특징마다 해시로 칸을 골라 더하고 길이 1 로 맞춘다. 같은 글은 늘 같은 벡터, 특징이 많이 겹칠수록 코사인 유사도가 크다."""
+    v = [0.0] * EMBED_DIM
+    for f in features(text, synonyms):
+        h = hashlib.sha256(f.encode()).digest()
+        v[int.from_bytes(h[:4], 'big') % EMBED_DIM] += 1.0 if h[4] & 1 else -1.0
+    n = math.sqrt(sum(x * x for x in v))
+    return [round(x / n, 6) for x in v] if n else v
 
 
 def cut_tokens(text, n):
@@ -169,6 +198,8 @@ class Brain:
                 if not mm:
                     continue
                 groups = mm.groups()
+            if 'rag' in rule:
+                return self.ground(msgs, rule['rag']), None
             if 'call' in rule:
                 need = cond.get('tools') or [c['name'] for c in rule['call']]
                 if not use_tools or any(n not in tools for n in need):
@@ -178,6 +209,43 @@ class Brain:
                 continue
             return _fill(rule.get('say', ''), groups, tool_texts), None
         return self.conf.get('fallback', DEFAULT_CONF['fallback']), None
+
+    def ground(self, msgs, opt):
+        """자료 근거 답: 메시지 안의 "[출처] 문장" 줄 가운데 질문과 특징이 가장 많이 겹치는 문장을 출처와 함께 답한다.
+        가장 많이 겹친 수가 min_overlap 보다 작으면 none 글로 답한다(자료에 없으면 지어내지 않는 모델 흉내)."""
+        syn = self.conf.get('synonyms', [])
+        line_re = re.compile(r'^\s*\[([^\]\s]+)\]\s*(.+?)\s*$')
+        ctx = []
+        for m in msgs:
+            if m['role'] in ('system', 'developer', 'user'):
+                ctx += [x.groups() for x in map(line_re.match, _text(m.get('content')).split('\n')) if x]
+        q = '\n'.join(x for x in _text(msgs[-1].get('content')).split('\n') if not line_re.match(x))
+        qf = set(features(q, syn))
+        best, score = None, 0
+        for src, sent in ctx:
+            n = len(qf & set(features(sent, syn)))
+            if n > score:
+                best, score = (src, sent), n
+        if best is None or score < int(opt.get('min_overlap', 2)):
+            return opt.get('none', '자료에서 찾을 수 없습니다.')
+        return f'{best[1]} [{best[0]}]'
+
+    def embeddings(self, body):
+        if not isinstance(body, dict):
+            raise ApiError(400, 'invalid_json', 'request body must be a JSON object')
+        model = body.get('model')
+        if model not in self.conf.get('embed_models', []):
+            raise ApiError(400, 'invalid_model', f"'{model}' is not an embedding model. Use one of: {', '.join(self.conf.get('embed_models', []))}")
+        inp = body.get('input')
+        items = [inp] if isinstance(inp, str) else inp
+        if not isinstance(items, list) or not items or not all(isinstance(x, str) and x for x in items):
+            raise ApiError(400, 'invalid_value', "'input' must be a non-empty string or a non-empty array of non-empty strings")
+        if len(items) > 256:
+            raise ApiError(400, 'invalid_value', "'input' can hold at most 256 items")
+        syn = self.conf.get('synonyms', [])
+        toks = sum(count_tokens(x) for x in items)
+        return {'object': 'list', 'model': model, 'usage': {'prompt_tokens': toks, 'total_tokens': toks},
+                'data': [{'object': 'embedding', 'index': i, 'embedding': embed(x, syn)} for i, x in enumerate(items)]}
 
     def check_rate(self, key):
         rate = self.conf.get('rate')
@@ -320,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
 
         def write_log():
             # 응답을 다 보내기 전에 남긴다: 학습자·채점이 응답을 받자마자 기록을 읽어도 그 줄이 있게
-            if path == '/v1/chat/completions' and not logged:
+            if path in ('/v1/chat/completions', '/v1/embeddings') and not logged:
                 rec['ms'] = round((time.time() - t0) * 1000)
                 self.brain.log(rec)
                 logged.append(1)
@@ -330,6 +398,20 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._body() or {}
                 text = body.get('text', '') if isinstance(body, dict) else ''
                 return self._send(200, {'count': count_tokens(text), 'tokens': _TOKEN.findall(text)})
+            if path == '/v1/embeddings':
+                key = self._key()
+                rec['key'] = ('…' + key[-4:]) if key else ''
+                body = self._body()
+                if isinstance(body, dict):
+                    rec['model'] = body.get('model')
+                    inp = body.get('input')
+                    if isinstance(inp, (str, list)):
+                        rec['inputs'] = 1 if isinstance(inp, str) else len(inp)
+                self.brain.check_rate(key)
+                out = self.brain.embeddings(body)
+                rec.update(status=200, prompt_tokens=out['usage']['prompt_tokens'])
+                write_log()
+                return self._send(200, out)
             if path != '/v1/chat/completions':
                 raise ApiError(404, 'not_found', f'Unknown path {path}')
             key = self._key()
