@@ -77,9 +77,9 @@ describe('"이대로 쓸게요" 서버 저장', () => {
 
     it('4. 상태 조회가 kept 를 돌려준다', async () => {
         const no = await app.inject({ method: 'GET', url: '/me/password-status', headers: auth(1) })
-        expect(no.json()).toEqual({ changed: false, kept: false })
+        expect(no.json()).toEqual({ changed: false, kept: false, guest: false })
         const yes = await app.inject({ method: 'GET', url: '/me/password-status', headers: auth(3) })
-        expect(yes.json()).toEqual({ changed: false, kept: true })
+        expect(yes.json()).toEqual({ changed: false, kept: true, guest: false })
     })
 
     it('5. 관리자가 초기화하면 kept 도 NULL 로 돌아간다', async () => {

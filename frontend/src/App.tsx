@@ -169,12 +169,14 @@ function App() {
   // 상태를 못 받으면 띄우지 않는다(passwordChanged 기본값 true).
   const [passwordChanged, setPasswordChanged] = useState(true)
   const [passwordKept, setPasswordKept] = useState(false)
+  const [passwordGuest, setPasswordGuest] = useState(false) // 손님 계정은 비밀번호를 바꿀 수 없다 (docs/specs/spec_guest_account.md)
   const [nudgeStored, setNudgeStored] = useState<string | null>(() => { try { return localStorage.getItem(NUDGE_KEY) } catch { return null } })
   const [nudgeNow] = useState(() => Date.now()) // "나중에" 기한은 화면을 연 시각으로 본다
   const refreshPasswordStatus = () => {
     fetchPasswordStatus().then((r) => {
       setPasswordChanged(r.changed)
       setPasswordKept(r.kept)
+      setPasswordGuest(r.guest)
       let stored: string | null = null
       try { stored = localStorage.getItem(NUDGE_KEY) } catch { /* 읽지 못하면 옮길 것이 없다 */ }
       setNudgeStored(stored) // 새로고침 없이 계정을 바꿔도 지금 브라우저 값으로 판단한다
@@ -368,27 +370,27 @@ function App() {
   if (page === 'progress') return <>
     <Progress onBack={() => navigate('home')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="progress" />
-    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
+    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
   </>
   if (page === 'leaderboard') return <>
     <Leaderboard onBack={() => navigate('home')} onProgress={() => navigate('progress')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userId={user.id} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="leaderboard" />
-    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
+    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
   </>
   if (page === 'review') return <>
     <Review onHome={() => navigate('home')} onSelect={handleSetSelect} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="review" />
-    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
+    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
   </>
   if (page === 'hall') return <>
     <Hall onHome={() => navigate('home')} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onReview={() => navigate('review')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="hall" />
-    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
+    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
   </>
   if (page === 'feed') return <>
     <Feed onHome={() => navigate('home')} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="feed" />
-    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
+    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
   </>
   if (page === 'admin') {
     if (user.role !== 'admin') { setPage('home'); return null }
@@ -405,7 +407,7 @@ function App() {
         userRole={user.role}
       />
       <FeedbackButton page="admin" />
-      <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
+      <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
     </>
   }
 
@@ -424,8 +426,8 @@ function App() {
           userRole={user.role}
       />
       <FeedbackButton page="home" />
-      {showNudge({ changed: passwordChanged, kept: passwordKept, stored: nudgeStored, now: nudgeNow }) && !changePasswordOpen && <PasswordNudge onChange={openChangePassword} onLater={() => hidePasswordNudge(laterValue(Date.now()))} onKeep={keepNudge} />}
-      <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} />
+      {showNudge({ changed: passwordChanged, kept: passwordKept, guest: passwordGuest, stored: nudgeStored, now: nudgeNow }) && !changePasswordOpen && <PasswordNudge onChange={openChangePassword} onLater={() => hidePasswordNudge(laterValue(Date.now()))} onKeep={keepNudge} />}
+      <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
     </>
   }
 

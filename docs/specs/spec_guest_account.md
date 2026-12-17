@@ -9,6 +9,7 @@
 - 계정에 손님 표시 `user.is_guest BOOLEAN NOT NULL DEFAULT FALSE` 를 둔다. 기존 계정은 모두 FALSE.
 - 손님은 일반 회원과 똑같이 공개 분야를 풀고, 자기 진행·XP·레벨·연속 학습을 본다(역할은 그대로 `member`).
 - 학습자끼리 보는 목록에서 손님을 뺀다: 누적 랭킹, 주간 랭킹, 월간 순위·선물 자격(수상자), 명예의 전당(상·MVP), 소식(피드), 팀 공동 목표(목표 인원과 합계).
+- 손님은 비밀번호를 바꿀 수 없다(여럿이 한 계정을 함께 쓸 수 있으므로, 사용자 2026-12-17). `PATCH /me/password` 는 403 과 이유를 돌려주고, `GET /me/password-status` 에 `guest` 를 더해 화면이 비밀번호 안내 띠를 띄우지 않고 비밀번호 변경 창에 "바꿀 수 없어요"만 보여 준다. 관리자 초기화는 그대로 된다.
 - 판정은 한 곳 `backend/src/services/learners.ts` 의 `rankedLearner(alias)` 로만 한다.
 
 범위 밖:
@@ -30,6 +31,7 @@
 2. 위 6개 목록의 회원 질의는 모두 `is_guest = FALSE` 조건을 쓴다(`guest-exclusion.test.ts`).
 3. 손님이 세트를 끝내도 6개 목록 어디에도 나오지 않고, 일반 회원은 그대로 나온다(실제 MariaDB 로 확인).
 4. 관리자 계정 목록에는 손님이 그대로 나온다.
+5. 손님이 비밀번호를 바꾸려 하면 403 이고 비밀번호·변경 시각이 그대로다. 상태 조회는 `guest: true` 를 주고, 안내 띠는 뜨지 않는다(`password-status.routes.test.ts`, `login-record.test.ts`, `passwordNudgeRule.test.ts`).
 
 ## 운영 쿼리
 

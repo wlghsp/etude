@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { authMiddleware } from "../plugins/auth-guard.js";
 import { login, refreshToken } from "../services/auth.js";
-import { changeOwnPassword, getPasswordStatus, keepPasswordNudge } from "../services/user.js";
+import { GuestPasswordError, changeOwnPassword, getPasswordStatus, keepPasswordNudge } from "../services/user.js";
 
 export const authRoutes: FastifyPluginAsync = async (app) => {
     app.post('/auth/login', async (request, reply) => {
@@ -36,6 +36,7 @@ export const authRoutes: FastifyPluginAsync = async (app) => {
             await changeOwnPassword(request.user.userId, currentPassword, newPassword)
             return { ok: true }
         } catch (e: any) {
+            if (e instanceof GuestPasswordError) return reply.code(403).send({ error: e.message })
             return reply.code(401).send({ error: e.message })
         }
     })

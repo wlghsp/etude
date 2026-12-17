@@ -5,9 +5,10 @@ import { useModalLock } from "./useModalLock";
 interface Props {
     open: boolean
     onClose: () => void
+    guest?: boolean // 손님 계정은 여럿이 함께 쓰므로 바꿀 수 없다고만 알린다 (docs/specs/spec_guest_account.md)
 }
 
-export function ChangePasswordModal({ open, onClose }: Props) {
+export function ChangePasswordModal({ open, onClose, guest = false }: Props) {
     const [currentPassword, setCurrentPassword] = useState('')
     const [newPassword, setNewPassword] = useState('')
     const [confirmPassword, setConfirmPassword] = useState('')
@@ -80,6 +81,14 @@ export function ChangePasswordModal({ open, onClose }: Props) {
                         </button>
                     </div>
 
+                    {guest ? (
+                        <>
+                            <p className="font-sans text-body-md text-on-surface-variant">손님 계정은 여러 사람이 함께 쓰기 때문에 비밀번호를 바꿀 수 없어요.</p>
+                            <div className="flex justify-end">
+                                <button type="button" onClick={handleClose} autoFocus className="rounded-lg px-4 py-2 border border-outline-variant font-sans text-label-caps text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors">닫기</button>
+                            </div>
+                        </>
+                    ) : (<>
                     <input
                         type="password"
                         value={currentPassword}
@@ -122,6 +131,7 @@ export function ChangePasswordModal({ open, onClose }: Props) {
                             {loading ? '변경 중...' : '변경하기'}
                         </button>
                     </div>
+                    </>)}
                 </form>
             </div>
 

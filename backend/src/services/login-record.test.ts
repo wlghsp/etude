@@ -6,7 +6,7 @@ import path from 'node:path'
 
 // 메모리 DB: 이 서비스들이 쓰는 SQL 만 흉내 낸다
 const mem = vi.hoisted(() => ({
-    users: [] as Array<{ id: number; name: string; email: string; password: string; role: string; password_changed_at: Date | null }>,
+    users: [] as Array<{ id: number; name: string; email: string; password: string; role: string; password_changed_at: Date | null; is_guest?: number }>,
     loginEvents: [] as Array<{ user_id: number }>,
     failLoginInsert: false,
 }))
@@ -40,7 +40,7 @@ vi.mock('../db.js', () => ({
 }))
 
 const { login } = await import('./auth.js')
-const { changeOwnPassword, resetPassword } = await import('./user.js')
+const { changeOwnPassword, resetPassword, GuestPasswordError } = await import('./user.js')
 
 const ROOT = path.resolve(__dirname, '../../..')
 
@@ -83,6 +83,14 @@ describe('비밀번호 변경 시각', () => {
     it('4. 현재 비밀번호가 틀리면 비밀번호도 시각도 그대로다', async () => {
         const before = mem.users[0]!.password
         await expect(changeOwnPassword('7', 'wrong', 'new-pass-1')).rejects.toThrow()
+        expect(mem.users[0]!.password).toBe(before)
+        expect(mem.users[0]!.password_changed_at).toBeNull()
+    })
+
+    it('손님 계정은 비밀번호를 바꿀 수 없고, 비밀번호도 시각도 그대로다 (spec_guest_account.md)', async () => {
+        mem.users[0]!.is_guest = 1
+        const before = mem.users[0]!.password
+        await expect(changeOwnPassword('7', 'init-pass', 'new-pass-1')).rejects.toBeInstanceOf(GuestPasswordError)
         expect(mem.users[0]!.password).toBe(before)
         expect(mem.users[0]!.password_changed_at).toBeNull()
     })

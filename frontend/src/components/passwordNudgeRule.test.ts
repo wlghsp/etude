@@ -26,7 +26,7 @@ test('알 수 없는 값이면 안내를 띄운다', () => {
 })
 
 // 서버 저장 (docs/specs/spec_password_nudge_keep.md 수용 조건 6)
-const base = { changed: false, kept: false, stored: null as string | null, now }
+const base = { changed: false, kept: false, guest: false, stored: null as string | null, now }
 
 test('안 바꿨고 서버·브라우저 기록이 없으면 띄운다', () => {
     assert.equal(showNudge(base), true)
@@ -49,4 +49,9 @@ test('브라우저에 keep 이 있고 서버가 kept 가 아니면 옮긴다', (
     assert.equal(needsKeepSync(KEEP, true), false)
     assert.equal(needsKeepSync(null, false), false)
     assert.equal(needsKeepSync(laterValue(now), false), false)
+})
+
+// 손님 계정은 비밀번호를 바꿀 수 없으므로 안내를 띄우지 않는다 (docs/specs/spec_guest_account.md)
+test('손님 계정이면 띄우지 않는다', () => {
+    assert.equal(showNudge({ ...base, guest: true }), false)
 })

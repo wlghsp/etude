@@ -15,10 +15,10 @@ export function nudgeHidden(stored: string | null, now: number): boolean {
 
 export const laterValue = (now: number) => String(now + LATER_MS)
 
-interface NudgeState { changed: boolean; kept: boolean; stored: string | null; now: number }
+interface NudgeState { changed: boolean; kept: boolean; guest: boolean; stored: string | null; now: number }
 
-// 안내 띠를 띄울지: 안 바꿨고, 계정에 "이대로 쓸게요"가 없고, 브라우저에서 숨기지 않았을 때
-export const showNudge = ({ changed, kept, stored, now }: NudgeState) => !changed && !kept && !nudgeHidden(stored, now)
+// 안내 띠를 띄울지: 손님 계정이 아니고(바꿀 수 없다), 안 바꿨고, 계정에 "이대로 쓸게요"가 없고, 브라우저에서 숨기지 않았을 때
+export const showNudge = ({ changed, kept, guest, stored, now }: NudgeState) => !guest && !changed && !kept && !nudgeHidden(stored, now)
 
 // 브라우저에만 남은 "이대로 쓸게요"를 계정으로 옮겨야 하는지
 export const needsKeepSync = (stored: string | null, kept: boolean) => stored === KEEP && !kept

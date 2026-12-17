@@ -21,14 +21,20 @@ export async function resetPassword(id: string, password: string) {
     await db.query('UPDATE user SET password = ?, password_changed_at = NULL, password_nudge_kept_at = NULL WHERE id = ?', [hashed, id])
 }
 
+// 손님 계정은 여럿이 함께 쓰므로 비밀번호를 바꿀 수 없다 (docs/specs/spec_guest_account.md)
+export class GuestPasswordError extends Error {
+  constructor() { super('손님 계정은 비밀번호를 바꿀 수 없어요.') }
+}
+
 export async function changeOwnPassword(userId: string, currentPassword: string, newPassword: string) {
   const [rows] = await db.query(
-    'SELECT password FROM user WHERE id = ?',
+    'SELECT password, is_guest FROM user WHERE id = ?',
     [userId]
   ) as any[]
   
   const user = rows[0]
   if (!user) throw new Error('사용자를 찾을 수 없습니다.')
+  if (user.is_guest) throw new GuestPasswordError()
   
   const match = await bcrypt.compare(currentPassword, user.password)
   if (!match) throw new Error('현재 비밀번호가 올바르지 않습니다.')
@@ -41,10 +47,10 @@ export async function changeOwnPassword(userId: string, currentPassword: string,
 
 
 
-// 처음 받은 비밀번호를 본인이 바꿨는지, 안내 띠에서 "이대로 쓸게요"를 눌렀는지 (안내 띠 표시용)
-export async function getPasswordStatus(userId: string): Promise<{ changed: boolean; kept: boolean }> {
-  const [rows] = await db.query('SELECT password_changed_at, password_nudge_kept_at FROM user WHERE id = ?', [userId]) as any[]
-  return { changed: rows[0]?.password_changed_at != null, kept: rows[0]?.password_nudge_kept_at != null }
+// 처음 받은 비밀번호를 본인이 바꿨는지, 안내 띠에서 "이대로 쓸게요"를 눌렀는지, 손님 계정인지 (안내 띠·비밀번호 변경 창 표시용)
+export async function getPasswordStatus(userId: string): Promise<{ changed: boolean; kept: boolean; guest: boolean }> {
+  const [rows] = await db.query('SELECT password_changed_at, password_nudge_kept_at, is_guest FROM user WHERE id = ?', [userId]) as any[]
+  return { changed: rows[0]?.password_changed_at != null, kept: rows[0]?.password_nudge_kept_at != null, guest: Boolean(rows[0]?.is_guest) }
 }
 
 // "이대로 쓸게요" (docs/specs/spec_password_nudge_keep.md). 이미 눌렀으면 처음 시각을 유지한다.
