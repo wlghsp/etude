@@ -131,3 +131,36 @@ def dml_reads_below(path, limit, db='shop', secs=5):
     return (one_dml(path) + " && n=\"$(printf 'FLUSH STATUS; START TRANSACTION; SET STATEMENT max_statement_time="
             f"{secs} FOR %s; ROLLBACK; SELECT SUM(VARIABLE_VALUE) FROM information_schema.SESSION_STATUS WHERE VARIABLE_NAME LIKE \"HANDLER_READ%%\";' "
             f"\"{body_of(path)}\" | mariadb -N {db} 2>/dev/null | tail -1)\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]")
+
+
+def pages_accessed(path, db='shop', secs=5):
+    """학습자 쿼리를 ANALYZE FORMAT=JSON 으로 한 번 실행해 표마다 r_engine_stats.pages_accessed 를 더한 값. 항목이 하나도 없으면(오류·시간 초과) 빈 값."""
+    return (f"printf 'START TRANSACTION READ ONLY; SET STATEMENT max_statement_time={secs} FOR ANALYZE FORMAT=JSON %s; ROLLBACK;' \"{body_of(path)}\" "
+            f"| mariadb -N {db} 2>/dev/null | grep -oE '\"pages_accessed\": [0-9]+' | awk '{{s+=$2; n++}} END {{if (n) print s}}'")
+
+
+def pages_below(path, limit, db='shop'):
+    """읽은 InnoDB 페이지 수(논리 읽기)가 한도 아래인지. 보조 인덱스 → 표 행 찾기(랜덤 액세스)가 Handler 합에 잡히지 않을 때 쓴다."""
+    return one_select(path) + f" && n=\"$({pages_accessed(path, db)})\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]"
+
+
+def rows_locked(stmt, db='shop', iso='REPEATABLE READ', secs=5):
+    """정해진 문장을 트랜잭션 안에서 실행하고 그 트랜잭션이 잠근 행 수(INNODB_TRX.trx_rows_locked)를 낸 뒤 ROLLBACK 한다.
+    INNODB_TRX 는 0.1초마다 새로 채우는 캐시라 0.3초 기다린 뒤 읽는다. 문장이 실패하면 빈 값."""
+    sql = (f"SET SESSION TRANSACTION ISOLATION LEVEL {iso}; START TRANSACTION; SET STATEMENT max_statement_time={secs} FOR {stmt}; DO SLEEP(0.3); "
+           "SELECT CONCAT('locked=', trx_rows_locked) FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id = CONNECTION_ID(); ROLLBACK;")
+    return f"mariadb -N {db} -e {shq(sql)} 2>/dev/null | sed -n 's/^locked=//p'"
+
+
+def locks_below(stmt, limit, db='shop'):
+    return f"n=\"$({rows_locked(stmt, db)})\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]"
+
+
+def WORKLOAD(stmts, db='shop'):
+    """느린 쿼리 로그를 켜고(long_query_time=0, 실행계획 요약 포함) 앱이 돈 것처럼 문장들을 실행한 뒤 로그를 끄고 ~/tune/slow.log 로 복사한다.
+    stmts 는 SQL 문장 목록(끝 세미콜론 없이). setup 끝(SETUP 의 ref 자리)에서 쓴다."""
+    body = ";\n".join(stmts) + ";\n"
+    return ("mkdir -p /var/log/mysql /root/tune; chown mysql /var/log/mysql; rm -f /var/log/mysql/slow.log; "
+            "mariadb -e \"SET GLOBAL slow_query_log_file='/var/log/mysql/slow.log', long_query_time=0, log_slow_verbosity='query_plan', slow_query_log=1\"; "
+            + put('/srv/.workload.sql', body) + f"; mariadb -N {db} < /srv/.workload.sql > /dev/null; rm -f /srv/.workload.sql; "
+            "mariadb -e 'SET GLOBAL slow_query_log=0, long_query_time=10'; cp /var/log/mysql/slow.log /root/tune/slow.log")

@@ -1,0 +1,7 @@
+{
+  "setId": 1619,
+  "answers": {
+    "1": "grep -B3 'Full_scan: Yes' ~/tune/slow.log | head    # 고객별 통화 수 쿼리가 Full_scan\nmariadb shop -e \"EXPLAIN SELECT c.id, COUNT(*) AS calls FROM customers c JOIN calls k ON k.phone = c.phone WHERE c.region = 'r1' AND c.grade = 'G' GROUP BY c.id ORDER BY c.id\"   # k index(20만) + 임시 표·정렬\nmariadb shop -e \"SHOW CREATE TABLE calls\\G\" | grep phone       # CHARACTER SET latin1\nmariadb shop -e \"SHOW CREATE TABLE customers\\G\" | grep CHARSET  # utf8mb4\nmariadb shop -e \"ALTER TABLE calls MODIFY phone VARCHAR(20) CHARACTER SET utf8mb4 NOT NULL\"\nmariadb shop -e \"EXPLAIN SELECT c.id, COUNT(*) AS calls FROM customers c JOIN calls k ON k.phone = c.phone WHERE c.region = 'r1' AND c.grade = 'G' GROUP BY c.id ORDER BY c.id\"   # c ref → k ref ix_phone\n# latin1 열의 인덱스는 latin1 값 순서로 정렬돼 있다. utf8mb4 값으로 찾으려면 열 쪽을 바꿔 비교해야 해서 인덱스를 쓰지 못한다",
+    "2": "grep -A4 'Rows_sent: 10  Rows_examined: 3' ~/tune/slow.log | head -6   # Filesort: Yes  Priority_queue: Yes\nmariadb shop -e \"CREATE INDEX ix_status_amount ON orders (status, amount)\"\nmariadb shop -e \"EXPLAIN SELECT id, cust_id, amount FROM orders WHERE status = 'A' ORDER BY amount DESC, id DESC LIMIT 10\"   # Using where (filesort 없음): 인덱스를 뒤에서 읽는다\n# 보조 인덱스 끝에 PK(id)가 붙어 있어 amount DESC, id DESC 순서가 인덱스를 거꾸로 읽은 순서와 같다"
+  }
+}
