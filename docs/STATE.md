@@ -88,7 +88,10 @@
 - 운영 확인 필요: 1454·1455 setup 15~40초·1454:2 브로커 두 대 메모리(ARM), 1451:6 의 `app2.internal` 이 운영 샌드박스에서 풀리지 않는지.
 - 2차 10세트(세트마다 실습 71~75%): 로드밸런서 1460(Nginx 분산 기초)·1461(Nginx 운영·장애: limit_req·cache·WebSocket·큰 헤더 502·real_ip) — docker 샌드박스 진짜 nginx, 관측 1462(145 Prometheus 운영 3: file_sd·relabel·녹화 규칙 이름·route continue·inhibit)·1463(144 지표 고르기: RED/USE·p99 보간·오류율 분모), 메시지 큐 1464(150 CDC 2, 진짜 MariaDB binlog·GTID)·1465(149 Redis 작업 큐), ES 1466(152 기초 3)·1467(153 색인 파이프라인) — 1466 원본이 ESOPS 를 감싸 확장(1467 이 가져다 씀), 배포 1468(156 registry:2 인증·GC·API)·1469(157 서버에서 비밀 지키기). 순서 `..._<분야>_2.sql`. 리뷰 차단 2(1462:5 경보 시각이 4분 뒤 바뀜, 1466:6 문제 글 사실 오류) 반영 후 재검토 PASS, verify 3회, check-migrations 통과. **배포 안 함.**
 - 실습 비율(2차 뒤, 문항 기준): 로드밸런서 54.6, 관측 50.3, 메시지 큐 43.6, ES 52.1, 배포 48.1. 세트 수 17·17·33·17·22.
-- 다음 후보: 메시지 큐 RabbitMQ 진짜 실습(이미지 없음, 결정 필요), 각 분야 기초 단원 퀴즈→실습 흐름 점검. 다음 빈 번호 1470.
+- 3차 10세트 + 새 샌드박스 `linux-rabbitmq`(명세 `docs/specs/spec_rabbitmq_sandbox.md`, 이미지 `etude-linux-rabbitmq` = etude-linux + rabbitmq-server 3.9.27·management·rabbitmqadmin·amqp-tools·pika, 포트는 127.0.0.1 만, 자원 등급 `rabbitmq` 1GiB·CPU 1·pids 512, 권한 추가 없음, 배포 워크플로가 빌드). 클라우드 측정: 노드 기동 약 5초, 메모리 평소 123MiB·최고 469MiB. 세트: 메시지 큐 1470(149 RabbitMQ 운영: alternate-exchange 정책, prefetch, TTL+DLX 재시도, 쿼럼 큐, single active consumer)·1471(151 RabbitMQ 장애: 메모리 경계, 연결 끊기, 사용자 한도, delivery-limit+DLX, x-death), 로드밸런서 1472(141 HAProxy TCP: mysql-check, Redis AUTH tcp-check, timeout tunnel, conn_cur, send-proxy)·1473(143 Nginx 장애: resolver, location 우선순위, proxy_pass 슬래시, 499/504), 관측 1474(144 로그 기초)·1475(146 장애 3), ES 1476(152 검색 품질)·1477(154 장애 4), 배포 1478(155 CI 기초 2)·1479(158 장애 3). 순서 `..._<분야>_3.sql`. 리뷰 모두 차단 없음, 권고 반영 뒤 verify 3회, vitest 81/81, check-migrations(7ecf14c) 110개 통과. **배포 안 함.**
+- 운영 확인 필요(3차): `etude-linux-rabbitmq` 원본 Dockerfile 빌드(클라우드는 프록시 변형)와 운영 ARM 에서 기동 시간·메모리.
+- 실습 비율(3차 뒤, 문항 기준): 로드밸런서 56.0, 관측 52.4, 메시지 큐 44.9, ES 54.1, 배포 50.0. 세트 수 19·19·35·19·24.
+- 다음 후보: 메시지 큐 실습 비율 45% 넘기기(파일 방식 Kafka 문제를 진짜로), 각 분야 기초 단원 퀴즈→실습 흐름 점검. 다음 빈 번호 1480.
 
 ## AI 분야 (2026-12-17, 사용자: "AI 분야를 빼놓고 갈수는 없을듯", 구성원 의견 RAG·에이전트·지식 그래프·함수 호출·성능 테스트, 제안에 "진행")
 

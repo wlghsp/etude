@@ -422,3 +422,7 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - (2026-12-17, 1460~1469) 채점 한도 15초는 체크 하나마다다. 느린 시나리오를 한 번 돌려 결과 파일을 15초 안에 다시 쓰는 방식은 첫 체크가 늘 새로 돌리면 안전하다(1461). busybox `date +%s%N` 은 초만 낸다(curl `%{time_total}` 사용). docker run 직후 `nginx -s reload` 는 잃을 수 있어 설정을 먼저 쓰고 띄운다.
 - 시각에 기대는 setup 은 학습자가 몇 분 뒤에 풀어도 답이 바뀌지 않게 경계를 몇 시간 이상 떨어뜨린다(1462:5 경보 endsAt 이 +240초라 4분 뒤 정답이 바뀌었다). 흉내 서버의 refresh 는 요청 때가 아니라 정해진 주기로 돌려야 "refresh 전에 안 보인다" 문제가 무행동으로 통과하지 않는다(1466).
 - registry:2 는 태그 이름으로 manifest DELETE 를 400 DIGEST_INVALID 로 거부한다(직접 확인). 기본 docker build 의 attestation(OCI index)은 GC 가 층을 못 지우게 하니 실습 이미지는 `--provenance=false`, 빌드 캐시로 digest 가 같아지지 않게 `--no-cache`(1468).
+- (2026-12-17, 1470~1479) RabbitMQ 3.9.27 관리 API 의 큐 객체에는 `effective_policy_definition`·`policy` 필드가 없다. 큐에 걸린 정책은 `api/policies/<vhost>` 에서 apply-to·pattern·priority 로 직접 고른다(1471:4). 메모리 경계 설정은 relative 와 absolute 줄이 함께 있으면 어느 쪽이 쓰이는지 모호해 문제 글에서 한 종류만 남기게 한다.
+- MariaDB 10.6 은 믿는 주소 목록(`proxy_protocol_networks`)에 없는 곳에서 온 PROXY 머리말을 알아보고 `ERROR 1130 ... Proxy header is not accepted` 로 거절한다(2013 이 아님). HAProxy 기본 `check` 는 데이터를 보내지 않아 그래도 UP 이다. 오류 문구는 직접 재현해서 쓴다.
+- verify 는 체크를 이은 grade_cmd 전체도 15초 안에 돌린다. "창이 지난 뒤 값이 내려왔는지" 같은 시간 체크는 체크를 나눠도 합계가 15초를 넘으면 안 되므로 창 자체를 줄인다(1475:3, 10초). 숨은 카운터 값은 실제로 있을 법한 크기로 둔다.
+- 폴더 정리 채점에서 생성기가 mtime 을 meta 의 created 와 같게 두면 `find -mtime` 풀이도 통과한다. 의도한 기준과 무관한 mtime 을 준다(1478:5).
