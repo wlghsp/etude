@@ -414,3 +414,5 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - 단일 Kafka 브로커(RF 1)에서는 min.insync.replicas 거부가 재현되지 않는다. 보관 점검은 브로커가 뜬 뒤 30초부터라 `log.initial.task.delay.ms` 로 앞당긴다. 자동 생성이 꺼진 브로커에 없는 토픽으로 보내면 메시지마다 max.block.ms 를 기다린다. 3.9 컨슈머는 max.partition.fetch.bytes 보다 큰 메시지도 받아 가므로 "크기 한도로 멈춤" 은 재현되지 않는다.
 - 흉내 서버는 실제 응답 꼴까지 따라야 한다. ES 는 pretty 없이 공백 없는 JSON 을 주는데 파이썬 기본 json.dumps 는 공백을 넣어, 그 꼴을 grep 하는 정답이 현장에서 틀린다(1457). 큰 흉내 서버를 setup 에 넣으면 명령 인자 128KiB 한도를 넘으니 gzip+base64.
 - dash 에서 `$((cd ...)` 처럼 `$(` 뒤에 `(` 를 붙이면 산술 확장으로 읽힌다(`$( (` 로 띄운다). `set -e` 는 `{ cmd; echo $? > f; } | tee` 안에도 이어져 cmd 실패 때 종료 코드를 적기 전에 끝난다(`cmd || rc=$?`). dash 에는 `time` 이 없다.
+- (1621) 통계 표(`mysql.innodb_index_stats`)에 값을 써서 낡은 통계를 만들 때는 `STATS_AUTO_RECALC=0` 을 CREATE INDEX·ANALYZE **앞에** 둔다. 뒤에 두면 백그라운드 재계산이 써 둔 값을 덮어, 빠르게 도는 verify 에서만 실패한다.
+- (1621) 10.6 기본 `use_stat_tables=PREFERABLY_FOR_QUERIES` 에서는 평범한 `ANALYZE TABLE` 이 열 통계(EITS)를 모으지 않는다. 인덱스 없는 열의 선택도는 `PERSISTENT FOR COLUMNS (...)` 로 모아야 계획에 반영된다(533667 → 3502 페이지).
