@@ -29,13 +29,18 @@
    - 설정 파일(퀘스트 setup 이 쓴다, 기본 `/srv/lab/llm.json`): `keys`, `models{이름: {context, ttft_ms, tok_ms}}`, `rate{requests, per_s}`, `fail_first`, `rules[{if: {last, match, system, tools, json}, say | call | rag}]`, `synonyms`, `fallback`. 규칙은 위에서부터 처음 맞는 것. `say` 가 목록이면 후보. 자리 채우기 `{1}`(정규식 묶음), `{tool}`, `{tool.키}`(마지막 tool 답의 JSON 값), `{toolN.키}`(대화 끝에 이어진 tool 답들 가운데 N 번째, 병렬 호출용). 도구를 주지 않았거나 `tool_choice: none` 이면 `call` 규칙은 건너뛴다. `rag` 규칙(자료 근거 답): system·user 메시지 안의 `[출처] 문장` 줄 가운데 질문과 특징이 가장 많이 겹치는 문장을 `문장 [출처]` 로 답하고, 겹침이 `min_overlap` 보다 적으면 `none` 글("자료에서 찾을 수 없습니다.")로 답한다.
    - 요청 기록 `/var/log/etude-ai/requests.jsonl`(시작할 때 비움): 시각, 경로, 상태, 모델, 키 끝 4자리, temperature·max_tokens·stream·seed, response_format 종류(JSON 모드 여부), 메시지, 도구 이름, 토큰 수, finish_reason, 걸린 ms. 채점은 학습자 결과 파일과 이 기록을 함께 본다(학습자가 root 라 기록을 고칠 수 있지만 다른 실습과 같은 위협 모델 안이다).
    - `llm-lab-start [설정]`: PID 파일로 이전 서버를 끄고 새로 띄워 "llm ready" 를 찍는다. 설정이 JSON 이 아니면 1 로 끝난다.
+3-1. **실습용 MCP 서버 라이브러리**(단원 166~, 표준 라이브러리만): `/opt/etude-ai/mini_mcp.py`. MCP 2026-07-28 규격의 일부를 stdio(줄마다 JSON-RPC 하나)로 흉내 낸다. 세트가 이 라이브러리로 작은 서버(`@srv.tool`)를 만들어 학습자에게 준다.
+   - 상태 없는 방식: `initialize` 없음(-32601). 요청마다 `params._meta` 에 `io.modelcontextprotocol/protocolVersion`·`clientCapabilities` 가 있어야 한다(없으면 -32602, 모르는 버전은 -32022 와 `supported`). 결과에 `resultType: "complete"`.
+   - 메서드: `server/discover`(지원 버전·capabilities·serverInfo), `tools/list`(`ttlMs`·`cacheScope` 포함), `tools/call`. 도구 실행 오류는 `isError: true` 결과로, 없는 도구·잘못된 요청은 JSON-RPC 오류로 돌려준다.
+   - 기록 `/var/log/etude-ai/mcp.jsonl`(메서드·클라이언트 이름·도구·인자·성공 여부). 채점은 LLM 요청 기록과 함께 본다. 클라이언트 `StdioClient` 도 같은 파일에 있어 에이전트 실습이 쓴다.
+   - 테스트 `python3 -m unittest backend/docker/ai/test_mini_mcp.py`.
 4. **실습 방식**: curl·jq 로 API 를 직접 부르는 실습과, 뼈대 파이썬 파일에서 몇 줄을 채우는 SDK 실습. 파이썬은 이 분야에서 처음 쓰는 문법을 문제 설명에서 한 줄로 소개한다(점검 기준 6). 비용 계산은 문제에 준 가격표로 한다(실제 회사 가격은 바뀌므로 쓰지 않는다).
 5. **목표 비율**: 분야 실습 문항 45% 이상. 퀴즈는 공급자 중립(특정 회사 모델 이름·가격에 기대지 않는다).
 6. **배포**: `deploy.yml` 이 다른 실습 이미지처럼 매번 빌드한다. 캐시 없는 첫 빌드는 pip 다운로드로 1~2분. `scripts/clean-test-containers.sh` 대상에도 넣는다.
 
 ## 수용 조건
 
-1. `python3 -m unittest backend/docker/ai/test_fake_llm.py` 가 통과한다(위 3 의 동작 각각).
+1. `python3 -m unittest backend/docker/ai/test_fake_llm.py backend/docker/ai/test_mini_mcp.py` 가 통과한다(위 3·3-1 의 동작 각각).
 2. `etude-linux-ai` 컨테이너에서 `llm-lab-start` 뒤 OpenAI SDK(`client.chat.completions.create`, 도구·스트림 포함)와 curl 호출이 성공한다.
 3. 앱에서 `linux-ai` 터미널은 `etude-linux-ai` 이미지, 기본 상한, 기본 실습 네트워크로 만들어진다(권한 추가 없음). 검증 러너도 `linux-ai` 세트를 돌린다.
 4. 마이그레이션은 여러 번 돌려도 `sandbox` 행·단원·비공개 행이 하나다.
@@ -44,6 +49,6 @@
 ## 남은 일
 
 - 클라우드에서는 프록시 때문에 Dockerfile 을 바꾼 변형으로 빌드했다. 원본 그대로의 빌드는 Mac Studio 나 운영 배포 때 처음 확인된다(`미검증`).
-- 나머지 단원 8개. 임베딩(`POST /v1/embeddings`)은 단원 163 에서 서버에 더한다.
+- 10단원(세트 1550~1569) 모두 만들었다(2026-12-17). 임베딩은 단원 163, 실습용 MCP 서버는 단원 166 에서 더했다.
 - 작은 진짜 모델(CPU, 약 0.5B) 체험 실습은 운영 메모리·CPU 를 보고 따로 정한다.
 - 공개 전에 프런트 분야 아이콘·색, 스냅샷 재생성, 사용자 승인.

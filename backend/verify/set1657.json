@@ -1,0 +1,9 @@
+{
+  "setId": 1657,
+  "answers": {
+    "5": "python3 -m grpc_tools.protoc --decode=lab.Item -I /opt/commlab/proto inventory.proto < /srv/lab/item.bin\npython3 -m grpc_tools.protoc --decode=lab.Item -I /opt/commlab/proto inventory.proto < /srv/lab/item.bin | awk -F': ' '/^name/{gsub(/\"/, \"\", $2); n=$2} /^price/{p=$2} END{print n, p}' > /srv/lab/item.txt\ncat /srv/lab/item.txt\n\n# 바이너리에는 이름이 없고 번호만 있다. proto 가 있어야 번호를 이름으로 바꿀 수 있다(없으면 --decode_raw)",
+    "6": "python3 -m grpc_tools.protoc --decode=lab.Item -I /opt/commlab/proto inventory.proto < /srv/lab/item_v2.bin     # 6: ..., 7: \"...\"\npython3 -m grpc_tools.protoc --decode_raw < /srv/lab/item_v2.bin\npython3 -m grpc_tools.protoc --decode=lab.Item -I /opt/commlab/proto inventory.proto < /srv/lab/item_v2.bin | awk -F': ' '/^price/{p=$2} /^6:/{d=$2} /^7:/{gsub(/\"/, \"\", $2); m=$2} END{print p, d, m}' > /srv/lab/v2.txt\ncat /srv/lab/v2.txt\n\n# 옛 proto 로도 디코드가 실패하지 않는다. 필드를 추가하는 변경은 앞뒤로 호환된다",
+    "7": "cat > /srv/lab/item_v2.proto <<'EOF'\nsyntax = \"proto3\";\npackage lab;\n\nmessage Item {\n  reserved 4;\n  reserved \"stock\";\n  string id = 1;\n  string name = 2;\n  string category = 3;\n  int64 price = 5;\n  string location = 6;\n}\nEOF\ncd /srv/lab && python3 -m grpc_tools.protoc -I /srv/lab --descriptor_set_out=/tmp/x.pb item_v2.proto && echo compiled\n\n# 형식을 바꿔야 하면 새 번호로 새 필드를 만들고(예: price_text = 7) 옛 필드는 한동안 함께 채운 뒤 reserved 로 막는다",
+    "8": "grpcurl -plaintext -d @ localhost:50051 lab.Inventory/Chat < /srv/lab/chat.jsonl | jq -r .text > /srv/lab/replies.txt\ncat /srv/lab/replies.txt\ntail -1 /var/log/commlab/grpc.log     # Chat OK n=메시지 수\n\n# 양방향 스트림은 연결(HTTP/2 스트림) 하나에서 양쪽이 아무 때나 보낸다. 이 서버는 받을 때마다 답하지만, 답의 순서·시점은 서비스마다 정할 수 있다"
+  }
+}
