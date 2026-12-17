@@ -1,0 +1,9 @@
+{
+  "setId": 1702,
+  "answers": {
+    "5": "mongosh --quiet lab --eval \"\ndb.sessions.updateMany({ lastSeen: { \\$type: 'string' } }, [ { \\$set: { lastSeen: { \\$toDate: '\\$lastSeen' } } } ]);\ndb.sessions.createIndex({ lastSeen: 1 }, { expireAfterSeconds: 1800 });\nprint(db.sessions.countDocuments({ lastSeen: { \\$type: 'string' } }))\"\n\n# TTL 감시자는 Date 가 아닌 값을 조용히 건너뛴다. 오류도 경고도 없어서 \"왜 안 지워지지\" 하게 되는 흔한 함정이다",
+    "6": "mongosh --quiet lab --eval \"db.products.createIndex({ tags: 1, price: 1, _id: 1 })\"\nmongosh --quiet lab --eval \"const e = db.products.find({ tags: 'gift' }).sort({ price: 1, _id: 1 }).limit(10).explain('executionStats'); print(e.executionStats.totalDocsExamined, e.executionStats.totalKeysExamined)\"\n\n# 태그 하나로 같음 조건을 걸면 그 태그의 인덱스 항목은 price 순으로 이어져 있어 앞에서 10개만 읽고 멈춘다(같음 → 정렬 순서, ESR 의 E 와 S)",
+    "7": "K=$(cat /srv/lab/keyword.txt)\nmongosh --quiet lab --eval \"db.articles.createIndex({ title: 'text', body: 'text' }, { weights: { title: 5 } })\"\nmongosh --quiet lab --eval \"db.articles.find({ \\$text: { \\$search: '$K' } }, { score: { \\$meta: 'textScore' } }).sort({ score: { \\$meta: 'textScore' } }).limit(3).forEach(d => print(d._id))\" > /srv/lab/top.txt\ncat /srv/lab/top.txt\n\n# 텍스트 인덱스는 컬렉션에 하나만 둘 수 있다. 낱말을 어간으로 줄이고(영어 기본) 불용어를 뺀다. 한국어 형태소 분석은 없어 운영에서는 Atlas Search·Elasticsearch 를 쓰기도 한다",
+    "8": "mongosh --quiet lab --eval \"db.users.createIndex({ email: 1 }, { name: 'email_ci', collation: { locale: 'en', strength: 2 } })\"\ncat > /srv/lab/find.sh <<'EOF'\n#!/bin/sh\nmongosh --quiet lab --eval \"const d = db.users.find({ email: '$1' }).collation({ locale: 'en', strength: 2 }).limit(1).toArray()[0]; if (d) print(d.name)\"\nEOF\nsh /srv/lab/find.sh lEE9@eXAMPLE.cOM\n\n# collation 이 다른 쿼리는 그 인덱스를 못 쓴다. 컬렉션 기본 collation 을 정하거나, 소문자로 바꾼 email_lower 필드를 따로 두는 방법도 있다"
+  }
+}

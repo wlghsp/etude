@@ -1,0 +1,9 @@
+{
+  "setId": 1700,
+  "answers": {
+    "5": "psql -At -F, -c \"SELECT device, last(temp, ts) FROM readings GROUP BY device ORDER BY device\" > /srv/lab/last.csv\ncat /srv/lab/last.csv\n\n# max(temp) 는 가장 높은 값이지 가장 최근 값이 아니다. last(temp, ts) 는 ts 가 가장 큰 행의 temp",
+    "6": "psql -At -F, -c \"SELECT to_char(time_bucket('1 day', ts, 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS d, count(*), sum(amount) FROM orders GROUP BY 1 ORDER BY 1\" > /srv/lab/daily.csv\ncat /srv/lab/daily.csv\n\n# 묶는 경계(time_bucket 의 시간대)와 찍는 날짜(AT TIME ZONE) 둘 다 한국 기준이어야 한다. 하나만 바꾸면 날짜가 하루 어긋나 보인다",
+    "7": "psql -c \"SELECT set_chunk_time_interval('metrics', INTERVAL '1 day')\"\npsql -c \"\\copy metrics FROM '/srv/lab/new.csv' CSV\"\npsql -c \"SELECT chunk_name, range_start, range_end FROM timescaledb_information.chunks WHERE hypertable_name = 'metrics' ORDER BY range_start\"\n\n# 기존 청크는 7일 그대로, 12-10 부터는 하루짜리 청크 3개가 생긴다",
+    "8": "psql -At -F, -c \"SELECT device, to_char(p, 'HH24:MI'), to_char(ts, 'HH24:MI') FROM (SELECT device, ts, lag(ts) OVER (PARTITION BY device ORDER BY ts) AS p FROM heartbeats) x WHERE ts - p > INTERVAL '5 minutes' ORDER BY device, ts\" > /srv/lab/gaps.csv\ncat /srv/lab/gaps.csv\n\n# 장치별로 나눠야(PARTITION BY device) 다른 장치의 신호가 끼어 끊김을 가리지 않는다. 운영에서는 이 결과로 \"수집 끊김\" 알림을 만든다"
+  }
+}

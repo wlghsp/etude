@@ -1,0 +1,9 @@
+{
+  "setId": 1701,
+  "answers": {
+    "5": "mongosh --quiet lab --eval \"\nfor (const l of require('fs').readFileSync('/srv/lab/views.txt', 'utf8').trim().split('\\n')) {\n  const [page, day] = l.split(' ');\n  db.page_views.updateOne({ page, day }, { \\$inc: { count: 1 } }, { upsert: true });\n}\ndb.page_views.find({}, {_id: 0}).sort({page: 1, day: 1}).forEach(d => print(JSON.stringify(d)))\"\n\n# 같은 (page, day) 를 셀 때마다 읽고 쓰지 않는다. 같은 키로 동시에 처음 upsert 하면 둘 다 넣으려 할 수 있는데, 고유 인덱스가 둘째를 막고 서버가(4.2 부터, 필터가 고유 키와 같으면) 한 번 다시 시도해 갱신으로 바꾼다. 여러 줄을 묶어 bulkWrite 로 보내면 왕복이 준다",
+    "6": "S=$(sed -n \"s/^sku=//p\" /srv/lab/recall.txt)\nmongosh --quiet lab --eval \"db.orders.updateMany({ items: { \\$elemMatch: { sku: '$S', status: 'pending' } } }, { \\$set: { 'items.\\$[el].status': 'cancelled' } }, { arrayFilters: [ { 'el.sku': '$S', 'el.status': 'pending' } ] })\"\n\n# items.$ 는 문서마다 처음 맞은 원소 하나만 바꿔 같은 sku 가 두 줄인 주문에서 하나가 남는다. arrayFilters 의 조건은 원소 하나에 함께 적용된다",
+    "7": "mongosh --quiet lab --eval \"\nconst docs = JSON.parse(require('fs').readFileSync('/srv/lab/batch.json', 'utf8'));\ntry { db.products.insertMany(docs, { ordered: false }); } catch (e) { print('중복으로 건너뜀:', e.writeErrors.length); }\nprint(db.products.countDocuments());\"\n\n# ordered: false 는 순서 보장 대신 끝까지 간다. 이미 있는 것을 새 값으로 바꾸고 싶다면 bulkWrite 의 replaceOne + upsert 를 쓴다",
+    "8": "cat > /srv/lab/claim.sh <<'EOF'\n#!/bin/sh\nW=$1\nmongosh --quiet lab --eval \"\nconst j = db.jobs.findOneAndUpdate({ status: 'pending' }, { \\$set: { status: 'running', worker: '$W' } }, { sort: { priority: -1, created: 1 }, returnDocument: 'after' });\nif (j) print(j._id);\n\"\nEOF\nfor w in w1 w2 w3 w4; do sh /srv/lab/claim.sh $w & done; wait\nmongosh --quiet lab --eval \"db.jobs.find({status: 'running'}).forEach(d => print(d._id, d.worker))\"\n\n# 한 문서에 대한 findOneAndUpdate 는 원자적이라, 둘이 같은 문서를 노려도 하나만 pending 조건에 맞아 바뀌고 나머지는 다음 문서로 간다. 작업자가 죽은 경우를 위해 가져간 시각(lease)을 적어 두고 오래된 running 을 되돌리는 정리 작업을 둔다"
+  }
+}

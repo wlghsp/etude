@@ -1,0 +1,9 @@
+{
+  "setId": 1705,
+  "answers": {
+    "5": "cat > /srv/lab/allow.sh <<'EOF'\n#!/bin/sh\nK=rl:$1; now=$(date +%s%3N)\nredis-cli ZREMRANGEBYSCORE $K 0 \"($((now - 3000))\" >/dev/null\nn=$(redis-cli ZCARD $K)\nif [ \"$n\" -lt 5 ]; then\n  redis-cli ZADD $K $now \"$now-$$\" >/dev/null; redis-cli PEXPIRE $K 3000 >/dev/null; echo allow\nelse\n  echo deny\nfi\nEOF\nfor i in 1 2 3 4 5 6 7; do sh /srv/lab/allow.sh u1; done\n\n# 원소 값에 PID 를 붙인 것은 같은 밀리초 요청이 하나로 합쳐지지 않게 하려는 것. 지우기·세기·넣기 사이에 다른 요청이 끼면 6번이 통과할 수 있어 운영에서는 MULTI 나 Lua 로 묶는다",
+    "6": "cat > /srv/lab/page.sh <<'EOF'\n#!/bin/sh\nC=${1:-+inf}; [ \"$C\" = \"+inf\" ] || C=\"($C\"\nredis-cli ZREVRANGEBYSCORE inbox:u7 \"$C\" -inf WITHSCORES LIMIT 0 10 > /tmp/page\nawk 'NR % 2 == 1' /tmp/page\necho \"next $(awk 'NR % 2 == 0' /tmp/page | tail -1)\"\nEOF\nsh /srv/lab/page.sh; sh /srv/lab/page.sh \"$(sh /srv/lab/page.sh | tail -1 | cut -d\" \" -f2)\"\n\n# 커서가 \"어디까지 봤나\" 를 값으로 들고 있어서 앞에 새 원소가 끼어도 다음 쪽이 밀리지 않는다. 점수가 같은 원소가 있으면 점수에 일련번호를 섞어 유일하게 만든다",
+    "7": "redis-cli SMEMBERS words:set | while read -r w; do redis-cli ZADD words 0 \"$w\" >/dev/null; done\nP=$(cat /srv/lab/prefix.txt); FF=$(printf '\\377')      # 바이트 0xff\nredis-cli ZRANGEBYLEX words \"[$P\" \"($P$FF\" LIMIT 0 5 > /srv/lab/suggest.txt\ncat /srv/lab/suggest.txt\n\n# 집합(SET)은 순서가 없어 앞글자 범위로 찾을 수 없다. 점수가 같은 정렬 집합은 사전순 B-트리처럼 쓰인다",
+    "8": "for k in $(redis-cli --scan --pattern \"store:*\"); do\n  set -- $(redis-cli HMGET $k lon lat open)\n  [ \"$3\" = 1 ] && redis-cli GEOADD stores:geo $1 $2 ${k#store:} >/dev/null\ndone\nread UL UA < /srv/lab/me.txt\nredis-cli GEORADIUS stores:geo $UL $UA 2 km ASC COUNT 5 > /srv/lab/near.txt\nredis-cli GEORADIUS stores:geo $UL $UA 2 km WITHDIST ASC COUNT 5\n\n# GEO 는 위치를 52비트 geohash 점수로 바꾼 정렬 집합이라 TYPE 이 zset 이다. 영업 여부처럼 자주 바뀌는 조건은 인덱스에서 빼고 넣는(ZREM) 방식으로 맞춘다"
+  }
+}
