@@ -1,6 +1,7 @@
 # 명세 — 세트 588 nftables·firewalld·conntrack 읽기
 
 > 상태: 작성 (2026-11-20). 카테고리 `네트워크`, 단원 47, display_order 848. 선행: 404, 571. 근거: `docs/research/content_gap_2026-11-19/gap_network.md` 백로그 N15·N16. nft·firewall-cmd·conntrack 이 없어 샘플 출력을 읽고 명령을 파일에 적는다.
+> 갱신: 샌드박스를 `linux-net` 으로 바꿔(2026-12-17) 1·2·4·6번은 실제 nft 규칙·conntrack 을 읽는다. firewalld 가 없어 3·5번만 샘플 출력을 읽는다. 같은 단원 심화 840·841·843·1004 와 겹치지 않게 했다.
 
 ## 문제 구성
 
