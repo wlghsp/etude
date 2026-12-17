@@ -1,0 +1,9 @@
+{
+  "setId": 1654,
+  "answers": {
+    "5": "I=$(cat /srv/lab/item.txt); ID=$(cat /proc/sys/kernel/random/uuid); RT=\"reply:me:$ID\"\nredis-cli LPUSH req:price \"{\\\"id\\\": \\\"$ID\\\", \\\"reply_to\\\": \\\"$RT\\\", \\\"item\\\": \\\"$I\\\"}\"\nredis-cli --raw BLPOP \"$RT\" 5 | tail -1 | tee /tmp/r.json\njq -r .price /tmp/r.json > /srv/lab/price.txt\n\n# 메시지로 하는 요청·응답: 요청에 답 받을 곳(reply_to)과 상관 ID 를 실어 보낸다. 받을 곳을 요청한 쪽만 쓰는 목록으로 하면 남의 답과 섞이지 않는다",
+    "6": "n=0; while read -r i; do n=$((n+1)); redis-cli LPUSH req:price \"{\\\"id\\\": \\\"q$n-$i\\\", \\\"reply_to\\\": \\\"reply:shared\\\", \\\"item\\\": \\\"$i\\\"}\" >/dev/null; done < /srv/lab/items.txt\n: > /tmp/replies; for k in 1 2 3; do redis-cli --raw BLPOP reply:shared 10 | tail -1 >> /tmp/replies; done\ncat /tmp/replies             # 순서가 섞여 있다\nn=0; while read -r i; do n=$((n+1)); echo \"$i $(jq -r --arg id \"q$n-$i\" 'select(.id == $id) | .price' /tmp/replies)\"; done < /srv/lab/items.txt > /srv/lab/prices.txt\ncat /srv/lab/prices.txt\n\n# 공유 응답 큐에서는 순서를 믿을 수 없다. 상관 ID 로 짝을 찾는다(Correlation Identifier 패턴)",
+    "7": "redis-cli --raw PSUBSCRIBE 'orders.*.created' | awk '/^pmessage$/{getline; getline; getline; print; fflush()}' | head -5 > /srv/lab/created.txt\ncat /srv/lab/created.txt\n\n# 받는 쪽이 필요한 이벤트만 고른다. 보내는 쪽은 누가 받는지 모른다(PUBLISH 는 받은 구독자 수만 돌려준다)",
+    "8": "cat > /srv/lab/produce.sh <<'EOF'\n#!/bin/sh\nfor j in \"$@\"; do redis-cli LPUSH mail-jobs \"$j\" >/dev/null; done\nEOF\ncat > /srv/lab/worker.sh <<'EOF'\n#!/bin/sh\nW=$1\nwhile :; do\n  j=$(redis-cli --raw BRPOP mail-jobs 0 | tail -1)\n  case \"$j\" in job-*) echo \"$W $j\" >> /var/log/commlab/sent.log ;; esac\ndone\nEOF\nsh /srv/lab/restart-workers.sh\nsh /srv/lab/produce.sh job-a job-b job-c; sleep 1; cat /var/log/commlab/sent.log\n\n# 방송(Pub/Sub): 모든 구독자가 받는다 → 알림을 여러 서비스에 퍼뜨릴 때\n# 작업 큐(경쟁 소비자): 한 작업자만 받는다 → 일을 나눠 처리할 때. 작업자가 처리 중 죽어도 잃지 않으려면 BRPOPLPUSH(6.2 부터 BLMOVE)나 Stream 소비자 그룹을 쓴다"
+  }
+}
