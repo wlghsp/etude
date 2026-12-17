@@ -1,0 +1,8 @@
+{
+  "setId": 1661,
+  "answers": {
+    "5": "cat > /srv/lab/checkout.sh <<'EOF'\n#!/bin/sh\nmkdir -p /srv/lab/out\ncurl -s \"localhost:8080/slow?ms=700\" > /srv/lab/out/price.json &\ncurl -s \"localhost:8080/slow?ms=600\" > /srv/lab/out/stock.json &\ncurl -s \"localhost:8080/slow?ms=500\" > /srv/lab/out/ship.json &\nwait      # 가장 느린 것(0.7초)만큼 걸린다\ncat /srv/lab/out/price.json /srv/lab/out/stock.json /srv/lab/out/ship.json\nEOF\ntime sh /srv/lab/checkout.sh\n\n# 응답 시간이 합(1.8초)에서 최댓값(0.7초)으로 준다. 단, 동시에 보내면 받는 쪽 부하가 순간적으로 몰리고, 하나가 실패했을 때 나머지를 어떻게 할지(취소·부분 응답)를 정해야 한다",
+    "6": "cat > /srv/lab/report.sh <<'EOF'\n#!/bin/sh\ngrpcurl -plaintext -d '{\"category\": \"desk\"}' localhost:50051 lab.Inventory/ListItems | jq -r '\"\\(.id) \\(.stock)\"' > /srv/lab/stock.txt\nEOF\ntime sh /srv/lab/report.sh; tail -3 /var/log/commlab/grpc.log\n\n# 단건 호출 N번은 왕복 지연이 N번 쌓이고(N+1 문제와 같은 모양), 서버 스트리밍은 한 번 열어 흘려받는다. 목록이 아주 크면 페이지 나누기보다 스트리밍이 메모리에 유리하고, 작으면 단항 RPC 하나로 목록을 돌려주는 것(ListItemsResponse)도 좋다",
+    "7": "while read -r line; do\n  t=$(echo \"$line\" | jq -r '\"id: \\\"\\(.id)\\\" name: \\\"\\(.name)\\\" category: \\\"\\(.category)\\\" stock: \\(.stock) price: \\(.price)\"')\n  p=$(echo \"$t\" | python3 -m grpc_tools.protoc --encode=lab.Item -I /opt/commlab/proto inventory.proto | wc -c)\n  echo \"$(echo \"$line\" | jq -r .id) $(printf %s \"$line\" | wc -c) $p\"\ndone < /srv/lab/items3.jsonl > /srv/lab/size.txt\ncat /srv/lab/size.txt\n\n# protobuf 는 필드 이름 대신 번호(1바이트 태그)를, 숫자는 가변 길이 정수로 보낸다. 그래서 보통 JSON 의 절반 아래다. 대신 스키마(.proto) 없이는 읽을 수 없다. gzip 을 걸면 차이가 줄어들기도 하니, 크기만이 아니라 스키마 관리·디버깅 편의까지 보고 고른다"
+  }
+}
