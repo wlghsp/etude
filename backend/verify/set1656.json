@@ -1,0 +1,9 @@
+{
+  "setId": 1656,
+  "answers": {
+    "5": "grep -n option /srv/lab/haproxy.cfg\nsed -i \"/option httpclose/d\" /srv/lab/haproxy.cfg\nsh /srv/lab/restart-proxy.sh\ncurl -s -o /dev/null -o /dev/null -o /dev/null -w \"%{num_connects}\\n\" http://localhost:9480/ http://localhost:9480/events http://localhost:9480/stats   # 1 0 0\n\n# option httpclose 는 응답마다 양쪽 연결을 닫는다. 요청마다 TCP(와 TLS) 악수를 다시 하게 된다",
+    "6": "sed -i 's/^frontend web$/frontend web\\n    compression algo gzip\\n    compression type application\\/json/' /srv/lab/haproxy.cfg\nsh /srv/lab/restart-proxy.sh\ncurl -s -H \"Accept-Encoding: gzip\" -D - -o /tmp/b http://localhost:9480/events | grep -i encoding\nls -l /tmp/b; curl -s http://localhost:9480/events | wc -c     # 압축 전후 크기 비교\n\n# 압축은 CPU 를 써서 네트워크를 아낀다. 이미 압축된 이미지·zip 은 대상에서 뺀다(compression type 으로 고른다)",
+    "7": "python3 - <<'PY'\nimport http.client, time\nfor s in range(1, 9):\n    c = http.client.HTTPConnection('localhost', 9480)\n    c.request('GET', '/'); c.getresponse().read()\n    time.sleep(s)\n    try:\n        c.request('GET', '/'); c.getresponse().read(); print(s, 'reused')\n    except Exception as e:\n        print(s, 'closed', type(e).__name__); open('/srv/lab/idle.txt', 'w').write(str(s - 1) + '\\n'); break\nPY\ncat /srv/lab/idle.txt\n\n# 클라이언트 풀의 유휴 시간(예: keepAliveTimeout, idle timeout)을 이 값보다 짧게 두면 끊긴 연결을 다시 쓰는 오류가 사라진다",
+    "8": "tail -3 /var/log/commlab/lab-haproxy.log      # 400 이 프록시에서 났다(<BADREQ>)\nsed -i 's/tune.bufsize 16384/tune.bufsize 32768/' /srv/lab/haproxy.cfg\nsh /srv/lab/restart-proxy.sh\nC=$(head -c 7000 /dev/zero | tr '\\0' c)\ncurl -s -o /dev/null -w \"%{http_code}\\n\" -H \"Cookie: a=$C\" -H \"Cookie: b=$C\" -H \"Cookie: c=$C\" http://localhost:9480/\n\n# 버퍼를 키우면 연결마다 메모리를 더 쓴다. 근본적으로는 큰 토큰을 쿠키에 넣지 않고 서버 쪽 세션 id 만 보내는 편이 낫다"
+  }
+}
