@@ -1,0 +1,7 @@
+{
+  "setId": 1611,
+  "answers": {
+    "1": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q1.sql)\"   # c index 5만: OR 때문에 세미조인이 안 되고 행마다 IN 을 확인\ncat > q1.sql <<'EOF'\nSELECT c.id, c.name FROM customers c WHERE c.id IN (SELECT o.cust_id FROM orders o WHERE o.status = 'E' AND o.amount < 100)\nUNION\nSELECT c.id, c.name FROM customers c WHERE c.phone = '01000007919'\nORDER BY id;\nEOF\nmariadb shop -e \"EXPLAIN $(cat q1.sql)\"   # 첫 갈래 세미조인(<subquery2> → c eq_ref), 둘째 갈래 ix_phone ref\n# UNION 은 두 갈래에 모두 걸린 고객을 한 번만 남긴다(c.id 가 PK 라 원래 쿼리와 같은 결과). UNION ALL 은 중복이 생길 수 있다",
+    "2": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q2.sql)\"   # orders index 50만 + DEPENDENT SUBQUERY customers\ncat > q2.sql <<'EOF'\nUPDATE customers c JOIN orders o ON o.cust_id = c.id\nSET o.memo = CONCAT(o.memo, '*')\nWHERE c.region = 'r1' AND c.grade = 'G';\nEOF\nmariadb shop -e \"EXPLAIN $(cat q2.sql)\"   # c ref ix_region_grade 981 → o ref ix_cust\nmariadb shop -e \"START TRANSACTION; $(cat q2.sql); SELECT ROW_COUNT(); ROLLBACK;\"   # 9810 행, 되돌림"
+  }
+}
