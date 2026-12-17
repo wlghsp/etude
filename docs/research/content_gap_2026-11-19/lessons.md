@@ -419,3 +419,6 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - 단일 Kafka 브로커(RF 1)에서는 min.insync.replicas 거부가 재현되지 않는다. 보관 점검은 브로커가 뜬 뒤 30초부터라 `log.initial.task.delay.ms` 로 앞당긴다. 자동 생성이 꺼진 브로커에 없는 토픽으로 보내면 메시지마다 max.block.ms 를 기다린다. 3.9 컨슈머는 max.partition.fetch.bytes 보다 큰 메시지도 받아 가므로 "크기 한도로 멈춤" 은 재현되지 않는다.
 - 흉내 서버는 실제 응답 꼴까지 따라야 한다. ES 는 pretty 없이 공백 없는 JSON 을 주는데 파이썬 기본 json.dumps 는 공백을 넣어, 그 꼴을 grep 하는 정답이 현장에서 틀린다(1457). 큰 흉내 서버를 setup 에 넣으면 명령 인자 128KiB 한도를 넘으니 gzip+base64.
 - dash 에서 `$((cd ...)` 처럼 `$(` 뒤에 `(` 를 붙이면 산술 확장으로 읽힌다(`$( (` 로 띄운다). `set -e` 는 `{ cmd; echo $? > f; } | tee` 안에도 이어져 cmd 실패 때 종료 코드를 적기 전에 끝난다(`cmd || rc=$?`). dash 에는 `time` 이 없다.
+- (2026-12-17, 1460~1469) 채점 한도 15초는 체크 하나마다다. 느린 시나리오를 한 번 돌려 결과 파일을 15초 안에 다시 쓰는 방식은 첫 체크가 늘 새로 돌리면 안전하다(1461). busybox `date +%s%N` 은 초만 낸다(curl `%{time_total}` 사용). docker run 직후 `nginx -s reload` 는 잃을 수 있어 설정을 먼저 쓰고 띄운다.
+- 시각에 기대는 setup 은 학습자가 몇 분 뒤에 풀어도 답이 바뀌지 않게 경계를 몇 시간 이상 떨어뜨린다(1462:5 경보 endsAt 이 +240초라 4분 뒤 정답이 바뀌었다). 흉내 서버의 refresh 는 요청 때가 아니라 정해진 주기로 돌려야 "refresh 전에 안 보인다" 문제가 무행동으로 통과하지 않는다(1466).
+- registry:2 는 태그 이름으로 manifest DELETE 를 400 DIGEST_INVALID 로 거부한다(직접 확인). 기본 docker build 의 attestation(OCI index)은 GC 가 층을 못 지우게 하니 실습 이미지는 `--provenance=false`, 빌드 캐시로 digest 가 같아지지 않게 `--no-cache`(1468).
