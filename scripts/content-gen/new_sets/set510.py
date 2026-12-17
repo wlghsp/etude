@@ -10,7 +10,7 @@ b = SetBuilder(510, 'SQL 중급 (2) JOIN 확장과 UNION: RIGHT·CROSS·SELF JOI
 
 b.choice('RIGHT JOIN 은 LEFT JOIN 의 거울', '`FROM emp e RIGHT JOIN dept d ON e.dept_id = d.id` 에서 **조건이 맞지 않아도 모두 남는 쪽**은 어느 테이블일까요?',
          '`LEFT JOIN` 은 `JOIN` 왼쪽 테이블을 모두 남깁니다. `RIGHT` 는 그 반대 쪽입니다.',
-         ['오른쪽 테이블 `dept` 의 모든 행', '왼쪽 테이블 `emp` 의 모든 행', '양쪽 테이블의 모든 행', '조건에 맞는 행만 남는다'], 0,
+         ["오른쪽(JOIN 뒤) 테이블 `dept` 의 모든 행", "왼쪽(FROM 뒤) 테이블 `emp` 의 모든 행", "양쪽 테이블 `emp`·`dept` 의 모든 행이 남는다", "두 테이블에서 조건에 맞는 행만 남는다"], 0,
          '`RIGHT JOIN` 은 오른쪽(`JOIN` 뒤에 쓴 테이블) 행을 모두 남기고, 왼쪽에 짝이 없으면 왼쪽 칸을 `NULL` 로 채웁니다. 두 테이블 순서를 바꾼 `LEFT JOIN` 과 같은 결과라 실무에서는 대부분 `LEFT JOIN` 으로 통일해 씁니다.')
 b.nt('직원이 없는 부서 찾기 (RIGHT JOIN)', '`hr` 데이터베이스에는 `dept`(부서)와 `emp`(직원: `dept_id` 가 부서 번호) 테이블이 있습니다. **`emp` 를 왼쪽, `dept` 를 오른쪽**에 두고 `RIGHT JOIN` 해서, **직원이 한 명도 없는 부서의 이름**을 `/tmp/empty.txt` 에 저장하세요. (제목 줄 없이 이름만)',
      '`FROM emp e RIGHT JOIN dept d ON e.dept_id = d.id` 로 잇고, 짝이 없는 쪽의 `e.id` 가 `NULL` 인 행만 `WHERE` 로 거릅니다. `mariadb -N hr -e "..."` 의 출력을 `>` 로 저장합니다.',

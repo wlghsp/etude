@@ -22,7 +22,7 @@ b.nt('COALESCE: 처음으로 값이 있는 것 고르기', '연락처가 전화�
      "mariadb -N club -e \"SELECT name, COALESCE(phone, email, 'none') FROM members\" > /tmp/q3.txt\ncat /tmp/q3.txt\n\n# 왼쪽부터 처음 만나는 NULL 아닌 값. 모두 NULL 이면 마지막 기본값이 나온다",
      CLUB, [chk('결과 파일이 있다', '[ -s /tmp/q3.txt ]'), chk('phone → email → none 순으로 나온다', SAME('/tmp/q3.txt', "SELECT name, COALESCE(phone, email, 'none') FROM members"))])
 b.choice('CONCAT 에 NULL 이 있으면', '문자열을 이어 붙이는 `CONCAT(a, b, ...)` 가 있습니다. `park` 은 `email` 이 NULL 입니다. `SELECT CONCAT(name, " / ", email) FROM members WHERE name = "park";` 의 결과는?', '한 군데라도 NULL 이 섞이면 이어 붙인 전체가 어떻게 될지 생각해 보세요. 앞 문제에서 NULL 이 "모른다"라고 했습니다.',
-         ['NULL (한 칸이라도 NULL 이면 전체가 NULL)', 'park / (뒤쪽만 비어 있음)', 'park / NULL (글자 NULL 이 붙음)', '오류가 난다'], 0,
+         ["NULL (한 칸이라도 NULL 이면 결과 전체가 NULL)", "park / (NULL 인 칸은 빈 글자로 바뀌어 뒤쪽만 비어 있음)", "park / NULL (NULL 이 글자 NULL 로 바뀌어 붙음)", "오류가 난다 (NULL 은 글자와 이어 붙일 수 없음)"], 0,
          'CONCAT 은 인자 중 하나라도 NULL 이면 결과가 NULL 입니다. 그래서 비어 있을 수 있는 칸은 `CONCAT(name, " / ", IFNULL(email, "none"))` 처럼 먼저 대체값으로 바꿔서 붙입니다.')
 b.fill('SUBSTRING: 글자 일부만 꺼내기', '이름의 **첫 글자 하나**만 꺼내려 합니다. `함수(문자열, 시작위치, 길이)` 형태이고 위치는 1부터 셉니다. 빈칸에 알맞은 함수를 고르세요.', '인자가 세 개(문자열, 위치, 길이) 필요한 함수는 글자를 잘라 내는 함수입니다.',
        'SELECT {0}(name, 1, 1) FROM members;', ['SUBSTRING', 'LENGTH', 'REPLACE', 'ROUND'], [0],
