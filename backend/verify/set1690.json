@@ -1,0 +1,9 @@
+{
+  "setId": 1690,
+  "answers": {
+    "4": "psql -c \"CREATE TABLE readings (ts timestamptz NOT NULL, sensor text, temp double precision)\"\npsql -c \"SELECT create_hypertable('readings', by_range('ts', INTERVAL '1 day'))\"\npsql -c \"\\copy readings FROM '/srv/lab/readings.csv' CSV HEADER\"\npsql -At -c \"SELECT count(*) FROM show_chunks('readings')\" > /srv/lab/chunks.txt\ncat /srv/lab/chunks.txt\n\n# 하이퍼테이블은 겉으로는 테이블 하나지만 안에서는 하루치씩 청크(자식 테이블)로 나뉘어 저장된다",
+    "5": "psql -c \"SELECT time_bucket('15 minutes', ts) AS b, round(avg(cpu)::numeric, 1) FROM metrics WHERE host = 'web-2' GROUP BY b ORDER BY 2 DESC LIMIT 3\"\npsql -At -c \"SELECT to_char(time_bucket('15 minutes', ts), 'HH24:MI') FROM metrics WHERE host = 'web-2' GROUP BY 1 ORDER BY avg(cpu) DESC LIMIT 1\" > /srv/lab/peak.txt\ncat /srv/lab/peak.txt\n\n# 30초 값 그대로 보면 들쭉날쭉해 언제 바빴는지 안 보인다. 구간으로 묶어 평균을 내면 흐름이 보인다",
+    "6": "psql -AtF, -c \"SELECT to_char(b, 'HH24:MI'), round(v::numeric, 1) FROM (SELECT time_bucket_gapfill('10 minutes', ts) AS b, locf(avg(temp)) AS v FROM temps WHERE sensor = 'room-7' AND ts >= '2026-12-01 00:00+00' AND ts < '2026-12-01 02:00+00' GROUP BY 1) s ORDER BY 1\" > /srv/lab/filled.csv\ncat /srv/lab/filled.csv\n\n# time_bucket_gapfill 이 빈 구간의 행을 만들고, locf(last observation carried forward)가 직전 값을 끌어온다. interpolate() 를 쓰면 앞뒤 값으로 보간한다",
+    "7": "F=$(cat /srv/lab/from.txt); T=$(cat /srv/lab/to.txt)\npsql -c \"EXPLAIN SELECT count(*) FROM events WHERE ts >= '$F+00' AND ts < '$T+00'\"\npsql -At -c \"EXPLAIN SELECT count(*) FROM events WHERE ts >= '$F+00' AND ts < '$T+00'\" | grep -oE \"_hyper_[0-9]+_[0-9]+_chunk\" | sort -u > /srv/lab/chunks.txt\ncat /srv/lab/chunks.txt\n\n# 시간 조건이 상수면 계획을 세울 때 겹치지 않는 청크를 빼 버린다(청크 제외). 8개 중 겹치는 것만 읽는다"
+  }
+}
