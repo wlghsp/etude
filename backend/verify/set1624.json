@@ -1,0 +1,8 @@
+{
+  "setId": 1624,
+  "answers": {
+    "1": "cd ~/tune\nmariadb shop -e \"FLUSH STATUS; $(cat q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"   # 30만여\ncat > q1.sql <<'EOF'\nSELECT id, cust_id, amount FROM orders WHERE id > 300000 ORDER BY id LIMIT 20;\nEOF\nmariadb shop -e \"FLUSH STATUS; $(cat q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"   # 20\n# 다음 페이지는 이번 결과의 마지막 id 를 다시 조건에 넣는다. 정렬 열이 유일하지 않으면 (정렬 열, id) 를 함께 비교한다",
+    "2": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q2.sql)\"   # c 먼저, Using temporary; Using filesort\nmariadb shop -e \"FLUSH STATUS; $(cat q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"   # 7만여\ncat > q2.sql <<'EOF'\nSELECT STRAIGHT_JOIN o.id, o.created_at, c.name\nFROM orders o JOIN customers c ON c.id = o.cust_id\nWHERE c.grade = 'G' AND c.region = 'r7'\nORDER BY o.created_at DESC, o.id DESC LIMIT 10;\nEOF\nmariadb shop -e \"EXPLAIN $(cat q2.sql)\"   # o index ix_created 먼저, filesort 없음\nmariadb shop -e \"FLUSH STATUS; $(cat q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"   # 천 남짓\n# 조건에 맞는 고객이 아주 드물면 거꾸로 많이 훑게 되므로, 고객 조건의 비율을 보고 고른다",
+    "3": "cd ~/tune\nmariadb -N -e \"SELECT @@sort_buffer_size\"   # 2097152 (2MiB)\nmariadb shop -e \"FLUSH STATUS; $(cat q3.sql) SHOW SESSION STATUS LIKE 'Sort_merge_passes';\" | tail -1   # Sort_merge_passes 1\nfor sb in 4194304 8388608 16777216; do\n  echo \"$sb $(mariadb -N shop -e \"FLUSH STATUS; SET STATEMENT sort_buffer_size=$sb FOR $(cat q3.sql) SHOW SESSION STATUS LIKE 'Sort_merge_passes';\" | tail -1)\"\ndone   # 16MiB 에서 0\nprintf 'SET STATEMENT sort_buffer_size=16777216 FOR %s' \"$(cat q3.sql)\" > q3.sql\ncat q3.sql\n# 서버 전체를 키우면 정렬하는 접속마다 그만큼 잡을 수 있어 메모리가 위험하다. 큰 정렬 하나에만 준다"
+  }
+}
