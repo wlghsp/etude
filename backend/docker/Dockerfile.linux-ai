@@ -7,8 +7,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends jq python3-pip 
     && pip3 install --no-cache-dir "openai==${OPENAI_VERSION}" \
     && rm -rf /var/lib/apt/lists/*
 COPY docker/ai/fake_llm.py /opt/etude-ai/fake_llm.py
+COPY docker/ai/mini_mcp.py /opt/etude-ai/mini_mcp.py
 COPY docker/ai/llm-lab-start /usr/local/bin/llm-lab-start
-RUN chmod 644 /opt/etude-ai/fake_llm.py && chmod 755 /usr/local/bin/llm-lab-start
+RUN chmod 644 /opt/etude-ai/fake_llm.py /opt/etude-ai/mini_mcp.py && chmod 755 /usr/local/bin/llm-lab-start
 # SDK 와 curl 예제가 같은 주소·키를 쓴다. 키는 실습 서버만 아는 값이다(진짜 서비스 키가 아니다)
 ENV OPENAI_BASE_URL="http://127.0.0.1:8080/v1" \
     OPENAI_API_KEY="sk-etude-local"
