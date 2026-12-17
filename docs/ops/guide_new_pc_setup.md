@@ -48,6 +48,7 @@ docker build -q -f backend/docker/Dockerfile.linux-kafka -t etude-linux-kafka:la
 docker build -q -f backend/docker/Dockerfile.linux-ai -t etude-linux-ai:latest backend   # AI 실습(linux-ai, docs/specs/spec_ai_category.md)
 docker build -q -f backend/docker/Dockerfile.linux-comm -t etude-linux-comm:latest backend     # 서비스 간 통신 실습(linux-comm, docs/specs/spec_comm_nosql_sandbox.md)
 docker build -q -f backend/docker/Dockerfile.linux-nosql -t etude-linux-nosql:latest backend   # NoSQL·시계열 실습(linux-nosql, 같은 명세. TimescaleDB 를 소스에서 빌드해 첫 빌드가 몇 분)
+docker build -q -f backend/docker/Dockerfile.linux-rabbitmq -t etude-linux-rabbitmq:latest backend   # 진짜 RabbitMQ 실습(linux-rabbitmq, docs/specs/spec_rabbitmq_sandbox.md, apt 만 써서 1분 안팎)
 docker build -q -f backend/docker/Dockerfile.k8s      -t etude-k8s:latest      backend   # kubectl, helm
 docker build -q -f backend/docker/Dockerfile.ssh      -t etude-ssh:latest      backend   # SSH 서버 실습
 docker build -q -f backend/docker/Dockerfile.linux-systemd -t etude-linux-systemd:latest backend   # systemd 실습(Rocky 9 + logrotate·rsyslog, 약 +20MB)

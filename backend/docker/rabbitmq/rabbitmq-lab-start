@@ -1,0 +1,62 @@
+#!/bin/sh
+# 단일 노드 RabbitMQ 를 새로 띄운다(퀘스트 setup 이 부른다). 이미 떠 있으면 끄고 데이터(mnesia)·로그를 지운 뒤 다시 띄운다.
+# 사용: rabbitmq-lab-start [추가 rabbitmq.conf 줄 ...]   예) rabbitmq-lab-start 'vm_memory_high_watermark.relative = 0.2'
+# 접속: AMQP 127.0.0.1:5672, 관리 HTTP http://127.0.0.1:15672 (guest/guest, 루프백 전용). 끝나면 "rabbitmq ready" 를 찍는다.
+# 60초 안에 안 뜨거나 뜨다가 죽으면 로그 끝을 찍고 1 로 끝난다. 명세: docs/specs/spec_rabbitmq_sandbox.md
+# 브로커는 프로세스 이름(beam.smp)을 정확히 맞춰 끈다(명령줄 패턴으로 찾으면 그 문자열을 담은 학습자 셸·setup 셸까지 죽일 수 있다).
+set -e
+DATA=/var/lib/rabbitmq/mnesia
+CONF=/etc/rabbitmq/rabbitmq.conf
+LOGDIR=/var/log/rabbitmq
+OUT=/var/log/rabbitmq-lab.out
+
+# 좀비(끝났지만 부모가 거두지 않은 프로세스)는 죽은 것으로 본다
+alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null && [ "$(sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -c1)" != Z ]; }
+beams() { pgrep -u rabbitmq -x beam.smp 2>/dev/null || true; }
+
+# 데이터를 지울 것이라 정상 종료를 기다리지 않고 바로 끈다(정상 종료는 약 5초)
+old=$(beams)
+if [ -n "$old" ]; then
+    kill -9 $old 2>/dev/null || true
+    i=0; while [ $i -lt 50 ]; do
+        left=""; for p in $old; do alive "$p" && left="$left $p"; done
+        [ -z "$left" ] && break
+        sleep 0.1; i=$((i+1))
+    done
+    if [ -n "$left" ]; then echo "old rabbitmq node ($left) did not stop" >&2; exit 1; fi
+fi
+rm -rf "$DATA" /var/lib/rabbitmq/lab.pid "$LOGDIR"/*.log
+mkdir -p "$DATA" "$LOGDIR"
+chown rabbitmq:rabbitmq "$DATA" "$LOGDIR"
+
+# total_memory_available_override_value: 컨테이너 메모리 상한 안에서 메모리 알람이 먼저 울리도록 "쓸 수 있는 메모리"를 고정한다
+#   (3.9 는 cgroup 상한 대신 호스트 메모리를 볼 수 있다). 기본 알람 기준 0.4 → 약 307MB.
+# collect_statistics_interval: 관리 화면·HTTP API 의 통계(속도, unacked 등)를 1초마다 갱신(기본 5초)
+cat > "$CONF" <<CFG
+listeners.tcp.default = 127.0.0.1:5672
+management.tcp.ip = 127.0.0.1
+management.tcp.port = 15672
+total_memory_available_override_value = 768MB
+disk_free_limit.absolute = 50MB
+collect_statistics_interval = 1000
+log.console = false
+log.file.level = info
+CFG
+for line in "$@"; do echo "$line" >> "$CONF"; done
+
+cd /var/lib/rabbitmq
+nohup su rabbitmq -s /bin/sh -c 'exec /usr/lib/rabbitmq/bin/rabbitmq-server' >"$OUT" 2>&1 &
+pid=$!
+
+i=0
+while [ $i -lt 300 ]; do
+    if ! alive "$pid"; then
+        echo "rabbitmq node exited while starting:" >&2; tail -20 "$OUT" >&2; tail -20 "$LOGDIR"/rabbit@localhost.log >&2 2>/dev/null || true; exit 1
+    fi
+    if nc -z 127.0.0.1 5672 2>/dev/null && curl -sf -o /dev/null -u guest:guest http://127.0.0.1:15672/api/overview 2>/dev/null; then
+        echo "rabbitmq ready"; exit 0
+    fi
+    sleep 0.2; i=$((i+1))
+done
+echo "rabbitmq did not start in 60s:" >&2; tail -20 "$OUT" >&2; tail -20 "$LOGDIR"/rabbit@localhost.log >&2 2>/dev/null || true
+exit 1

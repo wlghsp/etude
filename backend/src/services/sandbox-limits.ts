@@ -2,7 +2,7 @@
 // 서버는 4 vCPU / 23GB이고 DB, backend, k3d가 같은 호스트에서 돈다. 앱의 컨테이너 생성과 채점 검증 러너가 같은 값을 쓴다.
 // 참고: 이 상한은 Privileged 컨테이너의 탈출을 막지 못한다 (그건 spec_privileged_sandbox_isolation.md의 별도 문제).
 
-export type SandboxClass = 'default' | 'k8s' | 'dind' | 'systemd' | 'kafka' | 'nosql'
+export type SandboxClass = 'default' | 'k8s' | 'dind' | 'systemd' | 'kafka' | 'nosql' | 'rabbitmq'
 
 const MiB = 1024 ** 2
 
@@ -18,6 +18,8 @@ const LIMITS: Record<SandboxClass, { memoryMiB: number; cpus: number; pids: numb
     kafka: { memoryMiB: 1024, cpus: 1, pids: 512 },
     // MongoDB 복제셋(mongod 3개)과 mongosh(Node), 또는 PostgreSQL+TimescaleDB 백그라운드 작업자 (docs/specs/spec_comm_nosql_sandbox.md)
     nosql: { memoryMiB: 1024, cpus: 1, pids: 1024 },
+    // RabbitMQ 노드(Erlang VM, 빈 노드 약 140MiB, 메모리 알람 기준 약 307MB)와 rabbitmqctl·파이썬 클라이언트가 함께 돈다 (docs/specs/spec_rabbitmq_sandbox.md)
+    rabbitmq: { memoryMiB: 1024, cpus: 1, pids: 512 },
 }
 
 export function sandboxLimits(kind: SandboxClass) {

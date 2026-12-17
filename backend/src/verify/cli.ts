@@ -3,7 +3,7 @@ import { docker } from '../plugins/docker.js'
 import { db } from '../db.js'
 import { getSandboxConfig } from '../services/sandbox.js'
 import { loadFixture } from './fixtures.js'
-import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE, NET_LAB_PROFILE, KAFKA_PROFILE, NOSQL_PROFILE, OPENSTACK_PROFILE, k8sProfile, k8sIsolatedProfile, type SandboxProfile } from './docker-sandbox.js'
+import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE, NET_LAB_PROFILE, KAFKA_PROFILE, NOSQL_PROFILE, RABBITMQ_PROFILE, OPENSTACK_PROFILE, k8sProfile, k8sIsolatedProfile, type SandboxProfile } from './docker-sandbox.js'
 import { runPersistentSet, runSet } from './run-set.js'
 import { summarize, type QuestResult, type VerifyQuest } from './verify-quest.js'
 
@@ -28,6 +28,8 @@ const PROFILES: Record<string, SandboxProfile> = {
     'linux-comm': {},
     // PostgreSQL+TimescaleDB·MongoDB 가 더 설치된 같은 계열 이미지. 앱과 같은 nosql 자원 등급
     'linux-nosql': NOSQL_PROFILE,
+    // RabbitMQ 3.9 가 더 설치된 같은 계열 이미지. 앱과 같은 rabbitmq 자원 등급 (docs/specs/spec_rabbitmq_sandbox.md)
+    'linux-rabbitmq': RABBITMQ_PROFILE,
     // 문제마다 etude-v- 프로젝트를 받아 학습자 권한으로 채점한다. 로컬 제어부: scripts/openstack-dev-up.sh
     openstack: OPENSTACK_PROFILE,
     // 컨테이너가 k3d 네트워크에서 클러스터에 닿아야 한다. KUBECONFIG_PATH는 컨테이너 안에서 닿는 서버 주소의 kubeconfig여야 한다 (개발 가이드 참고)

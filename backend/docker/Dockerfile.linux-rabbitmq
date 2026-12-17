@@ -1,0 +1,11 @@
+# 메시지 큐 실습용 (sandbox 타입 linux-rabbitmq). 기본 리눅스 이미지 위에 Ubuntu 22.04 apt 의 RabbitMQ 3.9(관리 플러그인, rabbitmqadmin 포함)와
+# 실습 클라이언트(amqp-tools 의 amqp-publish·amqp-consume, python3-pika)만 더한다.
+# 브로커는 이미지에서 띄우지 않는다. 퀘스트 setup 이 `rabbitmq-lab-start` 로 단일 노드를 띄운다(명세: docs/specs/spec_rabbitmq_sandbox.md).
+FROM etude-linux:latest
+RUN apt-get update && apt-get install -y --no-install-recommends rabbitmq-server amqp-tools python3-pika procps \
+    && rm -rf /var/lib/apt/lists/*
+# 관리 플러그인(HTTP API :15672, rabbitmqadmin)은 켜 둔다. 노드 이름·주소·Erlang VM 옵션은 rabbitmq-env.conf 에 둔다(rabbitmqctl 도 같은 파일을 읽는다)
+RUN rabbitmq-plugins enable --offline rabbitmq_management >/dev/null
+COPY docker/rabbitmq/rabbitmq-env.conf /etc/rabbitmq/rabbitmq-env.conf
+COPY docker/rabbitmq/rabbitmq-lab-start /usr/local/bin/rabbitmq-lab-start
+RUN chmod 755 /usr/local/bin/rabbitmq-lab-start
