@@ -400,6 +400,9 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - (1627) 10.6.23 의 LATEST DETECTED DEADLOCK 끝 줄 `WE ROLL BACK TRANSACTION (n)` 이 실제로 롤백된 쪽과 다르게 나온 적이 있다(실제 희생자는 ERROR 1213 을 받은 쪽·남은 데이터로 확인). 희생자 번호를 채점하지 않는다.
 - (1625) `python3 setNNNN.py`(preview)는 로컬 DB 에 세트를 바로 넣는다. 그 뒤 고친 세트를 처음 emit 하면 마이그레이션의 NOT EXISTS 가드에 걸려 DB 가 옛 내용으로 남으므로, preview 한 세트는 늘 `--rewrite` 로 다시 낸다.
 
+- 결과 md5 와 읽은 양(Handler_read·pages)만으로 채점하면, 쿼리 조건에 맞지 않는 행을 지워 결과는 같게 두고 읽는 양만 줄여 통과할 수 있다. 데이터를 바꿀 수 있는 실습은 표의 행 수(또는 체크섬)를 setup 때 적어 두고 함께 비교한다(sqlt_lab `data_same`).
+- 같은 날짜의 sync 마이그레이션 여러 개가 같은 세트를 덮어쓰면 파일 이름 정렬 순서가 곧 적용 순서다. 새 설치에서 옛 내용이 나중에 덮어쓰지 않게, 새 sync 이름이 기존 것보다 뒤에 정렬되는지 `ls | sort` 로 확인한다.
+
 ## 새 실습 이미지와 시범 세트에서 배운 것 (2026-12-17, linux-comm·linux-nosql, 1650·1690)
 
 - psql 의 백틱(`\set x \`echo $(( RANDOM % 4 ))\``)은 `/bin/sh`(dash)로 돌아 `$RANDOM` 이 비고 늘 0 이다. verify 는 고정값에서도 정답 통과·무행동 실패가 나와 이 결함을 못 잡는다(리뷰가 잡았다). 난수는 setup 의 bash 에서 만들어 `psql -v 이름=값` 으로 넘기고, 같은 setup 을 여러 번 돌려 기대값이 바뀌는지 본다.
