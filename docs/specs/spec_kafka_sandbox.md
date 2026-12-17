@@ -4,7 +4,7 @@
 
 - 배경: 메시지 큐 분야의 Kafka 실습은 출력 형식을 흉내 낸 파일을 읽는다. 리뷰에서 출력 문구가 실제와 다를 수 있다는 지적이 반복됐다. 검토 문서 `docs/research/real_kafka_es_lab.md` 의 추천(Kafka 는 학습자별 컨테이너로 시범, ES 는 흉내 유지)을 사용자가 2026-12-16 "진행"으로 골랐다.
 - 범위: 새 샌드박스 종류 `linux-kafka` 하나, 그 자원 등급, 시범 세트 1개. 기존 세트는 옮기지 않는다(시범을 운영에서 잰 뒤 정한다).
-- 범위 밖: Elasticsearch, 여러 브로커 클러스터, SASL/TLS 리스너, Schema Registry, Kafka Connect.
+- 범위 밖: Elasticsearch, 여러 브로커 클러스터(예외: 문제 하나가 같은 컨테이너 localhost 에 broker 전용 두 번째 노드를 띄우는 것은 허용. 세트 1454:2 가 min.insync.replicas 거부를 재현하려고 씀. 힙 128MB, `log.cleaner.dedupe.buffer.size=8MB`, 두 대 + 도구 약 0.6GiB(클라우드 측정, 운영 ARM `미검증`). 단일 브로커는 RF 1 이라 거부가 재현되지 않는다), SASL/TLS 리스너, Schema Registry, Kafka Connect.
 - 제약: 운영 서버는 ARM64 4 OCPU / 24GB, 같은 호스트에 DB·backend·k3d. 학습자 권한은 늘리지 않는다(Privileged·NET_ADMIN 없음, 네트워크는 기본 실습 네트워크).
 
 ## 결정

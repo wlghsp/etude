@@ -396,3 +396,7 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - MongoDB 복제셋을 다시 띄울 때 정상 종료를 기다리면 primary 가 secondary 를 10초까지 기다려 20초가 걸린다. 데이터를 지울 것이라 바로 SIGKILL 하고, 선거 시간 제한을 2초로 두면 3노드가 약 3.4초에 뜬다.
 - h2load 는 서버의 SETTINGS_MAX_CONCURRENT_STREAMS 를 넘겨 스트림을 열고, 넘친 요청은 실패로 센다. 학습자가 `-m 1` 로 피하지 못하게 걸린 시간 상한을 함께 본다.
 
+- (2026-12-17, 1450~1459) HAProxy 2.4 는 `-D` 로 띄울 때 chroot 에 실패해도 종료 코드 0 이다. `haproxy -c` 는 bind·소켓 폴더·chroot 오류를 못 잡고 이름 풀기 실패는 잡는다. 동시 처리 수를 세는 흉내 서버는 응답을 보내기 전에 수를 줄여야 한다(HAProxy 가 곧바로 다음 요청을 보낸다).
+- 단일 Kafka 브로커(RF 1)에서는 min.insync.replicas 거부가 재현되지 않는다. 보관 점검은 브로커가 뜬 뒤 30초부터라 `log.initial.task.delay.ms` 로 앞당긴다. 자동 생성이 꺼진 브로커에 없는 토픽으로 보내면 메시지마다 max.block.ms 를 기다린다. 3.9 컨슈머는 max.partition.fetch.bytes 보다 큰 메시지도 받아 가므로 "크기 한도로 멈춤" 은 재현되지 않는다.
+- 흉내 서버는 실제 응답 꼴까지 따라야 한다. ES 는 pretty 없이 공백 없는 JSON 을 주는데 파이썬 기본 json.dumps 는 공백을 넣어, 그 꼴을 grep 하는 정답이 현장에서 틀린다(1457). 큰 흉내 서버를 setup 에 넣으면 명령 인자 128KiB 한도를 넘으니 gzip+base64.
+- dash 에서 `$((cd ...)` 처럼 `$(` 뒤에 `(` 를 붙이면 산술 확장으로 읽힌다(`$( (` 로 띄운다). `set -e` 는 `{ cmd; echo $? > f; } | tee` 안에도 이어져 cmd 실패 때 종료 코드를 적기 전에 끝난다(`cmd || rc=$?`). dash 에는 `time` 이 없다.
