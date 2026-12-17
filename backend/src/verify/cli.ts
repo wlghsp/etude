@@ -22,6 +22,8 @@ const PROFILES: Record<string, SandboxProfile> = {
     'linux-net': NET_LAB_PROFILE,
     // Kafka 3.9 가 더 설치된 같은 계열 이미지. 앱과 같은 kafka 자원 등급 (docs/specs/spec_kafka_sandbox.md)
     'linux-kafka': KAFKA_PROFILE,
+    // jq·OpenAI SDK·실습용 가짜 LLM 서버가 더 있는 같은 계열 이미지. 앱은 기본 핸들러로 띄운다 (docs/specs/spec_ai_category.md)
+    'linux-ai': {},
     // 문제마다 etude-v- 프로젝트를 받아 학습자 권한으로 채점한다. 로컬 제어부: scripts/openstack-dev-up.sh
     openstack: OPENSTACK_PROFILE,
     // 컨테이너가 k3d 네트워크에서 클러스터에 닿아야 한다. KUBECONFIG_PATH는 컨테이너 안에서 닿는 서버 주소의 kubeconfig여야 한다 (개발 가이드 참고)
