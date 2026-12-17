@@ -1,0 +1,9 @@
+{
+  "setId": 1628,
+  "answers": {
+    "1": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q1.sql)\"   # type=ALL\nmariadb shop -e \"FLUSH STATUS; $(cat q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"\ncat > q1.sql <<'EOF'\nSELECT id, amount FROM orders WHERE cust_id = 777 ORDER BY id;\nEOF\nmariadb shop -e \"EXPLAIN $(cat q1.sql)\"   # ref 또는 range\n# cust_id 는 NOT NULL 이라 IFNULL 은 아무 일도 하지 않으면서 인덱스만 막는다. ORM 의 \"NULL 안전\" 옵션이 자주 만든다",
+    "2": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q2.sql)\"   # type=ALL\nmariadb shop -e \"FLUSH STATUS; $(cat q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"\ncat > q2.sql <<'EOF'\nSELECT COUNT(*) FROM orders WHERE amount > 10950 / 1.1;\nEOF\nmariadb shop -e \"EXPLAIN $(cat q2.sql)\"   # ref 또는 range\n# 열에 계산을 걸지 말고 상수 쪽으로 옮긴다(부가세 포함 금액 비교). 정수 반올림 경계는 결과 비교로 확인",
+    "3": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q3.sql)\"   # type=ALL\nmariadb shop -e \"FLUSH STATUS; $(cat q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"\ncat > q3.sql <<'EOF'\nSELECT id, phone FROM customers WHERE name = 'c12345';\nEOF\nmariadb shop -e \"EXPLAIN $(cat q3.sql)\"   # ref 또는 range\n# 열의 정렬 규칙(utf8mb4_general_ci)이 대소문자를 가리지 않으므로 LOWER 없이 비교해도 결과가 같다",
+    "4": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q4.sql)\"   # type=ALL\nmariadb shop -e \"FLUSH STATUS; $(cat q4.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"\ncat > q4.sql <<'EOF'\nSELECT id, name FROM customers WHERE phone LIKE '0101234%' ORDER BY id;\nEOF\nmariadb shop -e \"EXPLAIN $(cat q4.sql)\"   # ref 또는 range\n# 앞부분 일치는 LIKE '값%' 로 쓰면 인덱스 범위가 된다. 패턴에 _ 나 % 가 들어 있으면 이스케이프한다"
+  }
+}
