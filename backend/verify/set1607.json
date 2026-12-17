@@ -1,0 +1,7 @@
+{
+  "setId": 1607,
+  "answers": {
+    "1": "mariadb shop -e \"ALTER TABLE customers ADD COLUMN phone_rev VARCHAR(20) AS (REVERSE(phone)) VIRTUAL, ADD INDEX ix_phone_rev (phone_rev)\"\ncat > ~/tune/q1.sql <<'EOF'\nSELECT id, name FROM customers WHERE phone_rev LIKE '6402779%';\nEOF\nmariadb shop -e \"EXPLAIN $(cat ~/tune/q1.sql)\"   # type=range, key=ix_phone_rev\n# '9772046' 을 뒤집으면 '6402779'. 앱에서는 REVERSE('9772046') 처럼 검색어도 뒤집어 넘긴다\n# VIRTUAL 열은 행에 값을 저장하지 않아 표를 복사하지 않고, 인덱스만 새로 만든다",
+    "2": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q2.sql)\"    # ix_status 는 created_at 이 없어 표를 읽어야 한다\nmariadb shop -e \"CREATE INDEX ix_status_created ON orders (status, created_at)\"\nmariadb shop -e \"EXPLAIN $(cat q2.sql)\"    # type=range, Extra: Using index for group-by (루스 인덱스 스캔)\nmariadb shop -e \"FLUSH STATUS; $(cat q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"   # 합 수십: 그룹(5개)마다 끝 항목만 찾아간다"
+  }
+}

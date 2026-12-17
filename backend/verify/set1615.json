@@ -1,0 +1,7 @@
+{
+  "setId": 1615,
+  "answers": {
+    "1": "cd ~/tune\nmariadb shop -e \"CREATE TABLE sales_month (ym CHAR(7) NOT NULL, status CHAR(1) NOT NULL, cnt INT NOT NULL, total BIGINT NOT NULL, PRIMARY KEY (ym, status))\"\nmariadb shop -e \"INSERT INTO sales_month $(cat q1.sql)\"\ncat > q1.sql <<'EOF'\nSELECT ym, status, cnt, total FROM sales_month ORDER BY ym, status;\nEOF\nmariadb shop -e \"FLUSH STATUS; $(cat q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\" | tail -8   # 합 약 60\n# 이후 새 주문은 밤마다 어제 몫만 집계해 INSERT ... ON DUPLICATE KEY UPDATE cnt = cnt + VALUES(cnt), total = total + VALUES(total) 로 더한다",
+    "2": "mariadb shop -e \"ALTER TABLE orders_p EXCHANGE PARTITION p12 WITH TABLE orders_dec\"   # ERROR 1736 Tables have different definitions\nmariadb shop -e \"SHOW CREATE TABLE orders_p\\G SHOW CREATE TABLE orders_dec\\G\"   # orders_dec 에는 ix_cust 가 없다\nmariadb shop -e \"ALTER TABLE orders_dec ADD INDEX ix_cust (cust_id)\"\nmariadb shop -e \"ALTER TABLE orders_p EXCHANGE PARTITION p12 WITH TABLE orders_dec\"\nmariadb shop -e \"SELECT COUNT(*) FROM orders_p PARTITION (p12); SELECT COUNT(*) FROM orders_dec\"   # 26925 / 0\n# 데이터를 복사하지 않고 두 표의 테이블스페이스를 맞바꾼다: INNODB_SYS_TABLES 의 SPACE 번호가 서로 바뀐다"
+  }
+}

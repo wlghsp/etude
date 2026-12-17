@@ -1,0 +1,9 @@
+{
+  "setId": 1602,
+  "answers": {
+    "1": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat j1.sql)\"   # c(ALL, 고객 조건) → o(ref ix_cust)\nmariadb shop -e \"EXPLAIN $(cat j2.sql)\"   # o(range PRIMARY, id 100개) → c(eq_ref PRIMARY)\n# 조건으로 많이 걸러지는 표를 먼저 읽고, 그 행마다 조인 열의 인덱스로 다른 표를 찾는다. FROM 순서와는 상관없다\nprintf 'j1.sql c o\\nj2.sql o c\\n' > /tmp/order.txt",
+    "2": "mariadb shop -e \"ANALYZE FORMAT=JSON $(cat ~/tune/j1.sql)\" | grep -E 'table_name|r_loops|\"rows\"|r_rows|r_filtered'\n# c: r_rows 50000, r_filtered 1.962 → 50000 × 1.962% ≈ 981 명이 통과\n# o: r_loops 981 (고객마다 한 번씩), rows 4(예상) / r_rows 10(실제, 고객마다 주문 10건)\necho '981 10' > /tmp/loops.txt",
+    "3": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat s1.sql)\"   # 2 DEPENDENT SUBQUERY: o.cust_id 를 쓰는 상관 서브쿼리, 바깥 행마다 실행\nmariadb shop -e \"EXPLAIN $(cat s2.sql)\"   # 2 MATERIALIZED: 한 번 실행해 임시 표로 만든 뒤 <subquery2> 로 조인\nprintf 's1.sql DEPENDENT SUBQUERY\\ns2.sql MATERIALIZED\\n' > /tmp/sub.txt\necho s1.sql > /tmp/per_row.txt",
+    "4": "mariadb shop -e \"EXPLAIN FORMAT=JSON $(cat ~/tune/k1.sql)\"\n# key: ix_cust (cust_id 하나뿐)\n# index_condition: cust_id between 100 and 199   → 인덱스 단계(ICP)\n# attached_condition: status = 'A' and memo like 'm1%'   → 표를 읽은 뒤\n# status 는 ix_cust_status_created 에는 있지만 옵티마이저가 고른 ix_cust 에는 없어 인덱스 단계에서 검사할 수 없다\nprintf 'index cust_id\\ntable status memo\\n' > /tmp/where.txt"
+  }
+}

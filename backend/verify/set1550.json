@@ -1,0 +1,8 @@
+{
+  "setId": 1550,
+  "answers": {
+    "7": "jq -n --arg q \"$(cat /srv/lab/question.txt)\" '{model: \"etude-mini\", messages: [{role: \"user\", content: $q}]}' > /tmp/req.json\ncurl -s $OPENAI_BASE_URL/chat/completions -H \"Authorization: Bearer $OPENAI_API_KEY\" -H \"Content-Type: application/json\" -d @/tmp/req.json | jq -r '.choices[0].message.content' > /srv/lab/answer.txt\ncat /srv/lab/answer.txt\n\n# 답 글은 choices[0].message.content, 사용량은 usage 에 있다",
+    "8": "for f in ko en; do\n  n=$(jq -Rs '{text: .}' /srv/lab/notice_$f.txt | curl -s http://127.0.0.1:8080/tokenize -d @- | jq -r .count)\n  echo \"$f $n\"\ndone > /srv/lab/tokens.txt\ncat /srv/lab/tokens.txt\n\n# 같은 뜻인데 한국어 쪽 토큰이 더 많다 = 같은 일을 시켜도 입력 비용과 컨텍스트 사용량이 더 든다",
+    "9": "bash /srv/lab/summarize.sh\njq -r '.choices[0].finish_reason' /tmp/sum_res.json > /srv/lab/reason.txt   # length: max_tokens 에서 잘렸다\nsed -i 's/max_tokens: 20,/max_tokens: 200,/' /srv/lab/summarize.sh\nbash /srv/lab/summarize.sh > /srv/lab/summary.txt\njq -r '.choices[0].finish_reason' /tmp/sum_res.json   # stop: 답을 다 썼다\n\n# max_tokens 는 답 길이(=출력 비용)의 상한이다. 너무 작으면 답이 잘리고 finish_reason 이 length 가 된다"
+  }
+}

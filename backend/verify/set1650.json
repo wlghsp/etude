@@ -1,0 +1,9 @@
+{
+  "setId": 1650,
+  "answers": {
+    "5": "for p in 9441 9442 9443 9444 9445; do\n  v=$(curl -sk --http2 -o /dev/null -w '%{http_version}' https://localhost:$p/)\n  echo \"$p $v\"\n  [ \"$v\" = 2 ] && echo $p >> /srv/lab/h2ports.txt\ndone\ncat /srv/lab/h2ports.txt\n\n# --http2 는 ALPN 으로 h2 를 제안할 뿐이다. 서버가 http/1.1 만 내놓으면 1.1 로 통신한다(nghttp 나 openssl s_client -alpn h2 로도 확인할 수 있다)",
+    "6": "h2load --h1 -n 6 -c 1 -m 1 https://localhost:8443/slow?ms=400 | grep \"finished in\"   # 약 2.4초\nh2load -n 6 -c 1 -m 6 https://localhost:8443/slow?ms=400 | grep \"finished in\"        # 약 0.4초\nprintf \"h1 2.41\\nh2 0.43\\n\" > /srv/lab/timing.txt   # 실제로 나온 값으로\n\n# HTTP/1.1 은 한 연결에서 요청이 줄을 서서 0.4초 × 6. HTTP/2 는 6개가 스트림으로 동시에 오가 한 번의 0.4초 남짓",
+    "7": "nghttp -nv https://localhost:9450/ 2>&1 | grep -A3 \"recv SETTINGS\"\n# [SETTINGS_MAX_CONCURRENT_STREAMS(0x03):5] 처럼 나온다\nN=$(nghttp -nv https://localhost:9450/ 2>&1 | grep -A4 \"recv SETTINGS\" | grep -oE \"MAX_CONCURRENT_STREAMS\\(0x03\\):[0-9]+\" | head -1 | cut -d: -f2)\necho $N > /srv/lab/streams.txt\nh2load -n 20 -c 1 -m $N https://localhost:9450/slow?ms=300 > /srv/lab/h2load.txt\ngrep requests: /srv/lab/h2load.txt   # 20 succeeded\n\n# 한도를 넘겨 연 스트림은 서버가 거부한다. 걸린 시간은 대략 (20 ÷ N 을 올림) × 0.3초",
+    "8": "curl -v --http2 http://localhost:8081/stats      # HTTP/1.1 요청 + Upgrade: h2c → 이 포트는 HTTP/2 만 알아 연결이 끊긴다\ncurl -s --http2-prior-knowledge http://localhost:8081/stats > /srv/lab/stats.json\njq . /srv/lab/stats.json\n\n# 평문 HTTP/2 는 \"상대가 HTTP/2 를 안다\" 고 미리 알고 첫 바이트부터 HTTP/2 로 말한다(prior knowledge). gRPC 의 평문 연결이 이렇다"
+  }
+}

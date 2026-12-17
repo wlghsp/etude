@@ -29,7 +29,10 @@ docker images | grep etude
 | `k8s`, `k8s-isolated` | `etude-k8s` | 배포 워크플로가 빌드 (`Dockerfile.k8s`, 안 바뀌었으면 캐시라 몇 초) |
 | `linux-systemd` | `etude-linux-systemd` | 배포 워크플로가 빌드 (`Dockerfile.linux-systemd`, Rocky 9 ubi-init 위에 logrotate·rsyslog) |
 | `linux-net` | `etude-linux-net` | 배포 워크플로가 빌드 (`Dockerfile.linux-net`, 네트워크 도구). 첫 배포 뒤 아래 "linux-net 커널 모듈 확인" 을 한 번 한다 |
+| `linux-comm` | `etude-linux-comm` | 배포 워크플로가 빌드 (`Dockerfile.linux-comm`, grpcurl 은 GitHub 릴리스·파이썬 패키지는 PyPI 에서 해시 고정으로 받음). 첫 배포 뒤 시범 세트 한 문제를 풀어 `comm-lab-start` 가 뜨는 시간과 메모리를 [spec_comm_nosql_sandbox.md](../specs/spec_comm_nosql_sandbox.md) "남은 일" 에 적는다 |
+| `linux-nosql` | `etude-linux-nosql` | 배포 워크플로가 빌드 (`Dockerfile.linux-nosql`, PGDG·MongoDB apt 저장소와 GitHub 에서 TimescaleDB 소스를 받아 컴파일. 첫 빌드만 몇 분). 첫 배포 뒤 시범 세트를 풀어 `tsdb-lab-start`·`mongo-lab-start --replset 3` 시간과 `docker stats` 메모리를 같은 명세에 적는다 |
 | `linux-kafka` | `etude-linux-kafka` | 배포 워크플로가 빌드 (`Dockerfile.linux-kafka`, Java 17 + Kafka 3.9.1 을 archive.apache.org 에서 받음. 첫 빌드만 몇 분, 그 뒤 캐시). 첫 배포 뒤 시범 세트 한 문제를 풀어 브로커가 뜨는 시간과 `docker stats` 메모리를 [spec_kafka_sandbox.md](../specs/spec_kafka_sandbox.md) "남은 일" 에 적는다 |
+| `linux-ai` | `etude-linux-ai` | 배포 워크플로가 빌드 (`Dockerfile.linux-ai`, jq + OpenAI 파이썬 SDK(pip) + 가짜 LLM 서버. 첫 빌드만 1~2분). AI 분야는 비공개라 학습자 화면에는 아직 안 보인다 ([spec_ai_category.md](../specs/spec_ai_category.md)) |
 | `openstack` | `etude-openstack-client` (+ 제어부 `etude-openstack`) | `deploy/.env.openstack` 이 있을 때만 배포 워크플로가 빌드하고 제어부(`etude-os-*`)를 올린다. 없으면 이미지가 없어도 정상(실습 꺼짐). 켠 직후 점검은 [guide_openstack_lab.md](guide_openstack_lab.md) "처음 켜기" 3단계 |
 
 목록에 없는 게 있으면:

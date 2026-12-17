@@ -1,0 +1,9 @@
+{
+  "setId": 1651,
+  "answers": {
+    "5": "grpcurl -plaintext localhost:50051 list\ngrpcurl -plaintext localhost:50051 describe lab.Inventory\ngrpcurl -plaintext localhost:50051 describe lab.ListRequest\nC=$(cat /srv/lab/category.txt)\ngrpcurl -plaintext -d \"{\\\"category\\\": \\\"$C\\\"}\" localhost:50051 lab.Inventory/ListItems | jq -s -r 'max_by(.stock).id' > /srv/lab/top.txt\ncat /srv/lab/top.txt\n\n# 리플렉션이 켜진 서버는 .proto 파일 없이도 메서드와 메시지 모양을 알려 준다. ListItems 는 서버 스트리밍이라 상품마다 메시지가 하나씩 온다",
+    "6": "ID=$(cat /srv/lab/id.txt)\ngrpcurl -plaintext -max-time 0.5 -d \"{\\\"id\\\": \\\"$ID\\\", \\\"slow_ms\\\": 3000}\" localhost:50051 lab.Inventory/GetItem\n# ERROR: Code: DeadlineExceeded\necho DeadlineExceeded > /srv/lab/code.txt\ntail -1 /var/log/commlab/grpc.log   # 서버는 deadline=0.50 쯤을 받았고, 클라이언트가 떠나 CANCELLED 로 끝냈다\n\n# 데드라인이 없으면 클라이언트는 3초를 다 기다린다. 데드라인은 서버에도 전달돼 서버가 일을 일찍 멈출 수 있다",
+    "7": "awk '{printf \"{\\\"id\\\": \\\"%s\\\", \\\"delta\\\": %s}\\n\", $1, $2}' /srv/lab/deltas.txt \\\n  | grpcurl -plaintext -d @ localhost:50051 lab.Inventory/AddStock\n\n# 응답의 messages 가 줄 수와 같으면 모두 한 호출에 실려 갔다. 클라이언트 스트리밍은 여러 메시지를 보내고 답을 한 번 받는다",
+    "8": "R=$(cat /srv/lab/rid.txt)\n: > /tmp/miss\nfor id in $(cat /srv/lab/ids.txt); do\n  grpcurl -plaintext -H \"x-request-id: $R\" -d \"{\\\"id\\\": \\\"$id\\\"}\" localhost:50051 lab.Inventory/GetItem >/dev/null 2>&1 || echo $id >> /tmp/miss\ndone\nsort /tmp/miss > /srv/lab/missing.txt\ncat /srv/lab/missing.txt\ngrep \"rid=$R\" /var/log/commlab/grpc.log   # 서버 기록에서 이번 호출만 골라 볼 수 있다\n\n# 없는 대상은 NOT_FOUND 상태 코드로 온다(HTTP 의 404 와 비슷). 요청 ID 를 메타데이터로 넘기면 여러 서비스의 기록을 한 요청으로 묶어 찾는다"
+  }
+}

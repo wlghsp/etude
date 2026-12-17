@@ -1,0 +1,14 @@
+# AI 실습용 (sandbox 타입 linux-ai). 기본 리눅스 이미지 위에 jq, OpenAI 파이썬 SDK, 실습용 가짜 LLM 서버만 더한다. 명세: docs/specs/spec_ai_category.md
+# 진짜 모델·GPU·외부 API 키는 없다. 학습자 컨테이너는 인터넷에 닿지 않으므로 SDK 는 같은 컨테이너의 가짜 서버(127.0.0.1:8080)로만 요청한다.
+# 서버는 이미지가 띄우지 않는다. 퀘스트 setup 이 `llm-lab-start [설정 파일]` 로 띄운다.
+FROM etude-linux:latest
+ARG OPENAI_VERSION=3.72.0
+RUN apt-get update && apt-get install -y --no-install-recommends jq python3-pip \
+    && pip3 install --no-cache-dir "openai==${OPENAI_VERSION}" \
+    && rm -rf /var/lib/apt/lists/*
+COPY docker/ai/fake_llm.py /opt/etude-ai/fake_llm.py
+COPY docker/ai/llm-lab-start /usr/local/bin/llm-lab-start
+RUN chmod 644 /opt/etude-ai/fake_llm.py && chmod 755 /usr/local/bin/llm-lab-start
+# SDK 와 curl 예제가 같은 주소·키를 쓴다. 키는 실습 서버만 아는 값이다(진짜 서비스 키가 아니다)
+ENV OPENAI_BASE_URL="http://127.0.0.1:8080/v1" \
+    OPENAI_API_KEY="sk-etude-local"

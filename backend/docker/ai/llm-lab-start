@@ -1,0 +1,49 @@
+#!/bin/sh
+# 실습용 가짜 LLM 서버를 새로 띄운다(퀘스트 setup 이 부른다). 이미 떠 있으면 끄고 다시 띄운다. 명세: docs/specs/spec_ai_category.md
+# 사용: llm-lab-start [설정 파일]   (기본 /srv/lab/llm.json, 없으면 서버 기본값: 키 sk-etude-local, 모델 etude-mini·etude-large)
+# 주소: http://127.0.0.1:8080/v1 (이미지 ENV OPENAI_BASE_URL). 요청 기록: /var/log/etude-ai/requests.jsonl (띄울 때마다 비운다).
+# 끝나면 "llm ready" 를 찍는다. 5초 안에 안 뜨면 로그 끝을 찍고 1 로 끝난다.
+# 서버는 PID 파일로 끈다(명령줄 패턴으로 찾으면 그 문자열을 담은 학습자 셸·setup 셸까지 죽일 수 있다).
+set -e
+CONF=${1:-/srv/lab/llm.json}
+SRV=/opt/etude-ai/fake_llm.py
+LOGDIR=/var/log/etude-ai
+PIDFILE=/run/etude-llm.pid
+
+# 좀비(끝났지만 부모가 거두지 않은 프로세스)는 죽은 것으로 본다
+alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null && [ "$(sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -c1)" != Z ]; }
+# PID 파일의 PID 가 정말 이 서버인지(컨테이너가 다시 시작돼 PID 가 다른 프로세스에 쓰였을 수 있다)
+is_server() { alive "$1" && grep -q "fake_llm.py" "/proc/$1/cmdline" 2>/dev/null; }
+
+if [ -f "$PIDFILE" ]; then
+    old=$(cat "$PIDFILE")
+    if is_server "$old"; then
+        kill "$old" 2>/dev/null || true
+        i=0; while alive "$old" && [ $i -lt 25 ]; do sleep 0.1; i=$((i+1)); done
+        if alive "$old"; then kill -9 "$old" 2>/dev/null || true; sleep 0.2; fi
+        if alive "$old"; then echo "old llm server ($old) did not stop" >&2; exit 1; fi
+    fi
+    rm -f "$PIDFILE"
+fi
+if [ -e "$CONF" ] && ! python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$CONF" 2>/dev/null; then
+    echo "config is not valid JSON: $CONF" >&2; exit 1
+fi
+mkdir -p "$LOGDIR"
+: > "$LOGDIR/requests.jsonl"
+# exec 로 띄워 PID 가 python 프로세스와 같게 한다
+nohup sh -c 'exec python3 "$0" --config "$1" --port 8080 --log "$2"' "$SRV" "$CONF" "$LOGDIR/requests.jsonl" >"$LOGDIR/server.log" 2>&1 &
+pid=$!
+echo "$pid" > "$PIDFILE"
+
+i=0
+while [ $i -lt 50 ]; do
+    if ! alive "$pid"; then
+        echo "llm server exited while starting:" >&2; tail -20 "$LOGDIR/server.log" >&2; exit 1
+    fi
+    if curl -sf http://127.0.0.1:8080/health >/dev/null 2>&1; then
+        echo "llm ready"; exit 0
+    fi
+    sleep 0.1; i=$((i+1))
+done
+echo "llm server did not start in 5s:" >&2; tail -20 "$LOGDIR/server.log" >&2
+exit 1

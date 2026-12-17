@@ -1,0 +1,9 @@
+{
+  "setId": 1601,
+  "answers": {
+    "1": "cd ~/tune\nfor f in a b c d; do echo \"== $f.sql\"; mariadb shop -e \"EXPLAIN $(cat $f.sql)\"; done\n# a: ref(ix_cust), b: ALL(표 전체, amount 에 인덱스 없음), c: index(인덱스 전체, status 는 결합 인덱스의 둘째 열), d: range(PRIMARY 의 한 구간)\nprintf 'b.sql\\nc.sql\\n' > /tmp/full.txt",
+    "2": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat e1.sql)\"   # key=ix_cust_status_created, key_len=13 = 4+4+5 → 3열\nmariadb shop -e \"EXPLAIN $(cat e2.sql)\"   # key=ix_cust, key_len=4 → 1열\n# e2 는 status 조건이 없어 결합 인덱스의 셋째 열 created_at 으로 구간을 좁힐 수 없다. 그래서 cust_id 만 쓰는 더 작은 ix_cust 를 골랐다\nprintf 'e1.sql ix_cust_status_created 3\\ne2.sql ix_cust 1\\n' > /tmp/cols.txt",
+    "3": "mariadb shop -e \"ANALYZE $(cat ~/tune/f.sql)\"\n# type=range key=ix_cust r_rows=1000.00 r_filtered=22.00 → 1000건을 읽어 22%(220건)만 남고 780건을 버렸다\nmariadb shop -e \"EXPLAIN FORMAT=JSON $(cat ~/tune/f.sql)\"\n# \"index_condition\": cust_id between ... (인덱스 단계), \"attached_condition\": memo like 'm1%' (표를 읽은 뒤)\necho '780 memo' > /tmp/discard.txt",
+    "4": "cd ~/tune\nmariadb shop -e \"FLUSH STATUS; $(cat h1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"\n# 합 구하기 (h1 은 ix_cust 로 30여 항목, h2 는 cust_id + 0 처럼 열을 가공해 인덱스 전체 50만 항목을 읽는다)\nfor f in h1.sql h2.sql; do\n  n=$(mariadb -N shop -e \"FLUSH STATUS; $(cat $f) SELECT SUM(VARIABLE_VALUE) FROM information_schema.SESSION_STATUS WHERE VARIABLE_NAME LIKE 'HANDLER_READ%';\" | tail -1)\n  echo \"$f $n\"\ndone > /tmp/reads.txt\ncat /tmp/reads.txt"
+  }
+}

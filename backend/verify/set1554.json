@@ -1,0 +1,7 @@
+{
+  "setId": 1554,
+  "answers": {
+    "7": "{ jq -R . /srv/lab/query.txt; jq -R . /srv/lab/candidates.txt; } | jq -s '{model: \"etude-embed\", input: .}' > /tmp/emb_req.json\ncurl -s $OPENAI_BASE_URL/embeddings -H \"Authorization: Bearer $OPENAI_API_KEY\" -H \"Content-Type: application/json\" -d @/tmp/emb_req.json > /tmp/emb.json\nfor i in 1 2 3; do echo \"$i $(jq --argjson i $i '[.data[0].embedding, .data[$i].embedding] | transpose | map(.[0] * .[1]) | add' /tmp/emb.json)\"; done | sort -k2 -gr | tee /tmp/scores.txt\nhead -n1 /tmp/scores.txt | cut -d\" \" -f1 > /srv/lab/best.txt\n\n# 질문과 겹치는 말이 많은 문장이 유사도가 크다. 진짜 임베딩은 말이 달라도 뜻이 같으면 가깝게 놓는 점이 다르다",
+    "8": "python3 - <<'EOF'\np = '/srv/lab/search.py'\ns = open(p).read()\ns = s.replace(\"\"\"    # TODO 1: 길이 1 벡터 a, b 의 코사인 유사도\n    return 0.0\"\"\", \"\"\"    # TODO 1: 길이 1 벡터 a, b 의 코사인 유사도\n    return sum(x * y for x, y in zip(a, b))\"\"\")\ns = s.replace(\"\"\"    # TODO 2: 질문을 임베딩하고, 청크마다 cosine 을 구해 큰 순서로 k 개 청크의 id 목록을 돌려준다\n    return []\"\"\", \"\"\"    # TODO 2: 질문을 임베딩하고, 청크마다 cosine 을 구해 큰 순서로 k 개 청크의 id 목록을 돌려준다\n    q = embed_all([query])[0]\n    pairs = [(cosine(q, v), c[\"id\"]) for v, c in zip(vectors, chunks)]\n    pairs.sort(reverse=True)\n    return [cid for _, cid in pairs[:k]]\"\"\")\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/search.py \"비밀번호는 며칠마다 바꿔야 하나요\"\n\n# 색인(청크 벡터)은 한 번에 묶어 받는다(요청 수·시간을 줄인다). 질문은 같은 모델로 임베딩해 내적 큰 순서로 k 개를 고른다"
+  }
+}

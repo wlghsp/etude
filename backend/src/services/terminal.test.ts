@@ -449,6 +449,45 @@ describe('샌드박스 자원 상한', () => {
         }
     })
 
+    it('linux-ai 는 기본 실습 네트워크에 기본 상한으로, 권한을 더하지 않고 만든다 (docs/specs/spec_ai_category.md)', async () => {
+        vi.stubEnv('SANDBOX_NETWORK', 'etude-sandbox')
+        try {
+            const docker = await connect('linux-ai')
+            const opts = docker.createContainer.mock.calls[0][0]
+
+            expect(opts.HostConfig.NetworkMode).toBe('etude-sandbox')
+            expect(opts.HostConfig.Memory).toBe(sandboxLimits('default').Memory)
+            expect(opts.HostConfig.PidsLimit).toBe(sandboxLimits('default').PidsLimit)
+            expect(opts.HostConfig.CapAdd).toBeUndefined()
+            expect(opts.HostConfig.Privileged).toBeUndefined()
+            expect(opts.Labels).toEqual({ etude: 'sandbox' })
+            expect(opts.Cmd).toEqual(['/bin/bash'])
+        } finally {
+            vi.unstubAllEnvs()
+        }
+    })
+
+    it.each([
+        ['linux-comm', 'default'],
+        ['linux-nosql', 'nosql'],
+    ] as const)('%s 는 기본 실습 네트워크에 %s 상한으로, 권한을 더하지 않고 만든다 (docs/specs/spec_comm_nosql_sandbox.md)', async (type, cls) => {
+        vi.stubEnv('SANDBOX_NETWORK', 'etude-sandbox')
+        try {
+            const docker = await connect(type)
+            const opts = docker.createContainer.mock.calls[0][0]
+
+            expect(opts.HostConfig.NetworkMode).toBe('etude-sandbox')
+            expect(opts.HostConfig.Memory).toBe(sandboxLimits(cls).Memory)
+            expect(opts.HostConfig.PidsLimit).toBe(sandboxLimits(cls).PidsLimit)
+            expect(opts.HostConfig.CapAdd).toBeUndefined()
+            expect(opts.HostConfig.Privileged).toBeUndefined()
+            expect(opts.Labels).toEqual({ etude: 'sandbox' })
+            expect(opts.Cmd).toEqual(['/bin/bash'])
+        } finally {
+            vi.unstubAllEnvs()
+        }
+    })
+
     it('linux-systemd는 systemd 상한을 건다', async () => {
         const host = limitsOf(await connect('linux-systemd'))
 

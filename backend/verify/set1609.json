@@ -1,0 +1,8 @@
+{
+  "setId": 1609,
+  "answers": {
+    "1": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q1.sql)\"    # c ALL + Using join buffer (flat, BNL join): 3000 × 5만 비교\nmariadb shop -e \"CREATE INDEX ix_phone ON customers (phone)\"\nmariadb shop -e \"EXPLAIN $(cat q1.sql)\"    # u ALL 3000 → c ref ix_phone (행마다 인덱스로 찾음)\nmariadb shop -e \"FLUSH STATUS; $(cat q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\" | tail -8   # 합 약 9000\n# upload.phone 에 만들면: 옵티마이저가 c 5만 행을 먼저 읽고 u 를 인덱스로 찾아 합 약 10만이 된다",
+    "2": "cd ~/tune\ncat > q2.sql <<'EOF'\nSET STATEMENT join_cache_level=4 FOR\nSELECT c.id, c.name FROM upload u JOIN customers c ON c.phone = u.phone ORDER BY c.id;\nEOF\nmariadb shop -e \"SET STATEMENT join_cache_level=4 FOR EXPLAIN SELECT c.id, c.name FROM upload u JOIN customers c ON c.phone = u.phone ORDER BY c.id\"   # c hash_ALL, (flat, BNLH join)\nmariadb shop < q2.sql > /dev/null    # 0.1초 안팎에 끝난다. 기본(BNL)은 몇 초\n# 읽는 행 수는 BNL 과 비슷하다. 줄어드는 것은 비교 횟수(3000 × 5만 → 해시 찾기 5만 번)",
+    "3": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q3.sql)\"   # o ALL 50만 → c eq_ref: 50만 번 찾음\ncat > q3.sql <<'EOF'\nSELECT c.id, SUM(o.amount) AS total FROM orders o JOIN customers c ON c.id = o.cust_id\nWHERE c.region = 'r1' AND c.grade = 'G' GROUP BY c.id ORDER BY c.id;\nEOF\nmariadb shop -e \"EXPLAIN $(cat q3.sql)\"   # c ref ix_region_grade 981 → o ref ix_cust\n# 순서를 계속 고정하고 싶다면 FROM customers c STRAIGHT_JOIN orders o 처럼 작은 쪽을 앞에 쓴다(Oracle 의 LEADING(c))"
+  }
+}

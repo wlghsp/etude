@@ -1,0 +1,16 @@
+# linux-comm 이미지의 파이썬 패키지 (pip install --no-deps --require-hashes). 해시 출처: https://pypi.org/pypi/<이름>/<버전>/json
+# apt 의 python3-grpcio 1.30 은 grpc.server() 가 멈추는 환경이 있어(클라우드 컨테이너에서 확인) PyPI 의 새 버전을 쓴다. 리플렉션(grpcurl list)도 이 때문에 된다.
+grpcio==1.68.1 \
+    --hash=sha256:f8261fa2a5f679abeb2a0a93ad056d765cdca1c47745eda3f2d87f874ff4b8c9 \
+    --hash=sha256:919d7f18f63bcad3a0f81146188e90274fde800a94e35d42ffe9eadf6a9a6330
+grpcio-tools==1.68.1 \
+    --hash=sha256:bbe7e1641859c858d0f4631f7f7c09e7302433f1aa037028d2419c1410945fac \
+    --hash=sha256:85adc798fd3b57ab3e998b5897c5daab6840211ac16cdf3ba99901cb9b90094a
+grpcio-reflection==1.68.1 \
+    --hash=sha256:c3f850724d899d004424605829d735ffcde464a8fa259743df486693bc0345e7
+protobuf==5.29.3 \
+    --hash=sha256:daaf63f70f25e8689c072cfad4334ca0ac1d1e05a92fc15c54eb9cf23c3efd84 \
+    --hash=sha256:c027e08a08be10b67c06bf2370b99c811c466398c357e615ca88c91c07f0910f
+websockets==13.1 \
+    --hash=sha256:4676df3fe46956fbb0437d8800cd5f2b6d41143b6e7e842e60554398432cf29b \
+    --hash=sha256:1971e62d2caa443e57588e1d82d15f663b29ff9dfe7446d9964a4b6f12c1e700

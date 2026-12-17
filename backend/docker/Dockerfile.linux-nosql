@@ -1,0 +1,36 @@
+# NoSQL·시계열 실습용 (sandbox 타입 linux-nosql). 기본 리눅스 이미지 위에 PostgreSQL 17 + TimescaleDB, MongoDB 8.0 + mongosh 를 더한다. Redis 는 기본 이미지에 있다.
+# 서버는 이미지에서 띄우지 않는다. 퀘스트 setup 이 `tsdb-lab-start`·`mongo-lab-start` 로 띄운다(명세: docs/specs/spec_comm_nosql_sandbox.md).
+# TimescaleDB 는 소스에서 빌드한다: 연속 집계·압축은 Timescale License 부분이라 PGDG 의 Apache 판에는 없고, Timescale 의 apt 저장소는 받는 곳이 바뀌는 CDN 을 거친다.
+
+# 1단계: TimescaleDB 빌드 (태그와 커밋을 함께 고정한다. 버전을 바꾸면 git ls-remote 로 커밋을 다시 확인한다)
+FROM etude-linux:latest AS tsbuild
+ARG TIMESCALEDB_VERSION=2.32.3
+ARG TIMESCALEDB_COMMIT=f2bbceb0e54830c7927f1f904e95bb5c15200538
+COPY docker/nosql/pgdg.sh /tmp/pgdg.sh
+RUN sh /tmp/pgdg.sh && apt-get install -y --no-install-recommends postgresql-server-dev-17 cmake gcc make libssl-dev libkrb5-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch ${TIMESCALEDB_VERSION} https://github.com/timescale/timescaledb.git /tmp/ts \
+    && [ "$(git -C /tmp/ts rev-parse HEAD)" = "${TIMESCALEDB_COMMIT}" ] \
+    && cd /tmp/ts && ./bootstrap -DCMAKE_BUILD_TYPE=Release -DREGRESS_CHECKS=OFF -DTAP_CHECKS=OFF -DWARNINGS_AS_ERRORS=OFF -DGENERATE_DOWNGRADE_SCRIPT=OFF >/dev/null \
+    && cd build && make -j"$(nproc)" >/dev/null && make install DESTDIR=/out >/dev/null
+
+# 2단계: 실습 이미지 (MongoDB 키 지문 4B0752C1BCA238C0B4EE14DC41DE058A4E7DCA05 을 확인한다)
+FROM etude-linux:latest
+ARG MONGODB_VERSION=8.0.40
+ARG MONGOSH_VERSION=2.14.4
+COPY docker/nosql/pgdg.sh /tmp/pgdg.sh
+# 패키지 설치 때 기본 클러스터를 만들지 않는다(실습 서버는 tsdb-lab-start 가 /srv/pg 에 새로 만든다)
+RUN mkdir -p /etc/postgresql-common && echo 'create_main_cluster = false' > /etc/postgresql-common/createcluster.conf \
+    && sh /tmp/pgdg.sh \
+    && curl -fsSL --retry 5 -o /tmp/mongo.asc https://pgp.mongodb.com/server-8.0.asc \
+    && gpg --show-keys --with-colons /tmp/mongo.asc | grep -q '^fpr:::::::::4B0752C1BCA238C0B4EE14DC41DE058A4E7DCA05:$' \
+    && gpg --dearmor -o /usr/share/keyrings/mongodb-server-8.0.gpg /tmp/mongo.asc && rm -f /tmp/mongo.asc \
+    && echo "deb [ arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu jammy/mongodb-org/8.0 multiverse" > /etc/apt/sources.list.d/mongodb-org-8.0.list \
+    && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+         postgresql-17 postgresql-client-17 mongodb-org-server=${MONGODB_VERSION} mongodb-mongosh=${MONGOSH_VERSION} procps jq python3 \
+    && rm -rf /var/lib/apt/lists/* /tmp/pgdg.sh
+COPY --from=tsbuild /out/ /
+COPY docker/nosql/tsdb-lab-start docker/nosql/mongo-lab-start /usr/local/bin/
+RUN chmod 755 /usr/local/bin/tsdb-lab-start /usr/local/bin/mongo-lab-start
+# 학습자는 psql 만 쳐도 실습 DB 에 붙는다. mongosh 는 기본이 localhost:27017
+ENV PATH="/usr/lib/postgresql/17/bin:${PATH}" PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=lab

@@ -1,0 +1,43 @@
+#!/bin/sh
+# PostgreSQL 17 + TimescaleDB 실습 서버를 새로 띄운다(퀘스트 setup 이 부른다). 떠 있던 서버는 끄고 데이터를 지운 뒤 다시 만든다.
+# 사용: tsdb-lab-start [추가 postgresql.conf 줄 ...]   예) tsdb-lab-start "timescaledb.max_background_workers = 2"
+# 접속: psql (환경 변수 PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=lab, 암호 없음). DB lab 에 timescaledb 확장이 깔려 있다.
+# 끝나면 "tsdb ready" 를 찍는다. 30초 안에 안 뜨면 로그 끝을 찍고 1 로 끝난다.
+set -e
+DATA=/srv/pg
+LOG=/var/log/tsdb-lab.log
+BIN=/usr/lib/postgresql/17/bin
+as_pg() { runuser -u postgres -- "$@"; }
+
+if [ -f "$DATA/postmaster.pid" ]; then
+    as_pg "$BIN/pg_ctl" -D "$DATA" -m immediate -w -t 15 stop >/dev/null 2>&1 || true
+fi
+rm -rf "$DATA" && mkdir -p "$DATA" /var/run/postgresql && chown postgres:postgres "$DATA" /var/run/postgresql
+: > "$LOG" && chown postgres:postgres "$LOG"
+as_pg "$BIN/initdb" -D "$DATA" --auth=trust -E UTF8 --locale=C.UTF-8 >/dev/null
+
+# 실습용 작은 설정: 메모리를 적게, 쓰기 보장은 끈다(실습 데이터는 문제마다 새로 만든다)
+cat >> "$DATA/postgresql.conf" <<CFG
+listen_addresses = '127.0.0.1'
+port = 5432
+unix_socket_directories = '/var/run/postgresql'
+max_connections = 20
+shared_buffers = 32MB
+work_mem = 4MB
+maintenance_work_mem = 32MB
+fsync = off
+synchronous_commit = off
+full_page_writes = off
+shared_preload_libraries = 'timescaledb'
+timescaledb.telemetry_level = off
+timescaledb.max_background_workers = 4
+max_worker_processes = 8
+CFG
+for line in "$@"; do echo "$line" >> "$DATA/postgresql.conf"; done
+
+if ! as_pg "$BIN/pg_ctl" -D "$DATA" -l "$LOG" -w -t 30 start >/dev/null 2>&1; then
+    echo "postgres did not start:" >&2; tail -20 "$LOG" >&2; exit 1
+fi
+as_pg "$BIN/createdb" -h 127.0.0.1 lab
+as_pg "$BIN/psql" -h 127.0.0.1 -d lab -qAt -c "CREATE EXTENSION IF NOT EXISTS timescaledb" >/dev/null
+echo "tsdb ready"

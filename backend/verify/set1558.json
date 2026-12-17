@@ -1,0 +1,7 @@
+{
+  "setId": 1558,
+  "answers": {
+    "7": "cd /srv/lab\njq -n --rawfile s system.txt --rawfile t ticket.txt '{model: \"etude-mini\", messages: [{role: \"system\", content: $s}, {role: \"user\", content: $t}]}' > /tmp/req.json\ncurl -s $OPENAI_BASE_URL/chat/completions -H \"Authorization: Bearer $OPENAI_API_KEY\" -H \"Content-Type: application/json\" -d @/tmp/req.json | jq -r '.choices[0].message.content'   # 글로 답한다\njq '. + {response_format: {type: \"json_object\"}}' /tmp/req.json > /tmp/req_json.json\ncurl -s $OPENAI_BASE_URL/chat/completions -H \"Authorization: Bearer $OPENAI_API_KEY\" -H \"Content-Type: application/json\" -d @/tmp/req_json.json \\\n  | jq -r '.choices[0].message.content' > result.json\njq . result.json\n\n# 프롬프트의 \"JSON 으로\" 는 부탁이고, JSON 모드는 API 차원의 약속이다(문법만). 키·값이 맞는지는 받은 쪽이 확인한다",
+    "8": "python3 - <<'EOF'\np = '/srv/lab/extract.py'\ns = open(p).read()\ns = s.replace('model=\"etude-mini\", temperature=0, messages=[', 'model=\"etude-mini\", temperature=0, response_format={\"type\": \"json_object\"}, messages=[')\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/extract.py && cat /srv/lab/invoices.csv\n\n# JSON 모드가 없는 모델·API 도 있어 \"중괄호 부분만 자르기\" 를 함께 두기도 한다. 어느 쪽이든 읽은 뒤 키·값 검사는 따로 한다"
+  }
+}
