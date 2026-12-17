@@ -1,0 +1,8 @@
+{
+  "setId": 1623,
+  "answers": {
+    "1": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q1.sql)\"   # MATERIALIZED o index 50만\ncat > q1.sql <<'EOF'\nSELECT c.id, c.name FROM customers c\nWHERE c.region = 'r5' AND c.grade = 'S'\n  AND (SELECT SUM(o.amount) FROM orders o WHERE o.cust_id = c.id) > 57000\nORDER BY c.id;\nEOF\nmariadb shop -e \"EXPLAIN $(cat q1.sql)\"   # DEPENDENT SUBQUERY o ref ix_cust\nmariadb shop -e \"FLUSH STATUS; $(cat q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"   # 6만여",
+    "2": "cd ~/tune\nmariadb shop -e \"SELECT COUNT(*), COUNT(cust_id) FROM returns\"   # 4만 건 중 NULL 800건\ncat > q2.sql <<'EOF'\nSELECT c.id, c.name FROM customers c\nWHERE c.region = 'r5' AND c.grade = 'S'\n  AND NOT EXISTS (SELECT 1 FROM returns r WHERE r.cust_id = c.id)\nORDER BY c.id;\nEOF\nmariadb -N shop -e \"$(cat q2.sql)\" | wc -l\n# NOT IN 을 그대로 쓰려면 서브쿼리에 WHERE r.cust_id IS NOT NULL 을 붙여도 된다",
+    "3": "cd ~/tune\nmariadb -N shop -e \"$(cat q3.sql)\" | head -3   # 22  101094  20 처럼 부풀었다\ncat > q3.sql <<'EOF'\nSELECT c.id,\n       (SELECT SUM(o.amount) FROM orders o WHERE o.cust_id = c.id),\n       (SELECT COUNT(*) FROM returns r WHERE r.cust_id = c.id)\nFROM customers c\nWHERE c.region = 'r5' AND c.grade = 'S'\nORDER BY c.id;\nEOF\nmariadb -N shop -e \"$(cat q3.sql)\" | head -3   # 22  50547  2\nmariadb shop -e \"FLUSH STATUS; $(cat q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"\n# 주문·반품 전체를 GROUP BY 한 파생 표 두 개를 붙여도 값은 맞지만 고객 5만 명 몫을 다 집계해 127만여 행을 읽는다(한도 초과)"
+  }
+}

@@ -119,3 +119,16 @@ def rag_answer(context_lines, question, none='자료에서 찾을 수 없습니�
     br.conf = {'synonyms': []}
     msgs = [{'role': 'user', 'content': '\n'.join(context_lines) + '\n\n질문: ' + question}]
     return br.ground(msgs, {'none': none, 'min_overlap': min_overlap})
+
+
+# ---- MCP 단원(166~): 실습 MCP 서버는 이미지의 /opt/etude-ai/mini_mcp.py 를 쓴다(2026-07-28 개정판 일부, stdio).
+MCP_LOG = '/var/log/etude-ai/mcp.jsonl'
+MCP_RESET = f'rm -f {MCP_LOG}'
+MCP_META = '{"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}'
+MCP_DOCS = [{"title": "MCP 명세 2026-07-28: Tools", "url": "https://modelcontextprotocol.io/specification/2026-07-28/server/tools"},
+            {"title": "MCP 명세 2026-07-28: 개요(_meta, 오류 코드)", "url": "https://modelcontextprotocol.io/specification/2026-07-28/basic/index"}]
+
+
+def mcp_logq(expr):
+    """MCP 서버 기록에 jq 조건이 참이다."""
+    return f"[ -s {MCP_LOG} ] && jq -se '{expr}' {MCP_LOG} >/dev/null"

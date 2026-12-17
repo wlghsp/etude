@@ -394,6 +394,14 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - MariaDB 10.6 의 mariadb-dumpslow 정렬 기준: e 읽은 행, r 보낸 행, c 횟수, t 시간. `-s r` 은 결과가 작은 풀 스캔을 놓친다. 한 세션의 첫 문장은 로그 머리 줄(use·SET timestamp) 때문에 다른 꼴로 묶인다.
 - 10.6 에서 되는 것·안 되는 것: SET STATEMENT 로 tx_isolation 은 못 바꾼다(ERROR 1971). 한 표 UPDATE·DELETE 의 IN 서브쿼리는 세미조인이 안 된다(11.1 부터). 내림차순 인덱스 없음(10.8 부터). 윈도 함수 파생 표에도 LATERAL DERIVED 가 붙는다. GROUP BY 는 여전히 결과를 정렬한다.
 - 학습자에게 보이는 문구에 다른 세트 번호("1608 에서 봤습니다")를 쓰지 않는다. 학습자는 번호를 모른다. 개념 이름으로 쓴다.
+- (1621) 통계 표(`mysql.innodb_index_stats`)에 값을 써서 낡은 통계를 만들 때는 `STATS_AUTO_RECALC=0` 을 CREATE INDEX·ANALYZE **앞에** 둔다. 뒤에 두면 백그라운드 재계산이 써 둔 값을 덮어, 빠르게 도는 verify 에서만 실패한다.
+- (1621) 10.6 기본 `use_stat_tables=PREFERABLY_FOR_QUERIES` 에서는 평범한 `ANALYZE TABLE` 이 열 통계(EITS)를 모으지 않는다. 인덱스 없는 열의 선택도는 `PERSISTENT FOR COLUMNS (...)` 로 모아야 계획에 반영된다(533667 → 3502 페이지).
+- (1627) 실습 setup·채점 셸에는 mysqld_safe 가 백그라운드로 떠 있다. 동시 실행을 만들 때 그냥 `wait` 를 쓰면 서버까지 기다려 멈춘다. `( ... ) & p1=$!` 로 PID 를 잡아 `wait $p1 $p2` 로 기다린다. `A && B & ` 는 && 목록 전체가 백그라운드로 가므로 `{ ...; }` 로 묶는다.
+- (1627) 10.6.23 의 LATEST DETECTED DEADLOCK 끝 줄 `WE ROLL BACK TRANSACTION (n)` 이 실제로 롤백된 쪽과 다르게 나온 적이 있다(실제 희생자는 ERROR 1213 을 받은 쪽·남은 데이터로 확인). 희생자 번호를 채점하지 않는다.
+- (1625) `python3 setNNNN.py`(preview)는 로컬 DB 에 세트를 바로 넣는다. 그 뒤 고친 세트를 처음 emit 하면 마이그레이션의 NOT EXISTS 가드에 걸려 DB 가 옛 내용으로 남으므로, preview 한 세트는 늘 `--rewrite` 로 다시 낸다.
+
+- 결과 md5 와 읽은 양(Handler_read·pages)만으로 채점하면, 쿼리 조건에 맞지 않는 행을 지워 결과는 같게 두고 읽는 양만 줄여 통과할 수 있다. 데이터를 바꿀 수 있는 실습은 표의 행 수(또는 체크섬)를 setup 때 적어 두고 함께 비교한다(sqlt_lab `data_same`).
+- 같은 날짜의 sync 마이그레이션 여러 개가 같은 세트를 덮어쓰면 파일 이름 정렬 순서가 곧 적용 순서다. 새 설치에서 옛 내용이 나중에 덮어쓰지 않게, 새 sync 이름이 기존 것보다 뒤에 정렬되는지 `ls | sort` 로 확인한다.
 
 ## 새 실습 이미지와 시범 세트에서 배운 것 (2026-12-17, linux-comm·linux-nosql, 1650·1690)
 
@@ -414,3 +422,6 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - 단일 Kafka 브로커(RF 1)에서는 min.insync.replicas 거부가 재현되지 않는다. 보관 점검은 브로커가 뜬 뒤 30초부터라 `log.initial.task.delay.ms` 로 앞당긴다. 자동 생성이 꺼진 브로커에 없는 토픽으로 보내면 메시지마다 max.block.ms 를 기다린다. 3.9 컨슈머는 max.partition.fetch.bytes 보다 큰 메시지도 받아 가므로 "크기 한도로 멈춤" 은 재현되지 않는다.
 - 흉내 서버는 실제 응답 꼴까지 따라야 한다. ES 는 pretty 없이 공백 없는 JSON 을 주는데 파이썬 기본 json.dumps 는 공백을 넣어, 그 꼴을 grep 하는 정답이 현장에서 틀린다(1457). 큰 흉내 서버를 setup 에 넣으면 명령 인자 128KiB 한도를 넘으니 gzip+base64.
 - dash 에서 `$((cd ...)` 처럼 `$(` 뒤에 `(` 를 붙이면 산술 확장으로 읽힌다(`$( (` 로 띄운다). `set -e` 는 `{ cmd; echo $? > f; } | tee` 안에도 이어져 cmd 실패 때 종료 코드를 적기 전에 끝난다(`cmd || rc=$?`). dash 에는 `time` 이 없다.
+- (2026-12-17, 1460~1469) 채점 한도 15초는 체크 하나마다다. 느린 시나리오를 한 번 돌려 결과 파일을 15초 안에 다시 쓰는 방식은 첫 체크가 늘 새로 돌리면 안전하다(1461). busybox `date +%s%N` 은 초만 낸다(curl `%{time_total}` 사용). docker run 직후 `nginx -s reload` 는 잃을 수 있어 설정을 먼저 쓰고 띄운다.
+- 시각에 기대는 setup 은 학습자가 몇 분 뒤에 풀어도 답이 바뀌지 않게 경계를 몇 시간 이상 떨어뜨린다(1462:5 경보 endsAt 이 +240초라 4분 뒤 정답이 바뀌었다). 흉내 서버의 refresh 는 요청 때가 아니라 정해진 주기로 돌려야 "refresh 전에 안 보인다" 문제가 무행동으로 통과하지 않는다(1466).
+- registry:2 는 태그 이름으로 manifest DELETE 를 400 DIGEST_INVALID 로 거부한다(직접 확인). 기본 docker build 의 attestation(OCI index)은 GC 가 층을 못 지우게 하니 실습 이미지는 `--provenance=false`, 빌드 캐시로 digest 가 같아지지 않게 `--no-cache`(1468).

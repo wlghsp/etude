@@ -1,0 +1,8 @@
+{
+  "setId": 1621,
+  "answers": {
+    "1": "cd ~/tune\nmariadb shop -e \"SHOW INDEX FROM orders\" | awk '{print $3, $5, $7}'   # ix_cust Cardinality 가 몇 안 된다\nmariadb -e \"SELECT index_name, stat_name, stat_value, last_update FROM mysql.innodb_index_stats WHERE table_name = 'orders'\"\nmariadb shop -e \"EXPLAIN $(cat q1.sql)\"   # o ALL 먼저\nmariadb shop -e \"ANALYZE TABLE orders\"\nmariadb shop -e \"EXPLAIN $(cat q1.sql)\"   # c ALL 먼저, o ref ix_cust rows 10 남짓\nmariadb shop -e \"FLUSH STATUS; $(cat q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"   # 6만여",
+    "2": "cd ~/tune\nmariadb shop -e \"EXPLAIN EXTENDED $(cat q2.sql)\"   # c 먼저, o 의 filtered 100\nmariadb shop -e \"ANALYZE FORMAT=JSON $(cat q2.sql)\" | grep -o '\"pages_accessed\": [0-9]*'   # 50만 페이지 넘게\nmariadb shop -e \"ANALYZE TABLE orders PERSISTENT FOR COLUMNS (amount) INDEXES ()\"\nmariadb -e \"SELECT column_name, min_value, max_value, hist_size FROM mysql.column_stats\"\nmariadb shop -e \"EXPLAIN EXTENDED $(cat q2.sql)\"   # o 먼저, filtered 1 미만\nmariadb shop -e \"ANALYZE FORMAT=JSON $(cat q2.sql)\" | grep -o '\"pages_accessed\": [0-9]*'   # 수천",
+    "3": "cd ~/tune\ncat prod_plan.txt prod_index_stats.tsv\nmariadb -e \"SELECT index_name, stat_name, stat_value FROM mysql.innodb_index_stats WHERE table_name = 'orders'\"   # 개발: ix_cust n_diff_pfx01 5만 가까이\nmariadb -e \"UPDATE mysql.innodb_index_stats SET stat_value = 2 WHERE database_name = 'shop' AND table_name = 'orders' AND index_name = 'ix_cust' AND stat_name = 'n_diff_pfx01'\"\nmariadb shop -e \"FLUSH TABLES orders\"\nmariadb shop -e \"EXPLAIN $(cat q3.sql)\"   # o ALL 먼저, c eq_ref: 운영과 같다\n# 원인은 운영의 낡은 통계. 운영에서는 ANALYZE TABLE orders 로 고치고, 자동 갱신을 켤지 정한다"
+  }
+}

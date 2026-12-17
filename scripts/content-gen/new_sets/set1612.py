@@ -76,7 +76,7 @@ b.fill('그룹별 최근 N 건',
        "JOIN customers c ON c.id = t.cust_id\nWHERE c.region = 'r1' AND c.grade = 'G' AND t.rn <= 3;",
        ['ROW_NUMBER', 'RANK', 'COUNT', 'PARTITION BY', 'GROUP BY', 'ORDER BY'], [0, 3],
        '`ROW_NUMBER() OVER (PARTITION BY cust_id ORDER BY ...)` 는 고객마다 1, 2, 3… 을 매기고 바깥에서 `rn <= 3` 으로 거릅니다. RANK 는 동점이면 같은 번호라 3건이 넘을 수 있습니다. '
-       '이 쿼리는 파생 표가 주문 50만 건 전부에 번호를 매기는 것처럼 보이지만, MariaDB 10.6 은 고객 조인 조건을 파생 표 안으로 밀어 넣어(계획의 LATERAL DERIVED) 981명의 주문만 `(cust_id, created_at)` 인덱스로 읽었습니다(Handler 합 78482). 1610 에서 본 split materialized 가 윈도 함수 파생 표에도 적용된 것입니다.')
+       '이 쿼리는 파생 표가 주문 50만 건 전부에 번호를 매기는 것처럼 보이지만, MariaDB 10.6 은 고객 조인 조건을 파생 표 안으로 밀어 넣어(계획의 LATERAL DERIVED) 981명의 주문만 `(cust_id, created_at)` 인덱스로 읽었습니다(Handler 합 78482). 서브쿼리 단원에서 본 split materialized 가 윈도 함수 파생 표에도 적용된 것입니다.')
 
 b.order('LIMIT 10 정렬(우선순위 큐)의 흐름',
         '`SELECT id, amount FROM orders WHERE status = \'B\' ORDER BY amount DESC, id LIMIT 10` 이 우선순위 큐로 정렬됩니다(r_used_priority_queue: true). 처리 순서대로 놓으세요.',
