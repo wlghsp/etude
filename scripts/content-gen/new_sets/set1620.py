@@ -108,7 +108,7 @@ b.choice('ix_cust 가 있는데 풀 스캔',
          0,
          'OR 은 "둘 중 하나라도 맞으면" 이므로, cust_id 로 10건을 찾아도 amount = 77 인 나머지 행을 찾을 길이 없으면 표 전체를 읽어야 합니다. 그래서 한쪽 인덱스만으로는 쓸모가 없습니다. '
          '양쪽 열에 모두 인덱스가 있으면 각 인덱스에서 id 목록을 얻어 합친 뒤(Using union) 그 행만 읽는 인덱스 병합이 가능합니다. OR 에도 인덱스를 쓸 수 있고(문제 4), ORDER BY id 는 병합 뒤에 정렬하면 되므로 막는 이유가 아닙니다. '
-         '인덱스를 더할 수 없으면 1611 처럼 UNION 으로 나눠 쓰는 방법도 있습니다. Oracle 에서는 같은 동작이 OR-expansion(CONCATENATION)이나 BITMAP OR 로 나타납니다.')
+         '인덱스를 더할 수 없으면 서브쿼리 실습에서처럼 UNION 으로 나눠 쓰는 방법도 있습니다. Oracle 에서는 같은 동작이 OR-expansion(CONCATENATION)이나 BITMAP OR 로 나타납니다.')
 
 b.fill('함수 없이 한 달 범위 적기',
        '`DATE_FORMAT(created_at, \'%Y-%m\') = \'2026-11\'` 을 인덱스를 쓸 수 있는 같은 뜻의 조건으로 바꿉니다. created_at 은 DATETIME 입니다. 빈칸을 채우세요.',

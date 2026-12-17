@@ -56,7 +56,7 @@ b.nt('인덱스를 만들 수 없을 때: 해시 조인',
      f'같은 대조를 한 번만 돌리는 리포트로 뽑아야 합니다. 운영 표라서 **인덱스를 새로 만들 수 없고**, 서버 설정도 바꾸지 않습니다.\n\n```sql\n{Q};\n```\n\n'
      '`~/tune/q2.sql` 에 **이 문장 하나에만** 해시 조인을 허락하는 형태로 쿼리를 쓰세요. 형식은 `SET STATEMENT join_cache_level=숫자 FOR SELECT ...;` 한 문장입니다. '
      '계획에 `BNLH` 가 나오고, 결과가 같고, 5초 안에 끝나야 합니다.',
-     'MariaDB 10.6 은 join_cache_level 이 기본 2 라서 해시 조인을 쓰지 않습니다. 몇 이상이어야 BNLH 가 나오는지는 1608 에서 봤습니다. EXPLAIN 은 `SET STATEMENT ... FOR EXPLAIN SELECT ...` 로 볼 수 있습니다.',
+     'MariaDB 10.6 은 join_cache_level 이 기본 2 라서 해시 조인을 쓰지 않습니다. 몇 이상이어야 BNLH 가 나오는지는 조인 방식 퀴즈에서 봤습니다. EXPLAIN 은 `SET STATEMENT ... FOR EXPLAIN SELECT ...` 로 볼 수 있습니다.',
      "cd ~/tune\ncat > q2.sql <<'EOF'\nSET STATEMENT join_cache_level=4 FOR\n" + Q + ";\nEOF\n"
      "mariadb shop -e \"SET STATEMENT join_cache_level=4 FOR EXPLAIN " + Q + "\"   # c hash_ALL, (flat, BNLH join)\n"
      "mariadb shop < q2.sql > /dev/null    # 0.1초 안팎에 끝난다. 기본(BNL)은 몇 초\n"
