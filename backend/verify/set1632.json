@@ -1,0 +1,8 @@
+{
+  "setId": 1632,
+  "answers": {
+    "1": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q1.sql)\"   # Using filesort\ncat > q1.sql <<'EOF'\nSELECT id, amount, created_at + INTERVAL 9 HOUR AS created_kst FROM orders\nWHERE status = 'B' ORDER BY created_at DESC LIMIT 20;\nEOF\nmariadb shop -e \"EXPLAIN $(cat q1.sql)\"   # filesort 없음: 인덱스를 뒤에서부터 20건\nmariadb shop -e \"FLUSH STATUS; $(cat q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"   # 20",
+    "2": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q2.sql)\"   # ALL + Using filesort\ncat > q2.sql <<'EOF'\nSELECT id, amount, created_at FROM orders WHERE status = 'B' ORDER BY created_at DESC LIMIT 20;\nEOF\nmariadb shop -e \"FLUSH STATUS; $(cat q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"   # 20\n# 건수는 따로: 정확한 수가 필요하면 COUNT(*) 를 캐시해 두고, '다음 페이지가 있는지' 만 필요하면 LIMIT 21 로 한 건 더 읽어 본다",
+    "3": "cd ~/tune\nmariadb shop -e \"ANALYZE $(cat q3.sql)\"   # index PRIMARY, rows 51 / r_rows 45만\ncat > q3.sql <<'EOF'\nSELECT id, kind, user_id FROM events IGNORE INDEX FOR ORDER BY (PRIMARY)\nWHERE kind IN ('X', 'Y') ORDER BY id LIMIT 10;\nEOF\nmariadb shop -e \"FLUSH STATUS; $(cat q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\"   # 5만여: ix_kind 로 X·Y 를 읽고 정렬\n# 더 줄이려면: 값마다 ORDER BY id LIMIT 10 (ix_kind 는 kind 안에서 id 순서) 을 UNION ALL 로 합친 뒤 다시 LIMIT 10 → 50여 행\n#   (SELECT id, kind, user_id FROM events WHERE kind = 'X' ORDER BY id LIMIT 10) UNION ALL\n#   (SELECT id, kind, user_id FROM events WHERE kind = 'Y' ORDER BY id LIMIT 10) ORDER BY id LIMIT 10;"
+  }
+}
