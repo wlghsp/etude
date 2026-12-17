@@ -1,0 +1,8 @@
+{
+  "setId": 1569,
+  "answers": {
+    "1": "cat >> /srv/lab/eval.py <<'EOF'\nright = {v: {g[\"id\"] for g in gold if classify(prompts[v], g[\"text\"]).strip(\" .\") == g[\"label\"]} for v in prompts}\nreport = {\"v1_correct\": len(right[\"v1\"]), \"v2_correct\": len(right[\"v2\"]), \"regressions\": sorted(right[\"v1\"] - right[\"v2\"])}\njson.dump(report, open(\"/srv/lab/report.json\", \"w\"), ensure_ascii=False)\nprint(report)\nEOF\npython3 /srv/lab/eval.py\n\n# 점수가 오른 v2 도 전에 맞던 t07·t12 를 틀린다. 반영하려면 그 두 사례를 보고 프롬프트를 다시 고친다",
+    "2": "python3 - <<'EOF'\np = '/srv/lab/bench.py'\ns = open(p).read()\ns = s.replace(\"\"\"elapsed = time.perf_counter() - t0\n\"\"\", \"\"\"with ThreadPoolExecutor(max_workers=c) as ex:\n    list(ex.map(one, range(n)))\nelapsed = time.perf_counter() - t0\n\"\"\")\nopen(p, 'w').write(s)\nEOF\ncd /srv/lab\npython3 bench.py 6 1 > b1.json\npython3 bench.py 6 6 > b6.json\ncat b1.json b6.json\n\n# 응답을 기다리는 시간이 대부분인 LLM 호출은 동시에 보내면 처리량이 크게 는다. 다만 서비스의 요청 한도(429)와 비용 한도 안에서 정한다",
+    "3": "cat >> /srv/lab/retrieval_eval.py <<'EOF'\nranks = [rank(e[\"question\"]).index(e[\"relevant\"]) + 1 for e in evalset]\nmetrics = {\"recall_at_3\": round(sum(r <= 3 for r in ranks) / len(ranks), 3),\n           \"mrr\": round(sum(1 / r for r in ranks) / len(ranks), 3),\n           \"missed\": sorted(e[\"relevant\"] for e, r in zip(evalset, ranks) if r > 3)}\njson.dump(metrics, open(\"/srv/lab/metrics.json\", \"w\"), ensure_ascii=False)\nprint(ranks, metrics)\nEOF\npython3 /srv/lab/retrieval_eval.py\n\n# \"VPN 이 계속 끊겨요\"(끊겨요/끊기면), \"아파서 쉬면 서류\"(쉬면/병가)는 겹치는 말이 적어 점수가 잡음 수준이라 놓친다. 이 실습의 임베딩은 겹치는 말 흉내라 그렇고, 진짜 임베딩은 뜻으로 가깝게 본다. 질문 바꿔 쓰기·동의어(1557)나 모델 교체로 고칠 곳이 숫자로 드러난다"
+  }
+}
