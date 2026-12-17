@@ -1,0 +1,7 @@
+{
+  "setId": 1564,
+  "answers": {
+    "7": "python3 - <<'EOF'\np = '/srv/lab/deps.py'\ns = open(p).read()\ns = s.replace(\"\"\"    # TODO 1: 관계 p 가 depends_on 인 줄만 edges[s] 목록에 o 를 더한다\n\"\"\", \"\"\"    if p == 'depends_on':\n        edges.setdefault(s, []).append(o)\n\"\"\")\ns = s.replace(\"\"\"#         처음 보는 이웃만 seen 에 넣고 todo 에도 넣는다. 고리(A -> B -> A)가 있어도 끝나야 한다.\n\"\"\", \"\"\"#         처음 보는 이웃만 seen 에 넣고 todo 에도 넣는다. 고리(A -> B -> A)가 있어도 끝나야 한다.\nwhile todo:\n    x = todo.pop()\n    for n in edges.get(x, []):\n        if n not in seen:\n            seen.add(n)\n            todo.append(n)\n\"\"\")\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/deps.py web-gw\n\n# 여러 단계 관계는 \"간선 따라가기 + 이미 본 노드 기억하기\" 다. 그래프 DB 의 *1..n 패턴도 같은 일을 한다",
+    "8": "python3 - <<'EOF'\np = '/srv/lab/extract.py'\ns = open(p).read()\ns = s.replace(\"\"\"    #   2) 관계가 SCHEMA 에 없는 트리플은 버린다\n\"\"\", \"\"\"    #   2) 관계가 SCHEMA 에 없는 트리플은 버린다\n    for a, rel, c in triples:\n        if rel in SCHEMA:\n            rows.append(\"\\\\t\".join([aliases.get(a, a), rel, aliases.get(c, c)]))\n\"\"\")\ns += \"\"\"with open('/srv/lab/graph.tsv', 'w') as f:\n    f.write(\"\".join(r + \"\\\\n\" for r in sorted(set(rows))))\n\"\"\"\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/extract.py && cat /srv/lab/graph.tsv\n\n# LLM 추출은 시작일 뿐이다. 이름 맞추기·스키마로 거르기·중복 빼기를 거쳐야 같은 개체가 한 노드가 되고 질의가 맞는다"
+  }
+}
