@@ -40,3 +40,27 @@ def ts_setup(sql='', body='', after='', files=None, vars=None):
 def q(sql):
     """채점·setup 에서 값 하나 받기"""
     return f'psql -At -c "{sql}"'
+
+
+MONGO_NOTE = ('이 터미널에는 MongoDB 8.0 실습 서버가 떠 있습니다. `mongosh lab` 으로 DB `lab` 에 붙고(인증 없음), '
+              '한 줄 실행은 `mongosh --quiet lab --eval \'식\'` 입니다.')
+RS_URI = 'mongodb://127.0.0.1:27017,127.0.0.1:27018,127.0.0.1:27019/lab?replicaSet=rs0'
+
+
+def mongo_setup(js='', body='', after='', files=None, replset=0):
+    """MongoDB 를 새로 띄우고(replset 이 1~3 이면 복제셋 rs0) js 를 mongosh 로 돌린 뒤 after 셸을 돈다.
+    js 안에서는 Math.random 으로 무작위 데이터를 만들고, 기대값은 require('fs').writeFileSync('/var/tmp/.lab_...') 로 남긴다."""
+    s = COMMON
+    for p, t in (files or {}).items():
+        s += put(p, t) + '\n'
+    s += body + '\nmongo-lab-start' + (f' --replset {replset}' if replset else '') + ' >/dev/null\n'
+    if js:
+        uri = RS_URI if replset else 'mongodb://127.0.0.1:27017/lab'
+        s += put('/var/tmp/.s.js', js) + f'\nmongosh --quiet "{uri}" /var/tmp/.s.js >/dev/null\nrm -f /var/tmp/.s.js\n'
+    s += after
+    return put('/var/tmp/.s.sh', s) + ' && bash /var/tmp/.s.sh; rc=$?; rm -f /var/tmp/.s.sh; exit $rc'
+
+
+def mq(js, uri='lab'):
+    """채점용: mongosh 로 식 하나를 돌려 결과를 찍는다(JS 는 base64 로 넘겨 셸 따옴표 문제를 피한다)"""
+    return f'mongosh --quiet "{uri}" --eval "$(echo {base64.b64encode(js.encode()).decode()} | base64 -d)"'
