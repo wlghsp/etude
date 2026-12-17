@@ -1,6 +1,6 @@
 # SQL 튜닝 분야(세트 1600~1649) 실습 공통 도구. docs/specs/spec_sql_tuning_category.md "실습 채점 방식".
 # - 데이터: setup 이 SEQUENCE 엔진(seq_1_to_N)과 결정적인 식으로 만든다(무작위 없음). 표마다 STATS_SAMPLE_PAGES 를 크게 두고 마지막에 ANALYZE.
-# - 채점: 실행 시간이 아니라 EXPLAIN(실행하지 않음)·Handler_read 카운터·결과 대조로 한다. 학습자 쿼리 파일은 SELECT 한 문장만 받는다.
+# - 채점: 실행 시간이 아니라 EXPLAIN(실행하지 않음)·Handler_read 카운터·결과 대조로 한다. 학습자 쿼리 파일은 SELECT 한 문장만 받는다(예외는 명세 4 의 (가)·(나)).
 # - 기준 결과는 setup 이 /var/lib/etude-tune(700)에 둔다. 학습자가 바꿀 수 있는 표에서 기대값을 다시 계산하지 않는다.
 import base64
 from gen_pilot_sets import DBUP, CLEAN, chk
@@ -91,3 +91,43 @@ def handler_reads(path, db='shop', secs=5):
 
 def reads_below(path, limit, db='shop'):
     return one_select(path) + f" && n=\"$({handler_reads(path, db)})\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]"
+
+
+# UPDATE·DELETE 를 고치는 문제(명세 "실습 채점 방식" 4 (나)). 학습자 문장은 트랜잭션 안에서 실행하고 반드시 ROLLBACK 한다.
+def one_dml(path):
+    """파일이 UPDATE 또는 DELETE 한 문장인지. 끝 세미콜론 하나는 허락한다. 주석 줄은 뺀다."""
+    return (f"[ -s {path} ] && body=\"$(grep -v '^[[:space:]]*--' {path} | tr '\\n' ' ' | sed 's/[[:space:]]*;[[:space:]]*$//')\" && "
+            "case \"$body\" in *';'*) exit 1;; esac && "
+            "printf '%s' \"$body\" | grep -qiE '^[[:space:]]*(update|delete)[[:space:]]'")
+
+
+def dml_plan_none(path, awk_cond, db='shop'):
+    """실행하지 않는 EXPLAIN UPDATE/DELETE 가 나오고, awk 조건을 만족하는 행이 없는지."""
+    return (one_dml(path) + f" && printf 'EXPLAIN %s' \"{body_of(path)}\" | mariadb -N {db} 2>/dev/null"
+            f" | awk -F'\\t' 'NF>3 {{n++}} {awk_cond} {{f=1}} END {{exit !(n>0 && !f)}}'")
+
+
+def dml_after(path, probe, db='shop', secs=5):
+    """트랜잭션 안에서 학습자 문장을 실행하고 probe(SELECT)의 결과를 낸 뒤 ROLLBACK 한다. probe 에는 작은따옴표와 % 를 쓰지 않는다."""
+    assert "'" not in probe and '%' not in probe, probe
+    return (f"printf 'START TRANSACTION; SET STATEMENT max_statement_time={secs} FOR %s; {probe}; ROLLBACK;' \"{body_of(path)}\" "
+            f"| mariadb -N --default-character-set=utf8mb4 {db} 2>/dev/null")
+
+
+def dml_same(path, probe, name, db='shop'):
+    """문장을 실행한 뒤 probe 결과가 기준(REF/name)과 같은지. 기준은 setup 이 원래 문장으로 같은 방식(롤백)으로 만든다."""
+    return (one_dml(path) + f" && out=\"$({dml_after(path, probe, db)})\" && [ -n \"$out\" ] && [ -s {REF}/{name} ]"
+            f" && printf '%s\\n' \"$out\" | md5sum | cmp -s - {REF}/{name}")
+
+
+def dml_ref(stmt, probe, name, db='shop', secs=60):
+    """probe 는 printf 형식 문자열 안에 들어간다: 작은따옴표와 % 를 쓰지 않는다. 결과가 비면 기준 파일을 만들지 않는다."""
+    assert "'" not in probe and '%' not in probe, probe
+    return (f"out=\"$(printf 'START TRANSACTION; SET STATEMENT max_statement_time={secs} FOR %s; {probe}; ROLLBACK;' {shq(stmt)} "
+            f"| mariadb -N --default-character-set=utf8mb4 {db})\"; [ -n \"$out\" ] && printf '%s\\n' \"$out\" | md5sum > {REF}/{name}")
+
+
+def dml_reads_below(path, limit, db='shop', secs=5):
+    return (one_dml(path) + " && n=\"$(printf 'FLUSH STATUS; START TRANSACTION; SET STATEMENT max_statement_time="
+            f"{secs} FOR %s; ROLLBACK; SELECT SUM(VARIABLE_VALUE) FROM information_schema.SESSION_STATUS WHERE VARIABLE_NAME LIKE \"HANDLER_READ%%\";' "
+            f"\"{body_of(path)}\" | mariadb -N {db} 2>/dev/null | tail -1)\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]")
