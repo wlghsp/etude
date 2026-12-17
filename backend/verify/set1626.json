@@ -1,0 +1,8 @@
+{
+  "setId": 1626,
+  "answers": {
+    "1": "mariadb shop -e \"EXPLAIN UPDATE orders SET memo = CONCAT(memo, '-x') WHERE status = 'E' AND amount < 1000\"   # rows 가 예상\nmariadb shop -e \"START TRANSACTION; ANALYZE UPDATE orders SET memo = CONCAT(memo, '-x') WHERE status = 'E' AND amount < 1000; ROLLBACK;\"   # r_rows 가 실제. ROLLBACK 으로 되돌림\nest=$(mariadb -N shop -e \"EXPLAIN UPDATE orders SET memo = CONCAT(memo, '-x') WHERE status = 'E' AND amount < 1000\" | cut -f9)\nex=$(mariadb -N shop -e \"START TRANSACTION; ANALYZE UPDATE orders SET memo = CONCAT(memo, '-x') WHERE status = 'E' AND amount < 1000; ROLLBACK;\" | cut -f10)\nch=$(mariadb -N shop -e \"SELECT COUNT(*) FROM orders WHERE status = 'E' AND amount < 1000\")\nprintf 'est %s\\nexamined %d\\nchanged %s\\n' \"$est\" \"${ex%.*}\" \"$ch\" > /tmp/upd.txt\ncat /tmp/upd.txt",
+    "2": "mariadb -e \"SHOW PROCESSLIST\"\nid=$(mariadb -N -e \"SELECT id FROM information_schema.PROCESSLIST WHERE command = 'Query' AND info LIKE 'SELECT COUNT(*) FROM orders o JOIN%'\")\nmariadb shop -e \"SHOW EXPLAIN FOR $id\"   # o range ix_created, c eq_ref PRIMARY\nprintf 'id %s\\no ix_created\\nc PRIMARY\\n' \"$id\" > /tmp/running.txt\nmariadb -e \"KILL $id\"\nmariadb -e \"SHOW PROCESSLIST\"",
+    "3": "mariadb shop -e \"ANALYZE SELECT COUNT(*) FROM orders o WHERE o.status = 'E' AND o.cust_id < 5000 AND o.created_at >= '2026-12-01'\"\nmariadb -N shop -e \"ANALYZE SELECT COUNT(*) FROM orders o WHERE o.status = 'E' AND o.cust_id < 5000 AND o.created_at >= '2026-12-01'\" | awk -F'\\t' '{printf \"rows %s\\nr_rows %s\\nfiltered %s\\nr_filtered %s\\n\", $9, $10, $11, $12}' > /tmp/est.txt\ncat /tmp/est.txt\n# 예상 결과는 만 2천여 행, 실제는 스무 행 남짓. 인덱스도 열 통계도 없는 status 조건의 선택도를 옵티마이저가 모른 채 어림했기 때문이다"
+  }
+}
