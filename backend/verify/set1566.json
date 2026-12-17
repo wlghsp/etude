@@ -1,0 +1,7 @@
+{
+  "setId": 1566,
+  "answers": {
+    "7": "python3 - <<'EOF'\np = '/srv/lab/local.py'\ns = open(p).read()\ns = s.replace(\"\"\"found = []\n\"\"\", \"\"\"found = [n for n in names if n in question]\n\"\"\")\ns = s.replace(\"\"\"lines = []\n\"\"\", \"\"\"lines = sorted({\"[%s] %s\" % (src, TEMPLATE[rel].format(s=a, o=c)) for a, rel, c, src in kg if a in found or c in found})\n\"\"\")\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/local.py \"payment-svc 의 담당 팀은 어디인가요?\"\npython3 /srv/lab/local.py \"billing-svc 의 담당 팀은 어디인가요?\"\n\n# GraphRAG local search: 질문 속 개체 → 이웃 사실 → 출처 단 문장 → LLM. 출처가 있으니 답의 근거를 확인할 수 있다",
+    "8": "python3 - <<'EOF'\np = '/srv/lab/pathrag.py'\ns = open(p).read()\ns = s.replace(\"\"\"#       없으면 \"[graph] a 에서 z 로 이어지는 의존 경로는 없다\" 줄을 lines 에 더한다\n\"\"\", \"\"\"#       없으면 \"[graph] a 에서 z 로 이어지는 의존 경로는 없다\" 줄을 lines 에 더한다\na, z = sorted([n for n in names if n in question], key=question.find)[:2]\npath = shortest(a, z)\nif path:\n    lines.append(\"[graph] \" + \" -> \".join(path) + \" 경로로 이어진다\")\nelse:\n    lines.append(f\"[graph] {a} 에서 {z} 로 이어지는 의존 경로는 없다\")\n\"\"\")\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/pathrag.py \"web-gw 와 payment-svc 는 어떻게 이어지나요?\"\npython3 /srv/lab/pathrag.py \"payment-svc 와 web-gw 는 어떻게 이어지나요?\"\n\n# 여러 단계 관계는 문단 어디에도 한 번에 적혀 있지 않다. 그래프로 경로를 찾아 한 문장으로 주면 모델이 근거로 쓸 수 있다"
+  }
+}
