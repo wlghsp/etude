@@ -60,6 +60,11 @@
 - 실습 비율(2차 뒤): 메시지 큐 36.9, Elasticsearch 46.5, 관측 44.1, 배포 파이프라인 43.0, 로드밸런서 49.2. 다음 빈 번호 1209, 1228~1229, 1233~1249(1250~ 은 다른 스레드). 진짜 Kafka·ES 서버 실습은 검토 문서 `docs/research/real_kafka_es_lab.md`(사용자 결정 대기: Kafka 는 학습자별 컨테이너 시범 추천, ES 는 흉내 유지 추천).
 - 실습 비율(문항 기준): 메시지 큐 23.8 → 33.5, Elasticsearch 29.0 → 40.9, 관측 28.9 → 38.1, 배포 파이프라인 30.8 → 38.5, 로드밸런서 43.9. 다음 빈 번호 1206·1213·1218·1223, 1225~1249. Kafka·ES·Prometheus·Vault 실습은 출력 읽기 방식이고 진짜 서버는 이미지 변경이라 따로 정한다. 화면 아이콘·색은 공개 때.
 
+## 손님 계정 (2026-12-17, 사용자: 손님 계정으로 둘러보게 하되 랭킹에서 빼기 "진행")
+
+- 명세 `docs/specs/spec_guest_account.md`. `user.is_guest`(마이그레이션 `2026-12-17_guest_account.sql`). 누적·주간·월간 순위(선물 자격), 명예의 전당, 소식, 팀 목표에서 손님을 뺀다(`services/learners.ts` 의 `rankedLearner`). 관리자 화면은 그대로. 손님 지정은 운영 DB 쿼리(사용자 실행), 관리자 UI 없음.
+- 테스트 683/683, 실제 MariaDB 로 6개 목록 확인 `검증됨`. Sonnet 독립 리뷰 PASS. 배포 안 함(배포 전에 손님 계정을 만들면 `is_guest` 컬럼이 없어 INSERT 가 실패한다).
+
 ## 진짜 Kafka 실습 시범 (2026-12-16, 사용자: 검토 문서 `docs/research/real_kafka_es_lab.md` 추천에 "진행")
 
 - 명세 `docs/specs/spec_kafka_sandbox.md`. 새 샌드박스 `linux-kafka`(이미지 `etude-linux-kafka` = etude-linux + JRE 17 + Kafka 3.9.1, 자원 등급 `kafka` 1GiB·CPU 1·pids 512, 권한 추가 없음). 브로커는 setup 이 `kafka-lab-start` 로 띄운다(PID 파일로 끄고 다시 띄움, 약 7초). 배포 워크플로가 이미지를 빌드한다.

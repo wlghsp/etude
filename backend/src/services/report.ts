@@ -3,6 +3,7 @@ import { publicSet } from './visibility.js'
 import { DAY_MS, streakFromDays, toDay, toUtc } from './streak.js'
 import { KST_TODAY, kst, kstDay } from './kst.js'
 import { weeklyXpByUser } from './xp.js'
+import { rankedLearner } from './learners.js'
 
 export { streakFromDays }
 
@@ -149,7 +150,7 @@ export function buildReport(input: ReportInput): Report {
 }
 
 export async function getReport(): Promise<Report> {
-    const [members] = await db.query("SELECT id, name FROM user WHERE role = 'member'") as any[]
+    const [members] = await db.query(`SELECT id, name FROM user WHERE ${rankedLearner('user')}`) as any[]
     // 학습한 날 = 세트를 끝냈거나 문제를 하나라도 맞힌 날 (docs/specs/spec_daily_streak.md).
     // 맞힌 문제는 공개 세트 것만 센다: 명예의 전당은 모두가 보므로 비공개 세트의 활동이 드러나지 않게 한다
     const [days] = await db.query(`

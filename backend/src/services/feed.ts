@@ -2,6 +2,7 @@ import { publicSet } from './visibility.js'
 import { db } from '../db.js'
 import { cheersFor, type Cheer, type CompletionRec, type SetInfo } from './feed-cheers.js'
 import { isPerfectCounts, levelOf, recColumns, titleOf, toRec, xpOf } from './xp.js'
+import { rankedLearner } from './learners.js'
 
 // 활동 피드: 세트 완료 한 건이 소식 한 건이다. 좋아요·댓글·새 반응 알림. docs/specs/spec_activity_feed.md
 
@@ -69,7 +70,7 @@ export async function getFeed(userId: number, role: string, opts: { before?: num
         FROM set_completion c
         JOIN user u ON u.id = c.user_id
         JOIN quest_set s ON s.id = c.quest_set_id
-        WHERE u.role = 'member' AND ${publicSet('s')} ${beforeSql}
+        WHERE ${rankedLearner('u')} AND ${publicSet('s')} ${beforeSql}
         ORDER BY c.id DESC
         LIMIT ?`, params) as any[]
     const rows = events as any[]

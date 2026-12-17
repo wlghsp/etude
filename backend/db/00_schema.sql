@@ -65,7 +65,8 @@ CREATE TABLE user (
   role       ENUM('member', 'admin') NOT NULL DEFAULT 'member',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   password_changed_at DATETIME NULL, -- 본인이 비밀번호를 바꾼 시각 (관리자 초기화 시 NULL)
-  password_nudge_kept_at DATETIME NULL -- 비밀번호 안내 띠에서 "이대로 쓸게요"를 누른 시각 (관리자 초기화 시 NULL)
+  password_nudge_kept_at DATETIME NULL, -- 비밀번호 안내 띠에서 "이대로 쓸게요"를 누른 시각 (관리자 초기화 시 NULL)
+  is_guest   BOOLEAN NOT NULL DEFAULT FALSE -- 손님 계정: 학습자끼리 보는 순위·명예의 전당·소식·팀 목표에서 빠진다 (docs/specs/spec_guest_account.md)
 );
 
 -- 로그인 성공 기록 (docs/specs/spec_login_record.md)

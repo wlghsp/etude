@@ -1,6 +1,7 @@
 import { db } from '../db.js'
 import { DAY_MS, streakFromDays, toDay, toUtc } from './streak.js'
 import { KST_TODAY, kstDay } from './kst.js'
+import { rankedLearner } from './learners.js'
 
 // 경험치(XP)·레벨 규칙의 기준(서버 한 곳). 화면은 GET /gamification 값을 그대로 보여 준다. 배지·레벨 정보는 gamification.ts.
 // docs/specs/spec_report.md "이번 주 XP 순위"
@@ -163,7 +164,7 @@ export interface WeeklyLeaderboard { entries: WeeklyEntry[]; me: { xp: number; r
 export async function weeklyXpByUser(today: string): Promise<Map<number, number>> {
     const [rows] = await db.query(`
         SELECT c.user_id, ${recColumns('c')}
-        FROM set_completion c JOIN user u ON u.id = c.user_id WHERE u.role = 'member' ORDER BY c.id`) as any[]
+        FROM set_completion c JOIN user u ON u.id = c.user_id WHERE ${rankedLearner('u')} ORDER BY c.id`) as any[]
     const byUser = new Map<number, CompletionRec[]>()
     for (const r of rows as any[]) {
         const list = byUser.get(r.user_id) ?? []
@@ -174,7 +175,7 @@ export async function weeklyXpByUser(today: string): Promise<Map<number, number>
 }
 
 export async function getWeeklyLeaderboard(userId: number): Promise<WeeklyLeaderboard> {
-    const [members] = await db.query("SELECT id, name FROM user WHERE role = 'member'") as any[]
+    const [members] = await db.query(`SELECT id, name FROM user WHERE ${rankedLearner('user')}`) as any[]
     const [todayRows] = await db.query(`SELECT ${KST_TODAY} AS today`) as any[]
     const xpByUser = await weeklyXpByUser((todayRows as any[])[0].today as string)
     const all = (members as any[])

@@ -2,6 +2,7 @@ import { db } from '../db.js'
 import { recColumns, toRec, xpGains, type CompletionRec } from './xp.js'
 import { MONTHLY_TIERS } from './goals.js'
 import { KST_NOW } from './kst.js'
+import { rankedLearner } from './learners.js'
 
 // 월간 종합 순위와 월간 상. docs/specs/spec_monthly_ranking.md
 // 점수는 그 달(한국 시간) XP, 자격은 그 달 끝낸 서로 다른 세트 수(누적 순위와 같은 단위, 2026-12-02 사용자 결정), 상은 자격자 중 1~3등.
@@ -71,10 +72,10 @@ export async function getMonthlyLeaderboard(userId: number, month?: string, with
     const target = month ?? current
     if (target > current) throw new MonthError('아직 오지 않은 달입니다.')
 
-    const [members] = await db.query("SELECT id, name, email FROM user WHERE role = 'member'") as any[]
+    const [members] = await db.query(`SELECT id, name, email FROM user WHERE ${rankedLearner('user')}`) as any[]
     const [rows] = await db.query(`
         SELECT c.user_id, ${recColumns('c')}, c.completed_at AS at
-        FROM set_completion c JOIN user u ON u.id = c.user_id WHERE u.role = 'member' ORDER BY c.id`) as any[]
+        FROM set_completion c JOIN user u ON u.id = c.user_id WHERE ${rankedLearner('u')} ORDER BY c.id`) as any[]
     const byUser = new Map<number, TimedRec[]>()
     for (const r of rows as any[]) {
         const list = byUser.get(r.user_id) ?? []
