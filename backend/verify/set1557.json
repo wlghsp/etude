@@ -1,0 +1,8 @@
+{
+  "setId": 1557,
+  "answers": {
+    "1": "python3 - <<'EOF'\np = '/srv/lab/rag.py'\ns = open(p).read()\ns = s.replace(\"TOP_K = 1 \", \"TOP_K = 3 \")\ns = s.replace('# TODO: 검색 결과를 표준 오류에 \"hits: id1,id2,...\" 한 줄로 남긴다',\n              'print(\"hits: \" + \",\".join(c[\"id\"] for c in hits), file=sys.stderr)')\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/rag.py \"출장 정산은 언제까지 신청하나요\"\npython3 /srv/lab/rag.py \"VPN 접속이 자꾸 끊겨요\"\n\n# 검색 결과를 답과 따로 남겨야 \"정답 청크가 들어갔는가\" 를 확인할 수 있다. 정답이 2~3위로 밀리는 일은 흔하므로 top_k 를 1 로 두지 않는다",
+    "2": "python3 - <<'EOF'\np = '/srv/lab/rag.py'\ns = open(p).read()\ns = s.replace(\"\"\"    # TODO: REWRITE_SYSTEM 을 system 메시지로, 질문을 user 메시지로 etude-mini 에 보내 돌려받은 한 줄을 돌려준다\n    return question\"\"\", \"\"\"    r = client.chat.completions.create(model=\"etude-mini\", messages=[\n        {\"role\": \"system\", \"content\": REWRITE_SYSTEM},\n        {\"role\": \"user\", \"content\": question}])\n    return r.choices[0].message.content.strip()\"\"\")\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/rag.py \"비번 교체 주기가 어떻게 돼요\"\npython3 /srv/lab/rag.py \"DB 백업 보관 기간은요\"\n\n# 질문 다시 쓰기(query rewriting): 검색 전에 LLM 으로 질문을 문서의 말투·용어에 맞춘다. 호출이 하나 늘어나는 비용과 시간이 든다",
+    "3": "python3 - <<'EOF'\np = '/srv/lab/rag.py'\ns = open(p).read()\ns = s.replace(\"    return set(range(len(chunks)))\", \"\"\"    return {i for i, c in enumerate(chunks) if c[\"access\"] == \"all\" or c[\"access\"] == team}\"\"\")\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/rag.py ops \"성과급 지급률은 어떻게 정하나요\"\npython3 /srv/lab/rag.py hr \"성과급 지급률은 어떻게 정하나요\"\ngrep -c hr-salary /var/log/etude-ai/requests.jsonl\n\n# 권한 거르기는 검색 전에 한다. 프롬프트에 들어간 글은 \"답하지 마\" 라고 지시해도 새어 나갈 수 있고, 외부 LLM 이라면 요청 자체가 이미 밖으로 나간 것이다"
+  }
+}
