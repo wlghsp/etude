@@ -1,0 +1,50 @@
+// 서비스 간 통신 실습용 gRPC 서비스 (sandbox linux-comm, docs/specs/spec_comm_nosql_sandbox.md)
+// 서버: comm-lab-start grpc → localhost:50051 (평문, TLS 없음). 상품 데이터는 퀘스트 setup 이 /srv/lab/items.json 에 둔다.
+// 예) grpcurl -plaintext -import-path /opt/commlab/proto -proto inventory.proto -d '{"id":"A-100"}' localhost:50051 lab.Inventory/GetItem
+syntax = "proto3";
+
+package lab;
+
+service Inventory {
+  // 상품 하나. 없으면 NOT_FOUND. slow_ms 만큼 늦게 답한다(데드라인 실습)
+  rpc GetItem(ItemRequest) returns (Item);
+  // 분류의 상품을 하나씩 흘려보낸다(서버 스트리밍). interval_ms 간격
+  rpc ListItems(ListRequest) returns (stream Item);
+  // 재고 변화를 여러 번 받아 합계를 한 번 돌려준다(클라이언트 스트리밍)
+  rpc AddStock(stream StockDelta) returns (StockSummary);
+  // 보낸 메시지마다 답을 돌려준다(양방향 스트리밍)
+  rpc Chat(stream ChatMessage) returns (stream ChatMessage);
+}
+
+message ItemRequest {
+  string id = 1;
+  int32 slow_ms = 2;
+}
+
+message Item {
+  string id = 1;
+  string name = 2;
+  string category = 3;
+  int32 stock = 4;
+  int64 price = 5;
+}
+
+message ListRequest {
+  string category = 1;
+  int32 interval_ms = 2;
+}
+
+message StockDelta {
+  string id = 1;
+  int32 delta = 2;
+}
+
+message StockSummary {
+  int32 messages = 1;
+  map<string, int32> stock = 2;
+}
+
+message ChatMessage {
+  string user = 1;
+  string text = 2;
+}

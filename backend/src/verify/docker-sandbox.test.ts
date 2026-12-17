@@ -16,7 +16,7 @@ vi.mock('../services/openstack-session.js', () => ({
 }))
 vi.mock('node:fs/promises', async (orig) => ({ ...(await orig<typeof import('node:fs/promises')>()), readFile: vi.fn(async () => 'VCLUSTER-ADMIN-KUBECONFIG') }))
 
-import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE, NET_LAB_PROFILE, KAFKA_PROFILE, OPENSTACK_PROFILE, k8sIsolatedProfile } from './docker-sandbox.js'
+import { dockerSandboxFactory, DIND_PROFILE, SYSTEMD_PROFILE, NET_LAB_PROFILE, KAFKA_PROFILE, NOSQL_PROFILE, OPENSTACK_PROFILE, k8sIsolatedProfile } from './docker-sandbox.js'
 import { createOsSession, installOsCredentials, endOsSession } from '../services/openstack-session.js'
 import { createVcluster, releaseVcluster } from '../services/vcluster-pool.js'
 import { sandboxLimits } from '../services/sandbox-limits.js'
@@ -210,6 +210,16 @@ describe('dockerSandboxFactory', () => {
             expect(host.NetworkMode).toBe('etude-sandbox')
             expect(host.Memory).toBe(sandboxLimits('kafka').Memory)
             expect(host.PidsLimit).toBe(sandboxLimits('kafka').PidsLimit)
+            expect(host.CapAdd).toBeUndefined()
+            expect(host.Privileged).toBeUndefined()
+        })
+
+        it('linux-nosql 프로필은 앱과 같게 실습 네트워크에 nosql 상한으로, 권한을 더하지 않는다 (docs/specs/spec_comm_nosql_sandbox.md)', async () => {
+            vi.stubEnv('SANDBOX_NETWORK', 'etude-sandbox')
+            const host = await hostOf(NOSQL_PROFILE)
+            expect(host.NetworkMode).toBe('etude-sandbox')
+            expect(host.Memory).toBe(sandboxLimits('nosql').Memory)
+            expect(host.PidsLimit).toBe(sandboxLimits('nosql').PidsLimit)
             expect(host.CapAdd).toBeUndefined()
             expect(host.Privileged).toBeUndefined()
         })

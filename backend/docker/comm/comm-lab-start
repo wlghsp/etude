@@ -1,0 +1,89 @@
+#!/bin/sh
+# 서비스 간 통신 실습 서버를 새로 띄운다(퀘스트 setup 이 부른다). 떠 있던 것은 PID 파일로 끄고 기록을 지운 뒤 다시 띄운다.
+# 사용: comm-lab-start [http] [grpc] [tls]     (인자가 없으면 http)
+#   http : localhost:8080  HTTP/1.1 (폴링·롱폴링·SSE·WebSocket·지연·실패·멱등 주문). 설정 /srv/lab/http.json
+#   grpc : localhost:50051 gRPC 평문 (proto: /opt/commlab/proto/inventory.proto). 데이터 /srv/lab/items.json
+#   tls  : localhost:8443  HAProxy 가 TLS 를 풀고 ALPN 으로 h2·http/1.1 을 받아 8080 으로 넘긴다. localhost:8081 은 평문 h2(h2c, prior knowledge).
+#          인증서 /srv/lab/tls/server.pem (자체 서명, CN=localhost). tls 를 주면 http 도 띄운다.
+# 끝나면 "comm ready" 를 찍는다. 15초 안에 안 뜨거나 죽으면 로그 끝을 찍고 1 로 끝난다.
+# 명령줄 패턴(pkill -f)으로 찾지 않는다: 그 문자열을 담은 학습자 셸·setup 셸까지 죽일 수 있다(lessons.md 2절).
+set -e
+RUN=/run/commlab
+LOGDIR=/var/log/commlab
+mkdir -p "$RUN" "$LOGDIR" /srv/lab
+
+alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null && [ "$(sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -c1)" != Z ]; }
+
+stop() {  # $1: 이름, $2: cmdline 에 있어야 하는 글자
+    f="$RUN/$1.pid"
+    [ -f "$f" ] || return 0
+    old=$(cat "$f")
+    if alive "$old" && grep -q "$2" "/proc/$old/cmdline" 2>/dev/null; then
+        kill "$old" 2>/dev/null || true
+        i=0; while alive "$old" && [ $i -lt 25 ]; do sleep 0.2; i=$((i+1)); done
+        alive "$old" && kill -9 "$old" 2>/dev/null || true
+        i=0; while alive "$old" && [ $i -lt 25 ]; do sleep 0.2; i=$((i+1)); done
+        if alive "$old"; then echo "old $1 ($old) did not stop" >&2; exit 1; fi
+    fi
+    rm -f "$f"
+}
+
+start() {  # $1: 이름, $2: 기다릴 포트, 나머지: 명령
+    name=$1; port=$2; shift 2
+    nohup sh -c 'exec "$@"' sh "$@" >"$LOGDIR/$name.out" 2>&1 &
+    pid=$!
+    echo "$pid" > "$RUN/$name.pid"
+    i=0
+    while [ $i -lt 75 ]; do
+        if ! alive "$pid"; then echo "$name exited while starting:" >&2; tail -20 "$LOGDIR/$name.out" >&2; exit 1; fi
+        if nc -z 127.0.0.1 "$port" 2>/dev/null; then return 0; fi
+        sleep 0.2; i=$((i+1))
+    done
+    echo "$name did not start in 15s:" >&2; tail -20 "$LOGDIR/$name.out" >&2; exit 1
+}
+
+want_http=0; want_grpc=0; want_tls=0
+[ $# -eq 0 ] && want_http=1
+for a in "$@"; do
+    case "$a" in
+        http) want_http=1 ;;
+        grpc) want_grpc=1 ;;
+        tls) want_tls=1; want_http=1 ;;
+        *) echo "unknown service: $a (http|grpc|tls)" >&2; exit 2 ;;
+    esac
+done
+
+stop tls haproxy
+stop http http_server.py
+stop grpc grpc_server.py
+rm -f "$LOGDIR"/*.log "$LOGDIR"/*.out
+
+[ $want_http = 1 ] && start http 8080 python3 /opt/commlab/http_server.py
+[ $want_grpc = 1 ] && start grpc 50051 python3 /opt/commlab/grpc_server.py
+if [ $want_tls = 1 ]; then
+    mkdir -p /srv/lab/tls
+    if [ ! -s /srv/lab/tls/server.pem ]; then
+        openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 \
+            -keyout /srv/lab/tls/server.key -out /srv/lab/tls/server.crt >/dev/null 2>&1
+        cat /srv/lab/tls/server.crt /srv/lab/tls/server.key > /srv/lab/tls/server.pem
+    fi
+    cat > "$RUN/haproxy.cfg" <<CFG
+global
+    log stdout format raw local0
+defaults
+    mode http
+    log global
+    option httplog
+    timeout connect 5s
+    timeout client 60s
+    timeout server 60s
+frontend tls
+    bind 127.0.0.1:8443 ssl crt /srv/lab/tls/server.pem alpn h2,http/1.1
+    bind 127.0.0.1:8081 proto h2
+    default_backend app
+backend app
+    server app 127.0.0.1:8080
+CFG
+    start tls 8443 haproxy -db -f "$RUN/haproxy.cfg"
+fi
+echo "comm ready"

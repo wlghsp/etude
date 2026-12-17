@@ -1,0 +1,28 @@
+# 서비스 간 통신 실습용 (sandbox 타입 linux-comm). 기본 리눅스 이미지 위에 실습 서버(파이썬 aiohttp·grpcio)와 클라이언트 도구만 더한다.
+# 서버는 이미지에서 띄우지 않는다. 퀘스트 setup 이 `comm-lab-start` 로 띄운다(명세: docs/specs/spec_comm_nosql_sandbox.md).
+# 도구: curl(HTTP/2 지원 빌드), nghttp·h2load(nghttp2-client), grpcurl, python3 -m websockets(WebSocket 클라이언트), openssl, jq, redis(기본 이미지).
+FROM etude-linux:latest
+ARG GRPCURL_VERSION=1.9.3
+# 체크섬 출처: https://github.com/fullstorydev/grpcurl/releases/download/v1.9.3/grpcurl_1.9.3_checksums.txt (버전을 바꾸면 같은 곳에서 다시 받는다)
+ARG GRPCURL_SHA256_AMD64=a926b62a85787ccf73ef8736b3ae554f1242e39d92bb8767a79d6dd23b11d1d5
+ARG GRPCURL_SHA256_ARM64=b20a00c1cb82ab81ec32696766d4076e99b4cb5ca0823a71767ba64dbea0f263
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    python3 python3-pip python3-setuptools python3-aiohttp \
+    nghttp2-client openssl procps jq \
+    && rm -rf /var/lib/apt/lists/*
+RUN arch=$(dpkg --print-architecture) \
+    && case "$arch" in \
+         amd64) a=x86_64; sum=$GRPCURL_SHA256_AMD64 ;; \
+         arm64) a=arm64; sum=$GRPCURL_SHA256_ARM64 ;; \
+         *) echo "unsupported arch $arch" >&2; exit 1 ;; \
+       esac \
+    && curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors -o /tmp/grpcurl.tgz \
+         https://github.com/fullstorydev/grpcurl/releases/download/v${GRPCURL_VERSION}/grpcurl_${GRPCURL_VERSION}_linux_${a}.tar.gz \
+    && echo "${sum}  /tmp/grpcurl.tgz" | sha256sum -c - \
+    && tar -xzf /tmp/grpcurl.tgz -C /usr/local/bin grpcurl && rm -f /tmp/grpcurl.tgz
+COPY docker/comm/ /opt/commlab/
+RUN pip3 install --no-cache-dir --no-deps --require-hashes -r /opt/commlab/requirements.txt
+RUN mkdir -p /opt/commlab/gen \
+    && python3 -m grpc_tools.protoc -I /opt/commlab/proto --python_out=/opt/commlab/gen --grpc_python_out=/opt/commlab/gen /opt/commlab/proto/inventory.proto \
+    && install -m 755 /opt/commlab/comm-lab-start /usr/local/bin/comm-lab-start \
+    && rm /opt/commlab/comm-lab-start

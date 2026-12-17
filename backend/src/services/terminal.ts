@@ -184,6 +184,8 @@ export async function handleTerminal(
             prepared = await handleDefaultTerminal(docker, config, questId, ctx, netLabHost())
         } else if (sandboxType === 'linux-kafka') {
             prepared = await handleDefaultTerminal(docker, config, questId, ctx, sandboxNetworkHost(), 'kafka')
+        } else if (sandboxType === 'linux-nosql') {
+            prepared = await handleDefaultTerminal(docker, config, questId, ctx, sandboxNetworkHost(), 'nosql')
         } else {
             prepared = await handleDefaultTerminal(docker, config, questId, ctx)
         }
@@ -205,7 +207,7 @@ export async function handleTerminal(
     }
 }
 
-// host: 네트워크·권한. 기본은 실습 네트워크(SANDBOX_NETWORK), linux-net 은 netLabHost(). limits: 자원 등급(linux-kafka 는 kafka)
+// host: 네트워크·권한. 기본은 실습 네트워크(SANDBOX_NETWORK), linux-net 은 netLabHost(). limits: 자원 등급(linux-kafka 는 kafka, linux-nosql 은 nosql)
 async function handleDefaultTerminal(docker: Docker, config: { image: string, binds: string[] | null }, questId: number | null, ctx: TerminalCtx, host: object = sandboxNetworkHost(), limits: SandboxClass = 'default'): Promise<PreparedTerminal> {
   const container = await docker.createContainer({
     Env: SANDBOX_ENV,
