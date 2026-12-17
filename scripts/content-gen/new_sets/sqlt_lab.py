@@ -6,6 +6,7 @@ import base64
 from gen_pilot_sets import DBUP, CLEAN, chk
 
 REF = '/var/lib/etude-tune'  # 기준 결과 폴더
+ROWS = f'{REF}/rows'  # setup 이 끝날 때 shop 의 표마다 행 수를 적어 둔다. 읽은 양을 재는 검사는 이 값과 같을 때만 통과한다
 
 
 def put(path, text):
@@ -32,8 +33,19 @@ SHOP = ("DROP DATABASE IF EXISTS shop; CREATE DATABASE shop; USE shop; "
 def SETUP(sql, ref=''):
     """서버를 띄우고 SQL 을 실행한 뒤 통계를 모은다. ref 는 기준 결과를 만드는 셸 명령(REF 폴더에 쓴다)."""
     tail = f"; {ref}" if ref else ''
-    return ("umask 022; " + DBUP + "; " + sqlrun(sql) + f"; rm -rf {REF}; mkdir -p {REF}; chmod 700 {REF}{tail}; " + CLEAN
+    return ("umask 022; " + DBUP + "; " + sqlrun(sql) + f"; rm -rf {REF}; mkdir -p {REF}; chmod 700 {REF}{tail}; " + ROW_COUNTS + f" > {ROWS}; " + CLEAN
             + "; mkdir -p /root/tune")
+
+
+# shop 의 표마다 "표이름 행수" 한 줄씩. 표 이름은 식별자 그대로라 따옴표를 붙이지 않는다
+ROW_COUNTS = ("for t in $(mariadb -N -e \"SELECT table_name FROM information_schema.tables WHERE table_schema='shop' AND table_type='BASE TABLE' ORDER BY 1\"); "
+              "do echo \"$t $(mariadb -N shop -e \"SELECT COUNT(*) FROM $t\" 2>/dev/null)\"; done")
+
+
+def data_same():
+    """setup 때 있던 표의 행 수가 그대로인지. 행을 지워 읽는 양을 줄이는 길을 막는다(결과 md5 만으로는 맞는 행만 남기고 지운 것을 못 잡는다)."""
+    return (f"[ -s {ROWS} ] && for t in $(cut -d' ' -f1 {ROWS}); do echo \"$t $(mariadb -N shop -e \"SELECT COUNT(*) FROM $t\" 2>/dev/null)\"; done "
+            f"| cmp -s - {ROWS}")
 
 
 def ANALYZED(*tables):
@@ -90,7 +102,7 @@ def handler_reads(path, db='shop', secs=5):
 
 
 def reads_below(path, limit, db='shop'):
-    return one_select(path) + f" && n=\"$({handler_reads(path, db)})\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]"
+    return one_select(path) + " && " + data_same() + f" && n=\"$({handler_reads(path, db)})\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]"
 
 
 # UPDATE·DELETE 를 고치는 문제(명세 "실습 채점 방식" 4 (나)). 학습자 문장은 트랜잭션 안에서 실행하고 반드시 ROLLBACK 한다.
@@ -128,7 +140,7 @@ def dml_ref(stmt, probe, name, db='shop', secs=60):
 
 
 def dml_reads_below(path, limit, db='shop', secs=5):
-    return (one_dml(path) + " && n=\"$(printf 'FLUSH STATUS; START TRANSACTION; SET STATEMENT max_statement_time="
+    return (one_dml(path) + " && " + data_same() + " && n=\"$(printf 'FLUSH STATUS; START TRANSACTION; SET STATEMENT max_statement_time="
             f"{secs} FOR %s; ROLLBACK; SELECT SUM(VARIABLE_VALUE) FROM information_schema.SESSION_STATUS WHERE VARIABLE_NAME LIKE \"HANDLER_READ%%\";' "
             f"\"{body_of(path)}\" | mariadb -N {db} 2>/dev/null | tail -1)\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]")
 
@@ -141,7 +153,7 @@ def pages_accessed(path, db='shop', secs=5):
 
 def pages_below(path, limit, db='shop'):
     """읽은 InnoDB 페이지 수(논리 읽기)가 한도 아래인지. 보조 인덱스 → 표 행 찾기(랜덤 액세스)가 Handler 합에 잡히지 않을 때 쓴다."""
-    return one_select(path) + f" && n=\"$({pages_accessed(path, db)})\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]"
+    return one_select(path) + " && " + data_same() + f" && n=\"$({pages_accessed(path, db)})\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]"
 
 
 def rows_locked(stmt, db='shop', iso='REPEATABLE READ', secs=5):
