@@ -131,3 +131,14 @@ def dml_reads_below(path, limit, db='shop', secs=5):
     return (one_dml(path) + " && n=\"$(printf 'FLUSH STATUS; START TRANSACTION; SET STATEMENT max_statement_time="
             f"{secs} FOR %s; ROLLBACK; SELECT SUM(VARIABLE_VALUE) FROM information_schema.SESSION_STATUS WHERE VARIABLE_NAME LIKE \"HANDLER_READ%%\";' "
             f"\"{body_of(path)}\" | mariadb -N {db} 2>/dev/null | tail -1)\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]")
+
+
+def pages_accessed(path, db='shop', secs=5):
+    """학습자 쿼리를 ANALYZE FORMAT=JSON 으로 한 번 실행해 표마다 r_engine_stats.pages_accessed 를 더한 값. 항목이 하나도 없으면(오류·시간 초과) 빈 값."""
+    return (f"printf 'START TRANSACTION READ ONLY; SET STATEMENT max_statement_time={secs} FOR ANALYZE FORMAT=JSON %s; ROLLBACK;' \"{body_of(path)}\" "
+            f"| mariadb -N {db} 2>/dev/null | grep -oE '\"pages_accessed\": [0-9]+' | awk '{{s+=$2; n++}} END {{if (n) print s}}'")
+
+
+def pages_below(path, limit, db='shop'):
+    """읽은 InnoDB 페이지 수(논리 읽기)가 한도 아래인지. 보조 인덱스 → 표 행 찾기(랜덤 액세스)가 Handler 합에 잡히지 않을 때 쓴다."""
+    return one_select(path) + f" && n=\"$({pages_accessed(path, db)})\" && [ -n \"$n\" ] && [ \"$n\" -lt {limit} ]"

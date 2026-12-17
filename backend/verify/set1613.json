@@ -1,0 +1,7 @@
+{
+  "setId": 1613,
+  "answers": {
+    "1": "cd ~/tune\nmariadb shop -e \"ANALYZE FORMAT=JSON $(cat q1.sql)\" | grep -E 'r_rows|pages_accessed'   # 20만 행, 60만 페이지\ncat > q1.sql <<'EOF'\nSELECT o.id, o.cust_id, o.amount, o.created_at, o.memo\nFROM orders o\nJOIN (SELECT id FROM orders WHERE status = 'A' ORDER BY created_at, id LIMIT 200000, 20) t ON t.id = o.id\nORDER BY o.created_at, o.id;\nEOF\nmariadb shop -e \"ANALYZE FORMAT=JSON $(cat q1.sql)\" | grep -E 'r_rows|pages_accessed'   # 안쪽은 인덱스만(Using index), 표는 20행만: 수백 페이지\n# 바깥 ORDER BY 가 없으면 조인 결과의 순서가 보장되지 않는다",
+    "2": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q2.sql)\"   # range + Using filesort\ncat > q2.sql <<'EOF'\n(SELECT id, status, created_at FROM orders WHERE status = 'D' ORDER BY created_at DESC, id DESC LIMIT 20)\nUNION ALL\n(SELECT id, status, created_at FROM orders WHERE status = 'E' ORDER BY created_at DESC, id DESC LIMIT 20)\nORDER BY created_at DESC, id DESC LIMIT 20;\nEOF\nmariadb shop -e \"EXPLAIN $(cat q2.sql)\"   # 갈래마다 ref + Using index(정렬 없음), 마지막에 40행만 정렬\n# 갈래마다 ORDER BY 를 쓰려면 괄호로 감싸야 한다. D·E 는 서로 겹치지 않으므로 UNION ALL"
+  }
+}
