@@ -236,6 +236,7 @@
 | 824 | k8s 실습: kubectl 손풀기 (ConfigMap 값 읽기·환경 변수 지우기·임시 Pod 로 접속·kubectl cp·롤아웃 기다리기·Service 주소), 쉬운 라운드 | [review_824.md](review_824.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set824.py` 직접 수정 | 단원 60 짝 실습 |
 | 511 | k8s RBAC 읽고 판단하기(퀴즈로 대체) | 자체 점검(길이비 계산) | `new_sets/set511.py` | 샌드박스 권한 제약으로 손연습 대신 퀴즈 12문제(객관식 9·빈칸 2·순서 1)로 대체(사용자 결정 2026-11-20). 독립 점검은 받지 않음 |
 | 1550~1553 | AI: LLM API 기초 1·2, 함수 호출 1·2 (linux-ai, 가짜 LLM 서버) | [review_1550-1553.md](review_1550-1553.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set1550~1553.py`, 서버 `backend/docker/ai/fake_llm.py` | 통과 13/13 3회. 서버 차단 1(연결 재사용) 반영 뒤 PASS |
+| 1554~1557 | AI: 임베딩·벡터 검색 1·2, RAG 1·2 (linux-ai, 임베딩 API·rag 규칙) | [review_1554-1557.md](review_1554-1557.md) (끝에 `## 반영 결과`) | 세트 원본 `new_sets/set1554~1557.py`, 위키 `new_sets/ai_lab.py`, 서버 `backend/docker/ai/fake_llm.py` | 통과 11/11 3회. 차단 2(보기 길이, 임베딩 입력 오류) 반영 뒤 PASS |
 
 - 지적은 **차단 / 권고 / 참고** 로 나뉘며, 차단·권고는 모두 반영했다. 참고는 조치하지 않았다.
 - 점검은 **문제 텍스트·정답·checks 의 정적 점검**이고, 실제 실행은 `verify:quests` 가 맡는다 (정답 통과 + 무행동 실패).
