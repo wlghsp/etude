@@ -49,6 +49,8 @@
    - 결과: 학습자 쿼리 결과가 기준 결과와 같은지(튜닝이 답을 바꾸면 실패).
    - 상태: 인덱스·통계·파티션이 정해진 모양인지(`information_schema`).
    - 세션 카운터: `FLUSH STATUS` 뒤 학습자 쿼리를 한 번 실행하고 `SHOW SESSION STATUS` 로 읽은 `Created_tmp_tables`·`Created_tmp_disk_tables` 같은 값(1638). 임시 표 크기 설정을 키우는 우회는 메모리 임시 표도 세는 `Created_tmp_tables` 로 막는다.
+   - 값 바꿔 다시 돌리기: 결과를 숫자로 적어 넣을 수 있는 문제(가까운 매장 id, 앞쪽 누적 합, 고객 번호)는 쿼리 속 좌표·날짜·전화번호 글자를 다른 값으로 바꿔 한 번 더 실행하고 그 값의 기준 결과와 대조한다(`sqlt_lab.same_swapped`, 1647·1648). 문제 글에 "그 글자를 쿼리에 그대로 두라" 고 밝힌다. 경계 값을 미리 계산해 숫자로 적은 쿼리는 실패한다.
+   - 새 표 금지: 결과를 미리 계산한 표를 읽는 길은 시스템 데이터베이스를 뺀 모든 표의 수가 setup 때(`rows` 줄 수)와 같은지로 막는다(`sqlt_lab.no_new_tables`, 1648). setup 직후 사용자 데이터베이스는 shop 하나뿐이라는 전제에 기댄다.
    - 체크 하나와 grade_cmd 전체가 각각 15초 안에 끝나야 한다. 흔한 오답 쿼리의 채점 시간을 시범 때 잰다.
 4. **학습자 쿼리는 파일로 받는다.** 쿼리를 고치는 문제는 `~/tune/qN.sql` 에 쿼리 한 개를 쓰게 한다. 채점은 (a) 끝의 세미콜론 하나를 뺀 뒤 세미콜론이 없고 첫 낱말이 `SELECT`/`WITH` 인지 확인하고, (b) `SET STATEMENT max_statement_time=N FOR` 를 붙여 `START TRANSACTION READ ONLY` 안에서 실행한다. 기준 결과는 setup 이 학습자가 고칠 수 없는 곳(root 전용 폴더의 파일이나 채점 명령 안)에 두고, 학습자가 바꿀 수 있는 표에서 기대값을 다시 계산하지 않는다.
    - 예외 두 가지. (가) 해시 조인처럼 문장 하나에만 세션 변수를 바꾸는 문제는 `SET STATEMENT 변수=숫자 FOR SELECT ...` 한 문장을 받는다. 채점은 변수 이름이 정해진 것인지 보고, 숫자와 SELECT 부분을 나눠 채점 쪽에서 다시 조립한다(1609). (나) UPDATE·DELETE 를 고치는 문제는 그 문장 하나(`UPDATE`/`DELETE` 로 시작, 세미콜론 없음)를 받는다. 계획은 실행하지 않는 `EXPLAIN UPDATE/DELETE` 로 보고, 결과·읽은 행은 `START TRANSACTION` 안에서 `max_statement_time` 을 걸어 실행한 뒤 바뀐 행을 읽고 **반드시 `ROLLBACK`** 한다. 학습자가 문장을 직접 실행해 커밋했는지는 "데이터가 setup 때 그대로다" 조건으로 따로 본다. 요약 표를 채우는 `INSERT ... SELECT ... ON DUPLICATE KEY UPDATE`(또는 `REPLACE`) 한 문장도 같은 방식으로 받는다(1639).
