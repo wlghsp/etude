@@ -1,0 +1,9 @@
+{
+  "setId": 1640,
+  "answers": {
+    "1": "cd ~/tune\nmariadb shop -e \"EXPLAIN $(cat q1.sql)\"   # orders ALL + DEPENDENT SUBQUERY\ncat > q1.sql <<'EOF'\nSELECT o.id, o.cust_id, o.amount\nFROM (SELECT id FROM vip UNION SELECT id FROM partners) t\nJOIN orders o ON o.cust_id = t.id\nORDER BY o.id;\nEOF\n# UNION(중복 제거)이라 고객이 한 번씩만 남아 주문이 부풀지 않는다\nmariadb shop -e \"FLUSH STATUS; $(cat q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\" | tail -7   # 2만여",
+    "2": "cd ~/tune\nmariadb shop -e \"FLUSH STATUS; $(cat q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\" | tail -7   # 6백만\ncat > q2.sql <<'EOF'\nSELECT o.id, o.cust_id, o.amount, o.created_at\nFROM (SELECT cust_id, MAX(created_at) AS m FROM orders GROUP BY cust_id) t\nJOIN orders o ON o.cust_id = t.cust_id AND o.created_at = t.m\nORDER BY o.cust_id;\nEOF\nmariadb shop -e \"EXPLAIN $(cat q2.sql)\"   # DERIVED: Using index for group-by\nmariadb shop -e \"FLUSH STATUS; $(cat q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\" | tail -7   # 40만",
+    "3": "cd ~/tune\nmariadb shop -e \"$(cat q3.sql)\"   # ERROR 1235 ... 'LIMIT & IN/ALL/ANY/SOME subquery'\ncat > q3.sql <<'EOF'\nSELECT id, name, grade FROM customers WHERE id IN (SELECT cust_id FROM (SELECT cust_id FROM orders ORDER BY created_at DESC LIMIT 100) t) ORDER BY id;\nEOF\nmariadb shop -e \"FLUSH STATUS; $(cat q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';\" | tail -7   # 5백여",
+    "4": "cd ~/tune\nmariadb shop -N -e \"$(cat q4.sql)\" | wc -l   # 39\ncat > q4.sql <<'EOF'\nWITH RECURSIVE sub AS (\n  SELECT id FROM categories WHERE parent_id = 5\n  UNION ALL\n  SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id\n)\nSELECT c.id, c.name FROM categories c JOIN sub ON sub.id = c.id ORDER BY c.id;\nEOF\nmariadb shop -N -e \"$(cat q4.sql)\" | wc -l   # 363"
+  }
+}
