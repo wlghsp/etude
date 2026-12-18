@@ -53,6 +53,8 @@ export const NET_LAB_PROFILE: SandboxProfile = { netLab: true }
 export const KAFKA_PROFILE: SandboxProfile = { limitClass: 'kafka' }
 // linux-nosql: 앱과 같은 nosql 자원 등급, 기본 실습 네트워크 (docs/specs/spec_comm_nosql_sandbox.md)
 export const NOSQL_PROFILE: SandboxProfile = { limitClass: 'nosql' }
+// linux-rabbitmq: 앱과 같은 rabbitmq 자원 등급, 기본 실습 네트워크 (docs/specs/spec_rabbitmq_sandbox.md)
+export const RABBITMQ_PROFILE: SandboxProfile = { limitClass: 'rabbitmq' }
 
 // openstack: OpenStack 실습 (docs/specs/spec_openstack_lab.md 5절). 실습망·기본 상한은 앱과 같다
 export const OPENSTACK_PROFILE: SandboxProfile = { openstack: true }

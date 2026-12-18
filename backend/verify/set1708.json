@@ -1,0 +1,9 @@
+{
+  "setId": 1708,
+  "answers": {
+    "5": "psql -c \"CREATE MATERIALIZED VIEW metrics_daily WITH (timescaledb.continuous) AS SELECT time_bucket('1 day', bucket) AS day, host, sum(total) AS total, max(peak) AS peak FROM metrics_hourly GROUP BY day, host\"\npsql -c \"SELECT * FROM metrics_daily ORDER BY day, host LIMIT 6\"\n\n# 일 요약을 시간 요약에서 계산하면 원본(5분 x 3대 x 5일)이 아니라 시간 요약 행만 읽는다. 원본 보존 기간이 짧아도 일 요약은 시간 요약에서 다시 계산할 수 있다",
+    "6": "psql -c \"ALTER MATERIALIZED VIEW orders_hourly SET (timescaledb.materialized_only = false)\"\npsql -c \"SELECT * FROM orders_hourly WHERE bucket >= '2026-12-03' ORDER BY bucket\"\n\n# 계산해 둔 구간은 요약에서, 그 뒤(워터마크 이후)는 원본에서 바로 계산해 합친다. 요약 테이블(머티리얼라이즈된 행)은 그대로다",
+    "7": "eval $(sed \"s/ /\\n/g\" /srv/lab/incident.txt | grep -E \"^(sensor|day)=\")\npsql -c \"UPDATE readings SET temp = temp - 3.5 WHERE sensor = '$sensor' AND ts >= '$day' AND ts < '$day'::timestamptz + interval '1 day'\"\npsql -c \"SELECT c.relid, c.status FROM _timescaledb_catalog.chunk c JOIN _timescaledb_catalog.hypertable h ON h.id = c.hypertable_id WHERE h.table_name = 'readings'\"\npsql -c \"SELECT compress_chunk(c) FROM show_chunks('readings', older_than => '2026-12-06'::timestamptz) c\"\n\n# 압축 청크를 고치면 그 묶음이 풀려 \"부분 압축\" 이 된다. 정정이 잦은 구간은 압축을 늦추고(compress_after 를 길게), 큰 정정은 모아서 한 번에 하고 다시 압축한다",
+    "8": "psql -c \"SELECT add_retention_policy('metrics', INTERVAL '7 days')\"\npsql -c \"SELECT add_retention_policy('metrics_hourly', INTERVAL '90 days')\"\npsql -c \"SELECT add_continuous_aggregate_policy('metrics_hourly', start_offset => INTERVAL '3 days', end_offset => INTERVAL '1 hour', schedule_interval => INTERVAL '30 minutes')\"\npsql -c \"SELECT proc_name, hypertable_name, config FROM timescaledb_information.jobs WHERE job_id >= 1000\"\n\n# 원본 보존 7일 > refresh 창 3일 이어야 요약이 지워지지 않는다. 일 요약을 몇 년 두려면 시간 요약 위에 일 요약 연속 집계를 쌓고 그 위에도 보존 정책을 건다"
+  }
+}

@@ -3,7 +3,7 @@ import { sandboxLimits } from './sandbox-limits.js'
 
 describe('sandboxLimits', () => {
     it('모든 유형에 메모리, CPU, 프로세스 수 상한이 있다', () => {
-        for (const kind of ['default', 'k8s', 'dind', 'systemd', 'kafka', 'nosql'] as const) {
+        for (const kind of ['default', 'k8s', 'dind', 'systemd', 'kafka', 'nosql', 'rabbitmq'] as const) {
             const l = sandboxLimits(kind)
             expect(l.Memory).toBeGreaterThan(0)
             expect(l.NanoCpus).toBeGreaterThan(0)
@@ -12,7 +12,7 @@ describe('sandboxLimits', () => {
     })
 
     it('스왑을 허용하지 않는다 (MemorySwap == Memory). 메모리 폭주가 스왑으로 번지지 않게', () => {
-        for (const kind of ['default', 'k8s', 'dind', 'systemd', 'kafka', 'nosql'] as const) {
+        for (const kind of ['default', 'k8s', 'dind', 'systemd', 'kafka', 'nosql', 'rabbitmq'] as const) {
             const l = sandboxLimits(kind)
             expect(l.MemorySwap).toBe(l.Memory)
         }
@@ -25,7 +25,7 @@ describe('sandboxLimits', () => {
     })
 
     it('호스트 자원을 한 컨테이너가 다 쓰지 못한다: 4 vCPU·23GB 서버에서 한 컨테이너는 CPU 2개, 메모리 2GiB 이하', () => {
-        for (const kind of ['default', 'k8s', 'dind', 'systemd', 'kafka', 'nosql'] as const) {
+        for (const kind of ['default', 'k8s', 'dind', 'systemd', 'kafka', 'nosql', 'rabbitmq'] as const) {
             const l = sandboxLimits(kind)
             expect(l.NanoCpus).toBeLessThanOrEqual(2e9)
             expect(l.Memory).toBeLessThanOrEqual(2 * 1024 ** 3)
@@ -51,5 +51,13 @@ describe('sandboxLimits', () => {
         expect(l.MemorySwap).toBe(l.Memory)
         expect(l.NanoCpus).toBe(1e9)
         expect(l.PidsLimit).toBe(1024)
+    })
+
+    it('rabbitmq 는 브로커(Erlang VM, 약 140~280MiB)와 CLI·클라이언트가 함께 돌아 1024MiB·CPU 1·프로세스 512 다 (docs/specs/spec_rabbitmq_sandbox.md)', () => {
+        const l = sandboxLimits('rabbitmq')
+        expect(l.Memory).toBe(1024 * 1024 ** 2)
+        expect(l.MemorySwap).toBe(l.Memory)
+        expect(l.NanoCpus).toBe(1e9)
+        expect(l.PidsLimit).toBe(512)
     })
 })
