@@ -96,7 +96,10 @@
 - 3차 10세트 + 새 샌드박스 `linux-rabbitmq`(명세 `docs/specs/spec_rabbitmq_sandbox.md`, 이미지 `etude-linux-rabbitmq` = etude-linux + rabbitmq-server 3.9.27·management·rabbitmqadmin·amqp-tools·pika, 포트는 127.0.0.1 만, 자원 등급 `rabbitmq` 1GiB·CPU 1·pids 512, 권한 추가 없음, 배포 워크플로가 빌드). 클라우드 측정: 노드 기동 약 5초, 메모리 평소 123MiB·최고 469MiB. 세트: 메시지 큐 1470(149 RabbitMQ 운영: alternate-exchange 정책, prefetch, TTL+DLX 재시도, 쿼럼 큐, single active consumer)·1471(151 RabbitMQ 장애: 메모리 경계, 연결 끊기, 사용자 한도, delivery-limit+DLX, x-death), 로드밸런서 1472(141 HAProxy TCP: mysql-check, Redis AUTH tcp-check, timeout tunnel, conn_cur, send-proxy)·1473(143 Nginx 장애: resolver, location 우선순위, proxy_pass 슬래시, 499/504), 관측 1474(144 로그 기초)·1475(146 장애 3), ES 1476(152 검색 품질)·1477(154 장애 4), 배포 1478(155 CI 기초 2)·1479(158 장애 3). 순서 `..._<분야>_3.sql`. 리뷰 모두 차단 없음, 권고 반영 뒤 verify 3회, vitest 81/81, check-migrations(7ecf14c) 110개 통과. **배포 안 함.**
 - 운영 확인 필요(3차): `etude-linux-rabbitmq` 원본 Dockerfile 빌드(클라우드는 프록시 변형)와 운영 ARM 에서 기동 시간·메모리.
 - 실습 비율(3차 뒤, 문항 기준): 로드밸런서 56.0, 관측 52.4, 메시지 큐 44.9, ES 54.1, 배포 50.0. 세트 수 19·19·35·19·24.
-- 다음 후보: 메시지 큐 실습 비율 45% 넘기기(파일 방식 Kafka 문제를 진짜로), 각 분야 기초 단원 퀴즈→실습 흐름 점검. 다음 빈 번호 1480.
+- 4차 10세트(세트마다 실습 71~75%): 메시지 큐 1480(147 진짜 RabbitMQ 기초: exchange·바인딩·durable·ack·nack)·1481(147 진짜 Kafka 기초 2: 파티션 늘리기, 정상 종료와 재배치, 한 그룹만 되돌리기, 키 순서)·1482(148 Kafka 운영 2: compaction·tombstone·retention.bytes·--to-datetime·--delete-offsets)·1483(150 아웃박스 3, linux-db: 한 트랜잭션, 늦은 커밋, claim, 백오프, 소비자 멱등, 파티션 정리), 로드밸런서 1484(140 HAProxy 기초 2)·1485(142 Nginx upstream 재시도·keepalive 순서·hash·zone), 관측 1486(145 카디널리티·Pushgateway·honor_labels·버킷·staleness), ES 1487(153 ILM·템플릿 우선순위·origination_date·스냅샷·SLM, EXT7 흉내), 배포 1488(157 git 기록 속 비밀·봉투 암호화·키 교체)·1489(156 pull-through 미러·태그 덮어쓰기 막기·digest 감사·층 속 .env). 순서 `..._<분야>_4.sql`. 리뷰 차단 2(1481:3 그룹 없이 읽어 통과, 1484:1 roundrobin 통과) 반영 후 재검토 PASS, verify 3회, check-migrations 172개 통과. **배포 안 함.**
+- 운영 확인 필요(4차): 1481·1482 터미널 열리기 15~25초, 1481:1·2 는 1GiB 안에 JVM 여럿(ARM 메모리), 1485:6 은 nginx worker 분배에 기댐(dind 15/15 재현).
+- 실습 비율(4차 뒤, 문항 기준): 로드밸런서 57.7, 관측 53.2, 메시지 큐 47.4, ES 55.1, 배포 51.6. 세트 수 21·20·39·20·26. 다섯 분야 모두 45% 넘김.
+- 다음 후보: 파일 방식 Kafka 문제를 진짜로 옮기기(배포 뒤 운영 측정 다음), 각 분야 기초 단원 퀴즈→실습 흐름 점검. 다음 빈 번호 1490.
 
 ## AI 분야 (2026-12-17, 사용자: "AI 분야를 빼놓고 갈수는 없을듯", 구성원 의견 RAG·에이전트·지식 그래프·함수 호출·성능 테스트, 제안에 "진행")
 

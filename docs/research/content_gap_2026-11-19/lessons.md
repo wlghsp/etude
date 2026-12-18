@@ -445,3 +445,6 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - MariaDB 10.6 은 믿는 주소 목록(`proxy_protocol_networks`)에 없는 곳에서 온 PROXY 머리말을 알아보고 `ERROR 1130 ... Proxy header is not accepted` 로 거절한다(2013 이 아님). HAProxy 기본 `check` 는 데이터를 보내지 않아 그래도 UP 이다. 오류 문구는 직접 재현해서 쓴다.
 - verify 는 체크를 이은 grade_cmd 전체도 15초 안에 돌린다. "창이 지난 뒤 값이 내려왔는지" 같은 시간 체크는 체크를 나눠도 합계가 15초를 넘으면 안 되므로 창 자체를 줄인다(1475:3, 10초). 숨은 카운터 값은 실제로 있을 법한 크기로 둔다.
 - 폴더 정리 채점에서 생성기가 mtime 을 meta 의 created 와 같게 두면 `find -mtime` 풀이도 통과한다. 의도한 기준과 무관한 mtime 을 준다(1478:5).
+- (2026-12-18, 1480~1489) setup 이 이미 만족 상태로 만든 값을 보는 체크는 무행동·우회로 통과한다(1481:3 은 그룹을 끝에 두고 시작해 LAG 0 체크가 공짜였다). 시작 상태를 중간에 두고, "되돌렸다" 같은 과정은 `__consumer_offsets`(kafka-dump-log --offsets-decoder) 같은 기록으로 본다. 순서대로 같은 요청을 두 바퀴 돌리는 고정 확인은 손님 수가 서버 수의 배수면 roundrobin 도 통과한다(1484:1, 25명·역순으로 깸).
+- 누적 로그(broker.log)를 보는 체크는 체크 시작 때 줄 수를 기억하고 새 줄만 센다(비우면 verify 재실행 때 앞 체크가 깨진다). "한 트랜잭션" 요구는 다른 연결로 행을 잠근 동안 중간 상태가 보이는지 폴링해 보상 삭제 방식을 실패시킨다(1483:1).
+- `openssl enc -d` 는 틀린 키라도 마지막 블록 패딩이 우연히 맞으면(약 1/256) 종료 코드 0 으로 쓰레기를 낸다. 종료 코드와 내용 모양을 함께 본다. 이미지에 tzdata 가 없으면 `TZ=Asia/Seoul` 이 조용히 UTC 가 된다. registry:2 는 Accept 없이 OCI index 를 물으면 GET·HEAD 모두 404. `emit_new_sets.py NNNN`(처음)은 로컬 DB 에 넣지 않으니 verify 전에 `--rewrite`.
