@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); from gen_pilot_sets import *
-from sqlt_lab import SETUP, SHOP, ANALYZED, REF, put, save_ref, same_result, reads_below, plan_has, one_select, body_of
+from sqlt_lab import SETUP, SHOP, ANALYZED, put, save_ref, same_result, same_swapped, reads_below, plan_has
 # 세트 1647: 튜닝 종합 사례 9 (SQL 튜닝 단원 178, 1646 뒤. 실습 비율 보강 두 번째 바퀴). docs/specs/spec_sql_tuning_category.md
 # 화면 넷: 가까운 매장 5곳, 이 위치의 배달 구역, 재고 이력을 남기는 표의 현재 재고, 보관·운영 표를 합친 뷰로 보는 고객 주문.
 # 겹침 확인: 공간 자료는 860(인덱스 종류 보기)·1634(퀴즈 보기)에만 이름이 나오고 실습은 없다. 972 는 시스템 버전 표의 기본(AS OF·이력 보기)이고,
@@ -16,16 +16,6 @@ from sqlt_lab import SETUP, SHOP, ANALYZED, REF, put, save_ref, same_result, rea
 #    (= (SELECT id FROM customers ...) 로 바꾸면 1098259 로 더 나쁨)
 
 HANDLER = "SHOW SESSION STATUS LIKE 'Handler_read%';"
-
-
-def same_swapped(path, name, swaps, secs=5):
-    """쿼리 속 글자(좌표·전화번호)를 다른 값으로 바꿔 실행한 결과가 그 값의 기준 결과(REF/name)와 같은지. 결과를 숫자로 적어 넣는 길을 막는다."""
-    sed = ' '.join(f"-e 's/{a.replace('.', '[.]')}/{b}/g'" for a, b in swaps)
-    has = ' && '.join(f"printf '%s' \"{body_of(path)}\" | grep -qF '{a}'" for a, _ in swaps)
-    return (one_select(path) + " && " + has + " && "
-            f"printf 'START TRANSACTION READ ONLY; SET STATEMENT max_statement_time={secs} FOR %s; ROLLBACK;' \"$(printf '%s' \"{body_of(path)}\" | sed {sed})\" "
-            f"| mariadb -N --default-character-set=utf8mb4 shop 2>/dev/null | md5sum | cmp -s - {REF}/{name}")
-
 
 # 1 가까운 매장
 STORES = ("CREATE TABLE stores (id INT PRIMARY KEY, name VARCHAR(30) NOT NULL, lat DOUBLE NOT NULL, lng DOUBLE NOT NULL) ENGINE=InnoDB STATS_SAMPLE_PAGES=200; "

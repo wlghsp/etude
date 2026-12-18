@@ -48,6 +48,14 @@ def data_same():
             f"| cmp -s - {ROWS}")
 
 
+def no_new_tables():
+    """setup 때 없던 표가 생기지 않았는지. 결과를 미리 계산해 둔 새 표를 읽어 읽는 양을 줄이는 길을 막는다(data_same 은 있던 표만 센다).
+    setup 직후 사용자 데이터베이스는 shop 하나뿐이라, 시스템 데이터베이스를 뺀 모든 표의 수를 REF/rows 줄 수와 비교한다(다른 데이터베이스에 만든 표도 잡는다)."""
+    return (f"[ -s {ROWS} ] && [ \"$(mariadb -N -e \"SELECT COUNT(*) FROM information_schema.tables WHERE table_schema NOT IN "
+            "('mysql','information_schema','performance_schema','sys') AND table_type='BASE TABLE'\")\" "
+            f"= \"$(wc -l < {ROWS})\" ]")
+
+
 def ANALYZED(*tables):
     return f"ANALYZE TABLE {', '.join(tables)};"
 
@@ -77,6 +85,16 @@ def same_result(path, name, db='shop', secs=5):
     return (one_select(path) + " && "
             f"printf 'START TRANSACTION READ ONLY; SET STATEMENT max_statement_time={secs} FOR %s; ROLLBACK;' \"{body_of(path)}\" "
             f"| mariadb -N --default-character-set=utf8mb4 {db} 2>/dev/null | md5sum | cmp -s - {REF}/{name}")
+
+
+def same_swapped(path, name, swaps, secs=5):
+    """쿼리 속 글자(좌표·전화번호·날짜)를 다른 값으로 바꿔 실행한 결과가 그 값의 기준 결과(REF/name)와 같은지. 결과를 숫자로 적어 넣는 길을 막는다.
+    문제 본문에 그 글자를 쿼리에 그대로 두라고 밝힌다. swaps 는 (원래 글자, 바꿀 글자) 목록이다."""
+    sed = ' '.join(f"-e 's/{a.replace('.', '[.]')}/{b}/g'" for a, b in swaps)
+    has = ' && '.join(f"printf '%s' \"{body_of(path)}\" | grep -qF '{a}'" for a, _ in swaps)
+    return (one_select(path) + " && " + has + " && "
+            f"printf 'START TRANSACTION READ ONLY; SET STATEMENT max_statement_time={secs} FOR %s; ROLLBACK;' \"$(printf '%s' \"{body_of(path)}\" | sed {sed})\" "
+            f"| mariadb -N --default-character-set=utf8mb4 shop 2>/dev/null | md5sum | cmp -s - {REF}/{name}")
 
 
 def explain_rows(path, db='shop'):
