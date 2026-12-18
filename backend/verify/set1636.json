@@ -1,0 +1,8 @@
+{
+  "setId": 1636,
+  "answers": {
+    "1": "cd ~/tune\nmariadb shop -e 'TRUNCATE events_in'\nmariadb -N -e \"SHOW GLOBAL STATUS LIKE 'Innodb_os_log_fsyncs'\"   # 적재 전 값\nmariadb shop < load1.sql\nmariadb -N -e \"SHOW GLOBAL STATUS LIKE 'Innodb_os_log_fsyncs'\"   # 2천여 늘었다\n{ echo 'START TRANSACTION;'; cat load1.sql; echo 'COMMIT;'; } > load1.new && mv load1.new load1.sql\nmariadb shop -e 'TRUNCATE events_in'\nmariadb -N -e \"SHOW GLOBAL STATUS LIKE 'Innodb_os_log_fsyncs'\"\nmariadb shop < load1.sql\nmariadb -N -e \"SHOW GLOBAL STATUS LIKE 'Innodb_os_log_fsyncs'\"   # 몇 번만 늘었다\n# 아주 큰 적재는 몇천~몇만 건씩 나눠 커밋한다(한 트랜잭션이 너무 크면 언두와 복제 지연이 커진다)",
+    "2": "cd ~/tune\ncat > load2.sh <<'EOF'\n#!/bin/sh\nmariadb shop -e \"LOAD DATA LOCAL INFILE '/root/tune/pay.csv' INTO TABLE payments_in\n  FIELDS TERMINATED BY ',' (id, method, amount)\"\nEOF\nmariadb shop -e 'TRUNCATE payments_in'; sh load2.sh; mariadb shop -e 'SELECT COUNT(*), SUM(amount) FROM payments_in'\n# LOCAL 을 빼면 서버(mysql 사용자)가 파일을 직접 읽는데, /root 아래는 읽을 수 없어 Permission denied 가 난다",
+    "3": "ls -l /var/lib/mysql/shop/orders_old.ibd   # 5천만 바이트 남짓\nmariadb shop -e \"SELECT data_length, data_free FROM information_schema.tables WHERE table_schema='shop' AND table_name='orders_old'\"\nmariadb shop -e 'OPTIMIZE TABLE orders_old'   # InnoDB 는 표를 새로 만들고(recreate) 통계를 모은다\nls -l /var/lib/mysql/shop/orders_old.ibd   # 1천만 바이트 아래\n# ALTER TABLE orders_old FORCE 도 같다. 큰 표는 다시 만드는 동안 디스크가 두 배 필요하다. 지울 일이 잦은 표라면 파티션을 통째로 버리는 설계가 낫다"
+  }
+}
