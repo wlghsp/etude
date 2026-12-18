@@ -99,7 +99,10 @@
 - 4차 10세트(세트마다 실습 71~75%): 메시지 큐 1480(147 진짜 RabbitMQ 기초: exchange·바인딩·durable·ack·nack)·1481(147 진짜 Kafka 기초 2: 파티션 늘리기, 정상 종료와 재배치, 한 그룹만 되돌리기, 키 순서)·1482(148 Kafka 운영 2: compaction·tombstone·retention.bytes·--to-datetime·--delete-offsets)·1483(150 아웃박스 3, linux-db: 한 트랜잭션, 늦은 커밋, claim, 백오프, 소비자 멱등, 파티션 정리), 로드밸런서 1484(140 HAProxy 기초 2)·1485(142 Nginx upstream 재시도·keepalive 순서·hash·zone), 관측 1486(145 카디널리티·Pushgateway·honor_labels·버킷·staleness), ES 1487(153 ILM·템플릿 우선순위·origination_date·스냅샷·SLM, EXT7 흉내), 배포 1488(157 git 기록 속 비밀·봉투 암호화·키 교체)·1489(156 pull-through 미러·태그 덮어쓰기 막기·digest 감사·층 속 .env). 순서 `..._<분야>_4.sql`. 리뷰 차단 2(1481:3 그룹 없이 읽어 통과, 1484:1 roundrobin 통과) 반영 후 재검토 PASS, verify 3회, check-migrations 172개 통과. **배포 안 함.**
 - 운영 확인 필요(4차): 1481·1482 터미널 열리기 15~25초, 1481:1·2 는 1GiB 안에 JVM 여럿(ARM 메모리), 1485:6 은 nginx worker 분배에 기댐(dind 15/15 재현).
 - 실습 비율(4차 뒤, 문항 기준): 로드밸런서 57.7, 관측 53.2, 메시지 큐 47.4, ES 55.1, 배포 51.6. 세트 수 21·20·39·20·26. 다섯 분야 모두 45% 넘김.
-- 다음 후보: 파일 방식 Kafka 문제를 진짜로 옮기기(배포 뒤 운영 측정 다음), 각 분야 기초 단원 퀴즈→실습 흐름 점검. 다음 빈 번호 1490.
+- 5차 10세트(세트마다 실습 71~75%): 메시지 큐 1490(147 진짜 RabbitMQ 보내는 쪽: confirm·mandatory·우선순위·RPC·headers)·1491(147 전달 보장: redelivered 중복, 지속 큐, 처리 기록, 버전 UPSERT, 멱등 키)·1492(151 진짜 Kafka 장애 3: log.dirs, preferred 선거, 잘못된 리셋 되돌리기, RF 올리기, 자동 커밋)·1493(151 RabbitMQ 장애 2: 설정 오류, consumer_timeout, 사라진 바인딩, 넓은 정책 패턴, 채널 누수), 로드밸런서 1496(140 HAProxy 기초 3: ACL·redirect·timeout 세 가지·maxconn 자리·안전한 reload·두 번째 defaults)·1497(143 장애 3: 의존 헬스체크, POST 재시도 중복, 만료 인증서, global maxconn, keep-alive), 관측 1498(144 기초 3: /proc·PSI·JSON 로그·counter/gauge·live/ready), ES 1499(152 기초 4: _bulk 부분 실패, 동적 매핑, track_total_hits, external 버전, _delete_by_query), 배포 1494(155 CI 기초 3: 재현 가능한 묶음, 내용 해시 증분, needs, 테스트 나누기, 다음 버전)·1495(157 시크릿 3: curl·명령줄 노출, 가리는 러너, 원자적 다시 쓰기, 짧은 수명 토큰, 서비스별 권한). 순서 `..._<분야>_5.sql`. 리뷰 차단 1(1491:4 버전 비교 없이 통과) 반영 후 재검토 PASS, verify 3회, check-migrations 187개 통과. **배포 안 함.**
+- 운영 확인 필요(5차): 1492 브로커 두 대(문제 열기 15~40초, ARM 메모리), 1498:1 세션 내내 가벼운 부하 프로세스(CPU 약 24%·쓰기 2.6MB/s), 1498:2 운영 커널의 /proc/pressure.
+- 실습 비율(5차 뒤, 문항 기준): 로드밸런서 58.9, 관측 54.2, 메시지 큐 49.3, ES 55.7, 배포 52.8. 세트 수 23·21·43·21·28.
+- 다음 후보: 파일 방식 Kafka 문제를 진짜로 옮기기(배포 뒤 운영 측정 다음), 각 분야 기초 단원 퀴즈→실습 흐름 점검. 다음 빈 번호 1500.
 
 ## AI 분야 (2026-12-17, 사용자: "AI 분야를 빼놓고 갈수는 없을듯", 구성원 의견 RAG·에이전트·지식 그래프·함수 호출·성능 테스트, 제안에 "진행")
 
