@@ -26,6 +26,7 @@ b = SetBuilder(620, 'Octavia·QoS·라우터 HA 개요: 로드밸런서 구조, 
                'OpenStack 네트워크에는 로드밸런서(Octavia), 포트 단위 속도 제한(QoS), 라우터 이중화(HA) 같은 운영 기능이 있습니다. 멤버 목록에서 상태가 나쁜 멤버를 가려내고, 헬스 모니터와 QoS 규칙 생성 명령을 적고, QoS 출력의 단위를 환산하고, 로드밸런서의 객체 계층과 앰퍼러 방식, 라우터 HA 의 동작을 정리하는 개요 세트입니다. 샌드박스에는 OpenStack 이 없어 샘플로 읽고 명령은 파일에 적습니다.',
                'linux', 'OpenStack', 38, 880, '⚖️',
                [{"title": "Octavia 개요", "url": "https://docs.openstack.org/octavia/latest/reference/introduction.html"}, {"title": "Neutron QoS", "url": "https://docs.openstack.org/neutron/latest/admin/config-qos.html"}], 20)
+b.use_case = '로드밸런서 멤버가 빠지거나 대역 제한·라우터 이중화가 필요할 때, Octavia·QoS·라우터 HA 출력을 읽고 설정 명령을 쓸 수 있어요.'
 
 b.nt('상태가 나쁜 멤버', '`/tmp/members.log` 는 `openstack loadbalancer member list` 의 출력입니다. `operating_status` 가 **`ONLINE` 이 아닌**(오류이거나 상태를 감시하지 않는) 멤버는 점검 대상입니다. 그 **이름**을 이름순으로 한 줄에 하나씩 `/tmp/bad_members.txt` 에 저장하세요. (이름만)',
      '표의 구분선과 제목 줄을 제외하고 마지막 칸을 보세요. 칸 구분자는 `|` 입니다.',

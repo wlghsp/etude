@@ -55,6 +55,7 @@ b = SetBuilder(586, 'OpenStack 상황집(2): 볼륨 삭제 불가, 서비스 dow
                '볼륨·서비스·인증·오케스트레이션 장애를 현장 출력(샘플)에서 읽고 원인을 좁히는 상황집입니다. 붙지 않는 볼륨과 스냅샷 때문에 삭제되지 않는 볼륨, State 가 down 인 컴퓨트 서비스, 인증 필요(401)와 권한 부족(403)의 구분, Heat 스택 생성 실패의 원인 리소스, 사용할 수 없는 이미지 상태를 읽고, 호스트 장애 뒤 복구 순서를 정리합니다. 샌드박스에는 OpenStack 이 없어 샘플 출력을 읽는 방식입니다.',
                'linux', 'OpenStack', 40, 846, '🧯',
                [{"title": "OpenStack 문제 해결", "url": "https://docs.openstack.org/nova/latest/admin/support-compute.html"}, {"title": "Heat 문서", "url": "https://docs.openstack.org/heat/latest/"}], 5)
+b.use_case = '볼륨이 안 지워지거나 401·403, Heat 실패가 날 때, 출력에서 원인 리소스와 서비스 상태를 읽고 복구 순서를 정할 수 있어요.'
 
 # 1
 b.nt('이상 상태의 볼륨', '`/tmp/volumes.log` 는 `openstack volume list` 의 출력입니다. `Status` 가 정상(`available`, `in-use`)이 아닌 **오류 상태인 볼륨의 이름**을 `/tmp/bad_volume.txt` 에 저장하세요.',

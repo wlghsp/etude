@@ -1,6 +1,6 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); from gen_pilot_sets import *
 # 세트 604: VM 스냅샷과 qemu-img. 명세: docs/specs/spec_gap_set604.md
-# 샌드박스 linux(libvirt·qemu-img 없음). virsh snapshot-list·qemu-img info 의 샘플 출력을 읽고 명령을 파일에 적는다.
+# 샌드박스 linux(libvirt 없음. 만들 때는 qemu-img 도 없었다). virsh snapshot-list·qemu-img info 의 샘플 출력을 읽고 명령을 파일에 적는다.
 
 S104 = """rm -f /tmp/*.txt /tmp/*.log
 cat > /tmp/snap_list.log <<'EOF'
@@ -21,7 +21,7 @@ EOF
 true"""
 
 b = SetBuilder(604, 'VM 스냅샷과 qemu-img: 목록 읽기, 만들기·되돌리기 명령, 크기 확장·형식 변환, 스냅샷은 백업이 아니다',
-               'VM 을 안전하게 바꾸기 위한 스냅샷과 디스크 이미지 도구(qemu-img)를 다룹니다. virsh snapshot-list 에서 스냅샷 수와 가장 최근 것을 읽고, qemu-img info 에서 가상 크기와 실제 크기를 읽고, 스냅샷 만들기·되돌리기·이미지 확장·형식 변환 명령을 적고, 스냅샷이 백업이 아닌 이유와 외부 스냅샷의 체인 부담을 정리합니다. 샌드박스에는 libvirt·qemu-img 가 없어 샘플을 읽고 명령을 파일에 적는 방식입니다.',
+               'VM 을 안전하게 바꾸기 위한 스냅샷과 디스크 이미지 도구(qemu-img)를 다룹니다. virsh snapshot-list 에서 스냅샷 수와 가장 최근 것을 읽고, qemu-img info 에서 가상 크기와 실제 크기를 읽고, 스냅샷 만들기·되돌리기·이미지 확장·형식 변환 명령을 적고, 스냅샷이 백업이 아닌 이유와 외부 스냅샷의 체인 부담을 정리합니다. 샌드박스에는 libvirt 와 실제 VM 이 없어 샘플을 읽고 명령을 파일에 적는 방식입니다.',
                'linux', '가상화', 72, 864, '📸',
                [{"title": "libvirt 스냅샷", "url": "https://libvirt.org/kbase/snapshots.html"}, {"title": "qemu-img 문서", "url": "https://www.qemu.org/docs/master/tools/qemu-img.html"}], 5)
 
@@ -47,7 +47,7 @@ b.nt('스냅샷으로 되돌리기 명령', '패치가 실패해 VM `web01` 을 
      '스냅샷 하위 명령 중 되돌리는 것을 고르고, 도메인과 스냅샷 이름을 차례로 적습니다.',
      "echo 'virsh snapshot-revert web01 before-patch' > /tmp/snap_revert.txt\ncat /tmp/snap_revert.txt\n\n# 되돌리면 그 시점 이후의 변경은 사라진다. 필요한 데이터는 먼저 꺼내 둔다. 외부(디스크 전용) 스냅샷은 되돌리기가 제한될 수 있어 만들 때 방식을 정한다",
      S104, joined('/tmp/snap_revert.txt', [chk('되돌리기 명령이다', 'grep -Eq "^[[:space:]]*(sudo )?virsh( (-c|--connect)[ =]?[^ ]+)? snapshot-revert( .*)? web01( .*)? before-patch( .*)?$" /tmp/snap_revert.txt')]))
-b.nt('이미지 확장과 형식 변환 명령', '`qemu-img` 로 두 가지를 하려 합니다. 명령을 각각 한 줄씩 `/tmp/img_cmds.txt` 에 적으세요. (두 줄, 샌드박스에는 qemu-img 가 없어 실행하지 않습니다)\n1. `disk.qcow2` 의 가상 크기를 **10GiB 더 늘리기**\n2. `disk.raw`(raw 형식)를 **qcow2 형식의 `disk.qcow2`** 로 변환',
+b.nt('이미지 확장과 형식 변환 명령', '`qemu-img` 로 두 가지를 하려 합니다. 명령을 각각 한 줄씩 `/tmp/img_cmds.txt` 에 적으세요. (두 줄, 명령은 적기만 하고 실행하지 않습니다)\n1. `disk.qcow2` 의 가상 크기를 **10GiB 더 늘리기**\n2. `disk.raw`(raw 형식)를 **qcow2 형식의 `disk.qcow2`** 로 변환',
      '크기 변경은 resize 하위 명령에 증가량을 `+` 로 줍니다. 변환은 convert 하위 명령에 원본 형식과 출력 형식을 옵션으로 줍니다.',
      "printf '%s\\n' 'qemu-img resize disk.qcow2 +10G' 'qemu-img convert -f raw -O qcow2 disk.raw disk.qcow2' > /tmp/img_cmds.txt\ncat /tmp/img_cmds.txt\n\n# resize 만으로는 이미지만 커지고 게스트 안의 파티션·파일시스템은 그대로다. 게스트에서 growpart 와 resize2fs 로 확장해야 한다. 줄일 때는 데이터 손상 위험이 커 반드시 파일시스템을 먼저 줄이고 백업한다",
      S104, [chk('크기 변경 명령이 있다', 'grep -Eq "^[[:space:]]*(sudo )?qemu-img resize( .*)? disk\\.qcow2 \\+10(G|GiB)[[:space:]]*$" /tmp/img_cmds.txt'), chk('형식 변환 명령이 있다', 'grep -E "^[[:space:]]*(sudo )?qemu-img convert " /tmp/img_cmds.txt | grep -Eq -- "-f raw" && grep -E "^[[:space:]]*(sudo )?qemu-img convert " /tmp/img_cmds.txt | grep -Eq -- "-O qcow2" && grep -q "disk.raw" /tmp/img_cmds.txt'), chk('원본·대상 파일명이 맞다', r'''grep -Eq "disk\.raw[[:space:]]+disk\.qcow2([[:space:]]|$)" /tmp/img_cmds.txt''')])

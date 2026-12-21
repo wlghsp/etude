@@ -1,7 +1,7 @@
 import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); from gen_pilot_sets import *
 # 세트 1032: 가상화 단원 72 실습 — qemu-img 백킹 체인 퀴즈 460 바로 뒤, libvirt 이벤트 퀴즈 461 앞에 둔다.
 # 근거: 2026-12-04 스토리지·가상화 공개 준비. 가상화 실습 비율 23%(기준 29%)이고 진짜 명령 실습이 하나도 없다.
-# 샌드박스 linux 에는 qemu-img 가 없다. 대신 진짜 qcow2 파일(클라우드 컨테이너에서 qemu-img 8.2 로 만든 것, tar.gz 를 base64 로 담음)의
+# 만들 때 샌드박스 linux 에는 qemu-img 가 없었다(지금 이미지에는 있다). 대신 진짜 qcow2 파일(클라우드 컨테이너에서 qemu-img 8.2 로 만든 것, tar.gz 를 base64 로 담음)의
 #   머리말을 od·dd 로 직접 읽는다. qcow2 머리말: 0 magic 'QFI\xfb', 4 version(4바이트), 8 backing_file_offset(8), 16 backing_file_size(4),
 #   20 cluster_bits(4), 24 size(8). 모두 big-endian. 2026-12-04 확인: od 8.32 는 --endian=big 을 지원하고, 백킹 이름은 0x210(528)에 있다.
 # 비교한 세트: 459·460(qemu-img 퀴즈), 584·604(qemu-img info 샘플 출력 읽기).
@@ -17,7 +17,7 @@ SETUP = (f"rm -rf {V} /tmp/*.txt /var/tmp/.lab_*; mkdir -p {V}; cd {V} && echo {
          f"cp db-old.qcow2 /var/tmp/.lab_orig")
 
 b = SetBuilder(1032, 'qemu-img 없이 qcow2 머리말 읽기: 내용으로 형식 가리기, 가상 크기, 백킹 체인 따라가기, 끊긴 체인 찾기, 백킹 이름 고쳐 쓰기',
-               'VM 디스크 이미지가 qcow2 인지, 크기가 얼마인지, 어느 파일 위에 쌓였는지는 모두 파일 맨 앞 머리말에 들어 있습니다. 진짜 qcow2 파일의 머리말을 od·dd 로 직접 읽고 고칩니다. 샌드박스에는 qemu-img 가 없어, qemu-img info 와 rebase -u 가 하는 일을 손으로 합니다.',
+               'VM 디스크 이미지가 qcow2 인지, 크기가 얼마인지, 어느 파일 위에 쌓였는지는 모두 파일 맨 앞 머리말에 들어 있습니다. 진짜 qcow2 파일의 머리말을 od·dd 로 직접 읽고 고칩니다. qemu-img info 와 rebase -u 가 속에서 하는 일을 손으로 해 봅니다.',
                'linux', '가상화', 72, 0, '💿',
                [{"title": "QEMU: qcow2 이미지 형식(머리말 구조)", "url": "https://www.qemu.org/docs/master/interop/qcow2.html"}, {"title": "od(1)", "url": "https://man7.org/linux/man-pages/man1/od.1.html"}, {"title": "qemu-img", "url": "https://www.qemu.org/docs/master/tools/qemu-img.html"}], 1032)
 b.use_case = 'VM 이 디스크를 못 읽거나 스냅샷 체인이 끊겼을 때, 이미지 머리말로 형식·크기·백킹 파일을 확인하고 끊긴 체인을 이을 수 있어요.'

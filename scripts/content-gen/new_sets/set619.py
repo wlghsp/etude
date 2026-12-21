@@ -22,6 +22,7 @@ b = SetBuilder(619, 'Swift 접근 제어와 임시 URL: 컨테이너 ACL, 공개
                'Swift 는 기본적으로 인증된 사용자만 접근하며, 컨테이너 ACL 로 익명 읽기나 다른 프로젝트 접근을 열 수 있습니다. 로그인 없이 시간 제한으로 오브젝트를 공유하는 임시 URL(tempurl)은 계정에 비밀 키를 두고 서명으로 만듭니다. stat 출력에서 ACL 을 읽고, 만료 시각을 해석하고, 공개 읽기·키 설정·임시 URL 생성 명령을 적고, 공개 ACL 의 위험과 키 교체의 효과를 정리합니다. 샌드박스에는 Swift 가 없어 샘플로 읽습니다.',
                'linux', 'OpenStack', 41, 879, '🗂️',
                [{"title": "Swift 컨테이너 ACL", "url": "https://docs.openstack.org/swift/latest/overview_acl.html"}, {"title": "Swift 임시 URL", "url": "https://docs.openstack.org/swift/latest/api/temporary_url_middleware.html"}], 19)
+b.use_case = '오브젝트를 로그인 없이 잠깐 공유해야 할 때, 컨테이너 ACL 대신 임시 URL 을 만들고 키 교체로 공유를 끊을 수 있어요.'
 
 b.nt('읽기 ACL 읽기', '`/tmp/stat.log` 는 `swift stat photos` 의 출력입니다. `Read ACL` 은 누가 이 컨테이너를 읽을 수 있는지 정합니다. **Read ACL 의 값**을 `/tmp/read_acl.txt` 에 저장하세요. (콜론 뒤 값만, 앞뒤 공백 제외)',
      '`Read ACL:` 줄에서 첫 콜론 뒤의 내용입니다. 값 자체에도 콜론이 들어 있습니다.',

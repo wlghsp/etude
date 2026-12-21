@@ -29,6 +29,7 @@ b = SetBuilder(608, 'OpenStack 이미지 올리기와 서버 이동: image creat
                'OpenStack 운영의 두 가지 반복 작업을 다룹니다. 클라우드 이미지를 Glance 에 올리는 명령(형식 옵션)과 장치 모델 같은 이미지 속성 설정, 업로드가 끝나지 않은 이미지(queued, 크기 0)의 상태 읽기, 컴퓨트 호스트를 점검하려고 서버를 옮기는 절차(서비스 비활성화 → 라이브 마이그레이션 → evacuate 와의 차이)와 이동할 호스트 고르기를 샘플에서 읽고 명령을 적어 봅니다. 샌드박스에는 OpenStack 이 없어 샘플을 읽고 명령은 파일에 적습니다.',
                'linux', 'OpenStack', 39, 868, '🖼️',
                [{"title": "Glance 이미지 가이드", "url": "https://docs.openstack.org/glance/latest/user/"}, {"title": "Nova 호스트 유지보수", "url": "https://docs.openstack.org/nova/latest/admin/live-migration-usage.html"}], 5)
+b.use_case = '새 이미지를 올리거나 호스트를 점검하려고 서버를 옮겨야 할 때, 이미지 속성 설정과 서비스 비활성화·라이브 마이그레이션 순서를 잡을 수 있어요.'
 
 b.nt('이미지 올리기 명령', '`ubuntu-22.04.qcow2` 파일을 이름 `ubuntu-22.04` 인 이미지로 Glance 에 올리는 `openstack` 명령 한 줄을 `/tmp/img_create.txt` 에 적으세요. **디스크 형식은 `qcow2`, 컨테이너 형식은 `bare`** 로 지정합니다. (실행하지 않습니다)',
      '`openstack image create` 에 파일·디스크 형식·컨테이너 형식을 지정하는 옵션이 각각 있습니다. 이미지 이름도 적습니다.',

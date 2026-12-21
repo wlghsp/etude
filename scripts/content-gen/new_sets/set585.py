@@ -57,6 +57,7 @@ b = SetBuilder(585, 'OpenStack 상황집(1): 서버 ERROR, 쿼터 초과, SSH �
                '"인스턴스가 안 만들어진다 / 접속이 안 된다"는 신고에서 원인을 좁히는 상황집입니다. 서버 ERROR 의 fault 와 하이퍼바이저 자원, 쿼터 초과 메시지, 보안 그룹의 SSH 규칙 유무, 콘솔 로그에서 보이는 DHCP·메타데이터 실패와 죽은 DHCP 에이전트를 현장 출력(샘플)에서 읽고, 고치는 명령을 적어 봅니다. 샌드박스에는 OpenStack 이 없어 샘플 출력을 읽는 방식입니다.',
                'linux', 'OpenStack', 37, 845, '🧯',
                [{"title": "OpenStack 문제 해결", "url": "https://docs.openstack.org/nova/latest/admin/support-compute.html"}, {"title": "Neutron 운영", "url": "https://docs.openstack.org/neutron/latest/admin/index.html"}], 5)
+b.use_case = '"서버가 안 만들어져요"·"접속이 안 돼요" 신고를 받았을 때, fault·쿼터·보안 그룹·콘솔 로그를 읽어 원인을 좁힐 수 있어요.'
 
 # 1
 b.nt('No valid host 읽기', '`/tmp/server_show.log` 는 ERROR 상태 서버의 `openstack server show` 이고, `/tmp/hypervisors.log` 는 호스트별 `hypervisor show` 결과를 한 표로 모은 샘플로, 컴퓨트 호스트의 남은 자원입니다. 서버가 요구하는 RAM 과 가장 여유 있는 호스트의 RAM 을 비교하려 합니다. 아래 두 값을 숫자만 저장하세요.\n- `/tmp/need_ram.txt` : 서버 플레이버가 요구하는 **RAM(MB)**\n- `/tmp/max_free.txt` : 호스트들 중 **`free_ram_mb` 의 최댓값**',

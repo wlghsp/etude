@@ -34,6 +34,7 @@ b = SetBuilder(607, 'OpenStack CLI 환경과 REST API: openrc, 토큰·카탈로
                'openstack 명령이 어떻게 동작하는지 한 단계 아래를 봅니다. 인증 정보를 담는 openrc 환경 파일을 직접 작성해 보고(비밀번호는 파일에 적지 않습니다), 토큰의 만료 시각과 카탈로그에서 서비스 엔드포인트를 읽고, 토큰을 헤더에 실어 curl 로 서버 목록을 요청하는 명령과 인증 요청의 경로·응답 헤더를 정리하며, JSON 응답에서 서버를 세어 봅니다. 샌드박스에는 OpenStack 이 없어 샘플 출력을 읽고 명령은 파일에 적는 방식입니다.',
                'linux', 'OpenStack', 40, 867, '🔑',
                [{"title": "OpenStack 클라이언트 환경 변수", "url": "https://docs.openstack.org/python-openstackclient/latest/cli/man/openstack.html"}, {"title": "Keystone API", "url": "https://docs.openstack.org/api-ref/identity/v3/"}], 5)
+b.use_case = 'openstack 명령이 인증·접속 오류를 낼 때, openrc·토큰·카탈로그를 확인하고 curl 로 API 를 직접 불러 원인을 가를 수 있어요.'
 
 b.nt('openrc 환경 파일 작성', 'openstack 명령은 `OS_` 로 시작하는 환경 변수로 접속 정보를 받습니다. `/tmp/openrc` 를 만들어 아래 변수를 **`export` 로** 설정하세요. 이 파일을 `source`(`.`) 하면 변수가 자식 프로세스(openstack 명령)에 전달되어야 합니다. **비밀번호(`OS_PASSWORD`)는 파일에 적지 않습니다**(실행 때 입력하거나 비밀 저장소에서 읽습니다).\n- `OS_AUTH_URL` = `http://ctrl.example.com:5000/v3`\n- `OS_USERNAME` = `demo`\n- `OS_PROJECT_NAME` = `demo`\n- `OS_USER_DOMAIN_NAME` = `Default`\n- `OS_PROJECT_DOMAIN_NAME` = `Default`',
      '쉘 변수를 자식 프로세스에 전달하려면 `export` 가 필요합니다. 한 줄에 `export 이름=값` 형태로 적으세요.',

@@ -26,6 +26,7 @@ b = SetBuilder(618, 'OpenStack 과 Ceph 연계: Glance·Cinder·Nova 가 같은 
                'Ceph RBD 를 백엔드로 쓰면 이미지(Glance), 볼륨(Cinder), 임시 디스크(Nova)가 서로 다른 풀에 있어도 데이터를 복사하지 않고 스냅샷을 복제(CoW 클론)해 VM 을 빨리 만들 수 있습니다. rbd info 에서 부모 이미지를 읽고, ceph df 에서 풀 사용량과 복제 배수를 계산하고, Glance 설정을 RBD 로 바꾸고, 풀 생성 명령을 적고, raw 이미지가 필요한 이유와 흐름을 정리합니다. 샌드박스에는 Ceph 가 없어 샘플로 읽고 설정 파일은 일반 파일로 고칩니다.',
                'linux', 'OpenStack', 39, 878, '🐙',
                [{"title": "Ceph 와 OpenStack 연동", "url": "https://docs.ceph.com/en/latest/rbd/rbd-openstack/"}, {"title": "Glance 의 Ceph 저장소", "url": "https://docs.openstack.org/glance/latest/configuration/configuring.html"}], 18)
+b.use_case = 'Ceph 를 백엔드로 쓰는 클라우드를 맡았을 때, 이미지·볼륨·임시 디스크 풀 관계와 raw 이미지가 필요한 이유를 알고 사용량을 계산할 수 있어요.'
 
 b.nt('볼륨의 부모 이미지', '`/tmp/rbd_info.log` 는 Cinder 볼륨의 `rbd info` 출력입니다. `parent:` 줄은 이 볼륨이 어느 이미지의 스냅샷을 복제해 만들어졌는지 보여 줍니다(`풀/이미지@스냅샷`). **부모 이미지의 이름**(풀 이름과 `@스냅샷` 을 뺀 부분)을 `/tmp/parent.txt` 에 저장하세요.',
      '`parent:` 줄이 어떤 부분들로 이뤄져 있는지 살펴보세요.',

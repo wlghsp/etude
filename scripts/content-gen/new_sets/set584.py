@@ -1,6 +1,6 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); from gen_pilot_sets import *
 # 세트 584: 가상화 상황집(2) IP 없음·마이그레이션·느림·스냅샷 체인·종료. 명세: docs/specs/spec_gap_set584.md
-# 샌드박스 linux(비특권, libvirt·qemu-img 없음). 현장 출력(샘플)을 읽는 상황집이다.
+# 샌드박스 linux(비특권, libvirt 없음. 만들 때는 qemu-img 도 없었다). 현장 출력(샘플)을 읽는 상황집이다.
 
 S84 = """rm -f /tmp/*.txt /tmp/*.log
 cat > /tmp/domiflist.log <<'EOF'
@@ -54,7 +54,7 @@ EOF
 true"""
 
 b = SetBuilder(584, '가상화 상황집(2): IP 없는 VM, 마이그레이션 실패, 느린 VM, 스냅샷 체인, 종료 안 됨',
-               'VM 은 켜졌는데 IP 가 없을 때 MAC 으로 DHCP 임대를 찾고, 공유 스토리지 없이 마이그레이션이 막힐 때의 옵션, CPU 대기(%ST)로 오버커밋을 의심하는 법, qemu-img 로 스냅샷 체인과 이미지 상태를 읽는 법, 게스트가 정상 종료하지 않을 때 쓰는 명령을 현장 출력(샘플)에서 읽고 적어 보는 상황집입니다. 샌드박스에는 libvirt·qemu-img 가 없어 샘플 출력을 읽는 방식입니다.',
+               'VM 은 켜졌는데 IP 가 없을 때 MAC 으로 DHCP 임대를 찾고, 공유 스토리지 없이 마이그레이션이 막힐 때의 옵션, CPU 대기(%ST)로 오버커밋을 의심하는 법, qemu-img 로 스냅샷 체인과 이미지 상태를 읽는 법, 게스트가 정상 종료하지 않을 때 쓰는 명령을 현장 출력(샘플)에서 읽고 적어 보는 상황집입니다. 샌드박스에는 libvirt 와 실제 VM 이 없어 샘플 출력을 읽는 방식입니다.',
                'linux', '가상화', 72, 844, '🧯',
                [{"title": "virsh 매뉴얼", "url": "https://libvirt.org/manpages/virsh.html"}, {"title": "qemu-img 문서", "url": "https://www.qemu.org/docs/master/tools/qemu-img.html"}], 5)
 

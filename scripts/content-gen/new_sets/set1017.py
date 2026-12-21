@@ -1,7 +1,7 @@
 import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); from gen_pilot_sets import *
 # 세트 1017: 스토리지 단원 71 쉬운 실습 — 퀴즈 454~458(mkfs.xfs·xfs_repair·xfs_growfs·fdisk) 뒤, 실습 579 앞에 둔다.
 # 근거: 2026-12-04 실습 비중 보강. 스토리지 분야 실습 비율이 가장 낮다(18%). 단원 71 은 퀴즈 다섯 개가 이어진다. 번호 1000~1059 는 실습 비중 보강 세트용.
-# 샌드박스 linux: fdisk·sfdisk·xfs 도구가 없다. fdisk -l·sfdisk -d·xfs_info 출력을 읽고 계산하고, sfdisk 스크립트를 고치는 방식이다.
+# 샌드박스 linux: 만들 때는 fdisk·sfdisk·xfs 도구가 없었다(지금 이미지에는 있다). fdisk -l·sfdisk -d·xfs_info 출력을 읽고 계산하고, sfdisk 스크립트를 고치는 방식이다.
 #   값은 실행마다 무작위이고 정답은 /var/tmp/.lab_answer 에 남긴다(학습자가 root 라 읽을 수 있지만 위협 모델 안이다).
 # 비교한 세트: 1005·1006(ext·스왑을 이미지 파일로), 579(슈퍼블록 복구). fdisk·xfs 출력을 읽는 실습은 없었다.
 # 새 각도(454~458 의 내용): 섹터 수로 파티션 크기 계산, 정렬이 안 된 파티션, sfdisk 스크립트에 남은 공간 파티션 더하기,
@@ -53,7 +53,7 @@ BEGIN{ srand(); g=50+int(rand()*400); bs=(rand()<0.5)? 1024 : 4096; blocks=g*107
   print g "\n" (ext? "/dev/vdc1" : "internal") > "/var/tmp/.lab_answer" }' '''
 
 b = SetBuilder(1017, 'fdisk·sfdisk·xfs_info 출력 다루기: 섹터로 크기 계산, 정렬 안 된 파티션, 남은 공간에 파티션 더하기, XFS 크기와 로그 위치',
-               '앞 퀴즈에서 본 fdisk·mkfs.xfs·xfs_growfs 를 실제 출력으로 다뤄 봅니다. 이 실습 환경에는 fdisk·sfdisk·xfs 도구가 없어서, 같은 꼴의 출력을 읽고 계산하고 sfdisk 스크립트를 고칩니다.',
+               '앞 퀴즈에서 본 fdisk·mkfs.xfs·xfs_growfs 를 실제 출력으로 다뤄 봅니다. 실제 디스크를 건드리지 않고, 같은 꼴의 출력을 읽고 계산하고 sfdisk 스크립트를 고칩니다.',
                'linux', '스토리지', 71, 0, '🧮',
                [{"title": "sfdisk(8)", "url": "https://man7.org/linux/man-pages/man8/sfdisk.8.html"}, {"title": "xfs_info(8)", "url": "https://man7.org/linux/man-pages/man8/xfs_info.8.html"}], 1017)
 b.use_case = '디스크를 나누거나 늘리기 전에 크기를 확인할 때, 성능이 이상한 디스크의 정렬을 볼 때, 같은 파티션 표를 여러 서버에 넣을 때, XFS 를 늘리기 전에 구조를 볼 때 써요.'

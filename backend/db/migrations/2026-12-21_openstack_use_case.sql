@@ -1,0 +1,32 @@
+-- OpenStack 세트 30개에 "이걸 배우면" 한 줄을 넣는다 (docs/specs/spec_set_use_case.md, 비공개 분야는 공개할 때 채운다). 2026-12-21 비공개 분야 공개 준비.
+-- 세트 원본 setNNN.py 가 있는 세트(585·586·607·608·618·619·620)는 원본의 b.use_case 와 같은 문구다. 나머지(퀴즈 세트)는 운영 DB 가 출처다. 같은 SQL 을 다시 실행해도 결과가 같다.
+UPDATE quest_set SET use_case = '클라우드 도입 이야기나 OpenStack 사용 요청을 받을 때, IaaS·셀프서비스·프로젝트가 무엇을 뜻하는지 짚고 서버를 받아 쓰는 흐름을 설명할 수 있어요.' WHERE id = 353;
+UPDATE quest_set SET use_case = '"볼륨이 안 붙는다"·"이미지가 없다" 같은 문의가 올 때, Nova·Neutron·Cinder·Glance·Keystone 중 어느 서비스 일인지 먼저 가를 수 있어요.' WHERE id = 354;
+UPDATE quest_set SET use_case = '서버가 BUILD 에서 멈추거나 ERROR·SHUTOFF 로 보일 때, 상태를 읽고 stop·reboot·shelve 중 맞는 동작을 고를 수 있어요.' WHERE id = 355;
+UPDATE quest_set SET use_case = '새 서버를 요청받았을 때, 플레이버·이미지·키페어·보안 그룹을 미리 확인해 만든 뒤 SSH 가 막히는 일을 줄일 수 있어요.' WHERE id = 356;
+UPDATE quest_set SET use_case = '새 서비스망에 서버를 붙여야 할 때, 네트워크·서브넷·포트·라우터의 역할을 알고 연결 순서를 정할 수 있어요.' WHERE id = 357;
+UPDATE quest_set SET use_case = '밖에서 서버에 접속이 안 될 때, 보안 그룹 규칙과 플로팅 IP, 프로바이더·셀프서비스 네트워크 중 어디가 빠졌는지 짚을 수 있어요.' WHERE id = 358;
+UPDATE quest_set SET use_case = '서버에 디스크를 더 붙이거나 지우기 전에 보관해야 할 때, 볼륨·스냅샷·백업 중 맞는 것을 골라 순서대로 처리할 수 있어요.' WHERE id = 359;
+UPDATE quest_set SET use_case = '서버를 띄울 이미지를 올리거나 고를 때, 이미지 상태·포맷·공개 범위를 읽고 볼륨·오브젝트 저장과 헷갈리지 않을 수 있어요.' WHERE id = 360;
+UPDATE quest_set SET use_case = '새 팀원에게 프로젝트 권한을 줄 때, 도메인·프로젝트·사용자·역할 관계를 알고 프로젝트를 만들어 역할을 줄 수 있어요.' WHERE id = 361;
+UPDATE quest_set SET use_case = 'openstack 명령이 인증 오류를 내거나 동작이 이상할 때, 인증 정보 주는 방식을 확인하고 서비스 로그를 순서대로 살필 수 있어요.' WHERE id = 362;
+UPDATE quest_set SET use_case = '파일을 오브젝트 스토리지에 두려 할 때, Swift 의 계정·컨테이너·객체 구조와 주소 형식, 크기 제한을 알고 쓸 수 있어요.' WHERE id = 363;
+UPDATE quest_set SET use_case = '같은 구성의 서버·네트워크를 여러 번 만들어야 할 때, Heat 템플릿으로 스택을 만들고 지우는 흐름을 잡을 수 있어요.' WHERE id = 364;
+UPDATE quest_set SET use_case = '서버가 원하는 호스트에 안 놓이거나 resize·이동이 필요할 때, 필터·호스트 집합·가용 영역·서버 그룹을 보고 원인과 방법을 정할 수 있어요.' WHERE id = 384;
+UPDATE quest_set SET use_case = '네트워크 유형을 정하거나 외부 통신이 끊겼을 때, flat·vlan·vxlan 과 ML2 드라이버, L3 에이전트·NAT 중 어디를 볼지 가를 수 있어요.' WHERE id = 385;
+UPDATE quest_set SET use_case = '볼륨을 여러 서버가 나눠 쓰거나 다른 백엔드로 옮겨야 할 때, 멀티어태치 조건과 마이그레이션·증분 백업 방법을 고를 수 있어요.' WHERE id = 386;
+UPDATE quest_set SET use_case = 'CI 에 비밀번호 대신 자격을 주거나 토큰 키를 관리해야 할 때, Fernet 키 회전과 애플리케이션 자격증명·토큰 범위를 정할 수 있어요.' WHERE id = 387;
+UPDATE quest_set SET use_case = '이미지를 다른 프로젝트와 나누거나 URL 로 가져올 때, 가져오기 방식과 멤버 상태, deactivated·killed 를 알고 처리할 수 있어요.' WHERE id = 388;
+UPDATE quest_set SET use_case = '서버가 ERROR 로 만들어지거나 삭제 중에 멈췄을 때, 컴퓨트 로그로 원인을 찾고 reset-state·rescue 로 복구할 수 있어요.' WHERE id = 389;
+UPDATE quest_set SET use_case = '서버 생성이 어디서 막혔는지 추적할 때, Nova API·스케줄러·콘덕터·컴퓨트와 Placement 를 거치는 요청 흐름을 따라갈 수 있어요.' WHERE id = 390;
+UPDATE quest_set SET use_case = 'Swift 용량을 늘리거나 큰 파일을 올려야 할 때, 링·파티션·가중치와 SLO·만료·이레이저 코딩을 알고 운영 방법을 정할 수 있어요.' WHERE id = 391;
+UPDATE quest_set SET use_case = '팀이 같이 쓰는 Heat 템플릿을 만들 때, 파라미터 제약과 내장 함수, 삭제 정책, 환경 파일로 안전하고 다시 쓰기 쉽게 짤 수 있어요.' WHERE id = 392;
+UPDATE quest_set SET use_case = '새 서버 규격을 만들거나 특정 팀에만 열어야 할 때, 플레이버 속성·extra specs·비공개 접근을 정하고 resize 영향을 알 수 있어요.' WHERE id = 412;
+UPDATE quest_set SET use_case = '성능에 민감한 VM 을 위해 CPU 를 고정해야 할 때, cpu_policy·NUMA·토폴로지 설정과 PCPU·VCPU 를 맞춰 플레이버를 준비할 수 있어요.' WHERE id = 413;
+UPDATE quest_set SET use_case = '"서버가 안 만들어져요"·"접속이 안 돼요" 신고를 받았을 때, fault·쿼터·보안 그룹·콘솔 로그를 읽어 원인을 좁힐 수 있어요.' WHERE id = 585;
+UPDATE quest_set SET use_case = '볼륨이 안 지워지거나 401·403, Heat 실패가 날 때, 출력에서 원인 리소스와 서비스 상태를 읽고 복구 순서를 정할 수 있어요.' WHERE id = 586;
+UPDATE quest_set SET use_case = 'openstack 명령이 인증·접속 오류를 낼 때, openrc·토큰·카탈로그를 확인하고 curl 로 API 를 직접 불러 원인을 가를 수 있어요.' WHERE id = 607;
+UPDATE quest_set SET use_case = '새 이미지를 올리거나 호스트를 점검하려고 서버를 옮겨야 할 때, 이미지 속성 설정과 서비스 비활성화·라이브 마이그레이션 순서를 잡을 수 있어요.' WHERE id = 608;
+UPDATE quest_set SET use_case = 'Ceph 를 백엔드로 쓰는 클라우드를 맡았을 때, 이미지·볼륨·임시 디스크 풀 관계와 raw 이미지가 필요한 이유를 알고 사용량을 계산할 수 있어요.' WHERE id = 618;
+UPDATE quest_set SET use_case = '오브젝트를 로그인 없이 잠깐 공유해야 할 때, 컨테이너 ACL 대신 임시 URL 을 만들고 키 교체로 공유를 끊을 수 있어요.' WHERE id = 619;
+UPDATE quest_set SET use_case = '로드밸런서 멤버가 빠지거나 대역 제한·라우터 이중화가 필요할 때, Octavia·QoS·라우터 HA 출력을 읽고 설정 명령을 쓸 수 있어요.' WHERE id = 620;
