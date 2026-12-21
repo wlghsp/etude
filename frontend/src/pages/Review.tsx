@@ -20,7 +20,7 @@ interface Props {
     userRole?: string
 }
 
-const CATEGORY_ICON: Record<string, string> = { '리눅스': '🐧', '도커': '🐳', 'k8s': '☸️', 'Git': '🌿', '미들웨어': '🧩', '데이터베이스': '🗄️', '가상화': '🖥️', '스토리지': '💾', '네트워크': '🌐', 'OpenStack': '☁️', '시스템 설계': '🏗️' }
+const CATEGORY_ICON: Record<string, string> = { '리눅스': '🐧', '도커': '🐳', 'k8s': '☸️', 'Git': '🌿', '미들웨어': '🧩', '데이터베이스': '🗄️', '가상화': '🖥️', '스토리지': '💾', '네트워크': '🌐', 'OpenStack': '☁️', '시스템 설계': '🏗️', '알고리즘': '🧮', '로드밸런서': '⚖️', '관측': '🔭', '메시지 큐': '📨', 'Elasticsearch': '🔎', '배포 파이프라인': '🚀', 'SQL 튜닝': '⚡', 'AI': '🤖', '서비스 간 통신': '📡', 'NoSQL·시계열': '📈' }
 
 export function Review({ onHome, onSelect, onProgress, onLeaderboard, onHall, onFeed, onAdmin, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
     const [data, setData] = useState<ReviewData | null>(null)

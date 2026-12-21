@@ -50,6 +50,17 @@ const CATEGORY_META: Record<string, { icon: string; text: string; border: string
     '네트워크': { icon: '🌐', text: 'text-success', border: 'border-success/60', ring: 'text-success', grad: 'from-success/15', bar: 'from-success/70', nodeRing: 'ring-success/60' },
     'OpenStack': { icon: '☁️', text: 'text-info', border: 'border-info/60', ring: 'text-info', grad: 'from-info/15', bar: 'from-info/70', nodeRing: 'ring-info/60' },
     '시스템 설계': { icon: '🏗️', text: 'text-indigo', border: 'border-indigo/60', ring: 'text-indigo', grad: 'from-indigo/15', bar: 'from-indigo/70', nodeRing: 'ring-indigo/60' },
+    // 비공개로 시작한 분야 (공개 전 준비 2026-12-21). 색은 기존 팔레트를 다시 쓴다
+    '알고리즘': { icon: '🧮', text: 'text-teal', border: 'border-teal/60', ring: 'text-teal', grad: 'from-teal/15', bar: 'from-teal/70', nodeRing: 'ring-teal/60' },
+    '로드밸런서': { icon: '⚖️', text: 'text-sky', border: 'border-sky/60', ring: 'text-sky', grad: 'from-sky/15', bar: 'from-sky/70', nodeRing: 'ring-sky/60' },
+    '관측': { icon: '🔭', text: 'text-lime', border: 'border-lime/60', ring: 'text-lime', grad: 'from-lime/15', bar: 'from-lime/70', nodeRing: 'ring-lime/60' },
+    '메시지 큐': { icon: '📨', text: 'text-gold', border: 'border-gold/60', ring: 'text-gold', grad: 'from-gold/15', bar: 'from-gold/70', nodeRing: 'ring-gold/60' },
+    'Elasticsearch': { icon: '🔎', text: 'text-warning', border: 'border-warning/60', ring: 'text-warning', grad: 'from-warning/15', bar: 'from-warning/70', nodeRing: 'ring-warning/60' },
+    '배포 파이프라인': { icon: '🚀', text: 'text-coral', border: 'border-coral/60', ring: 'text-coral', grad: 'from-coral/15', bar: 'from-coral/70', nodeRing: 'ring-coral/60' },
+    'SQL 튜닝': { icon: '⚡', text: 'text-rose', border: 'border-rose/60', ring: 'text-rose', grad: 'from-rose/15', bar: 'from-rose/70', nodeRing: 'ring-rose/60' },
+    'AI': { icon: '🤖', text: 'text-indigo', border: 'border-indigo/60', ring: 'text-indigo', grad: 'from-indigo/15', bar: 'from-indigo/70', nodeRing: 'ring-indigo/60' },
+    '서비스 간 통신': { icon: '📡', text: 'text-success', border: 'border-success/60', ring: 'text-success', grad: 'from-success/15', bar: 'from-success/70', nodeRing: 'ring-success/60' },
+    'NoSQL·시계열': { icon: '📈', text: 'text-accent', border: 'border-accent/60', ring: 'text-accent', grad: 'from-accent/15', bar: 'from-accent/70', nodeRing: 'ring-accent/60' },
 }
 const DEFAULT_META = { icon: '📁', text: 'text-info', border: 'border-info/60', ring: 'text-info', grad: 'from-info/15', bar: 'from-info/70', nodeRing: 'ring-info/60' }
 

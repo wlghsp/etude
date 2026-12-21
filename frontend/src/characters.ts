@@ -32,6 +32,16 @@ export const GEAR: Record<string, { icon: string; name: string }> = {
   '네트워크': { icon: '🧭', name: '나침반' },
   'OpenStack': { icon: '🪽', name: '구름 날개' },
   '시스템 설계': { icon: '🗺️', name: '설계 지도' },
+  '알고리즘': { icon: '♟️', name: '체스 말' },
+  '로드밸런서': { icon: '🏹', name: '활' },
+  '관측': { icon: '🔦', name: '손전등' },
+  '메시지 큐': { icon: '📜', name: '두루마리' },
+  'Elasticsearch': { icon: '🔍', name: '돋보기' },
+  '배포 파이프라인': { icon: '🥾', name: '장화' },
+  'SQL 튜닝': { icon: '💍', name: '반지' },
+  'AI': { icon: '🪄', name: '지팡이' },
+  '서비스 간 통신': { icon: '📯', name: '나팔' },
+  'NoSQL·시계열': { icon: '⌛', name: '모래시계' },
 }
 
 /** 모든 세트를 한 번 이상 끝낸 분야 이름들 */
