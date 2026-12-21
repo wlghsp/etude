@@ -1,0 +1,9 @@
+{
+  "setId": 1710,
+  "answers": {
+    "5": "redis-cli config set appendonly yes\nuntil redis-cli info persistence | grep -q \"aof_rewrite_in_progress:0\"; do sleep 0.2; done   # 지금 데이터를 담은 AOF 가 다 써질 때까지\nredis-cli config rewrite\ngrep appendonly /srv/lab/redis.conf\nls -l /srv/lab/data\n\n# 설정 파일만 appendonly yes 로 고치고 재시작하면 AOF 파일이 없어 빈 DB 로 뜬다. 실행 중에 켜고(지금 데이터를 AOF 로 옮김) CONFIG REWRITE 로 남기는 순서가 안전하다",
+    "6": "redis-cli config set maxmemory-policy allkeys-lru\nredis-cli config rewrite\nredis-cli set page:new hello\nredis-cli info stats | grep evicted_keys\n\n# TTL 없는 키만 있으면 volatile-lru 는 버릴 후보가 없어 그대로 OOM 이다. 캐시 전용이면 allkeys-lru(또는 lfu), 잃으면 안 되는 데이터가 섞였다면 Redis 를 나누거나 noeviction 으로 두고 감시한다",
+    "7": "mongosh --quiet lab --eval '\ndb.createCollection(\"applog_new\", {capped: true, size: 10 * 1024 * 1024, max: 2000});\nconst last = db.applog.find({}, {_id: 0}).sort({ts: -1}).limit(2000).toArray().reverse();   // 늦은 2000건을 시각순으로\ndb.applog_new.insertMany(last);\ndb.applog_new.renameCollection(\"applog\", true);\nprint(db.applog.isCapped(), db.applog.countDocuments())'\n\n# capped 컬렉션은 들어온 순서(natural order)대로 원형으로 쓰고 오래된 문서를 저절로 밀어낸다. 지우는 작업이 따로 없어 로그·최근 이벤트에 맞다. 대신 문서를 지우거나 크기를 키우는 수정은 못 한다",
+    "8": "redis-cli bgsave\nuntil redis-cli info persistence | grep -q \"rdb_bgsave_in_progress:0\"; do sleep 0.2; done\nmkdir -p /srv/lab/copy && cp /srv/lab/data/dump.rdb /srv/lab/copy/\nredis-server --port 6380 --bind 127.0.0.1 --dir /srv/lab/copy --save '' --daemonize yes --pidfile /srv/lab/copy/redis.pid\nsleep 0.5; redis-cli -p 6380 dbsize; redis-cli dbsize\n\n# RDB 는 한 시점의 압축된 사진이라 백업·복사본 만들기에 알맞다(AOF 는 그 뒤의 쓰기를 이어 담는다). BGSAVE 는 fork 로 떠서 서버를 멈추지 않지만, 쓰기가 많으면 바뀐 페이지만큼 메모리가 더 든다"
+  }
+}

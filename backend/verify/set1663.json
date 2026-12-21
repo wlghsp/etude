@@ -1,0 +1,9 @@
+{
+  "setId": 1663,
+  "answers": {
+    "5": "grep v2/orders /var/log/commlab/origin.log            # GET /v2/orders 200 — 본문 없는 GET 으로 바뀌었다\nsed -i 's/code 301/code 308/' /srv/lab/haproxy.cfg\nsh /srv/lab/restart-proxy.sh\ncurl -sL -H \"Content-Type: application/json\" -d '{\"item\": \"pen\"}' http://localhost:9480/v1/orders   # {\"created\": 1, ...}\n\n# 301·302 는 역사적으로 POST 를 GET 으로 바꿔 따라가는 클라이언트가 많다. 영구 이동은 308, 임시 이동은 307 이 메서드와 본문을 지킨다",
+    "6": "curl -s -H \"Host: admin.lab.test\" http://localhost:9480/token | tee /srv/lab/plain.txt\ncurl -sk -H \"Host: admin.lab.test\" https://localhost:9443/token      # public-site: SNI 는 여전히 localhost\ncurl -sk --resolve admin.lab.test:9443:127.0.0.1 https://admin.lab.test:9443/token | tee /srv/lab/tls.txt\n\n# -H Host 는 HTTP 머리글만 바꾼다. --resolve 는 URL 의 이름을 그대로 써서 SNI 와 Host 가 함께 admin.lab.test 가 되고, 연결만 127.0.0.1 로 간다",
+    "7": "time sh /srv/lab/upload.sh\ncurl -sv -o /dev/null --data-binary @\"$(ls /srv/lab/out/*.bin | head -1)\" http://localhost:8090/upload 2>&1 | grep -iE \"expect|continue|done waiting\"\nsed -i 's|curl -s -o /dev/null --data-binary|curl -s -o /dev/null -H \"Expect:\" --data-binary|' /srv/lab/upload.sh\ntime sh /srv/lab/upload.sh\n\n# curl 7.81 은 1 MiB 를 넘는 본문에 Expect: 100-continue 를 붙이고 100 Continue 를 기다린다. 이 서버는 100 을 보내지 않아 매번 1초(--expect100-timeout) 뒤에야 본문을 보낸다",
+    "8": "printf 'GET /raw/a HTTP/1.1\\r\\nHost: localhost\\r\\n\\r\\nGET /raw/b HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' | nc 127.0.0.1 8090 > /srv/lab/raw.txt\ncat /srv/lab/raw.txt\ntail -2 /var/log/commlab/origin.log   # 두 요청이 같은 port= 로 왔다\n\n# HTTP/1.1 은 Host 가 필수다(없으면 400). 파이프라이닝은 응답이 요청 순서대로만 와서 앞 응답이 느리면 뒤가 막힌다(HOL). 그래서 HTTP/2 의 스트림 다중화가 나왔다"
+  }
+}

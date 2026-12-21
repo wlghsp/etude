@@ -1,0 +1,9 @@
+{
+  "setId": 1670,
+  "answers": {
+    "5": "cat > /srv/lab/fetch.sh <<'EOF'\n#!/bin/sh\ncurl -sf --connect-timeout 1 -m 4 \"$1\"\nEOF\nsh /srv/lab/fetch.sh http://127.0.0.1:9101/stock; echo \"rc=$?\"     # 약 1초 뒤 28\nsh /srv/lab/fetch.sh \"http://localhost:8080/slow?ms=2500\"; echo \"rc=$?\"\n\n# 연결은 같은 망에서 몇 ms 면 끝난다. 연결 제한을 짧게 두면 꺼진 서버를 빨리 건너뛰고, 처리 시간은 전체 제한으로 따로 지킨다",
+    "6": "cat > /srv/lab/page.sh <<'EOF'\n#!/bin/sh\nP=$(curl -s -m 3 \"localhost:8080/slow?ms=100\")\nR=fallback\nfor slot in 1 2; do\n  if out=$(flock -n /tmp/reco.slot$slot curl -s -m 3 \"localhost:8080/slow?ms=1500\"); then R=$out; break; fi\ndone\necho \"product: $P\"\necho \"reco: $R\"\nEOF\nfor k in 1 2 3 4 5 6; do sh /srv/lab/page.sh & done; wait\n\n# 추천이 아무리 느려도 묶이는 것은 두 칸뿐이다. 실제 서비스에서는 의존 서비스마다 스레드 풀·세마포어·연결 풀 크기를 따로 둔다",
+    "7": "cat > /srv/lab/sync.sh <<'EOF'\n#!/bin/sh\n: > /srv/lab/out.txt\nwhile read -r id; do\n  curl -s \"localhost:9100/item?id=$id\" | jq -r '\"\\(.id) \\(.value)\"' >> /srv/lab/out.txt\n  sleep 0.2      # 초당 5개 아래로\ndone < /srv/lab/ids.txt\nEOF\nsh /srv/lab/sync.sh; grep -c status=429 /var/log/commlab/lab.log\n\n# 429 를 받고 Retry-After 만큼 쉬는 것은 사후 대처다. 한도를 알면 보내는 쪽이 미리 속도를 맞춘다(클라이언트 쪽 토큰 버킷·속도 제한기). 여러 프로세스가 같은 한도를 나눠 쓰면 한도를 프로세스 수로 나누거나 공용 카운터(Redis)를 쓴다",
+    "8": "cat > /srv/lab/hedge.sh <<'EOF'\n#!/bin/sh\nU=\"localhost:9100/price?id=$1\"; D=$(mktemp -d)\n(curl -s \"$U\" > $D/a.part && mv $D/a.part $D/a) &\ni=0; while [ $i -lt 3 ] && [ ! -s $D/a ]; do sleep 0.1; i=$((i+1)); done\n[ -s $D/a ] || (curl -s \"$U\" > $D/b.part && mv $D/b.part $D/b) &      # 0.3초 안에 답이 없을 때만 두 번째 요청\nwhile :; do for f in $D/a $D/b; do [ -s $f ] && { cat $f; echo; exit 0; }; done; sleep 0.05; done\nEOF\nsh /srv/lab/hedge.sh t1; sh /srv/lab/hedge.sh f1; grep price /var/log/commlab/lab.log\n\n# 꼬리 지연(가끔 아주 늦는 응답)은 다른 서버·다른 연결로 한 번 더 보내면 대개 빨리 온다. 멱등한 조회에만 쓰고, 두 번째 요청은 대부분의 응답이 오는 시간(p95 등)을 기다린 뒤 보내야 추가 부하가 몇 % 에 그친다"
+  }
+}
