@@ -452,3 +452,12 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - haproxy 2.4.30 실측: connect timeout·response-timeout 재시도는 기본 `option redispatch` 로도 첫 재시도에서 다른 서버로 넘어간다(설명서의 "마지막 재시도" 와 다름). `retry-on response-timeout` 은 POST 도 다시 보낸다(`http-request disable-l7-retry`). 이름 없는 두 번째 defaults 는 앞 값을 하나도 물려받지 않는다. chroot 실패한 `-D -sf` 는 종료 코드 0 에 옛 프로세스까지 끝낸다.
 - RabbitMQ 3.9.27: rabbitmqctl 은 rabbitmq 사용자로 돌아 export_definitions 를 `-`(표준 출력)로 받는다. 새 큐의 messages 칸은 관리 API 에 몇 초 늦게 나와 setup 확인은 list_queues 로. consumer_timeout 은 채널 점검 주기(기본 60초)에 확인돼 실습은 eval 로 줄인다.
 - 서비스 계정이 비밀 파일의 주인이면 0400 이어도 스스로 chmod 할 수 있다. 쓰기 금지 채점은 쓰기 시도만이 아니라 chmod 시도도 본다(1495:5). git 저장소 주인을 다른 uid 로 바꾸면 dubious ownership 으로 git log 가 거부돼 SOURCE_DATE_EPOCH 가 빈다.
+
+- (2026-12-21, 1662~1673·1710~1729) aiohttp 3.8.1 `heartbeat=N` 은 N초 뒤 핑, N/2초 더 퐁을 기다려 멈춘 연결을 약 1.5N초에 닫는다. 채점 대기는 1.5×상한보다 넉넉히. aiohttp 기본 client_max_size 는 1 MiB(넘으면 413).
+- curl 7.81: `--data-binary` 본문이 1 MiB 를 넘으면 `Expect: 100-continue` 를 붙여 100 을 안 주는 서버에서 1초 멈춘다(`-H 'Expect:'`). `--speed-limit/--speed-time` 은 최근 몇 초 평균이라 멈춘 전송이 speed-time 보다 늦게 끊긴다. 본문 없는 304 에는 `-o` 파일을 건드리지 않는다. `listen(0)` 후 accept 안 하는 포트를 한 번 채우면 권한 없이 "응답 없는 주소" 가 된다.
+- jq 1.6 `-e` 는 입력이 비면 종료 코드 0 이다. `grpcurl | jq -e` 체크는 grpcurl 실패를 통과시킨다. 값을 꺼내 비교한다. 생성한 protobuf 코드를 `google/`·`grpc/` 폴더에 두면 설치된 패키지를 가린다.
+- 배경 작업자를 `pkill -P`·`kill` 로 끄면 명령 치환 안의 `redis-cli BRPOP` 손자가 남아 다음 메시지를 가져간다. `setsid` 로 띄우고 `kill -9 -$PID` 로 묶음째 끈다. 채점(dash)에서 난수는 `od -An -N2 -tu2 /dev/urandom`.
+- Redis 6.0.16: ZADD GT 없음, BITFIELD 기본 넘침 WRAP, XINFO GROUPS 에 lag 없음. 설정 파일에 `appendonly yes` 만 넣고 재시작하면 dump.rdb 가 있어도 빈 DB 로 뜬다. 채점이 학습자 Redis 를 죽이지 않게 데이터 폴더를 복사해 다른 포트로 띄워 본다.
+- MongoDB 8.0: priority 가 같으면 stepDown 의 선출 넘기기는 번호 낮은 secondary 를 고른다(무작위 대상이면 stepDown 만으로 절반 통과 → 대상 고정). 새 데이터 노드가 chaining 으로 secondary 에서 이어 받으면 그 secondary 를 멈춘 직후 과반 쓰기가 수 초 걸린다(setup 에서 chainingAllowed=false). mongosh 한 프로세스가 커서 nosql 등급(1GiB)에서 12개 동시면 OOM. "명령 한 번" 채점은 serverStatus().metrics.commands. `$in` 200개까지 SORT_MERGE, 201개부터 메모리 SORT.
+- TimescaleDB 2.32: 작업 스케줄러가 빈 DB 에서도 커밋해 xact_commit 으로 "한 줄씩 넣었는지" 를 못 가린다(pg_stat_statements 의 rows=calls). psql 은 `\copy` 줄과 달러 인용 본문 안의 `:변수` 를 풀지 않는다. 보존으로 원본을 지운 뒤 갱신 정책이 돌면 그 구간 연속 집계 행이 지워진다. `move_chunk` 는 reorder_index 없으면 실패.
+- 채점 허점 리뷰에서 나온 것: 난수 분포가 정답을 거의 고정하면(모든 테이블이 위험 97%) "전부 적기" 가 통과한다. 생성 때 정답·오답 역할을 배정해 섞는다(1722). "증분" 을 요구하는 채점은 옛 행을 지우거나 요약을 흔들어 전체 다시 세기를 떨어뜨리고, 끝나면 되돌린다(1729). 고정값 풀이는 값이 다른 두 번 호출로 가린다(1665 데드라인).
