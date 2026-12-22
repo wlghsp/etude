@@ -4,7 +4,7 @@ import { fetchFeedSummary } from '../api/feed'
 import { avatarTone } from '../avatar'
 import { fetchGamification, type LevelInfo } from '../api/user'
 import { TOGGLE_NAV_EVENT } from './navDrawer'
-import { Snowfall, SnowToggle } from './Snowfall'
+import { Snowfall } from './Snowfall'
 
 type Page = 'home' | 'review' | 'progress' | 'leaderboard' | 'hall' | 'feed' | 'admin'
 
@@ -115,7 +115,6 @@ export function SideNav({ activePage, userName, userEmail, userRole, onHome, onP
                         )}
                     </div>
                 </button>
-                <SnowToggle />
                 <button onClick={onChangePassword} className="mx-1 flex w-[calc(100%-0.5rem)] items-center gap-3 rounded-xl px-4 py-2.5 text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface transition-colors">
                         <span className="material-symbols-outlined text-[22px]">lock_reset</span>
                         <span className="font-sans text-body-md">비밀번호 변경</span>

@@ -7,6 +7,7 @@ import { useQuestTimer, formatClock, formatDuration } from './useQuestTimer'
 import { useCountdown } from './useCountdown'
 import type { QuestRecord } from './SetComplete'
 import { ConfirmModal } from './ConfirmModal'
+import { Snowfall } from './Snowfall'
 import { enableSound, markSoundAsked, playFail, playGentle, playHint, playSuccess, playTick, soundAsked, soundEnabled } from '../sound'
 import { gradeMilestones, STEP_SIZE } from './milestones'
 import { questSteps, stepLabel, type StepState } from './questSteps'
@@ -527,6 +528,8 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
 
             {/* Scrollable Content */}
             {/* 퀴즈는 위에 조금 여백을 둔다 (세로 가운데는 큰 화면에서 위가 너무 비어 보여서 2026-12-01 바꿈) */}
+            <div className="relative isolate flex min-h-0 flex-1 flex-col">
+            <Snowfall behind />
             <div data-tour="task" className={`flex-1 overflow-y-auto ${isPick ? 'p-6 sm:px-8 sm:pb-8 sm:pt-[min(6vh,3rem)]' : 'p-6'}`}>
                 {tab === 'task' && typeTip && (
                     <div className="mb-4 flex items-start gap-2 rounded-lg border border-info/40 bg-info/10 px-3 py-2">
@@ -779,6 +782,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         </div>
                     )}
                 </div>
+            </div>
             </div>
             {/* 터미널 문제: 이전 · 채점하기 · 건너뛰기를 아래 고정 줄에 모은다 (터미널에서 작업하다 바로 누를 수 있게) */}
             {!isPick && (

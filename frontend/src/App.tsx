@@ -28,6 +28,7 @@ import { ConfirmModal } from './components/ConfirmModal'
 import { waitHint } from './waitHint'
 import { QuestTour, TOUR_DONE_KEY } from './components/QuestTour'
 import { LoadingScreen } from './components/LoadingScreen'
+import { Snowfall, SnowToggle } from './components/Snowfall'
 import { SoundToggle } from './components/SoundToggle'
 import { ThemeToggle } from './components/ThemeToggle'
 import { Logo } from './components/Logo'
@@ -460,6 +461,7 @@ function App() {
             </span>
           )}
           <FeedbackButton inline page="quest" questId={quest?.id} questSetId={selectedSetId} />
+          <SnowToggle />
           <ThemeToggle />
           <SoundToggle />
         </div>
@@ -477,7 +479,8 @@ function App() {
         </div>
       )}
       {/* 휴대폰 폭(md 미만)에서는 문제를 위, 터미널을 아래로 쌓는다. 폭 조절 손잡이는 md 이상에서만 쓴다 */}
-      <main ref={panesRef} className={!showTerminal ? 'flex flex-1 overflow-hidden' : `flex flex-1 flex-col gap-3 md:flex-row md:gap-0 overflow-hidden bg-surface-container-lowest ${maximized ? 'p-0' : 'p-3'}`}>
+      <main ref={panesRef} className={!showTerminal ? 'relative isolate flex flex-1 overflow-hidden' : `flex flex-1 flex-col gap-3 md:flex-row md:gap-0 overflow-hidden bg-surface-container-lowest ${maximized ? 'p-0' : 'p-3'}`}>
+        {!showTerminal && <Snowfall behind />}
         {showTerminal && (
           <div role="tablist" aria-label="문제와 터미널 전환" className="md:hidden flex shrink-0 gap-1 rounded-xl border border-outline-variant bg-surface p-1">
             {(['task', 'terminal'] as const).map((pane) => (
