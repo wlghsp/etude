@@ -1,0 +1,8 @@
+{
+  "setId": 1574,
+  "answers": {
+    "4": "python3 - <<'EOF'\np = '/srv/lab/toolgen.py'\ns = open(p).read()\ns = s.replace(r\"\"\"    # TODO: 인자마다 props[이름] = {\"type\": JSON 타입} 을 넣고, 기본값이 없는 인자의 이름은 required 에 더한다\n\"\"\", r\"\"\"    for name, p in inspect.signature(fn).parameters.items():\n        props[name] = {\"type\": JSON_TYPE[p.annotation]}\n        if p.default is inspect.Parameter.empty:\n            required.append(name)\n\"\"\")\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/toolgen.py \"3층에서 8명 회의할 곳 찾아 줘\"\n\n# 도구 정의를 함수 옆에 손으로 베껴 두면 함수만 고쳐지고 정의는 낡는다. 함수에서 바로 만들면 늘 같다(많은 에이전트 라이브러리가 이렇게 한다)",
+    "5": "python3 - <<'EOF'\np = '/srv/lab/orders.py'\ns = open(p).read()\ns = s.replace(r\"\"\"    # TODO: rows 를 통째로 돌려주지 말고 {\"total\": 전체 건수, \"rows\": 금액(amount)이 큰 5건} 을 돌려준다.\n    #       rows 의 항목에는 id 와 amount 만 남긴다.\n    return rows\n\"\"\", r\"\"\"    top = sorted(rows, key=lambda o: o[\"amount\"], reverse=True)[:5]\n    return {\"total\": len(rows), \"rows\": [{\"id\": o[\"id\"], \"amount\": o[\"amount\"]} for o in top]}\n\"\"\")\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/orders.py \"배송이 멈춘 주문 알려 줘\"\njq -c '[.prompt_tokens, .status]' /var/log/etude-ai/requests.jsonl\n\n# 도구 결과도 입력 토큰이다. 전체 건수와 앞의 몇 건, 필요한 열만 주면 모델이 \"몇 건인지\" 와 \"무엇부터 볼지\" 를 답할 수 있다",
+    "6": "python3 - <<'EOF'\np = '/srv/lab/investigate.py'\ns = open(p).read()\ns = s.replace(r\"\"\"    # TODO: 마지막 번째(step 이 MAX_STEPS)에는 tool_choice 를 \"none\" 으로, 그 전에는 \"auto\" 로 보낸다\n    choice = \"auto\"\n\"\"\", r\"\"\"    choice = \"none\" if step == MAX_STEPS else \"auto\"\n\"\"\")\nopen(p, 'w').write(s)\nEOF\npython3 /srv/lab/investigate.py \"로그에서 오류 수를 조사해 줘\"\n\n# 도구를 끄고 한 번 더 부르면 그때까지의 결과로 답이 나온다. 조사를 다 못 했다는 사실도 답에 담게 하는 것이 정직하다"
+  }
+}

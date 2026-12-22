@@ -132,3 +132,84 @@ MCP_DOCS = [{"title": "MCP 명세 2026-07-28: Tools", "url": "https://modelconte
 def mcp_logq(expr):
     """MCP 서버 기록에 jq 조건이 참이다."""
     return f"[ -s {MCP_LOG} ] && jq -se '{expr}' {MCP_LOG} >/dev/null"
+
+
+# ---- 단원마다 세 번째·네 번째 세트(1570~)가 함께 쓰는 도구. 값은 setup 때마다 무작위로 만들어 답을 외워 적을 수 없게 한다.
+GEN_PRE = r'''import json, os, random, sys
+sys.path.insert(0, '/opt/etude-ai')
+from fake_llm import embed, count_tokens, Brain
+r = random.Random()
+L = '/srv/lab'
+def w(name, text):
+    p = name if name.startswith('/') else L + '/' + name
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, 'w').write(text)
+def jl(rows): return ''.join(json.dumps(x, ensure_ascii=False) + '\n' for x in rows)
+def ans(name, v): w('/var/tmp/.lab_' + name, v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))
+def wconf(rules, fallback='죄송합니다. 그 질문에는 답할 수 없습니다.', **extra):
+    c = {'keys': ['sk-etude-local'], 'models': {'etude-mini': {'context': 2048}, 'etude-large': {'context': 8192}}, 'rules': rules, 'fallback': fallback}
+    c.update(extra)
+    w('llm.json', json.dumps(c, ensure_ascii=False))
+def dot(a, b): return sum(x * y for x, y in zip(a, b))
+'''
+
+
+def gsetup(code, files=None, body=''):
+    """code: setup 때 도는 파이썬(GEN_PRE 의 r·w·jl·ans·wconf 를 쓴다). 서버 설정은 wconf 로 쓴다(안 부르면 빈 규칙)."""
+    f = {f'{L}/llm.json': json.dumps(conf([]), ensure_ascii=False)}
+    f.update({(k if k.startswith('/') else f'{L}/{k}'): v for k, v in (files or {}).items()})
+    return setup(None, put('/var/tmp/.g.py', GEN_PRE + code) + '\npython3 /var/tmp/.g.py\nrm -f /var/tmp/.g.py\n' + body, files=f)
+
+
+def task(name, src, run='', note=''):
+    """정답 원본 하나에서 (학습자 뼈대, 정답 풀이 글)을 만든다. `#[` 와 `#]` 사이가 채울 곳이고,
+    그 안의 `#? 글` 은 뼈대에 남는 안내 주석, `#= 코드` 는 뼈대에만 있는 임시 코드, 나머지는 정답 코드다."""
+    skel, pairs, blk = [], [], None
+    for line in src.strip('\n').split('\n'):
+        t = line.strip()
+        if t == '#[':
+            blk = ([], [])
+        elif t == '#]':
+            pairs.append(blk); skel += blk[0]; blk = None
+        elif blk is None:
+            skel.append(line)
+        elif t.startswith('#?'):
+            blk[0].append(line.replace('#?', '#', 1))
+        elif t.startswith('#='):
+            blk[0].append(line.replace('#= ', '', 1))
+        else:
+            blk[1].append(line)
+    text = '\n'.join(skel) + '\n'
+    out = ["python3 - <<'EOF'", f"p = '{L}/{name}'", 's = open(p).read()']
+    for old, new in pairs:
+        o, n = '\n'.join(old) + '\n', '\n'.join(new) + '\n'
+        assert text.count(o) == 1 and '"""' not in o + n, (name, o)
+        out.append(f's = s.replace(r"""{o}""", r"""{n}""")')
+    out += ["open(p, 'w').write(s)", 'EOF']
+    compile(text, name, 'exec')
+    return text, '\n'.join(out) + '\n' + run.strip('\n') + ('\n\n# ' + note if note else '')
+
+
+def A(name):
+    return f'/var/tmp/.lab_{name}'
+
+
+def jeq(path, name):
+    """두 JSON 파일의 값이 같다 (jq -e 는 빈 입력을 통과시키므로 파이썬으로 비교한다)."""
+    p = path if path.startswith('/') else f'{L}/{path}'
+    return f'python3 -I -c "import json,sys; sys.exit(json.load(open(sys.argv[1])) != json.load(open(sys.argv[2])))" {p} {A(name)} 2>/dev/null'
+
+
+def pychk(name, code):
+    """채점용 파이썬을 숨은 파일로 쓰고 돌린다. code 는 실패하면 0 이 아닌 코드로 끝난다(assert 가능)."""
+    return put(A(name + '.py'), 'import json, os, re, subprocess, sys\nsys.path.insert(0, "/opt/etude-ai")\nL = "/srv/lab"\n'
+               'def jl(p): return [json.loads(x) for x in open(p) if x.strip()]\n'
+               'def A(n): return open("/var/tmp/.lab_" + n).read()\n'
+               'def J(n): return json.loads(A(n))\n'
+               f'LOG = "{LOG}"\n'
+               'def clear(): open(LOG, "w").close()\n'
+               'def chat(): return [x for x in jl(LOG) if x["path"] == "/v1/chat/completions"]\n'
+               'def run(*a, **k):\n'
+               '    e = dict(os.environ, **k.get("env", {}))\n'
+               '    return subprocess.run(["python3"] + [str(x) for x in a], cwd=L, env=e, input=k.get("input"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=12)\n'
+               'def out(*a, **k): return run(*a, **k).stdout.strip()\n' + code) + f' && python3 {A(name + ".py")} >/dev/null 2>&1'
