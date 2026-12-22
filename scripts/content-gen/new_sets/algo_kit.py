@@ -37,6 +37,28 @@ def lab(b, chk, name, title, desc, hint, sol, note, example, gen, brute, why=Non
     LABS[name] = (L, sol, brute)
 
 
+def first(b, chk, name, title, desc, hint, sol, note, example, gen, brute, why=None):
+    """첫 실습: 입력 읽기는 이미 써 둔 편집기에서 핵심 몇 줄만 채운다. 큰 입력 시간 검사가 없다(gen 은 cases() 만).
+    sol 에서 채울 곳을 `#< 안내 | 처음 놓아 둘 줄` 과 `#>` 로 감싼다. 표시 줄은 화면의 풀이에서 빠진다(처음 줄은 없어도 된다)."""
+    full, start, inside = [], [], False
+    for x in sol.strip('\n').split('\n'):
+        t = x.strip()
+        if t.startswith('#< '):
+            pad, (say, _, keep) = x[:len(x) - len(x.lstrip())], t[3:].partition(' | ')
+            start += [pad + '# 여기를 채우세요: ' + say] + ([pad + keep] if keep else [])
+            inside = True
+        elif t == '#>':
+            inside = False
+        else:
+            full.append(x)
+            if not inside:
+                start.append(x)
+    assert start != full and not inside, name
+    starter = '\n'.join(start) + '\n'
+    compile(starter, name, 'exec')
+    lab(b, chk, name, title, desc, hint, '\n'.join(full), note, example, gen, brute, why, starter, None)
+
+
 def steps(b, title, desc, hint, right, expl, seed=0):
     """순서 문제: right 를 정답 순서로 적으면 섞어서 넣는다."""
     import random

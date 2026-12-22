@@ -1,0 +1,8 @@
+{
+  "setId": 1853,
+  "answers": {
+    "3": "cd /srv/host/sys/block; grep . */queue/rotational */queue/scheduler\nfor d in *; do\n  cur=$(sed 's/.*\\[\\(.*\\)\\].*/\\1/' $d/queue/scheduler)\n  [ \"$(cat $d/queue/rotational)\" = 1 ] && want=mq-deadline || want=none\n  [ \"$cur\" = \"$want\" ] || echo \"$d $cur $want\"\ndone > /tmp/sched.txt\ncat /tmp/sched.txt\n\n# 실제 서버에서는 echo mq-deadline > /sys/block/sda/queue/scheduler 로 바로 바뀐다. 재부팅하면 돌아가므로 다음 문제처럼 규칙으로 남긴다\n# RAID 카드 뒤의 디스크는 SSD 인데 rotational 이 1 로 나오기도 한다. 이상하면 실제 장비를 확인한다",
+    "4": "cat > /srv/host/60-iosched.rules <<'EOF'\nACTION==\"add|change\", KERNEL==\"sd[a-z]\", ATTR{queue/rotational}==\"1\", ATTR{queue/scheduler}=\"mq-deadline\"\nACTION==\"add|change\", KERNEL==\"sd[a-z]\", ATTR{queue/rotational}==\"0\", ATTR{queue/scheduler}=\"none\"\nEOF\ncat /srv/host/60-iosched.rules\n\n# 실제 서버에서는 udevadm control --reload 뒤 udevadm trigger --subsystem-match=block --action=change 로 바로 적용한다\n# 디스크가 26개를 넘으면 sdaa 부터 이어진다. 그런 서버는 KERNEL==\"sd[a-z]|sd[a-z][a-z]\" 로 적는다",
+    "7": "cd /srv/host; cat lsblk-D.txt mounts.txt\nsed '1d; s/^[^A-Za-z0-9]*//' lsblk-D.txt | awk '$3 != \"0B\" && $4 != \"0B\" {print $1}' | sort > /tmp/ok.txt\nawk 'NR == FNR { ok[$1]; next } $1 in ok { print $2 }' /tmp/ok.txt mounts.txt > /tmp/trim.txt\ncat /tmp/trim.txt\n\n# LUKS 는 기본으로 TRIM 을 막는다. 어느 자리가 비었는지 드러나기 때문이다. 괜찮다면 crypttab 에 discard 를 적는다\n# 마운트 옵션 discard 는 지울 때마다 보내고, fstrim.timer 는 일주일에 한 번 모아서 보낸다. 보통 타이머로 충분하다\n# 확인은 fstrim -v 마운트지점"
+  }
+}

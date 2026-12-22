@@ -13,7 +13,7 @@ D = '/srv/st'
 def prep(body):
     return f"rm -rf {D} /var/tmp/.lab_*; mkdir -p {D} && cd {D} && " + body
 
-b = SetBuilder(1122, '스왑·XFS·파티션 실습 4: RAID 에 맞춘 XFS, 다시 포맷 없이 2038 대비, GPT 파티션 속성, 64KiB 페이지 서버용 스왑',
+b = SetBuilder(1122, '새 디스크를 용도에 맞게 준비하기: RAID 에 맞춘 XFS, 다시 포맷 없이 2038 대비, GPT 파티션 속성, 64KiB 페이지 서버용 스왑',
                '이미지 파일로 디스크 도구를 다룹니다. RAID 청크 크기와 디스크 수에 맞춰 XFS 를 만들고, 데이터를 둔 채 XFS 에 큰 타임스탬프를 켜고, '
                'GPT 파티션에 부팅·필수 속성을 붙이고, 페이지 크기가 다른 서버에서 쓸 스왑을 만듭니다.',
                'linux', '스토리지', 71, 0, '🧱',

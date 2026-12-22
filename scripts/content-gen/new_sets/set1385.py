@@ -196,7 +196,7 @@ wf('/var/tmp/.lab_bad', join('', map { "$_\n" } @bad));
 
 b.nt('공유 메모리가 없어 virtiofs 로 뜨지 못할 VM 가리기',
      f'`{V}/qemu/` 의 VM 들은 모두 virtiofs 공유(`<filesystem>` 의 `virtiofs`)를 쓰도록 정의돼 있습니다. virtiofs 는 VM 메모리가 **공유 가능**해야 해서, '
-     '아래 둘 중 하나가 없으면 VM 이 시작되지 않습니다.\n\n'
+     '아래 둘 중 하나가 없으면 libvirt 가 정의하거나 시작할 때 거절합니다.\n\n'
      '- 도메인 바로 아래 `<memoryBacking>` 안의 `<access mode=\'shared\'/>`\n'
      '- `<cpu><numa>` 의 셀에 붙은 `memAccess=\'shared\'`\n\n'
      '이 조건을 채우지 못해 시작하지 못할 VM 이름을 한 줄에 하나씩 `/tmp/cannot-start.txt` 에 쓰세요.',
@@ -206,7 +206,7 @@ b.nt('공유 메모리가 없어 virtiofs 로 뜨지 못할 VM 가리기',
      "cat /tmp/cannot-start.txt\n\n"
      "# hugepages 만 있는 VM 은 공유가 아니다. hugepages 와 함께 <access mode='shared'/> 를 넣으면 된다\n"
      "# access mode='private' 는 공유가 아니라는 뜻이다. memfd 를 써도 private 면 virtiofs 가 안 된다\n"
-     "# libvirt 는 시작할 때 'virtiofs requires shared memory' 꼴의 오류로 거절한다",
+     "# libvirt 는 이런 정의를 \"'virtiofs' requires shared memory\" 오류로 거절한다. libvirt 8.0 에서는 virsh define 부터 막히므로, 이미 떠 있는 VM 보다 복사해 온 정의에서 자주 만난다",
      pl(G3),
      [chk('/tmp/cannot-start.txt 의 목록이 맞다', same('/tmp/cannot-start.txt', '/var/tmp/.lab_bad'))])
 

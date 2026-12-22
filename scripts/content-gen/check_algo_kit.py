@@ -39,6 +39,12 @@ for n in sys.argv[1:]:
             outs.add(str(norm(a)))
             if norm(a) != norm(b_) or norm(ns['solve'](c).split('\n')) != norm(a) or (not c and norm(a) != ['']):
                 diff += 1; print('DIFF', name, repr(c[:200]), str(a)[:300], str(b_)[:300])
+        if not L.big_limit:  # 첫 실습(algo_kit.first)은 큰 입력 검사가 없다. 처음 코드가 숨은 입력을 통과하면 안 된다
+            open(d + '/start.py', 'w').write(L.starter)
+            free = all(norm(run(d + '/start.py', c, 5)[0]) == norm(run(d + '/sol.py', c, 5)[0]) for c in cs)
+            bad += bool(diff or free)
+            print('BAD' if diff or free else 'OK ', n, name, f'cases {len(cs)} (서로 다른 답 {len(outs)})', '처음 코드가 통과한다' if free else '', flush=True)
+            continue
         big = ns['big']()
         a, t = run(d + '/sol.py', big, 20)
         s, ts = run(d + '/brute.py', big, SLOW)

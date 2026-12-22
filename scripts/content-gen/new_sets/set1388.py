@@ -154,7 +154,7 @@ INTRO = (f'`{V}/ticket.txt` 에 정리 메모가 있습니다. VM 정의는 `{V}
 
 # 1
 b.nt('한 VM 안에서 target 이름이 겹친 디스크 찾기',
-     INTRO + '정의 파일을 복사해 디스크를 붙이다가, 한 VM 안에서 두 디스크가 같은 `<target dev=…>` 이름을 쓰게 된 곳이 있습니다(libvirt 는 이런 정의를 받지 않을 수 있습니다). '
+     INTRO + '정의 파일을 복사해 디스크를 붙이다가, 한 VM 안에서 두 디스크가 같은 `<target dev=…>` 이름을 쓰게 된 곳이 있습니다(libvirt 는 이런 정의를 `target \'sda\' duplicated` 오류로 받지 않습니다). '
      '겹친 곳마다 `VM이름 장치이름` 을 한 줄씩 정렬해 `/tmp/dup_dev.txt` 에 쓰세요. 서로 다른 VM 이 같은 이름(`vda` 등)을 쓰는 것은 겹친 것이 아닙니다.',
      '파일마다 target 의 dev 값만 뽑아 `sort | uniq -d` 하면 그 파일 안에서 두 번 이상 나온 이름이 남습니다. bus 가 달라도 이름이 같으면 겹친 것입니다.',
      r'''cd /srv/vm/domains; grep -n "<target dev" *.xml

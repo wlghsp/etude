@@ -73,7 +73,7 @@ def mem_kib(tag):
 MANY = "rm -rf /srv/vm /tmp/*.txt /var/tmp/.lab_answer; mkdir -p /srv/vm/qemu; awk '" + r'''
 BEGIN{ srand(); split("web01 web02 db01 batch01 cache01 mon01", n, " "); split("host-model host-passthrough custom", M, " "); k=int(rand()*6)+1; ans="";
   for(i=1;i<=6;i++){ m=M[int(rand()*3)+1]; if(i==k) m="host-passthrough"; f="/srv/vm/qemu/" n[i] ".xml";
-    printf "<domain type='\''kvm'\''>\n  <name>%s</name>\n  <memory unit='\''GiB'\''>%d</memory>\n  <vcpu placement='\''static'\''>%d</vcpu>\n", n[i], 2^(int(rand()*3)+1), 2^(int(rand()*3)+1) > f;
+    printf "<domain type='\''kvm'\''>\n  <name>%s</name>\n  <memory unit='\''GiB'\''>%d</memory>\n  <vcpu placement='\''static'\''>%d</vcpu>\n  <os>\n    <type arch='\''x86_64'\'' machine='\''pc-q35-6.2'\''>hvm</type>\n  </os>\n", n[i], 2^(int(rand()*3)+1), 2^(int(rand()*3)+1) > f;
     if(m=="custom") printf "  <cpu mode='\''custom'\'' match='\''exact'\''>\n    <model fallback='\''forbid'\''>Cascadelake-Server</model>\n  </cpu>\n" > f;
     else if(m=="host-passthrough") printf "  <cpu mode='\''host-passthrough'\'' check='\''none'\'' migratable='\''on'\''/>\n" > f;
     else printf "  <cpu mode='\''host-model'\'' check='\''partial'\''/>\n" > f;

@@ -22,7 +22,7 @@ D = '/srv/st'
 def prep(body):
     return f"rm -rf {D} /var/tmp/.lab_*; mkdir -p {D} && cd {D} && " + body
 
-b = SetBuilder(1133, '스왑·XFS·파티션 실습 6: RAID 스트라이프 폭에 맞춘 파티션, 망가진 주 GPT 를 백업으로 고치기, 4KiB 섹터 디스크용 GPT, mkfs.xfs 설정 파일',
+b = SetBuilder(1133, '디스크 구조에 맞춘 GPT 와 XFS: RAID 스트라이프 폭에 맞춘 파티션, 망가진 주 GPT 를 백업으로 고치기, 4KiB 섹터 디스크용 GPT, mkfs.xfs 설정 파일',
                '이미지 파일로 디스크 도구를 다룹니다. RAID 스트라이프 폭 경계에 맞춰 파티션을 나누고, 앞부분이 덮어써진 GPT 를 디스크 끝의 백업으로 고치고, '
                '논리 섹터가 4KiB 인 디스크에 맞는 GPT 를 만들고, 여러 디스크에 같은 XFS 설정을 쓰도록 mkfs.xfs 설정 파일을 만듭니다.',
                'linux', '스토리지', 71, 0, '🧮',

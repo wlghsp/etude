@@ -27,7 +27,7 @@ def one_cmd(path):
     # 주석·빈 줄이 아닌 명령 줄이 하나뿐이다 (점검 기준 10)
     return f'[ "$(grep -cvE "^[[:space:]]*(#|$)" {path})" = 1 ]'
 
-b = SetBuilder(1380, '스왑·XFS·파티션 실습 13: 쓰는 중인 디스크에서 mkfs 미리 보기, xfs_growfs 에 줄 블록 수, inode 한도에 닿은 XFS, lost+found 의 번호를 원래 이름으로, partx 로 파티션 목록 스크립트',
+b = SetBuilder(1380, '디스크를 바꾸기 전에 확인하기: 쓰는 중인 디스크에서 mkfs 미리 보기, xfs_growfs 에 줄 블록 수, inode 한도에 닿은 XFS, lost+found 의 번호를 원래 이름으로, partx 로 파티션 목록 스크립트',
                'mkfs.xfs·xfs_repair·xfs_growfs·fdisk 퀴즈에서 본 것을 손으로 해 봅니다. 쓰는 중인 디스크를 건드리지 않고 mkfs.xfs 의 결과를 미리 보고, '
                'xfs_growfs 에 줄 크기를 파일시스템 블록으로 계산하고, inode 비율 한도에 닿은 XFS 를 슈퍼블록으로 찾고, xfs_repair 가 lost+found 에 번호로 붙인 파일을 '
                '백업 목록과 맞춰 보고, 스크립트용 파티션 목록을 partx 로 뽑습니다.',

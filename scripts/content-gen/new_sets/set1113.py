@@ -39,7 +39,7 @@ truncate -s 400M data.img && mkfs.xfs -q -L data01 -p /var/tmp/.lab_proto data.i
 def blk(f, tag):
     return f'blkid -o value -s {tag} {f}'
 
-b = SetBuilder(1113, '스왑·XFS·파티션 손연습 2: 구멍 없는 스왑 파일, 스왑 파일 키우기, 깨진 XFS 고치기, 복제된 스왑 UUID, 파티션 데이터째 옮기기',
+b = SetBuilder(1113, '스왑 파일과 깨진 XFS 다루기: 구멍 없는 스왑 파일, 스왑 파일 키우기, 깨진 XFS 고치기, 복제된 스왑 UUID, 파티션 데이터째 옮기기',
                '이미지 파일에 진짜 도구를 씁니다. 구멍 없는 스왑 파일을 만들고, 스왑 파일을 키운 뒤 헤더까지 맞추고, 주 슈퍼블록이 깨진 XFS 를 사본을 남기고 고치고, '
                '복제로 UUID 가 같아진 스왑에 새 UUID 를 주고, 옛 63 섹터 파티션을 데이터째 1MiB 경계로 옮깁니다.',
                'linux', '스토리지', 71, 0, '💽',
