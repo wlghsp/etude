@@ -1,0 +1,275 @@
+import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
+from algo_kit import lab
+# 세트 1763: 알고리즘 단원 213(문자열 검색) 코드 편집기 실습 4개. 이론은 1329.
+b = SetBuilder(1763, '문자열 검색 풀기: 이어진 코드 찾기, 가장 긴 회문, 되풀이된 구간, 키워드 한꺼번에 세기',
+               '편집기에 파이썬 코드를 써서 긴 글을 한 번만 훑는 검색 네 가지를 만듭니다. KMP 로 숫자 코드열을 겹친 것까지 찾고, 매내처로 가장 긴 회문을, 구르는 해시와 이진 탐색으로 가장 길게 되풀이된 구간을, 아호-코라식으로 키워드 여러 개를 한꺼번에 찾습니다. 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
+               'linux', '알고리즘', 213, 213, '🔎',
+               [{"title": "Wikipedia: Longest palindromic substring", "url": "https://en.wikipedia.org/wiki/Longest_palindromic_substring"},
+                {"title": "Wikipedia: Rolling hash", "url": "https://en.wikipedia.org/wiki/Rolling_hash"},
+                {"title": "Wikipedia: Aho–Corasick algorithm", "url": "https://en.wikipedia.org/wiki/Aho%E2%80%93Corasick_algorithm"}], 1763)
+b.use_case = '로그에서 패턴 여러 개를 한 번에 찾거나 되풀이된 구간을 찾아내는 일을, 글이 길어도 느려지지 않게 만들 수 있어요.'
+b.advanced = True
+
+lab(b, chk, 'token_search', '이벤트 코드열에서 같은 흐름 찾기',
+    '이벤트 코드(정수) n 개가 시간순으로 있습니다. 장애 때 나온 코드 흐름 m 개와 **똑같이 이어진** 곳을 모두 찾으세요. 찾은 곳끼리 겹쳐도 따로 셉니다.\n\n'
+    '입력 첫 줄은 `n m`(1 ≤ m ≤ n), 둘째 줄은 전체 코드, 셋째 줄은 찾을 흐름입니다. `count 개수` 를 출력하고, 하나라도 있으면 `first 시작위치` 와 `last 시작위치` 를 한 줄씩 더 출력하세요. 위치는 1부터 셉니다.'
+    '\n\n입력 크기: n ≤ 300,000',
+    '먼저 흐름 자신에 대해 "여기까지에서 앞부분이면서 뒷부분인 가장 긴 길이" 표를 만드세요. 전체 코드를 읽다가 어긋나면 처음으로 돌아가지 말고 표가 알려 주는 길이로 줄여 이어 갑니다. 다 맞은 뒤에도 표만큼 줄여서 계속해야 겹친 것을 찾습니다.',
+    r'''
+import sys
+
+def main():
+    data = list(map(int, sys.stdin.read().split()))
+    if not data:
+        return
+    n, m = data[0], data[1]
+    text, flow = data[2:2 + n], data[2 + n:2 + n + m]
+    fail = [0] * m                             # flow[:i+1] 의 앞부분 = 뒷부분인 가장 긴 길이
+    k = 0
+    for i in range(1, m):
+        while k and flow[i] != flow[k]:
+            k = fail[k - 1]
+        if flow[i] == flow[k]:
+            k += 1
+        fail[i] = k
+    found = []
+    k = 0
+    for i, code in enumerate(text):
+        while k and code != flow[k]:
+            k = fail[k - 1]
+        if code == flow[k]:
+            k += 1
+        if k == m:
+            found.append(i - m + 2)
+            k = fail[k - 1]
+    print('count', len(found))
+    if found:
+        print('first', found[0])
+        print('last', found[-1])
+
+main()
+''',
+    'KMP. 읽는 위치 i 는 뒤로 가지 않고 k 는 늘어난 만큼만 줄어서 O(n + m)\n자리마다 처음부터 견주면 같은 코드가 길게 이어질 때 O(n × m)',
+    '10 3\n7 7 7 2 7 7 7 7 2 7\n7 7 2\n',
+    r'''
+def cases():
+    r = random.Random(1); o = ['1 1\n5\n5\n', '2 2\n12 3\n1 23\n', '5 2\n1 1 1 1 1\n1 1\n', '6 4\n1 2 1 2 1 2\n1 2 1 2\n']
+    for n, m, hi in ((40, 3, 2), (300, 7, 2), (900, 12, 2), (900, 2, 30)):
+        t = [r.randint(1, hi) for _ in range(n)]; s = r.randint(0, n - m); p = t[s:s + m]
+        for _ in range(3): j = r.randint(0, n - m); t[j:j + m] = p
+        o.append(f'{n} {m}\n{" ".join(map(str, t))}\n{" ".join(map(str, p))}\n')
+    return o + ['3 2\n1 2 3\n3 1\n']
+def big():
+    r = random.Random(2); t = [11] * 300000
+    for _ in range(6): t[r.randrange(300000)] = 5
+    p = [11] * 40000 + [5]
+    return f'300000 40001\n{" ".join(map(str, t))}\n{" ".join(map(str, p))}\n'
+''', r'''
+import sys
+d = list(map(int, sys.stdin.read().split()))
+if d:
+    n, m = d[:2]; t, p = d[2:n + 2], d[n + 2:]; f = []
+    for i in range(n - m + 1):
+        for j in range(m):
+            if t[i + j] != p[j]: break
+        else: f.append(i + 1)
+    print('count', len(f))
+    if f: print('first', f[0]); print('last', f[-1])
+''', why='7 7 2 는 2번째와 7번째에서 시작합니다. 첫 세 개 7 7 7 에서 어긋나도 마지막 두 개는 그대로 쓸 수 있습니다')
+
+lab(b, chk, 'mirror', '앞뒤로 읽어도 같은 가장 긴 구간',
+    '영어 소문자로 된 글 한 줄에서, 앞으로 읽어도 뒤로 읽어도 같은 **이어진 구간** 중 가장 긴 것을 찾으세요. 여러 개면 가장 앞에서 시작하는 것입니다.\n\n입력은 글 한 줄입니다. `길이 시작위치`(위치는 1부터)를 한 줄로 출력하세요.'
+    '\n\n입력 크기: 글은 200,000글자까지',
+    '자리마다 가운데로 놓고 양쪽으로 넓히면 같은 글자가 이어질 때 느립니다. 지금까지 찾은 회문 중 **가장 오른쪽까지 간 것** 안에 있다면, 그 가운데를 기준으로 거울처럼 맞은편 자리의 답을 가져와 그만큼은 견주지 않고 시작할 수 있습니다. 글자 사이에 `#` 을 넣으면 홀수·짝수 길이를 한 번에 다룹니다.',
+    r'''
+import sys
+
+def main():
+    word = sys.stdin.read().strip()
+    if not word:
+        return
+    s = '^#' + '#'.join(word) + '#$'           # 양 끝은 서로 달라 넘어가지 않는다
+    reach = [0] * len(s)                       # i 를 가운데로 한쪽에 뻗은 칸 수 = 원래 글의 회문 길이
+    center = right = 0
+    for i in range(1, len(s) - 1):
+        r = min(right - i, reach[2 * center - i]) if i < right else 0
+        while s[i - r - 1] == s[i + r + 1]:
+            r += 1
+        reach[i] = r
+        if i + r > right:
+            center, right = i, i + r
+    size = max(reach)
+    i = reach.index(size)
+    print(size, (i - size) // 2 + 1)
+
+main()
+''',
+    '매내처 알고리즘. while 이 한 번 돌 때마다 right 가 오른쪽으로 가므로 모두 합쳐 O(n)\n같은 글자만 이어진 글에서 가운데마다 넓히면 O(n²)',
+    'xabaabay\n',
+    r'''
+def cases():
+    r = random.Random(3); o = ['a\n', 'ab\n', 'aa\n', 'aaaaaaa\n', 'abcddcbz\n', 'abacdcaba\n', 'abcba' * 5 + '\n']
+    for n, al in ((30, 'ab'), (300, 'ab'), (900, 'aaab'), (900, 'abc')): o.append(''.join(r.choice(al) for _ in range(n)) + '\n')
+    h = ''.join(r.choice('abc') for _ in range(200)); o.append('bca' + h + h[::-1] + 'ab\n')
+    return o
+def big():
+    r = random.Random(4); t = ['a'] * 200000
+    for _ in range(4): t[r.randrange(200000)] = 'b'
+    return ''.join(t) + '\n'
+''', r'''
+import sys
+s = sys.stdin.read().strip()
+if s:
+    b = (0, 0)
+    for c in range(2 * len(s)):
+        l, r = c // 2, (c + 1) // 2
+        while l >= 0 and r < len(s) and s[l] == s[r]: l -= 1; r += 1
+        if (r - l - 1, -(l + 2)) > b or b == (0, 0): b = (r - l - 1, -(l + 2))
+    print(b[0], -b[1])
+''', why='2번째부터의 abaaba 가 6글자로 가장 깁니다. 3번째부터의 baab 도 회문이지만 더 짧습니다')
+
+lab(b, chk, 'longest_repeat', '가장 길게 되풀이된 구간',
+    '영어 소문자로 된 글 한 줄에서 **두 곳 이상에 똑같이 나오는 이어진 구간** 중 가장 긴 것을 찾으세요. 두 곳이 일부 겹쳐도 됩니다. 길이가 같은 것이 여러 개면 가장 앞에서 시작하는 구간을 고릅니다.\n\n'
+    '입력은 글 한 줄입니다. `길이 첫위치 다음위치` 를 한 줄로 출력하세요. 다음위치는 고른 구간이 두 번째로 나오는 곳이고, 위치는 1부터 셉니다. 되풀이된 구간이 없으면 `none` 입니다.'
+    '\n\n입력 크기: 글은 66,000글자까지',
+    '길이 L 로 되풀이가 있으면 그보다 짧은 길이로도 있습니다. 그래서 **길이를 이진 탐색**할 수 있습니다. 길이를 하나 정했을 때는 모든 구간의 구르는 해시를 한 칸씩 밀며 구해 "본 적 있는 해시인가" 를 봅니다. 나머지를 내는 수는 2^61 - 1 처럼 크게 잡으세요.',
+    r'''
+import sys
+
+MOD = (1 << 61) - 1
+BASE = 911382323
+
+def main():
+    word = sys.stdin.read().strip()
+    if not word:
+        return
+    codes = word.encode()
+    n = len(codes)
+
+    def search(size):                          # 가장 앞선 (첫 위치, 다음 위치), 없으면 None
+        top = pow(BASE, size, MOD)
+        h = 0
+        for c in codes[:size]:
+            h = (h * BASE + c) % MOD
+        first, best = {h: 0}, None
+        for i in range(size, n):
+            h = (h * BASE + codes[i] - codes[i - size] * top) % MOD
+            at = first.setdefault(h, i - size + 1)
+            if at != i - size + 1 and (best is None or at < best[0]):
+                best = (at, i - size + 1)
+        return best
+
+    low, high, answer = 0, n - 1, None        # low 는 되는 길이
+    while low < high:
+        mid = (low + high + 1) // 2
+        found = search(mid)
+        if found:
+            low, answer = mid, found
+        else:
+            high = mid - 1
+    print(low, answer[0] + 1, answer[1] + 1) if low else print('none')
+
+main()
+''',
+    '길이 하나를 O(n) 에 확인하고 길이는 log n 번만 고른다. O(n log n)\n해시가 우연히 같을 확률은 아주 작지만 0 은 아니다. 확실해야 하면 접미사 배열에서 이웃한 접미사의 겹침을 본다',
+    'errokerrorokerr\n',
+    r'''
+def cases():
+    r = random.Random(5); o = ['a\n', 'ab\n', 'aa\n', 'aaaaa\n', 'abcabd\n', 'abcxbcyab\n', 'abab\n']
+    for n, al in ((20, 'abc'), (60, 'ab'), (150, 'ab'), (200, 'abcdefgh')): o.append(''.join(r.choice(al) for _ in range(n)) + '\n')
+    h = ''.join(r.choice('abc') for _ in range(50)); o.append(h + 'zz' + h + 'y\n')
+    return o
+def big():
+    r = random.Random(6); a = ''.join(r.choice('ab') for _ in range(50000))
+    return a[:35000] + a[20000:35000] + 'c' + a[35000:] + '\n'
+''', r'''
+import sys
+s = sys.stdin.read().strip()
+if s:
+    n = len(s)
+    for L in range(n - 1, 0, -1):
+        f = [(i, j) for i in range(n - L) for j in [s.find(s[i:i + L], i + 1)] if j > 0]
+        if f: print(L, f[0][0] + 1, f[0][1] + 1); break
+    else: print('none')
+''', why='rokerr 가 3번째와 10번째에서 시작합니다. erro 도 두 번 나오지만 4글자입니다')
+
+lab(b, chk, 'keyword_scan', '키워드 수백 개를 한 번에 세기',
+    '로그 글 한 줄에서 키워드 k 개가 각각 몇 번 나오는지 셉니다. 겹쳐 나온 것도 모두 셉니다.\n\n'
+    '입력 첫 줄은 k, 다음 k 줄은 키워드(서로 다름), 마지막 줄은 글입니다. 모두 영어 소문자입니다. `total 모든 횟수의 합`, `most 키워드번호 횟수`(가장 많이 나온 키워드, 같으면 번호가 작은 것), `silent 한 번도 안 나온 키워드 수` 를 한 줄씩 출력하세요.'
+    '\n\n입력 크기: k ≤ 500, 키워드 글자를 모두 더해 100,000, 글은 300,000글자까지',
+    '키워드마다 글을 다시 훑지 않으려면 모두 한 트라이에 넣고, 마디마다 "글자가 안 맞을 때 옮겨 갈 마디"(지금까지 읽은 것의 뒷부분 가운데 트라이에 있는 가장 긴 것)를 너비 우선으로 구합니다. 글을 읽을 때는 **머문 마디에만** 1 을 더하고, 다 읽은 뒤 깊은 마디부터 옮겨 갈 마디로 횟수를 넘겨 주세요. 읽을 때마다 옮겨 갈 마디를 끝까지 따라가면 느립니다.',
+    r'''
+import sys
+
+def main():
+    data = sys.stdin.read().split()
+    if not data:
+        return
+    k = int(data[0])
+    child, end = [{}], []
+    for word in data[1:1 + k]:
+        node = 0
+        for ch in word:
+            nxt = child[node].get(ch)
+            if nxt is None:
+                nxt = child[node][ch] = len(child)
+                child.append({})
+            node = nxt
+        end.append(node)
+
+    fail = [0] * len(child)
+    order = list(child[0].values())            # 얕은 마디부터
+    for node in order:
+        for ch, nxt in child[node].items():
+            f = fail[node]
+            while f and ch not in child[f]:
+                f = fail[f]
+            fail[nxt] = child[f].get(ch, 0)
+            order.append(nxt)
+
+    visits = [0] * len(child)
+    node = 0
+    for ch in data[1 + k]:
+        while node and ch not in child[node]:
+            node = fail[node]
+        node = child[node].get(ch, 0)
+        visits[node] += 1
+    for node in reversed(order):               # 깊은 것부터 넘겨 준다
+        visits[fail[node]] += visits[node]
+
+    hits = [visits[node] for node in end]
+    most = max(hits)
+    print('total', sum(hits))
+    print('most', hits.index(most) + 1, most)
+    print('silent', hits.count(0))
+
+main()
+''',
+    '아호-코라식. 키워드 글자 수의 합 + 글 길이에 비례한다. 키워드가 몇 개든 글은 한 번만 읽는다\n침입 탐지·악성 코드 검사·금칙어 걸러 내기가 이 방법을 쓴다',
+    '5\nerr\nerror\nor\nro\nwarn\nxerrorerrory\n',
+    r'''
+def gen(r, k, n, al, hi):
+    w = set()
+    while len(w) < k: w.add(''.join(r.choice(al) for _ in range(r.randint(1, hi))))
+    w = sorted(w); r.shuffle(w)
+    return f'{k}\n' + '\n'.join(w) + '\n' + ''.join(r.choice(al) for _ in range(n)) + '\n'
+def cases():
+    r = random.Random(7)
+    return ['1\na\nb\n', '1\naa\naaaa\n', '3\na\naa\naaa\naaaaa\n', '4\nabcd\nbc\nc\nbcx\nabcabcdbcx\n',
+            gen(r, 6, 30, 'ab', 4), gen(r, 20, 200, 'ab', 6), gen(r, 60, 800, 'abc', 6), gen(r, 40, 300, 'xyz', 9)]
+def big():
+    r = random.Random(8); w = ['a' * i for i in range(1, 401)] + ['b' + 'a' * i for i in range(1, 60)]; r.shuffle(w)
+    t = ['a'] * 300000
+    for _ in range(80): t[r.randrange(300000)] = 'b'
+    return f'{len(w)}\n' + '\n'.join(w) + '\n' + ''.join(t) + '\n'
+''', r'''
+import sys
+d = sys.stdin.read().split()
+if d:
+    k = int(d[0]); t = d[k + 1]
+    h = [sum(1 for i in range(len(t)) if t.startswith(w, i)) for w in d[1:k + 1]]
+    print('total', sum(h)); print('most', h.index(max(h)) + 1, max(h)); print('silent', h.count(0))
+''', why='err 2번, error 2번, or 2번, ro 2번으로 모두 8번이고 횟수가 같아 번호가 가장 작은 1번입니다. warn 은 나오지 않습니다')
+
+if __name__ == '__main__':
+    preview(b)
