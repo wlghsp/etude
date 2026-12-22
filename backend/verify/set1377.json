@@ -1,0 +1,10 @@
+{
+  "setId": 1377,
+  "answers": {
+    "1": "cd /srv/fm; cat paths.txt\nwhile read p; do echo \"$p $(findmnt -n -o TARGET,FSTYPE -T \"$p\")\"; done < paths.txt > where.txt\ncat where.txt\n\n# 컨테이너의 /etc/hosts·/etc/resolv.conf 는 호스트 파일을 한 장씩 bind 마운트한 것이라 그 파일 자체가 마운트 지점이다\n# /proc/sys 는 /proc 아래에 읽기 전용으로 따로 붙어 있고, /dev/shm·/dev/mqueue 도 /dev 와 다른 파일시스템이다. 그래서 df 도 경로를 주어 df 경로 로 본다",
+    "2": "p=$(cat /srv/fm/path.txt)\nfindmnt -D -T \"$p\"\nfindmnt -D -b -n -o SIZE,USED,AVAIL -T \"$p\" > /srv/fm/usage.txt\ncat /srv/fm/usage.txt\n\n# -D 는 df 와 같은 statfs 값을 읽는다. 사람용 단위는 반올림되어 스크립트 비교에 쓰기 어렵다. df -B1 경로 도 같은 숫자를 준다\n# AVAIL 은 일반 사용자가 쓸 수 있는 양이라 ext4 처럼 예약 블록이 있으면 SIZE - USED 보다 작다. tmpfs 는 예약이 없어 둘이 같다",
+    "3": "cd /srv/fm; T=$(cat target.txt)\nfindmnt -F file01.mountinfo\nfindmnt -F file01.mountinfo -R \"$T\"\nfindmnt -F file01.mountinfo -R -l -n -o TARGET \"$T\" > under.txt\ncat under.txt\n\n# grep \"^$T\" 로 고르면 이름이 비슷한 ${T}2·$T-old 와 그 아래 마운트까지 걸린다. -R 은 부모-자식 관계(mountinfo 의 둘째 칸)를 따라간다\n# umount -R 은 가장 깊은 것부터 내린다. 하나라도 busy 면 거기서 멈추므로, 내리기 전에 이 목록의 각 마운트를 쓰는 프로세스부터 정리한다",
+    "4": "cd /srv/fm\nfindmnt -s -F fstab -l -o TARGET,FSTYPE,OPTIONS\nfindmnt -s -F fstab -l -n -o TARGET -O nonoauto -t noswap | sort > /tmp/want.txt   # noauto 가 없고 swap 이 아닌 줄\nfindmnt -F app03.mountinfo -l -n -o TARGET | sort > /tmp/now.txt\ncomm -23 /tmp/want.txt /tmp/now.txt > notmounted.txt\ncat notmounted.txt\n\n# -O nonoauto 는 'noauto 가 없는' 줄을 고른다(no 를 붙이면 반대). -t noswap 도 같은 방식으로 swap 을 뺀다\n# nofail 이 붙은 줄은 장치가 없어도 부팅은 계속되므로, 부팅이 멀쩡해도 이렇게 맞대어 봐야 빠진 것을 찾는다\n# 살아 있는 서버라면 -F 없이 findmnt -s 와 findmnt 를 맞댄다. 붙일 때는 mount -a 로 fstab 의 자동 줄을 다시 시도한다",
+    "5": "cd /srv/fm\nfindmnt -F dock02.mountinfo -l -o TARGET,FSTYPE | awk '{print $2}' | sort | uniq -c\nfindmnt -F dock02.mountinfo -t ext4,xfs,vfat -l -n -o TARGET,SOURCE > disks.txt\ncat disks.txt\n\n# overlay(컨테이너 루트)·nsfs(네트워크 네임스페이스)·tmpfs·proc·sysfs·cgroup2 는 디스크 블록을 직접 쓰지 않는다. overlay 가 쓰는 공간은 /var/lib/docker 의 xfs 에 잡힌다\n# 살아 있는 시스템에서는 findmnt --real 로 가상 파일시스템을 한꺼번에 뺄 수도 있다(네트워크 파일시스템 nfs4 는 real 쪽에 남는다)"
+  }
+}
