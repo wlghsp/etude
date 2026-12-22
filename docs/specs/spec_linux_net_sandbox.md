@@ -36,7 +36,7 @@ DB: `sandbox` 행 `('linux-net', 'etude-linux-net', NULL, FALSE, …)` 을 마�
 - **운영 조건.**
   1. 서버 커널 보안 업데이트를 유지한다. 절차: [`docs/ops/guide_kernel_updates.md`](../ops/guide_kernel_updates.md). 최소 월 1회, 그리고 netfilter 관련 커널 취약점 공지가 있을 때.
   2. **공개 가입(사외 사용자)을 열기 전에 이 샌드박스를 다시 검토한다.** 선택지: sysbox(사용자 네임스페이스 안의 root) 또는 gVisor 로 옮기기, 아니면 `linux-net` 세트를 닫기.
-  3. 문제가 생기면 끄는 방법: 운영 DB 에서 이 샌드박스를 쓰는 세트 전부를 비공개로 한다: `UPDATE quest_set SET is_public = FALSE WHERE sandbox_type = 'linux-net';` (지금 840~844, 880, 982, 987, 988, 571~575, 588). 코드 배포는 필요 없다. (`sandbox` 행은 세트가 외래 키로 참조해 지울 수 없다.) 비공개로 해도 admin 과 `quest_set_access` 에 등록된 사용자는 계속 들어갈 수 있고, 이미 열린 터미널은 끊기지 않는다.
+  3. 문제가 생기면 끄는 방법: 운영 DB 에서 이 샌드박스를 쓰는 세트 전부를 비공개로 한다: `UPDATE quest_set SET is_public = FALSE WHERE sandbox_type = 'linux-net';` (지금 840~844, 880, 982, 987, 988, 571~575, 588, 1423, 1424). 코드 배포는 필요 없다. (`sandbox` 행은 세트가 외래 키로 참조해 지울 수 없다.) 비공개로 해도 admin 과 `quest_set_access` 에 등록된 사용자는 계속 들어갈 수 있고, 이미 열린 터미널은 끊기지 않는다.
   4. 첫 배포 직후 운영 서버에서 실습 컨테이너를 하나 띄워 `iptables -t nat -S`, `nft list ruleset`, `tc qdisc add dev lo root handle 1: prio` 와 netem·u32 필터, `conntrack -L`, veth 쌍 만들기, `iptables -m statistic` 규칙 넣기(982), lo 의 TSO·GSO 끄기와 `-m length` 규칙 넣기(987), tbf·htb 큐와 `-m hashlimit` 규칙(988)를 한 번씩 확인한다. 필요한 모듈이 호스트에 없으면 실습이 조용히 실패한다(dummy 에서 이미 겪었다). 점검 명령은 [배포 후 점검표](../ops/guide_post_deploy_checklist.md)에 있다.
 
 ## 수용 조건
