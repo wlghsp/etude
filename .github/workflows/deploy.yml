@@ -18,7 +18,7 @@ jobs:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          command_timeout: 15m
+          command_timeout: 30m  # 이미지 빌드(linux-nosql 은 TimescaleDB 소스 빌드)와 마이그레이션이 많은 배포가 중간에 끊기지 않게
           script: |
             set -e
             cd ~/etude
