@@ -1,0 +1,10 @@
+{
+  "setId": 1422,
+  "answers": {
+    "1": "cat > /tmp/q1.sql <<'EOF'\nSELECT team, SUM(minutes_spent), MAX(minutes_spent) FROM tickets GROUP BY team ORDER BY team;\nEOF\nmariadb -N desk < /tmp/q1.sql\n\n# 집계 함수는 묶음마다 한 번씩 계산된다. GROUP BY 없이 쓰면 표 전체가 한 묶음이라 한 줄만 나온다",
+    "2": "cat > /tmp/q2.sql <<'EOF'\nSELECT team, priority, COUNT(*) FROM tickets GROUP BY team, priority ORDER BY team, priority;\nEOF\nmariadb -N desk < /tmp/q2.sql\n\n# GROUP BY team 만 쓰면 팀마다 한 줄이라 우선순위가 섞인다. 글자 순서라 high, low, normal 순으로 나온다",
+    "3": "cat > /tmp/q3.sql <<'EOF'\nSELECT DATE(opened_at) AS day, COUNT(*) FROM tickets GROUP BY DATE(opened_at) ORDER BY day;\nEOF\nmariadb -N desk < /tmp/q3.sql\n\n# GROUP BY opened_at 은 초까지 같은 행끼리만 묶는다. DATE() 가 시각을 떼어 낸 값이라 같은 날 접수된 티켓이 한 묶음이 된다",
+    "4": "cat > /tmp/q4.sql <<'EOF'\nSELECT assignee, COUNT(*) AS solved FROM tickets WHERE status = 'closed' GROUP BY assignee ORDER BY solved DESC, assignee DESC LIMIT 3;\nEOF\nmariadb -N desk < /tmp/q4.sql\n\n# WHERE 는 묶기 전에 행을 거르고, ORDER BY·LIMIT 은 묶은 결과(담당자마다 한 줄)에 적용된다. 건수가 같으면 assignee DESC 로 이름 역순, 이 기준을 빼면 동점끼리의 순서는 정해지지 않는다",
+    "5": "cat > /tmp/q5.sql <<'EOF'\nSELECT team, COUNT(*), MIN(opened_at) FROM tickets WHERE status = 'open' GROUP BY team ORDER BY team;\nEOF\nmariadb -N desk < /tmp/q5.sql\n\n# MAX(opened_at) 은 가장 최근 접수다. WHERE 를 빼면 해결된 티켓까지 세어 건수도, 가장 이른 시각도 달라진다"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "setId": 1400,
+  "answers": {
+    "1": "cd /srv/lab/upload\nls -A\nrm -- -*          # -- 뒤는 모두 파일 이름으로 읽는다\n# rm ./-*        # 이렇게 경로를 붙여도 된다\nls -A\n\n# rm -backup-1.tmp 는 -b, -a ... 같은 옵션 묶음으로 읽혀 'invalid option' 이 난다. -- 나 ./ 로 이름임을 알려 준다",
+    "2": "cd /srv/lab/export\nls -li                       # 맨 앞 칸이 inode 번호\nn=$(ls -i | grep report | grep -v ' report.csv$' | awk '{print $1}')   # 화면에서는 눈으로 번호를 고르면 된다\nfind . -maxdepth 1 -inum \"$n\" -delete\nls -li\n\n# 이름이 아니라 inode 번호로 골랐으니 이름에 무슨 글자가 섞였든 상관없다. 지우기 전에 -delete 를 빼고 먼저 찾기만 해 보면 안전하다",
+    "3": "cd /srv/lab/conf\nls -l app.conf app.conf.new\nchown --reference=app.conf app.conf.new\nchmod --reference=app.conf app.conf.new\nls -l app.conf app.conf.new\n\n# --reference 는 소유자·그룹(chown), 권한(chmod)을 기준 파일에서 그대로 가져온다. 값을 손으로 옮겨 적다 생기는 실수가 없다",
+    "4": "cat /srv/lab/perms-before.txt\ncd /srv/lab/site\nwhile read m f; do chmod \"$m\" \"$f\"; done < /srv/lab/perms-before.txt\nfind . -printf '%m %p\\n' | sort -k2 | diff - /srv/lab/perms-before.txt && echo 같다\n\n# chmod -R 755 같은 한 번의 명령으로는 private(700)·key.pem(600)처럼 서로 다른 권한을 되살릴 수 없다. 큰 작업 전에 find -printf '%m %p' 로 권한을 남겨 두면 이렇게 되돌릴 수 있다",
+    "5": "ps -eo user,pid,cmd | grep '[r]eport.sh'\nU=$(ps -o user= -p $(pgrep -o -f '^bash /srv/lab/app/bin/report.sh'))\necho $U\nls -ld /srv/lab/app/logs\nchown $U /srv/lab/app/logs\nsleep 1; ls -l /srv/lab/app/logs; tail -2 /srv/lab/app/logs/report.log\n\n# 프로세스는 띄운 계정의 권한으로 파일을 쓴다. 폴더에 새 파일을 만들려면 그 폴더에 쓰기 권한이 있어야 한다. chmod 777 은 다른 모든 계정에도 쓰기를 열어 주므로 주인(또는 그룹)만 맞춘다"
+  }
+}

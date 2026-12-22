@@ -1,0 +1,10 @@
+{
+  "setId": 1405,
+  "answers": {
+    "1": "cat /srv/lab/q1/allow.d/*.list | wc -l\ncat /srv/lab/q1/allow.d/*.list | awk '!seen[$0]++' > /tmp/allow.txt\ncat /tmp/allow.txt\n\n# seen[$0]++ 는 그 줄을 본 횟수를 돌려준 뒤 1 늘린다. 처음 보면 0 이라 !0 = 참이 되어 출력되고, 두 번째부터는 거짓이라 빠진다\n# awk 는 패턴만 있고 동작이 없으면 그 줄을 출력한다. 정렬하지 않으니 처음 나온 순서가 그대로 남는다",
+    "2": "head -1 /srv/lab/q2/jan.csv /srv/lab/q2/feb.csv\ncat > /srv/lab/q2/colsum.sh <<'EOF'\n#!/bin/sh\n# 사용: colsum.sh 파일 열이름 -> 그 열의 합계 (첫 줄은 열 이름)\nawk -F, -v col=\"$2\" 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == col) c = i; next }\n  { s += $c }\n  END { print s + 0 }' \"$1\"\nEOF\nsh /srv/lab/q2/colsum.sh /srv/lab/q2/jan.csv amount; sh /srv/lab/q2/colsum.sh /srv/lab/q2/feb.csv amount; sh /srv/lab/q2/colsum.sh /srv/lab/q2/feb.csv qty\n\n# 열 번호를 박지 말고 머리글에서 찾으면 내보내기 순서가 바뀌어도 그대로 돈다. 이름은 == 로 정확히 비교한다\n# $i ~ col 처럼 정규식으로 찾으면 amount 가 amount_usd 에도 걸려 뒤에 나온 열로 바뀐다",
+    "3": "awk '{print FILENAME, NR, FNR, length}' /srv/lab/q3/src/*.sh | head -3\nawk 'length > 100 {print FILENAME \":\" FNR}' /srv/lab/q3/src/*.sh > /tmp/long.txt\ncat /tmp/long.txt\n\n# NR 은 모든 입력을 통틀어 센 줄 번호, FNR 은 지금 파일 안의 줄 번호다. 둘째 파일부터는 NR 로 적으면 줄 번호가 틀린다\n# length 는 length($0) 의 줄임이다. '넘는다' 는 > 100 이고, >= 100 이면 정확히 100자인 줄까지 걸린다",
+    "4": "head -3 /srv/lab/q4/latency.log\nawk '{ v = $3 + 0; if (!($2 in max) || v > max[$2]) { max[$2] = v; line[$2] = $0 } }\n     END { for (s in line) print line[s] }' /srv/lab/q4/latency.log > /tmp/slowest.txt\ncat /tmp/slowest.txt\n\n# \"1200ms\" + 0 은 앞의 숫자 부분만 읽어 1200 이 된다. + 0 없이 비교하면 글자 순서로 비교해 '9' 로 시작하는 980ms 가 더 크다고 나온다\n# for (s in 배열) 의 순서는 정해져 있지 않다. 순서가 필요하면 출력 뒤에 sort 를 붙인다",
+    "5": "cat /srv/lab/q5/lint.txt\ngrep -n 'enabled = true' /srv/lab/q5/app.ini\nfor n in $(cut -d: -f2 /srv/lab/q5/lint.txt); do sed -i \"${n}s/= true/= false/\" /srv/lab/q5/app.ini; done\nfor n in $(cut -d: -f2 /srv/lab/q5/lint.txt); do sed -n \"${n}p\" /srv/lab/q5/app.ini; done\n\n# 주소 없는 s 는 모든 줄에 적용된다. 줄 번호 주소를 붙이면 그 줄만 바뀐다. 줄 번호는 편집하다 줄을 넣거나 지우면 밀리니,\n# 줄 수를 바꾸지 않는 치환만 이렇게 하고, 줄을 지우거나 넣을 때는 뒤에서부터 고친다"
+  }
+}

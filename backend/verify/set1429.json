@@ -1,0 +1,10 @@
+{
+  "setId": 1429,
+  "answers": {
+    "1": "kubectl logs ticker --since=10s > /tmp/recent.log\nhead -3 /tmp/recent.log; tail -3 /tmp/recent.log\n\n# --since=10s 는 '지금부터 10초 전 이후'에 찍힌 줄만 준다(5m, 1h 처럼도 쓴다). --tail=N 은 줄 수라서, 로그가 많을 때는 몇 초치밖에 안 되고 적을 때는 몇 시간치가 된다",
+    "2": "kubectl get pod api -o yaml | grep -n -i -E 'creationTimestamp|startedAt|finishedAt'\nkubectl get pod api -o jsonpath='{.metadata.creationTimestamp}{\"\\n\"}' > /tmp/times.txt\nkubectl get pod api -o jsonpath='{.status.containerStatuses[0].state.running.startedAt}{\"\\n\"}' >> /tmp/times.txt\ncat /tmp/times.txt\n\n# kubectl get pods 의 AGE 는 Pod 를 만든 때부터 잰다. 컨테이너가 다시 떠도 Pod 는 그대로라 AGE 는 줄지 않는다. 지금 컨테이너가 언제 떴는지는 state.running.startedAt, 죽은 컨테이너가 언제 시작해 언제 끝났는지는 lastState.terminated 에 있다",
+    "3": "kubectl get pod gate\nkubectl get pod gate -o jsonpath='{range .status.conditions[*]}{.type} {.status} {.lastTransitionTime}{\"\\n\"}{end}'\nkubectl get pod gate -o jsonpath='{.status.conditions[?(@.type==\"Ready\")].lastTransitionTime}' > /tmp/notready.txt\ncat /tmp/notready.txt\n\n# 조건의 lastTransitionTime 은 status 가 True ↔ False 로 바뀐 때다. Ready 가 False 인 지금은 '언제부터 트래픽에서 빠졌나'가 된다. describe 의 Conditions 표에는 이 시각이 나오지 않는다",
+    "4": "cat > /tmp/wait-done.sh <<'EOF'\n#!/bin/sh\n# 사용법: sh /tmp/wait-done.sh Pod이름\nkubectl logs -f \"$1\" | grep -m1 '^done'\nEOF\ntime sh /tmp/wait-done.sh migrate\necho \"종료 코드 $?\"\n\n# logs -f 는 지난 로그를 먼저 보여 준 뒤 새 줄을 기다린다. grep -m1 은 첫 줄을 찾으면 끝나고, kubectl 은 다음 줄을 쓰려다 파이프가 닫힌 것을 알고 끝난다(그래서 idle 이 계속 찍히는 동안은 바로 멈춘다). sleep 으로 어림잡으면 느린 날엔 놓치고 빠른 날엔 시간을 버린다",
+    "5": "kubectl get deploy web -o jsonpath='{.spec.template.spec.containers[0].env}'; echo\nkubectl exec deploy/web -- env | sort\nkubectl exec deploy/web -- printenv NGINX_VERSION > /tmp/nginx_version.txt\ncat /tmp/nginx_version.txt\n\n# 컨테이너의 환경 변수 = 이미지가 넣은 것(ENV) + 스펙의 env + 쿠버네티스가 넣은 것(KUBERNETES_SERVICE_HOST, HOSTNAME 등). 이름이 겹치면 스펙의 env 가 이긴다"
+  }
+}

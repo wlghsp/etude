@@ -1,0 +1,10 @@
+{
+  "setId": 1415,
+  "answers": {
+    "1": "docker exec inventory import < /tmp/work/stock.csv      # imported 0 rows: 입력이 안 들어간다\ndocker exec -i inventory import < /tmp/work/stock.csv\ntail -n +2 /tmp/work/stock.csv | wc -l\ndocker exec inventory cat /data/stock.db\n\n# -i 는 표준 입력을 열어 두고 호스트의 입력을 이어 준다. 덤프 복원(docker exec -i db mysql < dump.sql)도 같은 방식이다.\n# 여기에 -t 까지 주면 파이프 입력에서 'the input device is not a TTY' 로 거부된다",
+    "2": "docker logs migrate\ncode=$(docker logs migrate | grep -o 'code [0-9]*' | cut -d' ' -f2)\necho \"$code\" | docker attach migrate\ndocker ps -a --filter name=migrate --format '{{.Status}}'\ndocker logs migrate | tail -2\n\n# -i 없이 떠 있었다면 붙어도 입력이 들어가지 않는다. -t 없이 띄운 컨테이너라 Ctrl-p Ctrl-q 로 떨어지지 않고,\n# attach 는 기본으로 Ctrl-C 를 컨테이너에 넘긴다(--sig-proxy). 이 셸은 SIGINT 로 끝난다(종료 코드 130)",
+    "3": "docker ps -a --filter name=batch --format '{{.Status}}'\ndocker export batch | tar t | grep 'invoice-'\np=/$(docker export batch | tar t | grep 'invoice-.*\\.csv$' | head -1)\ndocker cp batch:$p /tmp/invoice.csv\ncat /tmp/invoice.csv\n\n# docker diff batch 로도 이미지에 없던 파일(A)을 찾을 수 있다. 시작하지 않은 컨테이너도 export·cp·diff 는 된다.\n# docker cp batch:경로 - 는 파일 하나라도 tar 로 감싸서 내보내니 cat 하면 tar 머리말이 섞인다",
+    "4": "for c in web api db; do docker logs -t $c 2>&1 | sed \"s/ / $c /\"; done | sort > /tmp/timeline.txt\ncat /tmp/timeline.txt\n\n# 2>&1 을 빼면 api 의 ERROR 줄이 화면으로만 나가고 파일에서 빠진다. RFC3339 나노초 시각은 글자 순서가 곧 시간 순서라 sort 로 충분하다",
+    "5": "docker logs nightly        # 어젯밤 출력\ndocker start -a nightly > /tmp/run.txt; echo $? > /tmp/run.rc\ncat /tmp/run.txt /tmp/run.rc\ndocker logs nightly        # 두 번의 실행이 이어져 있다\n\n# docker start 만 하고 docker wait 로 종료 코드를 받아도 되지만, 출력은 logs 에서 이번 실행 부분만 잘라야 한다"
+  }
+}

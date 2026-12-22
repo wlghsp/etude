@@ -1,0 +1,10 @@
+{
+  "setId": 1410,
+  "answers": {
+    "1": "cd /tmp/w\ngit status --short                       # M  app.py, M  api.py (스테이징됨),  M config/timeout.conf\ngit commit -m '타임아웃 늘림' -- config/timeout.conf\ngit status --short                       # app.py, api.py 는 그대로 스테이징된 채 남는다\ngit show --stat HEAD\n\n# 커밋 명령에 경로를 주면 기본이 --only(-o) 다: 스테이징 상태와 상관없이 그 경로의 지금 내용만 커밋하고, 다른 스테이징은 건드리지 않는다\n# 같은 결과를 손으로 내려면: git restore --staged app.py api.py → add·commit → 다시 git add app.py api.py",
+    "2": "cd /tmp/w\ngit status --short\ngit add '*.sql'           # 따옴표: 셸이 펼치지 않고 Git 이 모든 폴더에서 .sql 을 찾는다\ngit status --short        # .sql 만 스테이징(A·M)되고 나머지는 그대로\ngit commit -m 'SQL 정리'\n\n# 따옴표 없이 git add *.sql 을 쓰면 셸이 맨 위 폴더의 schema.sql 하나로 바꿔 넘겨서 하위 폴더 파일은 빠진다\n# git add -- '*.sql' 이나 git add ':(glob)**/*.sql' 도 같은 결과다",
+    "3": "cd /tmp/w\ngit tag                                  # 태그 이름 확인\ngit log --oneline --decorate             # 태그가 실험 커밋에 붙어 있다\nv=$(git tag --sort=-v:refname | head -n 1)\nc=$(git log --format=%h --grep='^release:' | head -n 1)\ngit tag -f \"$v\" \"$c\"                    # 같은 이름으로 다른 커밋에 다시 단다\ngit log --oneline --decorate\n\n# 지우고 다시 만들어도 된다: git tag -d 이름 → git tag 이름 커밋\n# 이미 push 한 태그라면 남이 받아 간 태그는 저절로 바뀌지 않으므로 함부로 옮기지 말고 새 버전을 내는 편이 안전하다",
+    "4": "cd /tmp/w\ngit config user.name; git config user.email   # 꼬리말에 들어갈 내 이름·메일\ngit add docs/guide.md\ngit commit -s -m '가이드 오타 수정'\ngit log -1\n\n# -s(--signoff) 는 user.name·user.email 로 'Signed-off-by: 이름 <메일>' 줄을 메시지 끝에 붙인다\n# 이 줄은 '이 변경을 기여할 권리가 있다'는 개발자의 확인(DCO)으로, 리눅스 커널 등 여러 오픈소스 프로젝트가 요구한다",
+    "5": "cd /tmp/w\ngit ls-tree HEAD vendor/                    # 160000 commit ... vendor/chartlib ← 내용이 아니라 링크\ngit rm --cached vendor/chartlib             # 추적 목록에서만 뺀다(파일은 그대로)\nrm -rf vendor/chartlib/.git                 # 라이브러리 자체 이력 제거\ngit add vendor/chartlib\ngit commit -m '차트 라이브러리를 파일로 기록'\ngit ls-tree -r HEAD vendor/ | head\n\n# git add 할 때 'adding embedded git repository' 경고가 바로 이 상황이다. 모드 160000 은 서브모듈과 같은 'gitlink' 항목으로, 커밋 해시만 담는다\n# 라이브러리를 이력째 따로 관리하고 싶다면 git submodule add 로 .gitmodules 와 함께 정식 서브모듈로 등록한다"
+  }
+}

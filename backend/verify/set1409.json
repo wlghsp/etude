@@ -1,0 +1,10 @@
+{
+  "setId": 1409,
+  "answers": {
+    "1": "cat /srv/lab/allow.txt\nbash /srv/lab/allowed.sh adm; echo $?   # 고치기 전: 0\nsed -i 's/grep -q \"\\$1\"/grep -qxF -- \"$1\"/' /srv/lab/allowed.sh\ncat /srv/lab/allowed.sh\nbash /srv/lab/allowed.sh adm; echo $?\nbash /srv/lab/allowed.sh \"$(head -n 1 /srv/lab/allow.txt)\"; echo $?\n\n# -x 는 줄 전체 일치, -F 는 글자 그대로(점·별표를 특수 문자로 보지 않음), -- 는 이름이 - 로 시작해도 옵션으로 읽지 않게 한다",
+    "2": "cut -d, -f2,1 /srv/lab/staff.csv | head -3   # id,name 그대로다\nawk -F, -v OFS=, '{print $2, $1}' /srv/lab/staff.csv > /tmp/contacts.csv\ncat /tmp/contacts.csv\n\n# -F, 는 읽을 때 나누는 글자, OFS 는 print 에서 쉼표(,)로 나열한 칸 사이에 넣는 글자다. OFS 를 안 주면 공백으로 이어진다",
+    "3": "cat > /srv/lab/report.sh <<'EOF'\n#!/bin/bash\n# 사용: report.sh 로그파일\nmkdir -p /srv/lab/out\ngrep ERROR \"$1\" > /srv/lab/out/report.txt\nif [ ! -s /srv/lab/out/report.txt ]; then\n  rm -f /srv/lab/out/report.txt\nfi\nEOF\nbash /srv/lab/report.sh /srv/lab/noisy.log; cat /srv/lab/out/report.txt\nbash /srv/lab/report.sh /srv/lab/quiet.log; ls /srv/lab/out\n\n# [ -s 파일 ] 은 파일이 있고 크기가 0 보다 클 때 참이다. grep -q 로 먼저 있는지 보고 쓰는 방법도 된다",
+    "4": "bash /srv/lab/queue_check.sh\nwc -l /srv/lab/queue.txt     # 숫자 뒤에 파일 이름이 붙는다\nwc -l < /srv/lab/queue.txt   # 숫자만\nsed -i 's#n=$(wc -l /srv/lab/queue.txt)#n=$(wc -l < /srv/lab/queue.txt)#' /srv/lab/queue_check.sh\ncat /srv/lab/queue_check.sh\nbash /srv/lab/queue_check.sh\n\n# [ \"$n\" -gt 100 ] 에 \"57 /srv/lab/queue.txt\" 가 들어가 정수가 아니라는 오류가 나고, if 는 실패로 보고 else(OK)로 간다.\n# 입력 리다이렉션(<)으로 넘기면 wc 는 파일 이름을 모르므로 숫자만 낸다",
+    "5": "sort -u /srv/lab/phones.txt | head   # 형식이 달라 같은 번호가 따로 남는다\ntr -cd '0-9\\n' < /srv/lab/phones.txt | sort -u > /tmp/phones_clean.txt\ncat /tmp/phones_clean.txt\nwc -l < /tmp/phones_clean.txt\n\n# -d 는 지울 글자, -c 는 그 집합을 뒤집는다. 그래서 -cd '0-9\\n' 은 숫자와 줄바꿈 말고 다 지운다. sed 's/[^0-9]//g' 도 같은 결과다"
+  }
+}

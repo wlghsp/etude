@@ -1,0 +1,10 @@
+{
+  "setId": 1411,
+  "answers": {
+    "1": "cd /tmp/w\ngit stash list                           # stash@{N}: On main: 로그 정리 를 찾는다\nn=$(git stash list | grep -n '로그 정리' | cut -d: -f1)\ngit stash show -p \"stash@{$((n-1))}\" > /srv/lab/log.patch\ncat /srv/lab/log.patch\ngit stash list                           # 셋 다 그대로\n\n# git stash show 는 기본으로 --stat 요약만, -p 를 주면 보관할 때의 HEAD 대비 diff 전체를 보여 준다\n# pop·apply 와 달리 작업 폴더도 보관함 목록도 바꾸지 않는다",
+    "2": "cd /tmp/w\nprintf 'y\\nn\\n' | git add -p server.conf\ngit commit -m '포트 변경'",
+    "3": "cd /tmp/w\ngit branch --sort=-committerdate                                   # 최근 커밋 순\ngit branch --sort=-committerdate --format='%(refname:short)' > /srv/lab/recent.txt\ncat /srv/lab/recent.txt\n\n# committerdate 는 커밋된 시각이다. -v 를 더하면 마지막 커밋 제목도 보인다\n# git for-each-ref --sort=-committerdate --format='%(refname:short)' refs/heads 도 같은 목록이다",
+    "4": "cd /tmp/w\ngit status --short          # M  calc.sh (스테이징),  M util.sh (실험)\nsh /srv/lab/test.sh         # FAIL: 실험이 섞여 있다\ngit stash push --keep-index # 스테이징한 것은 두고 나머지만 치운다\nsh /srv/lab/test.sh         # PASS\ngit commit -m '덧셈 오류 수정'\ngit stash pop               # util.sh 의 실험이 돌아오고 보관함에서 지워진다\ngit status --short\n\n# --keep-index(-k) 로 치운 보관함에는 스테이징한 변경도 함께 담기지만, 그 변경은 이미 커밋에 들어가 있어 pop 할 때 충돌 없이 겹친다",
+    "5": "cd /tmp/w\ngit commit -m 'ci: 다시 실행'                 # no changes added to commit ... 로 거부된다(notes.txt 는 고쳤지만 스테이징하지 않았다)\ngit commit --allow-empty -m 'ci: 다시 실행'\ngit show --stat HEAD                         # 바뀐 파일이 없다\ngit status --short                           #  M notes.txt 그대로\n\n# 빈 커밋의 트리는 부모 커밋의 트리와 같다. 스테이징해 둔 변경이 있었다면 --allow-empty 여도 그 변경은 커밋에 들어가니 먼저 git status 로 확인한다"
+  }
+}

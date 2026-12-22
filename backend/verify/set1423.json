@@ -1,0 +1,10 @@
+{
+  "setId": 1423,
+  "answers": {
+    "1": "ip neigh show dev lan0\nip neigh flush dev lan0 nud failed\nip neigh show dev lan0\n\n# nud 없이 ip neigh flush dev lan0 만 하면 FAILED 와 함께 STALE·REACHABLE 같은 배운 항목도 지워지고 PERMANENT 만 남는다. ip neigh del 주소 dev lan0 으로 하나씩 지워도 된다",
+    "2": "ip -br link | sort -k3\ncat /srv/lab/vms.txt\n# 겹친 MAC 과, 그 MAC 을 쓰는 장치 중 만든 날이 늦은 쪽(vms.txt 아래쪽)을 고른다\ndup=$(for n in $(awk 'NR>2 {print $1}' /srv/lab/vms.txt); do cat /sys/class/net/$n/address; done | sort | uniq -d)\nclone=$(for n in $(awk 'NR>2 {print $1}' /srv/lab/vms.txt); do [ \"$(cat /sys/class/net/$n/address)\" = \"$dup\" ] && echo $n; done | tail -1)\nip link set dev $clone address 02:00:00:aa:bb:01\nip -br link\n\n# 첫 바이트가 홀수인 MAC(멀티캐스트)은 장치 주소로 쓸 수 없어 Cannot assign requested address 가 난다. 실제 VM 이라면 복제본 VM 의 설정(가상 랜카드 MAC)도 함께 바꿔야 다시 켤 때 되돌아가지 않는다",
+    "3": "ip -br link\ncat /srv/lab/worklog.txt\n# vip0 말고 NOARP 가 붙은 장치를 골라 ARP 를 켠다\nw=$(ip -o link | grep NOARP | awk -F': ' '{print $2}' | cut -d@ -f1 | grep -vx vip0)\nip link set dev $w arp on\nip -br link\n\n# ARP 가 꺼진 장치로 ping 하면 짝 장치(bk0p)의 tcpdump -e 에 ARP 요청이 없고, 목적지 MAC 이 자기 MAC 인 IP 패킷만 보인다. 켠 뒤에는 who-has 요청이 먼저 나간다",
+    "4": "cat /srv/lab/worklog.txt\ngw=$(awk '$1==\"주소\" {print $2}' /srv/lab/worklog.txt); mac=$(awk '$1==\"주소\" {print $4}' /srv/lab/worklog.txt)\nip route get $gw      # dev lan0 으로 나간다\nip neigh show $gw     # 고정 항목은 dev mgmt0 에 있고 lan0 쪽은 FAILED\nip neigh del $gw dev mgmt0\nip neigh replace $gw lladdr $mac dev lan0 nud permanent\nip neigh show $gw\n\n# 커널은 lan0 으로 나갈 때 lan0 의 이웃 표만 본다. 그래서 mgmt0 에 넣은 항목은 쓰이지 않고 lan0 에서 계속 ARP 를 묻는다",
+    "5": "cat /srv/lab/ticket.txt       # eth0@if번호 의 번호를 본다\nn=$(grep -o 'eth0@if[0-9]*' /srv/lab/ticket.txt | sed 's/.*@if//')\nip -o link | awk -F': ' -v n=$n '$1==n {print $2}' | cut -d@ -f1 > /tmp/hostveth.txt\ncat /tmp/hostveth.txt\n\n# 같은 네임스페이스라 ip link 는 짝 이름을 @뒤에 그대로 보여 준다(vethxxxx@ceth2). 컨테이너 안에서는 짝이 호스트에 있어 @if번호 로 보인다. ethtool -S 장치 의 peer_ifindex 로도 짝 번호를 볼 수 있다"
+  }
+}

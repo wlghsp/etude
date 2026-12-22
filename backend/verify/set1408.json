@@ -1,0 +1,10 @@
+{
+  "setId": 1408,
+  "answers": {
+    "1": "grep -m 1 ' ERROR ' /srv/lab/app.log\ngrep ' ERROR ' /srv/lab/app.log | tail -n 1\n{ grep -m 1 ' ERROR ' /srv/lab/app.log; grep ' ERROR ' /srv/lab/app.log | tail -n 1; } | cut -d' ' -f1,2 > /tmp/first_last.txt\ncat /tmp/first_last.txt\n\n# grep -m 1 은 첫 일치에서 읽기를 멈춰 큰 로그에서도 빠르다. 로그가 시간 순이라 첫 일치가 가장 이른 시각이다",
+    "2": "cd /srv/lab/logs\ngrep -c ERROR *.log\ngrep -c ERROR *.log > /tmp/counts.txt\ncat /tmp/counts.txt\n\n# 파일을 여러 개 주면 grep -c 는 '파일:개수' 로 내고 0 인 파일도 빠뜨리지 않는다. 합계만 보면(cat *.log | grep -c) 어느 서버인지 알 수 없다.\n# *.log 는 web1.log.1 과 맞지 않는다",
+    "3": "awk '{print $12}' /srv/lab/access.log | sort | uniq -c | sort -rn | head -3   # 공백 기준이면 \"Mozilla/5.0 처럼 첫 낱말까지만 나온다\nawk -F'\"' '{print $6}' /srv/lab/access.log | sort | uniq -c | sort -rn | head -3\nawk -F'\"' '{print $6}' /srv/lab/access.log | sort | uniq -c | sort -rn | head -n 1 | sed 's/^ *[0-9]* //' > /tmp/ua.txt\ncat /tmp/ua.txt\n\n# 큰따옴표로 나누면 $2 가 요청 줄, $4 가 Referer, $6 이 User-Agent 다. 요청 줄의 경로도 같은 방법으로 안전하게 꺼낼 수 있다",
+    "4": "awk '{print NF, $NF}' /srv/lab/jobs.log | head\nawk '{s += $NF} END {print s}' /srv/lab/jobs.log > /tmp/total.txt\ncat /tmp/total.txt\n\n# NF 는 칸 수, $NF 는 마지막 칸, $(NF-1) 은 끝에서 둘째 칸이다. 칸 번호를 고정하면($7) 이름이 긴 줄에서 엉뚱한 값을 더한다",
+    "5": "grep -c timeout /srv/lab/net.log > /tmp/lines.txt\ngrep -o timeout /srv/lab/net.log | wc -l > /tmp/times.txt\ncat /tmp/lines.txt /tmp/times.txt\n\n# grep -o 는 한 줄에서 맞은 곳마다 한 줄씩 출력한다. '에러가 몇 번 났나' 를 셀 때 줄 수와 횟수 중 무엇을 묻는지 먼저 정한다"
+  }
+}

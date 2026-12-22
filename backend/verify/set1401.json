@@ -1,0 +1,10 @@
+{
+  "setId": 1401,
+  "answers": {
+    "1": "ls -ld /srv/lab/conf; ls -l /srv/lab/conf\nchmod g-w /srv/lab/conf                                   # 폴더: 그룹은 들어가고 읽기만\nchmod g+w /srv/lab/conf/settings.yml /srv/lab/conf/routes.yml  # 파일: 그룹이 내용 수정\nls -ld /srv/lab/conf; ls -l /srv/lab/conf\nrunuser -u kim -- sh -c 'echo \"# kim\" >> /srv/lab/conf/settings.yml' && echo 고치기 됨\nrunuser -u kim -- touch /srv/lab/conf/new.yml || echo 새 파일 막힘\n\n# 폴더의 w 는 '이름 목록'을 바꾸는 권한(만들기·지우기·이름 바꾸기)이고, 파일의 w 는 내용을 바꾸는 권한이다. 그래서 읽기 전용 파일도 폴더에 w 가 있으면 지워진다",
+    "2": "ls -l /srv/lab/bin/report.sh            # -rwx--x--x\nchmod 755 /srv/lab/bin/report.sh        # 또는 chmod go+r\nls -l /srv/lab/bin/report.sh\nrunuser -u nobody -- /srv/lab/bin/report.sh\n\n# 스크립트는 bash 가 내용을 읽어야 돌 수 있어 x 와 함께 r 도 필요하다. 777 처럼 w 까지 열면 누구나 스크립트를 바꿔 다른 사람이 돌릴 때 끼어들 수 있다",
+    "3": "ls -lR /srv/lab/www\nchown -R deploy /srv/lab/www\nls -lR /srv/lab/www\nls -l /srv/lab/secret/db.conf; ls -ld /srv/lab/shared/img\n\n# chown -R 은 기본(-P)으로 링크를 따라가지 않고 링크 자체의 소유자를 바꾼다. 반대로 chown deploy /srv/lab/www/db.conf 처럼 링크를 직접 주면 -h 없이는 원본(secret/db.conf)이 바뀐다",
+    "4": "ls -l /srv/lab/release\ncp -rL /srv/lab/release /srv/lab/backup/\nfind /srv/lab/backup/release -type l          # 아무것도 안 나오면 링크 없음\nls -lR /srv/lab/backup/release\n\n# cp -r·cp -a 는 링크를 링크째 복사한다. -L 은 링크를 따라가 가리키는 파일·폴더의 내용을 복사한다",
+    "5": "ls -l /srv/lab/team/plan.txt          # 예: ----rw---- 1 kim ops\nid kim\nchmod u=g /srv/lab/team/plan.txt     # 소유자 칸을 그룹 칸과 똑같이(그룹이 r-- 면 u=r, rw- 면 u=rw 와 같다)\nls -l /srv/lab/team/plan.txt\nrunuser -u kim -- cat /srv/lab/team/plan.txt\n\n# 주인이면 소유자 칸만 보고 그룹 칸은 보지 않는다. 주인이 아닐 때만 그룹 칸, 그것도 아니면 기타 칸을 본다. 그래서 kim 이 ops 그룹이어도 소유자 칸에 필요한 권한(r 등)이 없으면 못 연다"
+  }
+}

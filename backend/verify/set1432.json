@@ -1,0 +1,10 @@
+{
+  "setId": 1432,
+  "answers": {
+    "1": "kubectl get deploy api -o jsonpath='{.spec.template.spec.containers[0].env}'; echo\nkubectl set env deployment/api --from=secret/db-cred\nkubectl rollout status deployment/api\nkubectl get deploy api -o jsonpath='{.spec.template.spec.containers[0].env}'; echo\n\n# 옛 ReplicaSet 의 Pod 템플릿(롤아웃 이력)에는 평문 비밀번호가 그대로 남아 있으니, 실제로는 비밀번호를 교체해야 한다",
+    "2": "cat /tmp/dba-message.txt\nkubectl create secret generic db-admin --from-literal=username=admin --from-literal=password=\"$(sed -n 2p /tmp/dba-message.txt)\"\nkubectl get secret db-admin -o jsonpath='{.data.password}' | base64 -d; echo",
+    "3": "kubectl get configmap -o yaml | grep -n db-old\nfor cm in $(kubectl get configmap -o name); do\n  kubectl get $cm -o go-template='{{range $k,$v := .data}}{{$k}}={{$v}}{{\"\\n\"}}{{end}}' |\n    grep -E '(^|[^a-z0-9.-])db-old[.]internal($|[^a-z0-9.-])' | while IFS='=' read -r k v; do\n      nv=$(echo \"$v\" | sed -E 's/(^|[^a-z0-9.-])db-old[.]internal($|[^a-z0-9.-])/\\1db-new.internal\\2/g')\n      kubectl patch $cm --type merge -p \"{\\\"data\\\":{\\\"$k\\\":\\\"$nv\\\"}}\"\n    done\ndone\nkubectl get configmap -o yaml | grep -n db-\n\n# 앞뒤 글자를 확인하지 않고 db-old.internal 을 바꾸면 archive-db-old.internal 도 archive-db-new.internal 로 바뀌어 없는 서버를 가리킨다",
+    "4": "kubectl get configmap app-config -o yaml > /tmp/backup.yaml\nsed -i -e 's/^  name: app-config$/  name: app-config-backup/' -e '/^  uid:/d' -e '/^  resourceVersion:/d' -e '/^  creationTimestamp:/d' /tmp/backup.yaml\nkubectl create -f /tmp/backup.yaml\nkubectl patch configmap app-config -p '{\"data\":{\"log_level\":\"debug\"}}'\nkubectl get configmap app-config app-config-backup -o yaml",
+    "5": "kubectl get configmap app-flags -o yaml\nkubectl patch configmap app-flags --type=json -p '[{\"op\":\"remove\",\"path\":\"/data/legacy_banner\"}]'\nkubectl get configmap app-flags -o yaml"
+  }
+}
