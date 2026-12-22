@@ -496,3 +496,7 @@ mawk 에서 `exp`·`log`·`int` 같은 내장 함수 이름을 변수로 쓰면 
 - iproute2 5.15 의 `ip neigh flush nud failed` 는 extern_learn 항목에 nud 필터를 적용하지 않아 함께 지운다(1423:1).
 - 이번 묶음의 첫 리뷰에서 12/25 세트가 차단(대부분 그럴듯한 오답 통과). 구현자 3회 verify 는 무작위 분포의 절반 확률 우회를 못 잡는다. 체크마다 "이 난수에서 정답이 늘 같은 성질을 가지나" 를 따로 본다.
 
+- (2026-12-22, 1500~1514) 시간이 지나면 정답이 바뀌는 setup 을 늘 의심한다: 메시지 TTL 5~30분(1501:3), reindex 가 1시간 안에 끝남(1511:3), 캐시 TTL 1시간(1512:4), 24시간 기준 업로드(1513:4), 손님 부하 없이 저절로 풀리는 멈춤(1508:5). verify 는 setup 직후에 정답을 돌려 이런 것을 못 잡는다. 몇 시간 단위 여유를 두거나 지속 부하를 띄운다.
+- 흉내 서버나 도구 기본값 때문에 문제의 함정이 실제로 안 생길 수 있다: nginx 는 HTTP/1.0 요청을 기본(gzip_http_version 1.1)으로 압축하지 않아 proxy 뒤 gzip 함정이 생기지 않았다(1505:5). Alertmanager 는 마지막 전송 기록이 now-repeat_interval 보다 이전일 때만 다시 보내 1m/1m 이면 실제 2분(1508:4). 깨진 tar 는 tar 자체가 실패해 체크섬 확인 없이도 배포가 막힌다(바꿔치기는 정상 tar 로, 1514:1).
+- dind 에서 "느린 손님만 임시 파일" 류는 커널 소켓 버퍼(rmem 최대 32MB)가 다 받아 무행동 통과가 간헐적으로 난다(`--sysctl net.ipv4.tcp_wmem/tcp_rmem` 으로 묶음). docker 샌드박스 setup 이 /etc/hosts 에 이름을 더하면 dockerd 가 몇 초 옛 내용을 써 "no such host"(pull 될 때까지 기다림). emit 은 문제 형식이 3종 미만이면 멈춘다.
+- MariaDB 10.6: 전역 binlog_format 을 바꿔도 열린 세션은 옛 형식, MyISAM 변경은 롤백해도 binlog 에 남고, TRUNCATE 는 행 이벤트가 없다. Redis 6.0 에는 XAUTOCLAIM 이 없다(6.2+). RabbitMQ `stop_app` 은 약 5.6초 걸리고 ping 은 그 뒤에도 0.
