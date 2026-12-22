@@ -173,6 +173,13 @@ html[data-modal] .fx-bob, html[data-modal] .fx-bounce, html[data-modal] .fx-spar
 .fx-flame { display: inline-block; animation: fx-flame 0.7s ease-in-out infinite }
 .fx-flame-big { font-size: 1.35em; animation-duration: 0.45s }
 .fx-burst { animation: fx-burst 0.9s 0.2s ease-out 2 both }
+/* 크리스마스 눈 (Snowfall.tsx): 밝은 화면에서는 흰 눈이 안 보여서 옅은 파랑으로 그린다 */
+@keyframes fx-snow { 0% { transform: translate3d(0, -4vh, 0) } 50% { transform: translate3d(var(--dx), 50vh, 0) } 100% { transform: translate3d(0, 104vh, 0) } }
+.fx-snow { position: absolute; top: 0; left: var(--x); color: #fff; opacity: var(--o); animation: fx-snow var(--t) linear var(--d) infinite }
+.fx-snow-dot { width: var(--s); height: var(--s); border-radius: 50%; background: currentColor }
+.fx-snow-flake { font-size: var(--s); line-height: 1 }
+body:has([aria-modal='true']) .fx-snow { animation-play-state: paused } /* 어느 창이든 열려 있으면 멈춘다 */
+[data-theme='light'] .fx-snow { color: #7fb0e6 }
 @media (prefers-reduced-motion: reduce) {
   .fx-page { animation: none }
   .fx-toast { animation: none }
@@ -180,7 +187,7 @@ html[data-modal] .fx-bob, html[data-modal] .fx-bounce, html[data-modal] .fx-spar
   .fx-pop, .fx-shake, .fx-glow-success, .fx-glow-error { animation: none }
   .fx-draw-ring, .fx-draw-check { animation: none; stroke-dashoffset: 0 }
   .fx-flame, .fx-burst { animation: none }
-  .fx-confetti-piece, .fx-fall-piece { display: none }
+  .fx-confetti-piece, .fx-fall-piece, .fx-snow { display: none }
   .fx-bounce, .fx-shine-text, .fx-seg-pop, .fx-sparkle, .fx-bob, .fx-wiggle:hover { animation: none }
   .fx-spin { animation-duration: 3s }
 }
