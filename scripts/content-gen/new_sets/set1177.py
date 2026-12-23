@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1177: 알고리즘 단원 133(이진 탐색) 심화 — 1156·1157·1171 뒤. 객관식 2 + 빈칸 1 + 순서 1 + 코드 편집기 실습 3 (퀴즈 먼저, 실습 뒤).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1156 은 bisect 의 뜻·경계 실수·처음 깨진 빌드·//, 1157 은 range_count·min_capacity·ip_owner·last_release·bisect_right,
 #   1171 은 min_rate·tier_bill·ring_log·fair_cap(정수 답 이진 탐색 두 개, 누적합+bisect, 회전 배열).
 #   여기서는 한 단계 깊게: 실수 답 이진 탐색이 끝나지 않는 이유(부동소수 간격)와 반복 횟수 고정, 값으로 이진 탐색해 "v 이하 개수" 로 K 번째 찾기(퀴즈·순서·실습),
@@ -17,7 +17,7 @@ from algo_fn import fn
 
 b = SetBuilder(1177, '이진 탐색 심화: 실수 답, K 번째 값을 개수로 찾기, 고르게 채우는 수위, 점검 창 겹침',
                '이진 탐색을 한 단계 깊게 다룹니다. 실수 답을 찾는 반복이 끝나지 않는 이유와 반복 횟수를 정하는 법, "v 이하가 몇 개인가" 를 세어 K 번째 값을 찾는 법을 퀴즈로 익히고, '
-               '파이썬 solution 함수를 써서 데이터를 가장 덜 찬 디스크부터 고르게 채울 때의 수위, 두 구간 지연을 더한 모든 경로 중 K 번째로 빠른 지연, '
+               '파이썬 함수를 써서 데이터를 가장 덜 찬 디스크부터 고르게 채울 때의 수위, 두 구간 지연을 더한 모든 경로 중 K 번째로 빠른 지연, '
                '질의 구간과 겹치는 점검 창의 수를 구합니다.',
                'linux', '알고리즘', 133, 87, '🔭',
                [{"title": "Python 문서: bisect", "url": "https://docs.python.org/3/library/bisect.html"},

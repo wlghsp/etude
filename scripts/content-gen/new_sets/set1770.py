@@ -3,7 +3,7 @@ from algo_fn import fn
 # 세트 1770: 알고리즘 단원 220(어려운 문제와 알고리즘 설계) 코드 편집기 실습 3개. 이론은 1336.
 # 겹침: 1181 cover_ops(구간 덮기, 탐욕이 최적)·vm_pack(빈 패킹 규칙 흉내)과 달리 best_miss 의 LRU 절반은 1169 lru_sim 과 겹치지만 핵심은 벨라디다. 최적을 구하기 어려운 문제를 정확히/근사로 푸는 두 길과, 미래를 알 때의 최선을 다룬다.
 b = SetBuilder(1770, '어려운 문제 다루기: 가지치기로 정확히, 탐욕으로 근사하기, 미래를 알 때의 최선',
-               '파이썬 solution 함수를 써서 빠른 풀이가 알려져 있지 않은 문제를 다루는 세 가지 길을 걸어 봅니다. 갈래를 잘 골라 감시 장비의 최소 대수를 정확히 구하고, 규칙 고르기를 탐욕으로 근사하고, 미래를 다 안다면 캐시가 몇 번 놓치는지 구합니다.',
+               '파이썬 함수를 써서 빠른 풀이가 알려져 있지 않은 문제를 다루는 세 가지 길을 걸어 봅니다. 갈래를 잘 골라 감시 장비의 최소 대수를 정확히 구하고, 규칙 고르기를 탐욕으로 근사하고, 미래를 다 안다면 캐시가 몇 번 놓치는지 구합니다.',
                'linux', '알고리즘', 220, 220, '🏔️',
                [{"title": "Wikipedia: Vertex cover", "url": "https://en.wikipedia.org/wiki/Vertex_cover"},
                 {"title": "Wikipedia: Set cover problem", "url": "https://en.wikipedia.org/wiki/Set_cover_problem"},

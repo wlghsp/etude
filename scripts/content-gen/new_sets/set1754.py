@@ -3,7 +3,7 @@ from algo_fn import fn
 # 세트 1754: 알고리즘 단원 204(재귀와 분할 정복) 코드 편집기 실습 3개. 이론은 1320.
 # 겹침: 1159 near_pairs 는 1차원 값 쌍 세기, 여기 closest_pair 는 평면의 가장 가까운 두 점. 1308(재배치를 K 번)은 배로 뛰기라 여기서 거듭제곱은 다루지 않는다.
 b = SetBuilder(1754, '분할 정복으로 풀기: 순서가 뒤집힌 쌍, 네 칸으로 쪼개는 번호, 가장 가까운 두 곳',
-               '파이썬 solution 함수를 써서 문제를 쪼개고 합칩니다. 도착 순서가 뒤집힌 로그 쌍을 병합하며 세고, 지도 타일에 네 칸씩 쪼개 붙인 번호를 좌표에서 구하고, 평면 위 수만 곳에서 가장 가까운 두 곳을 찾습니다.',
+               '파이썬 함수를 써서 문제를 쪼개고 합칩니다. 도착 순서가 뒤집힌 로그 쌍을 병합하며 세고, 지도 타일에 네 칸씩 쪼개 붙인 번호를 좌표에서 구하고, 평면 위 수만 곳에서 가장 가까운 두 곳을 찾습니다.',
                'linux', '알고리즘', 204, 204, '🪆',
                [{"title": "Wikipedia: Divide-and-conquer algorithm", "url": "https://en.wikipedia.org/wiki/Divide-and-conquer_algorithm"},
                 {"title": "Wikipedia: Z-order curve", "url": "https://en.wikipedia.org/wiki/Z-order_curve"}], 1754)

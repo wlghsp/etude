@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1761: 알고리즘 단원 211(동적 계획법 심화) 코드 편집기 실습 5개. 이론은 1327. 심화.
 b = SetBuilder(1761, '동적 계획법 심화로 풀기: 설정 diff, 이웃 조각 합치기, 조직도에서 고르기, 창고 순회, 자릿수 세기',
-               '파이썬 solution 함수를 써서 상태를 다르게 잡는 다섯 문제를 풉니다. 두 설정 파일의 지운 줄·더한 줄 찾기, 이웃한 로그 조각을 가장 싸게 합치기, 상사와 부하를 함께 못 부르는 명단, 비트마스크로 모든 창고를 도는 가장 짧은 길, 10¹⁸ 까지의 수를 자릿수로 세기입니다.',
+               '파이썬 함수를 써서 상태를 다르게 잡는 다섯 문제를 풉니다. 두 설정 파일의 지운 줄·더한 줄 찾기, 이웃한 로그 조각을 가장 싸게 합치기, 상사와 부하를 함께 못 부르는 명단, 비트마스크로 모든 창고를 도는 가장 짧은 길, 10¹⁸ 까지의 수를 자릿수로 세기입니다.',
                'linux', '알고리즘', 211, 211, '🧠',
                [{"title": "Wikipedia: Longest common subsequence", "url": "https://en.wikipedia.org/wiki/Longest_common_subsequence"},
                 {"title": "Wikipedia: Held–Karp algorithm", "url": "https://en.wikipedia.org/wiki/Held%E2%80%93Karp_algorithm"}], 1761)

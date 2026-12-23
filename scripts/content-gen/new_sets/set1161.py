@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1161: 알고리즘 단원 135(스택과 큐) 코드 실습 — 1160(퀴즈) 뒤. 코드 실습 4 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 괄호 검사·다음 높은 날·윈도 최댓값은 되풀이 치환이나 구간마다 다시 보는 풀이(O(N²)·O(N·K))가 큰 입력에서 떨어지게 했다.
 # 경로 정리는 큰 입력 없이 경계(.., ., //, 루트 위로 올라가기)를 숨은 입력으로 본다.
 # 큰 입력 실측(2026-12-09, etude-linux·1 CPU, 한도 3초)은 각 Lab 주석.
@@ -12,7 +12,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1161, '스택과 큐로 풀기: 괄호 검사, 더 높은 날까지, 윈도 최댓값, 경로 정리',
-               '파이썬 solution 함수를 써서 스택과 덱으로 문제를 풉니다. 괄호 짝과 오류 위치, 디스크 사용량이 더 높아지는 날까지 며칠인지(단조 스택), '
+               '파이썬 함수를 써서 스택과 덱으로 문제를 풉니다. 괄호 짝과 오류 위치, 디스크 사용량이 더 높아지는 날까지 며칠인지(단조 스택), '
                '연속 K 개의 최댓값(단조 덱), `..`·`.` 가 섞인 경로 정리를 합니다.',
                'linux', '알고리즘', 135, 120, '🗂️',
                [{"title": "Python 문서: 리스트를 스택으로 쓰기", "url": "https://docs.python.org/3/tutorial/datastructures.html#using-lists-as-stacks"},

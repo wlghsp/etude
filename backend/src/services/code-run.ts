@@ -10,7 +10,7 @@ export interface CodeEditor {
     file: string            // 서버 전용: 컨테이너 안 파일 경로
     run: string             // 서버 전용: 예시로 돌리는 셸 명령
     starter: string         // 처음 코드
-    examples: CodeExample[] // 화면에 보일 입출력 예와 설명
+    examples: CodeExample[] // 화면에 보일 예시와 설명
 }
 
 export type CodeTestWhy = 'wrong' | 'error' | 'timeout' | 'missing' | 'type' | 'skipped'

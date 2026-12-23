@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1170: 알고리즘 단원 130(복잡도 감각) 코드 실습 2 — 1150(퀴즈)·1151(느린 스크립트 고치기) 뒤. 코드 실습만 4개(1166 과 같은 모양).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1151 은 "이미 맞지만 느린 코드"를 고친다(중복 제거·한 방향 목록 대조·IP 세기·대기열·백분위). 여기서는 처음부터 효율적으로 쓴다:
 #   두 번 이상 나온 요청 ID 와 횟수를 처음 본 순서로(1151 dedup 은 중복 없이 나열만, 1152 first_repeat 는 한 개만),
 #   이미 정렬된 두 명단의 추가·삭제를 한 번에 병합 순서로(1151 unmonitored 는 한 방향만, 입력 순서),
@@ -16,7 +16,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1170, '처음부터 빠르게 쓰기: 두 번 나온 요청, 정렬된 두 명단 비교, 구간 합 질의, 한 대가 빠질 때',
-               '파이썬 solution 함수를 써서, 처음부터 데이터가 커져도 버티는 함수를 씁니다. 두 번 이상 나온 요청 ID 를 처음 본 순서로, 이미 정렬된 두 계정 명단의 추가·삭제, '
+               '파이썬 함수를 써서, 처음부터 데이터가 커져도 버티는 함수를 씁니다. 두 번 이상 나온 요청 ID 를 처음 본 순서로, 이미 정렬된 두 계정 명단의 추가·삭제, '
                '분마다 전송량에 대한 여러 구간 합 질의, 서버 한 대씩 빠질 때 남는 용량을 구합니다.',
                'linux', '알고리즘', 130, 25, '🚀',
                [{"title": "Python 문서: collections.Counter", "url": "https://docs.python.org/3/library/collections.html#collections.Counter"},

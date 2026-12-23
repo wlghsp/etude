@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1163: 알고리즘 단원 136(그래프) 코드 실습 — 1162(퀴즈) 뒤. 코드 실습 4 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 시작 순서·최소 홉·최소 지연은 매번 전체를 다시 훑는 풀이(O(N²), 질문마다 BFS, 벨만-포드)가 큰 입력에서 떨어지게 했다.
 # 네트워크 묶음 수는 큰 입력이 20만 단계로 이어진 사슬이라 재귀 DFS 가 RecursionError 로 떨어진다(1160 의 '깊은 재귀' 와 이어짐).
 # 큰 입력 실측(2026-12-09, etude-linux·1 CPU, 한도 3초)은 각 Lab 주석.
@@ -12,7 +12,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1163, '그래프로 풀기: 의존 순서, 최소 홉, 최소 지연, 네트워크 묶음',
-               '파이썬 solution 함수를 써서 그래프 문제를 풉니다. 동률 규칙이 있는 서비스 시작 순서(순환이면 빈 리스트), 한 출발점에서 여러 호스트까지의 최소 홉, '
+               '파이썬 함수를 써서 그래프 문제를 풉니다. 동률 규칙이 있는 서비스 시작 순서(순환이면 빈 리스트), 한 출발점에서 여러 호스트까지의 최소 홉, '
                '지연이 가장 작은 경로(다익스트라), 서로 이어진 호스트 묶음의 수와 가장 큰 묶음을 구합니다.',
                'linux', '알고리즘', 136, 140, '🧭',
                [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},

@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1168: 알고리즘 단원 136(그래프) 코드 실습 2 — 1163 뒤. 코드 실습만 4개.
 # 근거: 2026-12-13 Jiho "진행"(알고리즘 실습 비율 38.9% → 45% 이상, 코드 실습 세트 4개 1166~1169). 명세 docs/specs/spec_algorithm_category.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 실습만 있는 세트라 emit 은 --rewrite 로 만든다.
 # 겹침: 1163 은 시작 순서(동률 이름순)·한 출발점 최소 홉·다익스트라·묶음 수(유니온 파인드), 1162 는 영향 범위·최소 홉 터미널 실습.
 #   여기서는 의존 그래프의 가장 긴 경로(빌드 총시간), 격자 BFS(랙 통로), 격자 영역 세기, 여러 출발점 동시 BFS(K 홉 안 전파)를 다룬다.
@@ -12,7 +12,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1168, '그래프로 풀기 2: 빌드 총시간, 랙 통로 최단 거리, 신호 없는 구역, K 홉 안 전파',
-               '파이썬 solution 함수를 써서 그래프 문제를 더 풉니다. 의존이 있는 빌드 단계를 동시에 돌릴 때의 총시간(가장 긴 경로), 격자로 그린 데이터센터 통로의 최단 거리(격자 BFS), '
+               '파이썬 함수를 써서 그래프 문제를 더 풉니다. 의존이 있는 빌드 단계를 동시에 돌릴 때의 총시간(가장 긴 경로), 격자로 그린 데이터센터 통로의 최단 거리(격자 BFS), '
                '신호가 없는 구역의 수와 가장 큰 구역(재귀 없는 영역 채우기), 여러 감염 호스트에서 K 홉 안에 닿는 호스트 수(여러 출발점 BFS)를 구합니다.',
                'linux', '알고리즘', 136, 145, '🗺️',
                [{"title": "Python 문서: collections.deque", "url": "https://docs.python.org/3/library/collections.html#collections.deque"}], 1168)

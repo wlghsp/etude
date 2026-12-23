@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1151: 알고리즘 단원 130(복잡도 감각) 코드 실습 — 1150(퀴즈) 뒤. 코드 실습 5 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "알고리즘 분야 작업 시작하자" → 계획안 "진행", "일단 파이썬으로만". 명세 docs/specs/spec_algorithm_category.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 모든 문제가 "이미 맞게 동작하지만 느린 코드"를 준다: 예시·숨은 입력은 처음부터 통과하고, 큰 입력의 시간 한도만 실패한다(무행동 실패).
 # 큰 입력 실측(2026-12-09, etude-linux·1 CPU, 한도 3초): 바른 풀이의 큰 입력 조건 전체(기준 풀이 계산 포함) dedup 0.4·unmonitored 0.4·ip_count 0.5·round_robin 1.5·percentile 0.3초,
 #   처음 코드는 모두 timeout 40 에 걸림(round_robin 은 15만 건에서 5.1초라 40만 건으로 늘림).

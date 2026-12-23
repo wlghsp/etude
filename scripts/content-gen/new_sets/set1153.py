@@ -2,14 +2,14 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1153: 알고리즘 단원 131(해시와 집합) 코드 실습 — 1152(퀴즈) 뒤. 코드 실습 5 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "알고리즘 분야 작업 시작하자" → 계획안 "진행", "일단 파이썬으로만". 명세 docs/specs/spec_algorithm_category.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 큰 입력 실측(2026-12-09, etude-linux·1 CPU, 한도 3초): 바른 풀이의 큰 입력 조건 전체(기준 풀이 계산 포함) config_diff 1.8·first_repeat 0.4·pair_sum 0.4·same_packages 1.2·top_ip 1.2초,
 #   리스트·전체 훑기로 쓴 O(n²) 풀이는 모두 timeout 30 에 걸림(same_packages 는 패키지 종류를 30개로 늘려 묶음 수를 키운 뒤).
 # 겹침: 1151 은 주어진 느린 코드를 고쳤고, 여기서는 빈 파일에서 해시 키를 직접 고른다(설정 비교, 첫 중복, 합이 맞는 쌍, 같은 묶음, 경로별 최다 IP).
 
 
 b = SetBuilder(1153, '해시로 풀기: 설정 비교, 첫 중복, 합이 맞는 쌍, 같은 묶음, 경로별 최다 IP',
-               '파이썬 solution 함수를 써서 해시(딕셔너리·집합)로 운영 데이터를 다룹니다. 설정 두 벌의 차이, 처음 다시 나온 거래 ID, 합이 목표 금액인 두 결제, '
+               '파이썬 함수를 써서 해시(딕셔너리·집합)로 운영 데이터를 다룹니다. 설정 두 벌의 차이, 처음 다시 나온 거래 ID, 합이 목표 금액인 두 결제, '
                '설치 패키지가 같은 서버 묶음, 경로마다 가장 많이 부른 IP 를 구합니다.',
                'linux', '알고리즘', 131, 40, '🗂️',
                [{"title": "Python 문서: dict", "url": "https://docs.python.org/3/library/stdtypes.html#mapping-types-dict"},

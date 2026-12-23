@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1303: 알고리즘 단원 133(이진 탐색) 응용 — display_order 88(1193 심화와 같은 값, id 순으로 그 뒤). 객관식 2 + 빈칸 1 + 순서 1 + 코드 편집기 실습 3 (퀴즈 먼저, 실습 뒤).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가, 5묶음 1300~1307). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1156 은 이진 탐색 조건·bisect_left·같은 값 세기·처음 깨진 빌드, 1157 은 range_count·min_capacity·ip_owner·last_release·bisect_right,
 #   1171 은 min_rate·tier_bill·ring_log·fair_cap, 1177 은 실수 답·값으로 K 번째·fill_level·kth_latency·window_overlap,
 #   1185 는 snapshot_get·cache_size·log_slice·version_policy, 1193 은 free_uid·replica_spread·cheapest_type(정렬 + 앞쪽 최솟값 + bisect).
@@ -19,7 +19,7 @@ from algo_fn import fn
 
 b = SetBuilder(1303, '이진 탐색 응용: 계속 커지는 가장 긴 기록, 넉넉한 서버 중 가장 빠듯한 곳, 처음 넘은 시각',
                '정렬된 목록에서 찾기·답을 반씩 줄이기 말고도 이진 탐색이 쓰이는 곳을 다룹니다. 끝값 목록을 고쳐 가며 계속 커지는 가장 긴 부분열의 길이를 구하는 법, 정렬 목록에서 꺼내고 다시 끼우는 비용, '
-               '오르내리는 값을 단조롭게 바꿔 bisect 를 쓰는 법을 퀴즈로 익히고, 파이썬 solution 함수를 써서 롤백이 섞인 배포 기록에서 빌드 번호가 계속 커지는 가장 긴 기록, '
+               '오르내리는 값을 단조롭게 바꿔 bisect 를 쓰는 법을 퀴즈로 익히고, 파이썬 함수를 써서 롤백이 섞인 배포 기록에서 빌드 번호가 계속 커지는 가장 긴 기록, '
                '작업마다 메모리가 넉넉한 서버 중 가장 빠듯한 서버에 놓기, 메트릭이 처음 기준을 넘은 시각을 구합니다.',
                'linux', '알고리즘', 133, 88, '🧭',
                [{"title": "Python 문서: bisect", "url": "https://docs.python.org/3/library/bisect.html"},

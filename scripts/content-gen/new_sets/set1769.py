@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1769: 알고리즘 단원 219(기하와 게임) 코드 편집기 실습 4개. 이론은 1335.
 b = SetBuilder(1769, '기하와 게임 풀기: 감싸는 울타리, 구역 안의 점, 가장 먼 두 거점, 돌 가져가기',
-               '파이썬 solution 함수를 써서 외적과 XOR 로 네 문제를 풉니다. 흩어진 거점을 감싸는 볼록 껍질을 만들고, 볼록한 구역에 점이 들어 있는지 이진 탐색으로 답하고, 껍질 위를 돌며 가장 먼 두 거점을 찾고, 그런디 수로 돌 가져가기의 승부와 이기는 첫 수를 셉니다. 방향과 거리는 모두 정수로 견주어 오차가 없습니다.',
+               '파이썬 함수를 써서 외적과 XOR 로 네 문제를 풉니다. 흩어진 거점을 감싸는 볼록 껍질을 만들고, 볼록한 구역에 점이 들어 있는지 이진 탐색으로 답하고, 껍질 위를 돌며 가장 먼 두 거점을 찾고, 그런디 수로 돌 가져가기의 승부와 이기는 첫 수를 셉니다. 방향과 거리는 모두 정수로 견주어 오차가 없습니다.',
                'linux', '알고리즘', 219, 219, '📐',
                [{"title": "Wikipedia: Convex hull algorithms", "url": "https://en.wikipedia.org/wiki/Convex_hull_algorithms"},
                 {"title": "Wikipedia: Rotating calipers", "url": "https://en.wikipedia.org/wiki/Rotating_calipers"},

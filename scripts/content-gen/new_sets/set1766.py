@@ -3,7 +3,7 @@ from algo_fn import fn
 # 세트 1766: 알고리즘 단원 216(희소 표·최소 공통 조상·제곱근 분할) 코드 편집기 실습 4개. 이론은 1332.
 # 모스 알고리즘은 파이썬에서 단순 풀이(Counter)와 시간 차이가 크지 않아 이론에서만 다룬다.
 b = SetBuilder(1766, '미리 적어 두고 건너뛰기: 구간의 출렁임, 조 단위 걸음, 트리의 두 점 사이, 바뀌는 전달 경로',
-               '파이썬 solution 함수를 써서 질문이 많을 때의 준비법을 네 가지로 씁니다. 희소 표로 구간의 최댓값과 최솟값 차이를 바로 답하고, 걸음을 두 배씩 늘린 표로 10^18 걸음 뒤를 구하고, 최소 공통 조상으로 트리 위 거리를 재고, 제곱근 분할로 바뀌는 전달 경로를 따라갑니다.',
+               '파이썬 함수를 써서 질문이 많을 때의 준비법을 네 가지로 씁니다. 희소 표로 구간의 최댓값과 최솟값 차이를 바로 답하고, 걸음을 두 배씩 늘린 표로 10^18 걸음 뒤를 구하고, 최소 공통 조상으로 트리 위 거리를 재고, 제곱근 분할로 바뀌는 전달 경로를 따라갑니다.',
                'linux', '알고리즘', 216, 216, '🪜',
                [{"title": "cp-algorithms: Sparse Table", "url": "https://cp-algorithms.com/data_structures/sparse-table.html"},
                 {"title": "Wikipedia: Lowest common ancestor", "url": "https://en.wikipedia.org/wiki/Lowest_common_ancestor"}], 1766)

@@ -16,7 +16,7 @@ export interface Quest {
   check_labels: string[] | null
   // 실습 문제에서 학습 순서상 처음 나오는 명령과 한 줄 뜻 (docs/specs/spec_first_seen_terms.md)
   first_seen?: Array<{ term: string; text: string }>
-  // 함수 문제면 입출력 예와 처음 코드 (docs/specs/spec_code_editor_quests.md). 아니면 null
+  // 함수 문제면 예시와 처음 코드 (docs/specs/spec_code_editor_quests.md). 아니면 null
   editor?: { examples: CodeExample[]; starter: string } | null
   // 파일 편집기 문제면 고칠 파일과 실행 명령 (docs/specs/spec_file_editor_quests.md). 아니면 null
   file_editor?: { files: string[]; runs: string[] } | null

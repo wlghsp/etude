@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1193: 알고리즘 단원 133(이진 탐색) 실전 심화 실습 — 심화 1177(display 87) 뒤. 코드 편집기 실습만 3개(퀴즈 없음), b.advanced = True.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가, 4묶음 1190~1199). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 기존 실습보다 규칙이 많고 입력이 실무 기록에 가깝게: 이진 탐색 앞에 구간 합치기·누적값·접미 최솟값 같은 준비 단계를 이어 쓴다.
 # 겹침: 1156 은 bisect 의 뜻·처음 깨진 빌드, 1157 은 range_count·min_capacity(나누기 최소 용량)·ip_owner·last_release,
 #   1171 은 min_rate·tier_bill·ring_log·fair_cap, 1177 은 fill_level(수위)·kth_latency(개수로 K 번째)·window_overlap,
@@ -18,7 +18,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1193, '이진 탐색 실전: 예약 범위를 피한 K 번째 빈 UID, 정해진 랙에서 복제본 벌리기, 조건에 맞는 가장 싼 인스턴스',
-               '이진 탐색 앞에 준비 단계를 이어 씁니다. 파이썬 solution 함수를 써서 겹치는 예약 범위를 합친 뒤 질문마다 K 번째로 비어 있는 UID 를 찾고, '
+               '이진 탐색 앞에 준비 단계를 이어 씁니다. 파이썬 함수를 써서 겹치는 예약 범위를 합친 뒤 질문마다 K 번째로 비어 있는 UID 를 찾고, '
                '복제본 하나가 이미 놓인 랙에서 양쪽으로 나머지를 놓을 때 가장 가까운 두 복제본 사이를 최대로 벌리고, 리전별 인스턴스 표에서 사양 이상 가장 싼 유형과 '
                '예산 안에서 가장 큰 유형을 찾습니다.',
                'linux', '알고리즘', 133, 88, '🔭',

@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1307: 알고리즘 단원 137(구간과 탐욕) 응용. 객관식 2 + 빈칸 1 + 순서 1 + 코드 편집기 실습 3 (퀴즈 먼저, 실습 뒤). 심화 아님.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1164·1165(구간 합치기·회의실 수·작업 최대로 넣기·첫 빈 시간), 1173(probe_times·oncall_cover·deploy_deadline·quorum_lost),
 #   1181(room_assign·cover_ops·min_lateness, 공통 빈 시간 순서), 1189(sla_breach·maint_slots·cidr_merge·ess_cost),
 #   1197(restore_order·dump_ship·on_time), 1199(gpu_booking), 1186(fw_allow 구간 빼기·vm_pack 두 개씩 싣기).
@@ -17,7 +17,7 @@ from algo_fn import fn
 
 b = SetBuilder(1307, '구간과 탐욕 응용: 우선순위가 겹치는 일정, 쉬는 간격이 있는 재시작, 다른 규칙에 덮인 규칙',
                '구간과 탐욕을 한 단계 응용합니다. 두 리전에 반씩 나눌 때의 정렬 기준, 힙에서 끝난 항목을 지우는 법, 새 예약이 겹치는지 보는 비교, 작은 것부터 합치는 병합 비용을 퀴즈로 익히고, '
-               '파이썬 solution 함수를 써서 겹친 스케일 일정 중 실제로 적용되는 일정의 타임라인, 같은 호스트 사이에 쉬는 간격이 필요한 재시작의 최소 시간, '
+               '파이썬 함수를 써서 겹친 스케일 일정 중 실제로 적용되는 일정의 타임라인, 같은 호스트 사이에 쉬는 간격이 필요한 재시작의 최소 시간, '
                '다른 무음 규칙에 완전히 덮인 규칙을 구합니다.',
                'linux', '알고리즘', 137, 170, '⏱️',
                [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},

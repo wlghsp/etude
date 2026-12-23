@@ -3,7 +3,7 @@ from algo_fn import fn
 # 세트 1750: 알고리즘 단원 200(배열·연결 리스트·해시 테이블의 속) 코드 편집기 실습 3개. 이론은 1316. 실측은 check_algo_fn.py.
 # 겹침: 1169 LRU 는 OrderedDict 로도 풀리는 캐시, 여기 run_list 는 이름으로 자리를 알고 앞뒤를 잇는 이중 연결 리스트. 1188 의 DNS 별칭은 이미 본 이름 집합, 여기 cycle_find 는 만들어 가며 따라가는 수열의 순환.
 b = SetBuilder(1750, '자료구조 직접 만들기: 이름으로 끼우는 목록, 순환 찾기, 체이닝 해시 테이블',
-               '파이썬 solution 함수를 써서 자료구조를 직접 만듭니다. 실행 순서 목록에서 이름 바로 뒤에 끼우고 빼기를 이중 연결 리스트로, 번호 생성기가 언제부터 되풀이되는지를 순환 찾기로, 칸이 두 배로 늘어나는 체이닝 해시 테이블을 재해시까지 짭니다.',
+               '파이썬 함수를 써서 자료구조를 직접 만듭니다. 실행 순서 목록에서 이름 바로 뒤에 끼우고 빼기를 이중 연결 리스트로, 번호 생성기가 언제부터 되풀이되는지를 순환 찾기로, 칸이 두 배로 늘어나는 체이닝 해시 테이블을 재해시까지 짭니다.',
                'linux', '알고리즘', 200, 200, '🧱',
                [{"title": "Python 문서: 자료 구조", "url": "https://docs.python.org/3/tutorial/datastructures.html"},
                 {"title": "Wikipedia: Cycle detection", "url": "https://en.wikipedia.org/wiki/Cycle_detection"}], 1750)

@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1172: 알고리즘 단원 134(투 포인터와 윈도우) 코드 실습 2 — 1159 뒤. 코드 실습만 4개(퀴즈 없음, 1166 과 같은 모양).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 실습만 있는 세트라 emit 은 --rewrite 로 만든다(세 종류 규칙은 새 퀴즈 세트용).
 # 겹침: 1158 은 가장 몰린 5분·오류 3번 이하 최장 구간(터미널), 1159 는 연속 K 분 합의 최대·사용자별 처리율 제한·모든 노드가 보고한 최단 구간·차이가 D 이하인 쌍(한 배열),
 #   1169(단원 131)는 합이 K 인 구간·중복 없는 가장 긴 구간(해시). 여기서는 이동 평균이 임계를 넘고 내려온 시점(상태 변화 출력), 두 목록에서 합이 예산 이하인 조합 수(두 배열 양 끝 포인터),
@@ -16,7 +16,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1172, '윈도우로 풀기 2: 이동 평균 경보, 예산 안의 조합 수, 점검 시간 안의 연속 묶음 수, 합이 S 이상인 가장 짧은 구간',
-               '파이썬 solution 함수를 써서 구간을 밀거나 양 끝에서 좁히는 문제를 더 풉니다. 최근 K 분 평균이 임계를 넘고 내려온 시점, 두 비용 목록에서 합이 예산 이하인 조합 수, '
+               '파이썬 함수를 써서 구간을 밀거나 양 끝에서 좁히는 문제를 더 풉니다. 최근 K 분 평균이 임계를 넘고 내려온 시점, 두 비용 목록에서 합이 예산 이하인 조합 수, '
                '점검 시간 안에 끝나는 연속 작업 묶음의 수, 전송량 합이 S 이상인 가장 짧은 연속 구간을 구합니다.',
                'linux', '알고리즘', 134, 105, '🧮',
                [{"title": "Python 문서: itertools.accumulate", "url": "https://docs.python.org/3/library/itertools.html#itertools.accumulate"},

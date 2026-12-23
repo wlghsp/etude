@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1311: 알고리즘 단원 133(이진 탐색) 실습 4 — display_order 88(1193 심화·1303 과 같은 값, id 순으로 그 뒤). 코드 편집기 실습만 4개(퀴즈 없음), 쉬움→보통. 심화 아님.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가, 6묶음 1308~1315). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1156(이진 탐색 조건·bisect_left·같은 값 세기·처음 깨진 빌드 terminal·시간 구간 세기), 1157(range_count·min_capacity·ip_owner·last_release),
 #   1171(min_rate·tier_bill·ring_log·fair_cap), 1177(실수 답·값으로 K 번째·fill_level·kth_latency·window_overlap), 1185(snapshot_get·cache_size·log_slice·version_policy),
 #   1193(free_uid·replica_spread·cheapest_type), 1303(no_rollback LIS·mem_place best fit·first_reach 누적 최댓값), 1199 min_workers, 1307 퀴즈(예약 겹침을 이분 탐색으로).
@@ -19,7 +19,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1311, '이진 탐색 실습 4: 디렉터리 단수별 하위 개수, 동시성 꼭대기, 버킷 목록 건너뛰기, 처음 생긴 순환 의존',
-               '파이썬 solution 함수를 써서 정렬된 목록 찾기나 판정 함수 말고도 이진 탐색이 쓰이는 곳을 풉니다. 실수 계산이 틀리는 큰 수의 거듭제곱근을 정수로 찾고, '
+               '파이썬 함수를 써서 정렬된 목록 찾기나 판정 함수 말고도 이진 탐색이 쓰이는 곳을 풉니다. 실수 계산이 틀리는 큰 수의 거듭제곱근을 정수로 찾고, '
                '처리량이 오르다 내리는 동시성의 꼭대기를 이웃끼리 비교해 찾고, 정렬된 객체 키에서 하위 경로를 통째로 건너뛰며 목록을 만들고, '
                '의존 선언이 늘어날 때 처음 순환이 생긴 선언을 앞부분 길이를 절반씩 줄여 찾습니다.',
                'linux', '알고리즘', 133, 88, '🔎',

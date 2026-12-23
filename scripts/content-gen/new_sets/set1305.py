@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1305: 알고리즘 단원 135(스택과 큐) 응용 — display 128(같은 값의 1195 뒤, id 순). 객관식 2 + 빈칸 1 + 순서 1 + 코드 편집기 실습 3 (퀴즈 먼저).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1160 퀴즈는 스택/큐 고르기·뒤로/앞으로·개수만 세기·깊은 재귀·스레드 작업 큐·peek·get(timeout)·재귀 없는 디렉터리 크기 순서,
 #   1161 은 단조 스택이 O(N)·덱 pop, 1179 는 자기 시간·같은 우선순위·들여쓰기 닫기·우선순위 스케줄러 순서.
 #   실습은 1161 괄호·더 높은 날·창 최댓값·경로 정리, 1167 계산기(중위)·가장 큰 직사각형·작업자 K 명·실행 취소, 1179 설정 평탄화·자기 시간·우선순위 대기열,
@@ -21,7 +21,7 @@ from algo_fn import fn
 
 b = SetBuilder(1305, '스택과 큐 응용: 물려받는 마감, 중첩 반복의 실행 횟수, 보존 개수가 있는 토픽 읽기',
                '스택 두 개로 만든 큐의 비용, 재귀를 스택으로 바꿀 때의 방문 순서, 스레드 사이의 LIFO 대기열, 후위 표기 계산의 스택 모습을 퀴즈로 짚고, '
-               '파이썬 solution 함수를 써서 중첩 호출에서 지금 유효한 가장 이른 마감, 중첩 반복 블록을 펼치지 않고 센 명령별 실행 횟수, '
+               '파이썬 함수를 써서 중첩 호출에서 지금 유효한 가장 이른 마감, 중첩 반복 블록을 펼치지 않고 센 명령별 실행 횟수, '
                '보존 개수를 넘은 메시지를 건너뛰며 소비자마다 따로 읽는 토픽을 구합니다.',
                'linux', '알고리즘', 135, 128, '🧱',
                [{"title": "Python 문서: 리스트를 스택으로 사용하기", "url": "https://docs.python.org/3/tutorial/datastructures.html#using-lists-as-stacks"},

@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1315: 알고리즘 단원 137(구간과 탐욕) 코드 실습 4 — 1197(display 170, 심화)·1307 과 같은 display 170, id 순으로 그 뒤. 코드 편집기 실습만 4개(퀴즈 없음), 쉬움→보통. 심화 아님.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가, 6묶음 1308~1315). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침 대조(단원 137 기존 기법과 다른 기법만 골랐다):
 #   1164·1165(구간 합치기·회의실 수·끝순 작업 최대·첫 빈 시간), 1173(probe_times 점 찌르기·oncall_cover 구간 덮기·deploy_deadline 마감 이익·quorum_lost 훑기 세기),
 #   1181(room_assign·cover_ops·min_lateness 마감순), 1189(sla_breach·maint_slots·cidr_merge·ess_cost), 1197(restore_order 비율 정렬·dump_ship 존슨 규칙·on_time 힙에서 빼기),
@@ -23,7 +23,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1315, '구간과 탐욕으로 풀기 4: 순회 점검의 출발점, 이웃보다 많게 나누기, 멈췄다 이어 도는 작업, 점수가 다른 예약 고르기',
-               '파이썬 solution 함수를 써서 구간과 탐욕 문제를 더 풉니다. 한 바퀴 도는 순회 점검 차량이 어디서 출발해야 하는지, 이웃 서버보다 점수가 높으면 워커를 더 주는 최소 총 워커 수, '
+               '파이썬 함수를 써서 구간과 탐욕 문제를 더 풉니다. 한 바퀴 도는 순회 점검 차량이 어디서 출발해야 하는지, 이웃 서버보다 점수가 높으면 워커를 더 주는 최소 총 워커 수, '
                '멈췄다 이어 돌릴 수 있는 CPU 작업들의 끝난 시각 합의 최솟값, 겹치지 않게 고른 예약의 점수 합 최댓값을 구합니다.',
                'linux', '알고리즘', 137, 170, '⏱️',
                [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},

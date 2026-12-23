@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1166: 알고리즘 단원 132(정렬과 Top-K) 코드 실습 2 — 1155 뒤. 코드 실습만 4개.
 # 근거: 2026-12-13 Jiho "진행"(알고리즘 실습 비율 38.9% → 45% 이상, 코드 실습 세트 4개 1166~1169). 명세 docs/specs/spec_algorithm_category.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 실습만 있는 세트라 emit 은 --rewrite 로 만든다(세 종류 규칙은 새 퀴즈 세트용).
 # 겹침: 1155 는 Top-K(slowest)·k 개 병합·경쟁 순위·팀별 Top-N·버전 정렬. 여기서는 흐르는 값의 중앙값(힙 둘), 섞인 숫자를 숫자로 정렬하는 이름 정렬,
 #   빈도 Top-K(동점 규칙), 어제·오늘 순위 변화를 다룬다. 1155 의 sort_versions 는 점으로 나뉜 숫자만, 여기 natural_sort 는 글자와 숫자가 섞인 이름이다.
@@ -12,7 +12,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1166, '정렬과 힙으로 풀기 2: 흐르는 중앙값, 숫자가 섞인 이름 정렬, 자주 나온 오류 K 개, 순위 변화',
-               '파이썬 solution 함수를 써서 정렬·힙 문제를 더 풉니다. 응답 시간이 하나씩 들어올 때마다 중앙값(힙 두 개), web2 가 web10 보다 앞에 오는 이름 정렬, '
+               '파이썬 함수를 써서 정렬·힙 문제를 더 풉니다. 응답 시간이 하나씩 들어올 때마다 중앙값(힙 두 개), web2 가 web10 보다 앞에 오는 이름 정렬, '
                '가장 자주 나온 오류 메시지 K 개(동점 규칙), 어제와 오늘의 순위 변화를 구합니다.',
                'linux', '알고리즘', 132, 65, '📊',
                [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},

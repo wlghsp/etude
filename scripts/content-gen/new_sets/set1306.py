@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1306: 알고리즘 단원 136(그래프) 응용. 객관식 2 + 빈칸 1 + 순서 1 + 코드 편집기 실습 3 (퀴즈 먼저, 실습 뒤). 심화 아님.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1162(최소 홉 BFS·영향 범위·칸 알고리즘 순서·인접 리스트·다익스트라 heappop), 1163(start_order·min_hops·min_latency·net_groups, 낡은 항목·대표끼리 합치기),
 #   1168(build_time·rack_maze·dead_zones·within_k), 1180(cycle_path·deploy_waves·subtree_count, 0-1 BFS·묶음 수 기록 순서),
 #   1188(perm_check·link_check·cname_resolve·hop_route), 1196(zone_split·nearest_cache·link_plan).
@@ -17,7 +17,7 @@ from algo_fn import fn
 
 b = SetBuilder(1306, '그래프 응용: 최소 홉 경로의 개수, 비교 측정으로 맞춘 복제 위치 차이, 대역폭이 가장 넓은 경로',
                '그래프를 한 단계 응용합니다. 방문 표시를 넣는 시점, 경로 압축이 없는 유니온 파인드가 느려지는 까닭, 병목이 가장 넓은 경로의 갱신식, 다익스트라의 전체 순서를 퀴즈로 익히고, '
-               '파이썬 solution 함수를 써서 두 장비 사이 최소 홉 경로가 몇 개인지(ECMP), 복제본 두 대씩 비교한 적용 위치 차이로 아무 두 복제본의 차이를, 본사에서 지점마다 가장 넓은 대역폭을 구합니다.',
+               '파이썬 함수를 써서 두 장비 사이 최소 홉 경로가 몇 개인지(ECMP), 복제본 두 대씩 비교한 적용 위치 차이로 아무 두 복제본의 차이를, 본사에서 지점마다 가장 넓은 대역폭을 구합니다.',
                'linux', '알고리즘', 136, 148, '🕸️',
                [{"title": "Python 문서: collections.deque", "url": "https://docs.python.org/3/library/collections.html#collections.deque"},
                 {"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"}], 1306)

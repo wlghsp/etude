@@ -31,3 +31,9 @@ export function taskBlocks(text: string): TaskBlock[] {
   flush()
   return out
 }
+
+// 글 맨 끝의 제약 조건을 떼어 낸다. 화면은 할 일 → 예시 → 제약 조건 순서로 보인다. 제약 조건이 없으면 빈 글
+export function splitLimits(text: string): { task: string; limits: string } {
+  const at = text.lastIndexOf('\n\n**제약 조건**\n')
+  return at < 0 ? { task: text, limits: '' } : { task: text.slice(0, at), limits: text.slice(at + 2) }
+}

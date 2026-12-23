@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1302: 알고리즘 단원 132(정렬과 Top-K) 응용 — display_order 68(1192 심화와 같은 값, id 순으로 그 뒤). 객관식 2 + 빈칸 1 + 순서 1 + 코드 편집기 실습 3 (퀴즈 먼저, 실습 뒤).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가, 5묶음 1300~1307). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1154 는 튜플 키·nlargest·안정 정렬·힙 Top-K, 1155 는 slowest·merge_logs·rank·top_per_team·sort_versions, 1166 은 running_median·natural_sort·topk_frequent·rank_change,
 #   1176 은 p95 고르기(quickselect)·cmp_to_key·외부 정렬 순서·incident_sort·hist_percentile·latest_top, 1184 는 ticket_queue(지연 삭제)·alert_digest·mixed_time_sort(장식-정렬-해제)·backup_split,
 #   1192 는 late_events·rollout_batches·pareto_configs.
@@ -15,7 +15,7 @@ from algo_fn import fn
 
 b = SetBuilder(1302, '정렬과 Top-K 응용: 키 계산 비용, 나눠 센 순위, 디스크 짝짓기, 슬롯 맞바꾸기, 캐시 자리 고르기',
                '정렬을 한 단계 응용합니다. key 함수가 몇 번 불리는지, 서버마다 센 상위 목록을 합칠 때 생기는 오류, 병합하면서 순서가 뒤바뀐 쌍을 세는 법, 값 범위가 작을 때 비교 없이 정렬하는 법을 퀴즈로 익히고, '
-               '파이썬 solution 함수를 써서 기존 볼륨과 새 디스크를 크기 차이가 가장 적게 짝짓기, 랙 슬롯의 서버를 시리얼 순으로 맞추는 최소 맞바꾸기 횟수, '
+               '파이썬 함수를 써서 기존 볼륨과 새 디스크를 크기 차이가 가장 적게 짝짓기, 랙 슬롯의 서버를 시리얼 순으로 맞추는 최소 맞바꾸기 횟수, '
                '요청 수를 고려해 캐시 서버를 둘 가장 좋은 랙 위치를 구합니다.',
                'linux', '알고리즘', 132, 68, '🧮',
                [{"title": "Python 문서: Sorting HOW TO", "url": "https://docs.python.org/3/howto/sorting.html"},

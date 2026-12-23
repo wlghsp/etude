@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1762: 알고리즘 단원 212(트라이) 코드 편집기 실습 3개. 이론은 1328.
 b = SetBuilder(1762, '트라이로 풀기: 자동 완성, XOR 로 가장 먼 번호, 짧은 커밋 해시',
-               '파이썬 solution 함수를 써서 글자를 한 칸씩 따라 내려가는 트라이를 세 가지로 씁니다. 앞부분마다 가장 많이 쓴 단어를 적어 두고, 번호를 비트로 넣어 XOR 이 가장 커지는 짝을 찾고, 긴 해시를 서로 구별되는 가장 짧은 앞부분으로 줄입니다.',
+               '파이썬 함수를 써서 글자를 한 칸씩 따라 내려가는 트라이를 세 가지로 씁니다. 앞부분마다 가장 많이 쓴 단어를 적어 두고, 번호를 비트로 넣어 XOR 이 가장 커지는 짝을 찾고, 긴 해시를 서로 구별되는 가장 짧은 앞부분으로 줄입니다.',
                'linux', '알고리즘', 212, 212, '🌲',
                [{"title": "Wikipedia: Trie", "url": "https://en.wikipedia.org/wiki/Trie"},
                 {"title": "Git 문서: Short SHA-1", "url": "https://git-scm.com/book/en/v2/Git-Tools-Revision-Selection"}], 1762)

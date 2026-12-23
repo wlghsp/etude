@@ -10,8 +10,8 @@ export const TOUR_DONE_KEY = 'etude.questTourDone'
 interface Step { target: string; title: string; text: string; quizTitle?: string; quizText?: string; codeTitle?: string; codeText?: string }
 
 const STEPS: Step[] = [
-    { target: 'task', title: '문제', text: '할 일과 배경이 여기 있어요. 경로·이름 같은 값은 설명에 적힌 그대로 쓰면 돼요.', quizText: '질문과 보기가 여기 있어요. 질문을 읽고 보기를 골라 답해 보세요.', codeText: '구할 것과 입출력 예가 여기 있어요. 예마다 붙은 설명을 따라가 보면 문제가 빨리 이해돼요.' },
-    { target: 'terminal', title: '터미널', text: '여기에 명령을 직접 쳐요. 문제마다 깨끗한 실습 환경이 새로 준비돼요. 망가뜨려도 괜찮아요.', codeTitle: '코드', codeText: 'solution 함수의 안쪽을 채워요. "코드 실행" 을 누르면 예시로 먼저 돌려 볼 수 있어요.' },
+    { target: 'task', title: '문제', text: '할 일과 배경이 여기 있어요. 경로·이름 같은 값은 설명에 적힌 그대로 쓰면 돼요.', quizText: '질문과 보기가 여기 있어요. 질문을 읽고 보기를 골라 답해 보세요.', codeText: '구할 것과 예시, 제약 조건이 여기 있어요. 예시마다 붙은 설명을 따라가 보면 문제가 빨리 이해돼요.' },
+    { target: 'terminal', title: '터미널', text: '여기에 명령을 직접 쳐요. 문제마다 깨끗한 실습 환경이 새로 준비돼요. 망가뜨려도 괜찮아요.', codeTitle: '코드', codeText: '미리 적어 둔 메서드의 안쪽만 채워요. "코드 실행" 을 누르면 예시로 먼저 돌려 볼 수 있어요.' },
     { target: 'tabs', title: '힌트와 풀이', quizTitle: '힌트', text: '막히면 힌트부터 열어 보세요. 힌트를 보는 것도 실력이에요. 그래도 어려우면 풀이가 있어요.', quizText: '막히면 힌트를 열어 보세요. 힌트를 보는 것도 실력이에요. 답을 맞히면 해설이 나와요.' },
     { target: 'grade', title: '확인', text: '다 했으면 눌러서 확인해요. 틀려도 몇 번이든 다시 할 수 있어요.' },
 ]

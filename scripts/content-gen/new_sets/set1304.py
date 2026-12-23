@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1304: 알고리즘 단원 134(투 포인터와 윈도우) 응용 — display 108(같은 값의 1194 뒤, id 순). 객관식 2 + 빈칸 1 + 순서 1 + 코드 편집기 실습 3 (퀴즈 먼저).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1158 퀴즈는 고정 창 합 밀기·양 끝에서 합 T 찾기·안쪽 while 이 O(N)·조건 넘으면 당기기·정렬 전제·deque maxlen·조건 지키는 최장 구간 순서,
 #   1159·1172·1178·1186·1194 실습은 고정 창 합 최대·처리율 제한·모든 노드 덮는 최단 구간·차이 D 이하 쌍·이동 평균·두 목록 예산 쌍 수·합 B 이하 묶음 수·
 #   합 S 이상 최단·K 명 이하 최장·두 로그 시각 짝짓기·자정 넘는 창·오류율 경보·대역 차집합·흔들림 D 이하 최장·VM 두 개씩 싣기·무차별 로그인·끼어든 줄·두 점검 창.
@@ -26,7 +26,7 @@ from algo_fn import fn
 
 b = SetBuilder(1304, '투 포인터와 윈도우 응용: 할당을 올려 맞추기, 순서 없는 배포 이벤트 묶음, 테넌트가 정확히 K 곳 섞인 구간',
                '음수가 섞일 때 투 포인터가 깨지는 이유, 안쪽 while 을 if 로 바꾸면 생기는 일, 정렬된 목록에서 같은 값을 두 개까지만 제자리에 남기기, 세 값의 합을 양 끝에서 좁히는 순서를 퀴즈로 짚고, '
-               '파이썬 solution 함수를 써서 예산 안에서 같은 할당으로 맞출 수 있는 최대 노드 수, 종류별 개수가 정확히 맞는 연속 배포 이벤트 구간, '
+               '파이썬 함수를 써서 예산 안에서 같은 할당으로 맞출 수 있는 최대 노드 수, 종류별 개수가 정확히 맞는 연속 배포 이벤트 구간, '
                '서로 다른 테넌트가 정확히 K 곳 섞인 연속 로그 구간의 수를 구합니다.',
                'linux', '알고리즘', 134, 108, '🪟',
                [{"title": "Python 문서: collections.Counter", "url": "https://docs.python.org/3/library/collections.html#collections.Counter"},

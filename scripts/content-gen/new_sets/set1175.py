@@ -3,7 +3,7 @@ from algo_fn import fn
 # 세트 1175: 알고리즘 단원 131(해시와 집합) 심화. 객관식 2 + 빈칸 1 + 순서 1 + 코드 편집기 실습 3 (퀴즈 먼저, 실습 뒤).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 글 형식 docs/specs/spec_code_editor_quests.md,
 #   심화 표시 docs/specs/spec_advanced_sets.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1152 는 집합 대조·세기·묶기 퀴즈, 1153 은 설정 비교·첫 중복·합이 맞는 쌍·같은 묶음·경로별 최다 IP, 1169 는 LRU·요청 응답 짝·합이 K 인 구간·중복 없는 최장 구간.
 #   여기서는 한 단계 깊게: 해시로 서버에 나누기(hash % N 과 일관된 해싱의 옮겨지는 키 수, 파이썬 hash() 의 실행마다 다른 값),
 #   두 단계 조인(사용자 → 팀 → 부서 합계), 고정 길이 윈도의 고유 수(개수 사전에서 0 이 되면 지우기)를 다룬다.
@@ -16,7 +16,7 @@ from algo_fn import fn
 
 b = SetBuilder(1175, '해시 심화: 서버에 키 나누기와 일관된 해싱, 두 단계 조인, 최근 N 개의 고유 수',
                '해시를 "빨리 찾기" 너머로 써 봅니다. 해시 값으로 키를 서버에 나눌 때 서버를 한 대 늘리면 얼마나 옮겨지는지, 파이썬 hash() 를 저장용 분배에 쓰면 안 되는 이유, 일관된 해싱의 원리를 묻고, '
-               '파이썬 solution 함수를 써서 나머지 방식과 링 방식에서 옮겨지는 키 수, 사용자 → 팀 → 부서로 두 번 찾아 합계 내기, 최근 N 개 요청의 고유 클라이언트 수를 구합니다.',
+               '파이썬 함수를 써서 나머지 방식과 링 방식에서 옮겨지는 키 수, 사용자 → 팀 → 부서로 두 번 찾아 합계 내기, 최근 N 개 요청의 고유 클라이언트 수를 구합니다.',
                'linux', '알고리즘', 131, 47, '💍',
                [{"title": "Python 문서: hashlib", "url": "https://docs.python.org/3/library/hashlib.html"},
                 {"title": "Python 문서: object.__hash__ (PYTHONHASHSEED)", "url": "https://docs.python.org/3/reference/datamodel.html#object.__hash__"}], 1175)
@@ -80,23 +80,23 @@ from bisect import bisect_left
 def h(s):
     return int(hashlib.md5(s.encode()).hexdigest()[:8], 16)
 
-#< 두 방식에서 서버가 달라지는 키를 세세요 | def solution(v, before, after, keys):
-def ring(servers, v):                   # 점의 위치 목록과 그 점의 서버 목록
-    points = sorted((h(f'{s}#{i}'), s) for s in servers for i in range(v))
-    return [p for p, _ in points], [s for _, s in points]
-
-def owner(x, r):
-    return r[1][bisect_left(r[0], x) % len(r[1])]
-
 def solution(v, before, after, keys):
+    #< 두 방식에서 서버가 달라지는 키를 세세요 | mod = moved = 0
+    def ring(servers):                  # 점의 위치 목록과 그 점의 서버 목록
+        points = sorted((h(f'{s}#{i}'), s) for s in servers for i in range(v))
+        return [p for p, _ in points], [s for _, s in points]
+
+    def owner(x, r):
+        return r[1][bisect_left(r[0], x) % len(r[1])]
+
     before, after = sorted(before), sorted(after)
-    old, new = ring(before, v), ring(after, v)
+    old, new = ring(before), ring(after)
     mod = moved = 0
     for k in keys:
         x = h(k)
         mod += before[x % len(before)] != after[x % len(after)]
         moved += owner(x, old) != owner(x, new)
-#>
+    #>
     return [mod, moved]
 ''', r'''
 링 만들기 O(서버·V log) 한 번 + 키마다 O(log 점 수). 나머지 방식은 서버 수가 바뀌면 거의 모든 키가, 링 방식은 약 1/N 만 옮겨진다

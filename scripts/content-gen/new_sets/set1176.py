@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1176: 알고리즘 단원 132(정렬과 Top-K) 심화 — 1154·1155·1166 뒤. 객관식 2 + 빈칸 1 + 순서 1 + 코드 편집기 실습 3 (퀴즈 먼저, 실습 뒤).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1154 는 튜플 키·숫자 문자열 정렬·nlargest·10억 줄 Top-100(힙)·안정 정렬 두 번(서비스·시각, 둘 다 오름차순)·힙 Top-K 순서,
 #   1155 는 slowest·merge_logs(k 개 병합)·rank·top_per_team·sort_versions, 1166 은 running_median·natural_sort·topk_frequent·rank_change,
 #   1151 percentile 은 펼친 값 목록에서 백분위 여러 개.
@@ -16,7 +16,7 @@ from algo_fn import fn
 
 b = SetBuilder(1176, '정렬과 Top-K 심화: 방향이 섞인 정렬, 순위 하나만 찾기, 메모리 밖 정렬, 분포의 백분위',
                '정렬과 Top-K 를 한 단계 깊게 다룹니다. 뒤집을 수 없는 문자열 키가 섞인 정렬, 순위 하나만 필요할 때의 퀵셀렉트, 힙이 오히려 손해인 경우, '
-               '메모리에 다 못 올리는 데이터를 나눠 정렬하고 합치는 흐름을 퀴즈로 익히고, 파이썬 solution 함수를 써서 장애 목록을 섞인 방향으로 정렬하고, '
+               '메모리에 다 못 올리는 데이터를 나눠 정렬하고 합치는 흐름을 퀴즈로 익히고, 파이썬 함수를 써서 장애 목록을 섞인 방향으로 정렬하고, '
                '(지연, 요청 수) 분포에서 정확한 백분위를, 사용자별 최신 점수만 남긴 Top-K 를 구합니다.',
                'linux', '알고리즘', 132, 67, '🗂️',
                [{"title": "Python 문서: Sorting HOW TO", "url": "https://docs.python.org/3/howto/sorting.html"},

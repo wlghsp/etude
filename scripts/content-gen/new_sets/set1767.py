@@ -3,7 +3,7 @@ from algo_fn import fn
 # 세트 1767: 알고리즘 단원 217(수학과 정수론) 코드 편집기 실습 4개. 이론은 1333.
 # 겹침: 1314 cron_pileup(크론이 몰리는 때를 훑어 찾기)과 달리 시작이 어긋난 주기들이 처음 겹치는 때를 계산으로 구한다.
 b = SetBuilder(1767, '수학으로 풀기: 주기가 겹치는 때, 구간의 소수, 조합의 수, k번 이동하는 방법',
-               '파이썬 solution 함수를 써서 하나씩 해 보면 끝나지 않는 계산 네 가지를 수학으로 줄입니다. 확장 유클리드로 어긋난 주기들이 처음 겹치는 때를, 구간 체로 1조 근처의 소수를, 팩토리얼 표로 조합의 수를, 행렬 거듭제곱으로 정확히 k번 이동하는 방법의 수를 구합니다.',
+               '파이썬 함수를 써서 하나씩 해 보면 끝나지 않는 계산 네 가지를 수학으로 줄입니다. 확장 유클리드로 어긋난 주기들이 처음 겹치는 때를, 구간 체로 1조 근처의 소수를, 팩토리얼 표로 조합의 수를, 행렬 거듭제곱으로 정확히 k번 이동하는 방법의 수를 구합니다.',
                'linux', '알고리즘', 217, 217, '🔢',
                [{"title": "Wikipedia: Chinese remainder theorem", "url": "https://en.wikipedia.org/wiki/Chinese_remainder_theorem"},
                 {"title": "Wikipedia: Sieve of Eratosthenes", "url": "https://en.wikipedia.org/wiki/Sieve_of_Eratosthenes"}], 1767)

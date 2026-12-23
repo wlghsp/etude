@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1765: 알고리즘 단원 215(세그먼트 트리) 코드 편집기 실습 4개. 이론은 1331.
 b = SetBuilder(1765, '세그먼트 트리로 풀기: 바뀌는 구간의 최댓값, 자리 찾기, 겹치는 예약, 사각형이 덮은 넓이',
-               '파이썬 solution 함수를 써서 세그먼트 트리를 네 가지로 씁니다. 값이 바뀌는 중에 구간의 최댓값을 답하고, 트리를 타고 내려가 조건에 맞는 첫 서버를 찾고, 구간 전체에 더하며 한도를 넘는 예약을 거르고, 스위프 라인과 함께 겹친 사각형이 덮은 넓이를 구합니다.',
+               '파이썬 함수를 써서 세그먼트 트리를 네 가지로 씁니다. 값이 바뀌는 중에 구간의 최댓값을 답하고, 트리를 타고 내려가 조건에 맞는 첫 서버를 찾고, 구간 전체에 더하며 한도를 넘는 예약을 거르고, 스위프 라인과 함께 겹친 사각형이 덮은 넓이를 구합니다.',
                'linux', '알고리즘', 215, 215, '🌳',
                [{"title": "Wikipedia: Segment tree", "url": "https://en.wikipedia.org/wiki/Segment_tree"},
                 {"title": "cp-algorithms: Segment Tree", "url": "https://cp-algorithms.com/data_structures/segment_tree.html"}], 1765)

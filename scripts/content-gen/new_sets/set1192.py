@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1192: 알고리즘 단원 132(정렬과 Top-K) 실전 심화 실습 — 심화 1176(display 67) 뒤. 코드 편집기 실습만 3개(퀴즈 없음), b.advanced = True.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가, 4묶음 1190~1199). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 기존 실습보다 규칙이 많고 입력이 실무 기록에 가깝게: 규칙 3~5개를 함께 지켜야 하고, 정렬·힙이 중심이되 사전 묶기 같은 기법을 이어 쓴다.
 # 겹침: 1154 는 튜플 키·nlargest·힙 Top-K, 1155 는 slowest·merge_logs(k 개 병합)·rank·top_per_team·sort_versions,
 #   1166 은 running_median·natural_sort·topk_frequent·rank_change, 1176 은 incident_sort(방향 섞임·cmp_to_key)·hist_percentile(누적으로 백분위)·latest_top,
@@ -20,7 +20,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1192, '정렬과 Top-K 실전: 늦게 도착한 로그 재정렬, AZ 를 섞는 배포 배치, 지연과 비용 모두 밀리지 않는 설정',
-               '정렬과 힙을 실무에 가까운 규칙 여러 개와 함께 씁니다. 파이썬 solution 함수를 써서 순서가 어긋나 도착하는 로그를 허용 지연까지만 기다려 시각순으로 내보내고 '
+               '정렬과 힙을 실무에 가까운 규칙 여러 개와 함께 씁니다. 파이썬 함수를 써서 순서가 어긋나 도착하는 로그를 허용 지연까지만 기다려 시각순으로 내보내고 '
                '너무 늦게 온 기록을 가려내고, 리전 우선순위와 AZ 를 번갈아 섞어 배포 배치를 나누고, 부하 시험 결과에서 지연과 비용 어느 쪽으로도 밀리지 않는 설정만 고릅니다.',
                'linux', '알고리즘', 132, 68, '🗂️',
                [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},

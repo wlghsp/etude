@@ -1,13 +1,14 @@
-# 알고리즘 분야의 함수 문제 (docs/specs/spec_code_editor_quests.md). 학습자는 solution 함수만 쓰고 값을 return 한다.
+# 알고리즘 분야의 함수 문제 (docs/specs/spec_code_editor_quests.md). 학습자는 class Solution 의 메서드 하나만 쓰고 값을 return 한다.
+# 세트 원본에는 `def solution(인자):` 로 짧게 적는다. 화면·채점에 쓰는 리트코드 모양(class, 메서드 이름, 타입 힌트)은 여기서 만든다(Fn.leet).
 # 입력 만들기·호출·비교는 모두 여기의 채점 하네스(HARNESS)가 한다. "코드 실행"(run)과 "제출"(grade)이 같은 하네스를 쓴다.
 #  - 하네스와 숨은 테스트는 mktemp -d(700) 폴더에만 풀고 끝나면 지운다. 학습자 코드는 사본을 nobody 로, 시간 한도를 걸어 돌린다.
 #  - 기준 답은 풀이 탭의 코드(sol)다. 접근이 다른 느린 풀이(brute)와 같은지는 scripts/content-gen/check_algo_fn.py 가 본다.
-import base64, gzip, json, re
+import ast, base64, gzip, json, re
 from gen_pilot_sets import chk
 
 LIMIT, BIG_LIMIT = 2, 3   # 테스트 하나의 시간(초). 큰 입력은 BIG_LIMIT
 
-# 숨은 테스트의 원본(gen)은 글로 된 입력을 만들고, read 식이 그것을 solution 의 인자로 바꾼다
+# 숨은 테스트의 원본(gen)은 글로 된 입력을 만들고, read 식이 그것을 메서드의 인자로 바꾼다
 _READ = r'''
 import json, random
 def _args(s):
@@ -30,17 +31,18 @@ def fail(e):
     while tb and tb.tb_frame.f_code.co_filename != name: tb = tb.tb_next
     ls = traceback.format_exception(type(e), e, tb)
     done(why='error', err=''.join(ls if len(ls) < 9 else ls[:4] + ['  ...\n'] + ls[-3:])[-2000:])
-args = json.load(sys.stdin)
+method, args = json.load(sys.stdin)
 g = {'__name__': 'solution'}
 try:
     exec(compile(src, name, 'exec'), g)
 except BaseException as e:
     fail(e)
-f = g.get('solution')
-if not callable(f):
+S = g.get('Solution')
+if not callable(getattr(S, method, None)):
     done(why='missing')
-t = time.perf_counter()
 try:
+    f = getattr(S(), method)
+    t = time.perf_counter()
     r = f(*args)
 except BaseException as e:
     fail(e)
@@ -79,7 +81,7 @@ def call(args, limit):
                              stdin=subprocess.PIPE, stdout=out, stderr=err, pass_fds=[res.fileno()], cwd=R, start_new_session=True, preexec_fn=limits,
                              env={'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'HOME': R})
         try:
-            p.communicate(json.dumps(args).encode(), timeout=limit)
+            p.communicate(json.dumps([CFG['method'], args]).encode(), timeout=limit)
             r = None
         except subprocess.TimeoutExpired:
             r = dict(why='timeout', limit=limit)
@@ -127,7 +129,7 @@ try:
             if stop or time.time() - T0 > CFG['budget']:   # 서버 한도(15초) 안에 끝낸다. 시간을 넘긴 뒤의 테스트는 돌리지 않는다
                 tests.append(dict(group=g, ok=False, why='skipped')); continue
             if a is None: a = ns['_args'](ns['big']())
-            want = ref['solution'](*copy.deepcopy(a))
+            want = getattr(ref['Solution'](), CFG['method'])(*copy.deepcopy(a))
             r = test(g, a, want, lim)
             if not r['ok'] and not shown:   # 처음 틀린 테스트만 입력과 답을 보여 준다
                 shown = True
@@ -152,27 +154,72 @@ FNS = {}  # 이름 -> Fn. check_algo_fn.py 가 읽는다
 
 class Fn:
     def __init__(self, name, params, examples, sol, gen, read, brute, show, big):
-        self.name, self.params, self.sol, self.brute, self.show = name, params, sol, brute, show
+        self.name, self.params, self.brute, self.show = name, params, brute, show
+        self.method = re.sub(r'_(\w)', lambda m: m.group(1).upper(), name)
         self.gen, self.read, self.big = _READ + gen, read, big
         self.path = f'/root/algo/{name}.py'
         ns = {'READ': read}
         exec(self.gen, ns)
         self.ns = ns
-        self.examples = [(list(a), self.call(a)) for a in examples]
+        ref = {'__name__': 'solution'}
+        exec(sol, ref)
+        plain = lambda v: json.loads(json.dumps(v))   # 채점과 같은 모양(튜플 없음)
+        self.examples = [(list(a), plain(ref['solution'](*plain(a)))) for a in examples]
+        # 타입 힌트는 예시와 숨은 테스트에 실제로 나온 값으로 정한다
+        seen = [a for a in map(ns['_args'], ns['cases']()) if a is not None]
+        ins = [a for a, _ in self.examples] + [plain(a) for a in seen]
+        outs = [w for _, w in self.examples] + [plain(ref['solution'](*plain(a))) for a in seen]
+        self.head = 'self, ' + ', '.join(f'{p}: {_hint([a[i] for a in ins])}' for i, p in enumerate(params))
+        self.ret = _hint(outs)
+        self.sol = self.leet(sol)
+
+    def leet(self, code):
+        """`def solution(인자):` 로 쓴 코드를 class Solution 의 메서드로 바꾼다. 그 앞뒤의 import·상수·도우미 함수는 그대로 둔다"""
+        d = [x for x in ast.parse(code).body if isinstance(x, ast.FunctionDef) and x.name == 'solution']
+        assert len(d) == 1, f'{self.name}: solution 함수가 하나여야 한다'
+        d, ls = d[0], code.strip('\n').split('\n')
+        off = len(code) - len(code.lstrip('\n'))
+        i, j = d.lineno - 1 - off, d.end_lineno - off
+        while j < len(ls) and (not ls[j].strip() or ls[j].startswith(' ')): j += 1   # 끝에 붙은 주석까지
+        outside = '\n'.join(ls[:i] + ls[j:])
+        assert 'solution(' not in outside, f'{self.name}: solution 을 밖에서 부른다'
+        head, n = re.subn(r'^def solution\(.*?\)\s*:', f'def {self.method}({self.head}) -> {self.ret}:', ls[i])
+        assert n, f'{self.name}: def solution(…): 은 한 줄로 쓴다'
+        body = [head] + [re.sub(r'\bsolution\(', f'self.{self.method}(', x) for x in ls[i + 1:j]]
+        out = '\n'.join(ls[:i] + ['class Solution:'] + [('    ' + x) if x.strip() else x for x in body] + ls[j:]).rstrip() + '\n'
+        compile(out, self.name, 'exec')
+        return out
 
     def call(self, args):
         ref = {'__name__': 'solution'}
         exec(self.sol, ref)
         # 인자를 JSON 으로 한 번 바꿔 채점과 같은 모양(튜플 없음)으로 부른다
-        return json.loads(json.dumps(ref['solution'](*json.loads(json.dumps(args)))))
+        return json.loads(json.dumps(getattr(ref['Solution'](), self.method)(*json.loads(json.dumps(args)))))
 
     def cmd(self, mode):
-        cfg = dict(file=self.path, params=self.params, driver=DRIVER, examples=self.examples, limit=LIMIT)
+        cfg = dict(file=self.path, method=self.method, params=self.params, driver=DRIVER, examples=self.examples, limit=LIMIT)
         if mode == 'grade':
             cfg.update(gen=self.gen, read=self.read, sol=self.sol, big_limit=BIG_LIMIT if self.big else None, budget=10)
         h = HARNESS.replace('__CFG__', repr(json.dumps(cfg, ensure_ascii=False)))
         return (f'D=$(mktemp -d) && echo {_pack(h)} | base64 -d | gzip -dc > "$D/h.py" && python3 -I "$D/h.py" {mode}; '
                 f'rc=$?; rm -rf "$D"; exit $rc')
+
+
+def _hint(vals):
+    """값들의 타입 힌트. 리스트는 안쪽까지, 모양이 섞여 있으면 거기서 멈춘다: list[list[int]], list[list[str | int]], list[list]"""
+    kinds = {type(v) for v in vals}
+    if kinds == {list}:
+        inner = [x for v in vals for x in v]
+        h = _hint(inner) if inner else ''
+        return f'list[{h}]' if h else 'list'
+    if kinds & {list, dict} and len(kinds - {type(None)}) > 1:
+        return ''
+    if {int, float} <= kinds:
+        kinds -= {int}
+    names = [n for t, n in ((str, 'str'), (int, 'int'), (float, 'float'), (bool, 'bool'), (dict, 'dict')) if t in kinds]
+    if list in kinds:
+        names.append(_hint([v for v in vals if v is not None]))
+    return ' | '.join(names + ['None'] * (type(None) in kinds))
 
 
 def pretty(v):
@@ -207,7 +254,7 @@ _BAD = ('/root', 'python3 ', '.py`', 'cat >', 'stdin', '표준 입력', '표준 
 
 def fn(b, name, title, params, desc, limits, examples, why, hint, sol, note, gen, read, brute, show='str(r)', big=True, start=None):
     """함수 문제 하나를 세트에 넣는다.
-    params: 'logs, k' / desc: 상황과 구할 것 / limits: 제한사항 줄들 / examples: 인자 튜플 2개 이상 / why: 예시마다의 풀이 설명
+    params: 'logs, k' / desc: 상황과 구할 것 / limits: 제약 조건 줄들 / examples: 인자 튜플 2개 이상 / why: 예시마다의 풀이 설명
     sol: solution 함수를 정의한 코드(풀이 탭이자 기준 답) / note: 풀이 뒤 설명 줄들
     gen: cases()->[글], big()->글 / read: 글을 인자 튜플로 바꾸는 식(s 글, t 낱말, L 줄, I 정수로) / brute: 글을 받아 답을 찍는 느린 풀이
     show: 값 r(인자 a)을 brute 의 출력 글로 바꾸는 식 (점검에만 쓴다)
@@ -221,25 +268,33 @@ def fn(b, name, title, params, desc, limits, examples, why, hint, sol, note, gen
     if starter is None:
         zero = {list: '[]', str: "''", bool: 'False'}.get(type(F.examples[0][1]), '0')
         starter = f'def solution({params}):\n    answer = {zero}\n    return answer\n'
-    compile(starter, name, 'exec')
+    starter = F.leet(starter)
+    hint, note, why = (_calls(F, x) for x in (hint, note, why))
     m = re.search(r'^def solution\((.*?)\)', clean, re.M)
     assert m and [p.split('=')[0].strip() for p in m.group(1).split(',')] == ps, f'{name}: 풀이의 인자가 {params} 와 다르다'
     text = desc.strip()
     if limits.strip():
-        text += '\n\n**제한사항**\n\n' + '\n'.join('- ' + x.strip() for x in limits.strip().split('\n'))
+        text += '\n\n**제약 조건**\n\n' + '\n'.join('- ' + x.strip() for x in limits.strip().split('\n'))
     for s in (text, hint, *why):
         bad = [w for w in _BAD if w in s]
         assert not bad, f'{name}: 문제 글·힌트에 입출력·파일 이야기가 있다 {bad}'
-    body = clean + ('\n\n' + '\n'.join('# ' + x for x in note.strip().split('\n')) if note.strip() else '')
+    body = F.sol.rstrip() + ('\n\n' + '\n'.join('# ' + x for x in note.strip().split('\n')) if note.strip() else '')
     # 정답 명령(verify:quests)도 화면의 풀이를 그대로 쓴다. 준비는 앞 시도의 코드만 지운다
     b.nt(title, text, hint, body, f'mkdir -p /root/algo && rm -f {F.path}', [chk('모든 테스트를 통과한다', F.cmd('grade'))])
-    b.Q[-1]['verify'] = f"cat > {F.path} <<'EOF'\n{clean}\nEOF"
+    b.Q[-1]['verify'] = f"cat > {F.path} <<'EOF'\n{F.sol}EOF"
     b.Q[-1]['editor'] = dict(
         file=F.path, starter=starter, run=F.cmd('run'),
         examples=[dict(input=[[p, pretty(v)] for p, v in zip(ps, a)], output=pretty(w), why=y.strip()) for (a, w), y in zip(F.examples, why)])
     F.slow_start = bool(start)
     assert name not in FNS, name
     FNS[name] = F
+
+
+def _calls(F, x):
+    """힌트·설명에서 `solution(…)` 을 부르는 대목을 메서드 부르기로 바꾼다"""
+    if isinstance(x, str):
+        return re.sub(r'\bsolution\(', f'self.{F.method}(', x)
+    return [_calls(F, y) for y in x]
 
 
 def steps(b, title, desc, hint, right, expl, seed=0):

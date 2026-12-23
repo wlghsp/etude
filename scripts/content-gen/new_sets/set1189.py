@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1189: 알고리즘 단원 137(구간과 탐욕) 코드 실습 3 — 1173 뒤(display 166). 코드 실습만 4개(1166 과 같은 모양), 퀴즈 없음, 심화 아님.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 실습만 있는 세트라 emit 은 --rewrite 로 만든다.
 # 겹침: 1164 는 점검 시간대 합치기·동시 접속 최대(터미널), 1165 는 시간대 합치기(한 목록, 개수 출력)·회의실 수·작업 최대로 넣기·첫 빈 시간,
 #   1173 은 점검 시각 최소·당번으로 덮기·마감 있는 배포 이익(단위 시간, 이익 힙)·정족수 미달 시간, 1181 은 방 번호 배정·더하고 잘라 내는 덮인 길이(bisect)·최대 지연 줄이기.
@@ -21,7 +21,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1189, '구간과 탐욕으로 풀기 3: SLA 미달 서버, 점검 슬롯 배정, IP 대역 정리, 축전지 전기 요금',
-               '파이썬 solution 함수를 써서 실무 규칙이 여럿 얽힌 구간·탐욕 문제를 풉니다. 중복 보고된 다운타임을 월 경계로 잘라 합친 서버별 SLA 미달 판정, '
+               '파이썬 함수를 써서 실무 규칙이 여럿 얽힌 구간·탐욕 문제를 풉니다. 중복 보고된 다운타임을 월 경계로 잘라 합친 서버별 SLA 미달 판정, '
                '정해진 점검 슬롯에 서버를 가장 많이 배정하기, VPN 으로 광고할 사내 대역을 가장 짧은 CIDR 목록으로 요약하기, 시간별 요금이 다를 때 축전지로 전기 요금 최소화를 구합니다.',
                'linux', '알고리즘', 137, 166, '🧭',
                [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},

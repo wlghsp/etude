@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1157: 알고리즘 단원 133(이진 탐색) 코드 실습 — 1156(퀴즈) 뒤. 코드 실습 4 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 네 문제 모두 질문마다 처음부터 훑는 풀이(O(N·Q))나 답을 하나씩 올려 보는 풀이가 큰 입력에서 떨어지게 했다.
 # 큰 입력 실측(2026-12-09, etude-linux·1 CPU, 한도 3초)은 각 Lab 주석.
 # 겹침: 1156 은 bisect 의 뜻과 한 번 쓰는 구간 세기, 이 세트는 질문이 많은 입력을 프로그램으로 처리한다.
@@ -11,7 +11,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1157, '이진 탐색으로 풀기: 시간 구간 세기, 최소 용량, IP 주인 찾기, 직전 배포',
-               '파이썬 solution 함수를 써서 정렬된 데이터와 이진 탐색으로 질문이 많은 입력을 처리합니다. 시간 구간마다 개수 세기, 작업을 정해진 창에 나눠 넣을 최소 용량(답을 이진 탐색), '
+               '파이썬 함수를 써서 정렬된 데이터와 이진 탐색으로 질문이 많은 입력을 처리합니다. 시간 구간마다 개수 세기, 작업을 정해진 창에 나눠 넣을 최소 용량(답을 이진 탐색), '
                'IP 가 어느 대역 소유인지, 장애 시각 직전의 배포를 구합니다.',
                'linux', '알고리즘', 133, 80, '🎯',
                [{"title": "Python 문서: bisect", "url": "https://docs.python.org/3/library/bisect.html"}], 1157)

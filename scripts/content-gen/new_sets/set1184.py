@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1184: 알고리즘 단원 132(정렬과 Top-K) 코드 실습 3 — 1166(display 65) 뒤, 심화 1176(67) 앞. 코드 편집기 실습만 4개(퀴즈 없음), set1166 과 같은 모양.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가, 3묶음 1182~1189). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1154 는 튜플 키·nlargest·힙 Top-K, 1155 는 slowest·merge_logs(k 개 병합)·rank·top_per_team(팀마다 위 3명)·sort_versions,
 #   1166 은 running_median·natural_sort·topk_frequent·rank_change, 1176 은 incident_sort(방향 섞임·cmp_to_key)·hist_percentile·latest_top,
 #   1179 prio_sched 는 우선순위가 바뀌지 않는 작업 대기열, 1181 room_assign 은 시각으로 비는 방 고르기.
@@ -15,7 +15,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1184, '정렬과 힙으로 풀기 3: 바뀌는 우선순위, 서비스당 상한 있는 경보 요약, 형식이 섞인 시각, 백업 나누기',
-               '파이썬 solution 함수를 써서 정렬·힙 문제를 한 단계 실무에 가깝게 풉니다. 우선순위가 바뀌고 취소되는 장애 티켓 대기열에서 가장 급한 것 꺼내기, '
+               '파이썬 함수를 써서 정렬·힙 문제를 한 단계 실무에 가깝게 풉니다. 우선순위가 바뀌고 취소되는 장애 티켓 대기열에서 가장 급한 것 꺼내기, '
                '같은 경보를 하나로 줄이고 서비스당 상한을 둔 경보 요약, 형식과 시간대가 섞인 로그 시각 정렬, 큰 백업부터 가장 덜 실린 서버에 나누기를 구합니다.',
                'linux', '알고리즘', 132, 66, '📊',
                [{"title": "Python 문서: heapq (Priority Queue Implementation Notes)", "url": "https://docs.python.org/3/library/heapq.html#priority-queue-implementation-notes"},

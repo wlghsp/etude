@@ -1,9 +1,9 @@
 {
   "setId": 1338,
   "answers": {
-    "1": "cat > /root/algo/flags.py <<'EOF'\ndef solution(commands):\n    flags = 0\n    for cmd, k in commands:\n        bit = 1 << k                # k번 비트만 1 인 수\n        if cmd == 'on':\n            flags |= bit\n        elif cmd == 'off':\n            flags &= ~bit\n        else:\n            flags ^= bit\n    return flags\nEOF",
-    "2": "cat > /root/algo/count_ones.py <<'EOF'\ndef solution(x):\n    ones = 0\n    lowest = -1\n    pos = 0                         # 지금 보는 비트의 번호\n    while x:\n        if x & 1:\n            ones += 1\n            if lowest == -1:\n                lowest = pos\n        x >>= 1\n        pos += 1\n    return [ones, lowest]\nEOF",
-    "3": "cat > /root/algo/lonely_id.py <<'EOF'\ndef solution(ids):\n    left = 0\n    for x in ids:\n        left ^= x\n    return left\nEOF",
-    "4": "cat > /root/algo/all_subsets.py <<'EOF'\ndef solution(names):\n    n = len(names)\n    answer = []\n    for mask in range(1 << n):         # 0 부터 2ⁿ - 1 까지\n        picked = []\n        for k in range(n):\n            if mask & (1 << k):\n                picked.append(names[k])\n        answer.append(picked)\n    return answer\nEOF"
+    "1": "cat > /root/algo/flags.py <<'EOF'\nclass Solution:\n    def flags(self, commands: list[list[str | int]]) -> int:\n        flags = 0\n        for cmd, k in commands:\n            bit = 1 << k                # k번 비트만 1 인 수\n            if cmd == 'on':\n                flags |= bit\n            elif cmd == 'off':\n                flags &= ~bit\n            else:\n                flags ^= bit\n        return flags\nEOF",
+    "2": "cat > /root/algo/count_ones.py <<'EOF'\nclass Solution:\n    def countOnes(self, x: int) -> list[int]:\n        ones = 0\n        lowest = -1\n        pos = 0                         # 지금 보는 비트의 번호\n        while x:\n            if x & 1:\n                ones += 1\n                if lowest == -1:\n                    lowest = pos\n            x >>= 1\n            pos += 1\n        return [ones, lowest]\nEOF",
+    "3": "cat > /root/algo/lonely_id.py <<'EOF'\nclass Solution:\n    def lonelyId(self, ids: list[int]) -> int:\n        left = 0\n        for x in ids:\n            left ^= x\n        return left\nEOF",
+    "4": "cat > /root/algo/all_subsets.py <<'EOF'\nclass Solution:\n    def allSubsets(self, names: list[str]) -> list[list[str]]:\n        n = len(names)\n        answer = []\n        for mask in range(1 << n):         # 0 부터 2ⁿ - 1 까지\n            picked = []\n            for k in range(n):\n                if mask & (1 << k):\n                    picked.append(names[k])\n            answer.append(picked)\n        return answer\nEOF"
   }
 }

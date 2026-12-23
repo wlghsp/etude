@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1763: 알고리즘 단원 213(문자열 검색) 코드 편집기 실습 4개. 이론은 1329.
 b = SetBuilder(1763, '문자열 검색 풀기: 이어진 코드 찾기, 가장 긴 회문, 되풀이된 구간, 키워드 한꺼번에 세기',
-               '파이썬 solution 함수를 써서 긴 글을 한 번만 훑는 검색 네 가지를 만듭니다. KMP 로 숫자 코드열을 겹친 것까지 찾고, 매내처로 가장 긴 회문을, 구르는 해시와 이진 탐색으로 가장 길게 되풀이된 구간을, 아호-코라식으로 키워드 여러 개를 한꺼번에 찾습니다.',
+               '파이썬 함수를 써서 긴 글을 한 번만 훑는 검색 네 가지를 만듭니다. KMP 로 숫자 코드열을 겹친 것까지 찾고, 매내처로 가장 긴 회문을, 구르는 해시와 이진 탐색으로 가장 길게 되풀이된 구간을, 아호-코라식으로 키워드 여러 개를 한꺼번에 찾습니다.',
                'linux', '알고리즘', 213, 213, '🔎',
                [{"title": "Wikipedia: Longest palindromic substring", "url": "https://en.wikipedia.org/wiki/Longest_palindromic_substring"},
                 {"title": "Wikipedia: Rolling hash", "url": "https://en.wikipedia.org/wiki/Rolling_hash"},

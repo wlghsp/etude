@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1186: 알고리즘 단원 134(투 포인터와 윈도우) 실습 세트 3 — 1172 뒤(display 106). 코드 실습만 4개(퀴즈 없음, 1166 과 같은 모양).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 실습 세트 '3' 이라 입력을 실제 로그·방화벽 규칙·지표·VM 목록에 가깝게 두고, 문제마다 규칙 2~3개를 함께 지키게 했다.
 # 겹침: 1158 은 가장 몰린 5분·오류 3번 이하 최장 구간(터미널), 1159 는 연속 K 분 합 최대·사용자별 처리율 제한·모든 노드가 보고한 최단 구간·차이가 D 이하인 쌍,
 #   1172 는 이동 평균 경보(분마다 고정 K 개의 합)·예산 안의 조합 수·합이 B 이하인 묶음 수·합이 S 이상인 최단 구간, 1178 은 사용자 K 명 이하 최장·두 로그 시각 짝짓기·자정 넘는 창,
@@ -21,7 +21,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1186, '윈도우로 풀기 3: 오류율 경보, 허용 대역에서 차단 빼기, 흔들림이 작은 가장 긴 구간, VM 두 개씩 싣기',
-               '파이썬 solution 함수를 써서 실제 로그·방화벽 규칙·지표·VM 목록을 한 번에 훑는 문제를 풉니다. 최근 W 초 오류율로 켜지고 꺼지는 경보, '
+               '파이썬 함수를 써서 실제 로그·방화벽 규칙·지표·VM 목록을 한 번에 훑는 문제를 풉니다. 최근 W 초 오류율로 켜지고 꺼지는 경보, '
                '허용 대역에서 차단 대역을 뺀 남은 주소, 최댓값과 최솟값 차이가 D 이하인 가장 긴 구간, 호스트 하나에 VM 두 개까지 실을 때 필요한 최소 호스트 수를 구합니다.',
                'linux', '알고리즘', 134, 106, '🧮',
                [{"title": "Python 문서: collections.deque", "url": "https://docs.python.org/3/library/collections.html#collections.deque"},

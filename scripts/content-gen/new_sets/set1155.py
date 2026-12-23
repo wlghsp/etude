@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1155: 알고리즘 단원 132(정렬과 Top-K) 코드 실습 — 1154(퀴즈) 뒤. 코드 실습 5 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 큰 입력은 "가장 큰 것을 K 번 다시 찾기"·"그룹마다 전체 다시 훑기" 같은 O(n·K) 풀이가 떨어지는 문제(1·4)에만 둔다.
 #   병합(2)·순위(3)·버전 정렬(5)은 정렬 한 번이면 되는 문제라 정확성(키·동점·형식)만 본다.
 # 큰 입력 실측(2026-12-09, etude-linux·1 CPU, 한도 3초)은 아래 각 Lab 주석.
@@ -12,7 +12,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1155, '정렬로 풀기: 가장 느린 K 개, 로그 합치기, 동점 순위, 팀별 상위 3명, 버전 정렬',
-               '파이썬 solution 함수를 써서 정렬 키와 힙으로 운영 데이터를 다룹니다. 가장 느린 요청 K 개, 시각순 로그 여러 개 합치기, 동점이 있는 순위, 팀마다 상위 3명, '
+               '파이썬 함수를 써서 정렬 키와 힙으로 운영 데이터를 다룹니다. 가장 느린 요청 K 개, 시각순 로그 여러 개 합치기, 동점이 있는 순위, 팀마다 상위 3명, '
                '`1.10.0` 과 `1.9.2` 를 바르게 놓는 버전 정렬을 씁니다.',
                'linux', '알고리즘', 132, 60, '🥇',
                [{"title": "Python 문서: Sorting HOW TO", "url": "https://docs.python.org/3/howto/sorting.html"},

@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1194: 알고리즘 단원 134(투 포인터와 윈도우) 실전 심화 실습 — 1178 뒤(display 108). 코드 편집기 실습만 3개(퀴즈 없음), 심화.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 실전 심화라 문제마다 규칙을 2~3개 겹쳤다(계정별 창 + 성공하면 초기화, 헬스 체크 줄은 늘 끼어든 줄, 수집 누락 분은 창에 못 넣음 + 두 창 순서 둘 다).
 # 겹침: 1158 은 가장 몰린 5분·오류 3번 이하 최장 구간(터미널), 1159 는 연속 K 분 합 최대·사용자별 처리율 제한·모든 노드가 보고한 최단 구간·차이 D 이하 쌍,
 #   1172 는 이동 평균 경보·예산 조합 수·합이 B 이하인 묶음 수·합 S 이상 최단 구간, 1178 은 사용자 K 명 이하 최장·두 로그 시각 짝짓기·자정 넘는 가장 붐비는 창(창 하나),
@@ -22,7 +22,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1194, '윈도우 실전 심화: 계정별 무차별 로그인, 다른 요청이 끼어든 가장 긴 처리 구간, 겹치지 않는 두 점검 창',
-               '파이썬 solution 함수를 써서 규칙이 여럿 겹친 실무 로그를 한 번 훑기로 풉니다. 계정마다 W 초 안에 실패한 서로 다른 IP 수의 최고치(성공하면 초기화), '
+               '파이썬 함수를 써서 규칙이 여럿 겹친 실무 로그를 한 번 훑기로 풉니다. 계정마다 W 초 안에 실패한 서로 다른 IP 수의 최고치(성공하면 초기화), '
                '한 요청이 아닌 줄이 K 줄 이하로 끼어든 가장 긴 로그 구간, 수집이 빠진 분을 피해 겹치지 않게 고르는 두 점검 창을 구합니다.',
                'linux', '알고리즘', 134, 108, '🪟',
                [{"title": "Python 문서: collections.deque", "url": "https://docs.python.org/3/library/collections.html#collections.deque"},

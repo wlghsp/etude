@@ -6,11 +6,19 @@ const oldKey = (userId: number, questId: number) => `etude.code.${userId}.${ques
 
 export function withOldDraft(starter: string, old: string | null): string {
   if (!old?.trim()) return starter
-  return `${starter}\n\n# 전에 쓰던 코드예요. 이제는 solution 함수만 쓰면 돼요.\n${old.trimEnd().split('\n').map((l) => (l ? `# ${l}` : '#')).join('\n')}\n`
+  return `${starter}\n\n# 전에 쓰던 코드예요. 이제는 위의 메서드 안쪽만 쓰면 돼요.\n${old.trimEnd().split('\n').map((l) => (l ? `# ${l}` : '#')).join('\n')}\n`
+}
+
+// 2026-12-23 낮에 잠깐 쓰던 `def solution(…)` 모양의 글은 채점되지 않으므로 같은 방법으로 남긴다
+export function currentDraft(starter: string, saved: string): string {
+  return /^def solution\(/m.test(saved) && !/^class Solution\b/m.test(saved) ? withOldDraft(starter, saved) : saved
 }
 
 export function loadDraft(userId: number, questId: number, starter: string): string {
-  try { return localStorage.getItem(key(userId, questId)) ?? withOldDraft(starter, localStorage.getItem(oldKey(userId, questId))) } catch { return starter }
+  try {
+    const saved = localStorage.getItem(key(userId, questId))
+    return saved !== null ? currentDraft(starter, saved) : withOldDraft(starter, localStorage.getItem(oldKey(userId, questId)))
+  } catch { return starter }
 }
 
 export function saveDraft(userId: number, questId: number, code: string): void {

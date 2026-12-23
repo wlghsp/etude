@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1310: 알고리즘 단원 132(정렬과 Top-K) 실습 4 — display_order 68(1192 심화·1302 와 같은 값, id 순으로 그 뒤). 코드 편집기 실습만 4개(퀴즈 없음), 쉬움→보통. 심화 아님.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가, 6묶음 1308~1315). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1154(튜플 키·nlargest·안정 정렬·힙 Top-K 퀴즈), 1155(slowest·merge_logs·rank·top_per_team·sort_versions), 1166(running_median·natural_sort·topk_frequent·rank_change),
 #   1176(quickselect·cmp_to_key·외부 정렬·incident_sort·hist_percentile·latest_top), 1184(ticket_queue 지연 삭제·alert_digest 서비스당 상한·mixed_time_sort·backup_split 가장 덜 실린 곳),
 #   1192(late_events·rollout_batches·pareto_configs), 1302(disk_match 두 목록 짝짓기·slot_swaps 순환 맞바꾸기·cache_spot 가중 중앙값, 퀴즈 역전 쌍·개수 세기 정렬),
@@ -22,7 +22,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1310, '정렬과 Top-K 실습 4: 영향 지수, 겹치지 않는 시작 시각, 맨 뒤로 보내기, 정전 동안의 서버 풀',
-               '파이썬 solution 함수를 써서 정렬 한 번 뒤에 무엇을 보면 되는지 찾는 문제를 풉니다. 팀 라이브러리의 영향 지수, 분마다 하나만 시작할 수 있는 배치 작업의 총지연, '
+               '파이썬 함수를 써서 정렬 한 번 뒤에 무엇을 보면 되는지 찾는 문제를 풉니다. 팀 라이브러리의 영향 지수, 분마다 하나만 시작할 수 있는 배치 작업의 총지연, '
                '맨 뒤로 보내기만 되는 대기열을 번호순으로 맞추는 최소 이동, 정전 동안 가장 많은 요청을 처리할 서버 풀을 구합니다.',
                'linux', '알고리즘', 132, 68, '🧮',
                [{"title": "Python 문서: Sorting HOW TO", "url": "https://docs.python.org/3/howto/sorting.html"},

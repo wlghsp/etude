@@ -4,7 +4,7 @@ import type { CodeExample } from '../types'
 import { Values } from './FunctionTask'
 
 const WHY: Record<string, string> = {
-    wrong: '값이 달라요', error: '실행 중에 오류가 났어요', missing: 'solution 함수가 없어요. 함수 이름을 그대로 두세요', type: '반환한 값을 비교할 수 없어요', skipped: '앞에서 멈춰 돌리지 않았어요',
+    wrong: '값이 달라요', error: '실행 중에 오류가 났어요', missing: 'Solution 클래스의 메서드가 없어요. 처음 코드의 이름을 그대로 두세요', type: '반환한 값을 비교할 수 없어요', skipped: '앞에서 멈춰 돌리지 않았어요',
 }
 
 function reason(t: CodeTest): string {

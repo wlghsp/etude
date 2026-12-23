@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1196: 알고리즘 단원 136(그래프) 실전 심화 실습 — 1180(심화, display 147) 뒤(display 148). 코드 편집기 실습만 3개(퀴즈 없음), 심화.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1162 는 영향 범위·최소 홉(터미널), 1163 은 시작 순서·최소 홉·다익스트라(한 출발점)·묶음 수, 1168 은 빌드 총시간·격자 BFS·격자 영역·여러 출발점 BFS(K 홉),
 #   1180 은 순환 경로·단계별 배포·하위 수(퀴즈 0-1 BFS), 1188 은 그룹 권한 상속·작업 중 같은 섬(온라인 유니온 파인드)·CNAME·최소 홉 경로 출력.
 #   여기서는
@@ -16,7 +16,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1196, '그래프 실전 심화: 반-친화 규칙으로 존 나누기, 가장 가까운 캐시, 가장 싼 회선 계획',
-               '파이썬 solution 함수를 써서 실무 규칙이 얹힌 그래프 문제를 처음부터 풉니다. 같이 두면 안 되는 서버 쌍으로 두 존 나누기와 나눌 수 없는 묶음 찾기, '
+               '파이썬 함수를 써서 실무 규칙이 얹힌 그래프 문제를 처음부터 풉니다. 같이 두면 안 되는 서버 쌍으로 두 존 나누기와 나눌 수 없는 묶음 찾기, '
                '캐시 여러 곳에서 동시에 시작해 호스트마다 지연이 가장 작은 캐시 고르기, 기존 회선은 그대로 두고 제안 회선 중 가장 싸게 모든 거점 잇기를 구합니다.',
                'linux', '알고리즘', 136, 148, '🕸️',
                [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},

@@ -1,10 +1,10 @@
 {
   "setId": 1151,
   "answers": {
-    "1": "cat > /root/algo/dedup.py <<'EOF'\ndef solution(ids):\n    seen = set()\n    answer = []\n    for x in ids:\n        if x not in seen:\n            seen.add(x)\n            answer.append(x)\n    return answer\nEOF",
-    "2": "cat > /root/algo/unmonitored.py <<'EOF'\ndef solution(assets, monitored):\n    watched = set(monitored)\n    return [host for host in assets if host not in watched]\nEOF",
-    "3": "cat > /root/algo/ip_count.py <<'EOF'\nfrom collections import Counter\n\ndef solution(ips):\n    count = Counter(ips)\n    return sorted(([ip, k] for ip, k in count.items()), key=lambda x: (-x[1], x[0]))\nEOF",
-    "4": "cat > /root/algo/round_robin.py <<'EOF'\nfrom collections import deque\n\ndef solution(jobs):\n    queue = deque(jobs)\n    answer = []\n    while queue:\n        name, left = queue.popleft()\n        if left == 1:\n            answer.append(name)\n        else:\n            queue.append([name, left - 1])\n    return answer\nEOF",
-    "5": "cat > /root/algo/percentile.py <<'EOF'\nimport math\n\ndef solution(times, percents):\n    ordered = sorted(times)\n    answer = []\n    for p in percents:\n        k = math.ceil(p * len(times) / 100)\n        answer.append(ordered[k - 1])\n    return answer\nEOF"
+    "1": "cat > /root/algo/dedup.py <<'EOF'\nclass Solution:\n    def dedup(self, ids: list[str]) -> list[str]:\n        seen = set()\n        answer = []\n        for x in ids:\n            if x not in seen:\n                seen.add(x)\n                answer.append(x)\n        return answer\nEOF",
+    "2": "cat > /root/algo/unmonitored.py <<'EOF'\nclass Solution:\n    def unmonitored(self, assets: list[str], monitored: list[str]) -> list[str]:\n        watched = set(monitored)\n        return [host for host in assets if host not in watched]\nEOF",
+    "3": "cat > /root/algo/ip_count.py <<'EOF'\nfrom collections import Counter\n\nclass Solution:\n    def ipCount(self, ips: list[str]) -> list[list[str | int]]:\n        count = Counter(ips)\n        return sorted(([ip, k] for ip, k in count.items()), key=lambda x: (-x[1], x[0]))\nEOF",
+    "4": "cat > /root/algo/round_robin.py <<'EOF'\nfrom collections import deque\n\nclass Solution:\n    def roundRobin(self, jobs: list[list[str | int]]) -> list[str]:\n        queue = deque(jobs)\n        answer = []\n        while queue:\n            name, left = queue.popleft()\n            if left == 1:\n                answer.append(name)\n            else:\n                queue.append([name, left - 1])\n        return answer\nEOF",
+    "5": "cat > /root/algo/percentile.py <<'EOF'\nimport math\n\nclass Solution:\n    def percentile(self, times: list[int], percents: list[int]) -> list[int]:\n        ordered = sorted(times)\n        answer = []\n        for p in percents:\n            k = math.ceil(p * len(times) / 100)\n            answer.append(ordered[k - 1])\n        return answer\nEOF"
   }
 }

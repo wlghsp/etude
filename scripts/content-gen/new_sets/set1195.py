@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1195: 알고리즘 단원 135(스택과 큐) 실전 심화 실습 — 1179 뒤(display 128). 코드 편집기 실습만 3개(퀴즈 없음), 심화.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 실전 심화라 문제마다 규칙을 2~3개 겹쳤다(한 번만 넣기 + 순환 경로 + 없는 파일, 토큰 보충 + 대기 줄 상한 + 같은 시각 순서, 서비스별 + 시간 한도 + 사슬 끝).
 # 겹침: 1160 은 스택·큐 개념(터미널, 재귀 없이 디렉터리 크기 순서 카드), 1161 은 괄호 검사·더 높은 날까지(다음 큰 값, 시간 한도·키 없음)·윈도 최댓값·경로 정리,
 #   1167 은 계산기·가장 큰 직사각형·작업자 K 명 대기열·실행 취소, 1179 는 들여쓰기 설정 평탄화·함수별 자기 시간·우선순위 스케줄러,
@@ -22,7 +22,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1195, '스택과 큐 실전 심화: include 한 번씩 펼치기, 토큰 버킷 대기 줄, 더 높은 경보로 접기',
-               '파이썬 solution 함수를 써서 규칙이 여럿 겹친 실무 처리를 스택과 큐로 흉내 냅니다. 설정 include 를 재귀 없이 한 번씩만 펼치며 순환과 없는 파일을 알리고, '
+               '파이썬 함수를 써서 규칙이 여럿 겹친 실무 처리를 스택과 큐로 흉내 냅니다. 설정 include 를 재귀 없이 한 번씩만 펼치며 순환과 없는 파일을 알리고, '
                '토큰 버킷과 상한 있는 대기 줄로 요청마다 기다린 시간을 구하고, 같은 서비스에서 곧 이어진 더 높은 경보로 앞 경보를 접습니다.',
                'linux', '알고리즘', 135, 128, '🧱',
                [{"title": "Python 문서: 리스트를 스택으로 사용하기", "url": "https://docs.python.org/3/tutorial/datastructures.html#using-lists-as-stacks"},

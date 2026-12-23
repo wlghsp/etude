@@ -1,7 +1,7 @@
 {
   "setId": 1154,
   "answers": {
-    "9": "cat > /root/algo/slow_paths.py <<'EOF'\ndef solution(requests, k):\n    worst = {}\n    for path, ms in requests:\n        worst[path] = max(worst.get(path, 0), ms)\n    rows = sorted(worst.items(), key=lambda x: (-x[1], x[0]))\n    return [list(row) for row in rows[:k]]\nEOF",
-    "10": "cat > /root/algo/score_sheet.py <<'EOF'\ndef solution(rows):\n    return sorted(rows, key=lambda x: (x[1], -x[2], x[0]))\nEOF"
+    "9": "cat > /root/algo/slow_paths.py <<'EOF'\nclass Solution:\n    def slowPaths(self, requests: list[list[str | int]], k: int) -> list[list[str | int]]:\n        worst = {}\n        for path, ms in requests:\n            worst[path] = max(worst.get(path, 0), ms)\n        rows = sorted(worst.items(), key=lambda x: (-x[1], x[0]))\n        return [list(row) for row in rows[:k]]\nEOF",
+    "10": "cat > /root/algo/score_sheet.py <<'EOF'\nclass Solution:\n    def scoreSheet(self, rows: list[list[str | int]]) -> list[list[str | int]]:\n        return sorted(rows, key=lambda x: (x[1], -x[2], x[0]))\nEOF"
   }
 }

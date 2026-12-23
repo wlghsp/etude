@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1159: 알고리즘 단원 134(투 포인터와 윈도우) 코드 실습 — 1158(퀴즈) 뒤. 코드 실습 4 + 객관식 1 + 빈칸 1.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 네 문제 모두 구간마다 처음부터 다시 세는 풀이(O(N·K) 또는 O(N²))가 큰 입력에서 떨어지게 했다.
 # 큰 입력 실측(2026-12-09, etude-linux·1 CPU, 한도 3초)은 각 Lab 주석.
 # 겹침: 1158 은 로그 한 개를 한 번 훑는 터미널 실습, 이 세트는 숨은 입력(경계 포함)으로 채점하는 프로그램이다. 728 의 IP 별 실패 윈도는 awk 한 번 쓰기.
@@ -11,7 +11,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1159, '윈도우로 풀기: 가장 바쁜 K 분, 사용자별 처리율 제한, 모든 노드가 보고한 최단 구간, 가까운 값 쌍',
-               '파이썬 solution 함수를 써서 구간을 밀며 한 번에 훑는 문제를 풉니다. 연속 K 분 합의 최대, 사용자별 "W 초에 L 번" 제한 판정, 모든 노드가 한 번씩 보고한 가장 짧은 구간, '
+               '파이썬 함수를 써서 구간을 밀며 한 번에 훑는 문제를 풉니다. 연속 K 분 합의 최대, 사용자별 "W 초에 L 번" 제한 판정, 모든 노드가 한 번씩 보고한 가장 짧은 구간, '
                '차이가 D 이하인 값 쌍의 수를 구합니다.',
                'linux', '알고리즘', 134, 100, '🧮',
                [{"title": "Python 문서: collections.deque", "url": "https://docs.python.org/3/library/collections.html#collections.deque"}], 1159)

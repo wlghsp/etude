@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1314: 알고리즘 단원 136(그래프) 코드 실습 4 — 1196(display 148, 심화)·1306 과 같은 display 148, id 순으로 그 뒤. 코드 편집기 실습만 4개(퀴즈 없음), 쉬움→보통. 심화 아님.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가, 6묶음 1308~1315). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침 대조(단원 136 기존 기법과 다른 기법만 골랐다):
 #   1162(최소 홉 BFS·영향 범위), 1163(start_order 위상 정렬·min_hops BFS·min_latency 다익스트라·net_groups 유니온 파인드),
 #   1168(build_time DAG 최장 경로·rack_maze 격자 BFS·dead_zones 칸 묶음 세기·within_k K 홉), 1180(cycle_path 순환 하나 짚기·deploy_waves 단계 위상·subtree_count·0-1 BFS),
@@ -22,7 +22,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1314, '그래프로 풀기 4: 가장 먼 두 장비, 승인 링크는 K 번까지, 끌 때마다 섬 수, 서로 의존하는 서비스 묶음',
-               '파이썬 solution 함수를 써서 그래프 문제를 더 풉니다. 트리 모양 관리망에서 케이블 거리가 가장 먼 두 장비, 방화벽 승인 링크를 K 번까지만 쓰는 최소 홉, '
+               '파이썬 함수를 써서 그래프 문제를 더 풉니다. 트리 모양 관리망에서 케이블 거리가 가장 먼 두 장비, 방화벽 승인 링크를 K 번까지만 쓰는 최소 홉, '
                '장비를 하나씩 끌 때마다 남은 장비가 몇 개의 섬으로 갈라지는지, 서로를 거쳐 다시 돌아오는 서비스 묶음을 구합니다.',
                'linux', '알고리즘', 136, 148, '🕸️',
                [{"title": "Python 문서: collections.deque", "url": "https://docs.python.org/3/library/collections.html#collections.deque"},

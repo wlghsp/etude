@@ -3,7 +3,7 @@ from algo_fn import fn
 # 세트 1174: 알고리즘 단원 130(복잡도 감각) 심화. 객관식 2 + 빈칸 1 + 순서 1 + 코드 편집기 실습 3 (퀴즈 먼저, 실습 뒤).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 글 형식 docs/specs/spec_code_editor_quests.md,
 #   심화 표시 docs/specs/spec_advanced_sets.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1150 은 시간 복잡도 읽기(두 배 늘리기·중첩 반복·이진 탐색 횟수·cProfile), 1151 은 느린 스크립트 고치기, 1170 은 처음부터 빠르게 쓰기
 #   (두 번 나온 ID·정렬된 명단 병합·1차원 구간 합·한 대 뺀 합). 여기서는 한 단계 깊게:
 #   퀴즈는 시간이 아니라 메모리(한 번에 읽기 vs 줄 단위·제너레이터, 메모리 적은 순서)와 상각 비용(append vs insert(0)),
@@ -16,7 +16,7 @@ from algo_fn import fn
 
 b = SetBuilder(1174, '복잡도 감각 심화: 메모리와 상각 비용, 같은 계산 한 번만, 경로 앞부분 세기, 2차원 구간 합',
                '시간만이 아니라 메모리와 "여러 번 나눠 낸 비용"까지 따져 봅니다. 큰 파일을 한 번에 읽을 때와 줄 단위로 읽을 때의 차이, 제너레이터, 리스트 맨 앞에 끼우기와 끝에 붙이기의 상각 비용을 묻고, '
-               '파이썬 solution 함수를 써서 같은 계산을 캐시로 한 번만 하는 의존 깊이, 정렬 한 번과 이진 탐색으로 경로 앞부분 세기, 서버×시간 표의 2차원 구간 합을 구합니다.',
+               '파이썬 함수를 써서 같은 계산을 캐시로 한 번만 하는 의존 깊이, 정렬 한 번과 이진 탐색으로 경로 앞부분 세기, 서버×시간 표의 2차원 구간 합을 구합니다.',
                'linux', '알고리즘', 130, 28, '🧠',
                [{"title": "Python 문서: functools.cache", "url": "https://docs.python.org/3/library/functools.html#functools.cache"},
                 {"title": "Python 문서: bisect", "url": "https://docs.python.org/3/library/bisect.html"}], 1174)

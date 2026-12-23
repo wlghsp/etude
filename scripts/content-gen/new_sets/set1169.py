@@ -2,7 +2,7 @@ import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')
 from algo_fn import fn
 # 세트 1169: 알고리즘 단원 131(해시와 집합) 코드 실습 2 — 1153 뒤. 코드 실습만 4개.
 # 근거: 2026-12-13 Jiho "진행"(알고리즘 실습 비율 38.9% → 45% 이상, 코드 실습 세트 4개 1166~1169). 명세 docs/specs/spec_algorithm_category.md.
-# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 메서드 하나만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 실습만 있는 세트라 emit 은 --rewrite 로 만든다.
 # 겹침: 1153 은 설정 비교·첫 중복·합이 맞는 쌍·같은 묶음·경로별 최다 IP, 1152 는 목록 대조·인증 로그 묶기. 여기서는 LRU 캐시(순서 있는 사전),
 #   요청·응답 짝 맞추기(열린 요청 사전), 합이 K 인 연속 구간 수(누적합 + Counter), 중복 없는 가장 긴 구간(마지막 위치 사전)을 다룬다.
@@ -12,7 +12,7 @@ from algo_fn import fn
 
 
 b = SetBuilder(1169, '해시로 풀기 2: LRU 캐시, 요청과 응답 짝 맞추기, 합이 K 인 구간, 중복 없는 가장 긴 구간',
-               '파이썬 solution 함수를 써서 사전·집합 문제를 더 풉니다. 용량이 정해진 LRU 캐시의 적중·실패 수, 요청과 응답을 id 로 짝지어 응답 시간 구하기, '
+               '파이썬 함수를 써서 사전·집합 문제를 더 풉니다. 용량이 정해진 LRU 캐시의 적중·실패 수, 요청과 응답을 id 로 짝지어 응답 시간 구하기, '
                '변화량의 합이 K 인 연속 구간 수(누적합과 Counter), 같은 세션 id 가 다시 나오지 않는 가장 긴 구간을 구합니다.',
                'linux', '알고리즘', 131, 45, '🗃️',
                [{"title": "Python 문서: collections.OrderedDict", "url": "https://docs.python.org/3/library/collections.html#collections.OrderedDict"},

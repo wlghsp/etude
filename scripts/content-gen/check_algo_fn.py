@@ -30,8 +30,8 @@ def brute(F, text, limit):
     return norm(p.stdout) if p.returncode == 0 else 'ERR ' + p.stderr[-300:]
 
 
-def too_slow(code, args):
-    src = 'import json, sys\na = json.load(sys.stdin)\n' + code + '\nsolution(*a)\n'
+def too_slow(code, method, args):
+    src = 'import json, sys\na = json.load(sys.stdin)\n' + code + f'\nSolution().{method}(*a)\n'
     try:
         subprocess.run(['python3', '-I', '-c', src], input=json.dumps(args), capture_output=True, text=True, timeout=SLOW)
     except subprocess.TimeoutExpired:
@@ -57,7 +57,7 @@ for n in [a for a in sys.argv[1:] if not a.startswith('--')]:
             if norm(show(r, a)) != b:
                 diff += 1
                 if diff < 3: print('DIFF', name, repr(c[:200]), 'args', repr(a)[:200], '\n  sol  ', norm(show(r, a))[:8], '\n  brute', b[:8] if b else b)
-            try: free = free and json.loads(json.dumps(st['solution'](*copy.deepcopy(a)))) == r
+            try: free = free and json.loads(json.dumps(getattr(st['Solution'](), F.method)(*copy.deepcopy(a)))) == r
             except Exception: free = False
         ok, note = not diff and cases > 0 and free == F.slow_start, ''   # 느린 코드를 고치는 문제는 처음 코드도 답은 맞는다
         if len(outs) < 3 and outs != {'true', 'false'}: note += f' 서로 다른 답이 {len(outs)}개뿐'
@@ -68,7 +68,7 @@ for n in [a for a in sys.argv[1:] if not a.startswith('--')]:
             note += f' 큰 입력 {len(text)}B 풀이 {t:.2f}s'
             # 처음 코드가 느린 문제는 그 코드로, 아니면 느린 풀이로 잰다. solve(글) 로 된 것은 답만 맞춰 보는 다른 풀이라 재지 않는다
             if not FAST and (F.slow_start or 'def solve(' not in F.brute or '시간도 잰다' in F.brute):
-                slow = (too_slow(starters[F.path], a) if F.slow_start else brute(F, text, SLOW) is None)
+                slow = (too_slow(starters[F.path], F.method, a) if F.slow_start else brute(F, text, SLOW) is None)
                 ok = ok and slow
                 note += ' 느린 풀이 ' + ('시간 초과' if slow else '통과해 버림')
         bad += not ok

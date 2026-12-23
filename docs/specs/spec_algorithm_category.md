@@ -87,7 +87,7 @@
 
 ## 코드 실습 채점 방식 (결정 4)
 
-2026-12-23 바뀜: 학습자는 `solution` 함수만 쓰고 값을 반환한다. 형식·하네스·문제 글 규칙은 [spec_code_editor_quests.md](spec_code_editor_quests.md) 가 기준이고, 1차·2차·첫 실습이 모두 같은 도구(`new_sets/algo_fn.py` 의 `fn()`, `check_algo_fn.py`)를 쓴다. 이 문서 위쪽에 나오는 `algo_lab`·`algo_kit` 은 그 앞의 도구로 지웠다.
+2026-12-23 바뀜: 학습자는 `class Solution` 의 메서드 하나만 쓰고 값을 반환한다. 형식·하네스·문제 글 규칙은 [spec_code_editor_quests.md](spec_code_editor_quests.md) 가 기준이고, 1차·2차·첫 실습이 모두 같은 도구(`new_sets/algo_fn.py` 의 `fn()`, `check_algo_fn.py`)를 쓴다. 이 문서 위쪽에 나오는 `algo_lab`·`algo_kit` 은 그 앞의 도구로 지웠다.
 
 1. **기준 답은 풀이 탭의 코드다.** 같은 사람이 같은 알고리즘을 두 번 쓰면 같은 실수를 하기 쉬우니, 대신 접근이 다른 느린 풀이(`brute`)와 답을 대조한다.
 2. **테스트.** 예시, 숨은 테스트(빈 입력·하나·동점·경계 포함, 고정 시드), 필요한 문제만 큰 입력. 바른 풀이는 큰 입력에서 1.2초(한도 3초) 안에 끝나고, 느린 풀이는 한도를 넘어야 한다.

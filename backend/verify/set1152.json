@@ -1,7 +1,7 @@
 {
   "setId": 1152,
   "answers": {
-    "9": "cat > /root/algo/server_diff.py <<'EOF'\ndef solution(before, after):\n    before, after = set(before), set(after)\n    return [sorted(after - before), sorted(before - after)]\nEOF",
-    "10": "cat > /root/algo/multi_ip.py <<'EOF'\nfrom collections import defaultdict\n\ndef solution(logins):\n    ips = defaultdict(set)\n    for user, ip in logins:\n        ips[user].add(ip)                      # 같은 IP 는 한 번만 남는다\n    rows = [[user, len(s)] for user, s in ips.items() if len(s) >= 3]\n    return sorted(rows, key=lambda x: (-x[1], x[0]))\nEOF"
+    "9": "cat > /root/algo/server_diff.py <<'EOF'\nclass Solution:\n    def serverDiff(self, before: list[str], after: list[str]) -> list[list[str]]:\n        before, after = set(before), set(after)\n        return [sorted(after - before), sorted(before - after)]\nEOF",
+    "10": "cat > /root/algo/multi_ip.py <<'EOF'\nfrom collections import defaultdict\n\nclass Solution:\n    def multiIp(self, logins: list[list[str]]) -> list[list[str | int]]:\n        ips = defaultdict(set)\n        for user, ip in logins:\n            ips[user].add(ip)                      # 같은 IP 는 한 번만 남는다\n        rows = [[user, len(s)] for user, s in ips.items() if len(s) >= 3]\n        return sorted(rows, key=lambda x: (-x[1], x[0]))\nEOF"
   }
 }
