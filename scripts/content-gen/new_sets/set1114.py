@@ -151,5 +151,24 @@ b.nt('팀 컨테이너를 원하는 칸만 뽑아 표로 만들기',
      [chk('team=pay 컨테이너가 이름·이미지·상태로 이름순으로 다 있다',
           'w=$(docker ps -a --filter label=team=pay --format "{{.Names}}	{{.Image}}	{{.State}}" | sort); [ "$(echo "$w" | wc -l)" = 4 ] && [ "$(cat /tmp/work/pay.tsv 2>/dev/null)" = "$w" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# 모든 컨테이너의 마운트를 '이름 종류|호스트 경로|쓰기 가능' 모양으로 본다
+docker inspect -f '{{.Name}}{{range .Mounts}} {{.Type}}|{{.Source}}|{{.RW}}{{end}}' $(docker ps -aq)
+
+''' + EX + '''# 'bind|/tmp/work/secrets|true' 가 있는 줄의 이름만, 이름순으로 적는다
+cat > /tmp/work/rw.txt <<'EOF'
+audit
+billing
+export
+legacy-sync
+old-tool
+EOF
+
+# docker ps --filter volume= 는 볼륨 이름이나 마운트 대상 경로로 고르지만, 쓰기 가능 여부는 inspect 의 .Mounts 를 봐야 안다
+# 고칠 때는 :ro 로 다시 만든다. 쓰기가 꼭 필요하면 비밀은 폴더째 붙이지 말고 필요한 파일 하나만 붙인다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -218,5 +218,29 @@ b.nt('이미지 기본 환경 변수를 다른 값으로 바꿔 띄운 컨테이
      [chk('/tmp/overridden.txt 에 컨테이너 이름을 썼다', 'grep -q "^w[0-9]" /tmp/overridden.txt'),
       chk('기본값을 바꾼 컨테이너만, 빠짐없이 적었다', f'[ "$(sed \'s/[[:space:]]//g\' /tmp/overridden.txt | grep . | sort -u)" = "$(cat {H}/q5)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''# 캐시 마운트의 ID 와 설명을 본다. 설명 끝에 캐시 id 가 나온다
+docker buildx du --verbose | grep -E '^(ID|Description):' | grep -B1 'with id'
+
+''' + EX + '''# npm-legacy 가 적힌 설명 바로 위의 ID 만 지운다
+docker builder prune -f --filter id=ptikk55z7rfutks78encyia8g
+docker buildx du --verbose | grep 'with id'
+
+# --filter type=exec.cachemount 는 캐시 마운트 전부를, -a 는 쓰는 중이 아닌 캐시 전부를 지운다. 캐시 마운트는 이미지 레이어와 공유되지 않는 항목이라 buildx du 의 크기만큼 그대로 자리를 차지한다''',
+    4: '''# 버전 순으로 본다 (sort -V 는 1.10 을 1.9 보다 새 버전으로 센다). latest 를 뺀 목록에서 맨 아래 셋을 남긴다
+docker images api --format '{{.Tag}}' | grep -v latest | sort -V
+
+# 도는 컨테이너가 쓰는 태그도 남긴다
+docker ps
+
+''' + EX + '''# 나머지를 지운다
+docker rmi api:1.2.0 api:1.8.3 api:1.9.0
+docker images api
+
+# 실행 중인 컨테이너가 쓰는 이미지는 -f 없이 지우면 거절된다. -f 를 쓰면 태그만 떨어져 나가 나중에 어떤 버전인지 알기 어렵다''',
+})
+
 if __name__ == '__main__':
     preview(b)

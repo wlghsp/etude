@@ -131,5 +131,19 @@ b.nt('실패할 때만 정해진 횟수까지 다시 시작하기',
       chk('세 번 다시 시도하고 멈췄다',
           'for i in 1 2 3 4 5 6 7 8; do [ "$(docker inspect -f "{{.RestartCount}} {{.State.Status}}" sync)" = "3 exited" ] && exit 0; sleep 1; done; exit 1')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 적힌 주소를 본다
+cat /tmp/work/ticket.txt
+
+''' + EX + '''# --add-host 이름:주소 로 띄운다. sleep 은 컨테이너를 계속 돌게 하려는 것이다
+docker run -d --name report --add-host legacy-db:10.45.12.34 alpine:3.19 sleep 100000
+docker exec report getent hosts legacy-db
+
+# /etc/hosts 를 exec 로 고치면 컨테이너를 다시 만들 때 사라진다. 옵션으로 주면 설정이 컨테이너 정의에 남는다
+# compose 에서는 extra_hosts 로 쓴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

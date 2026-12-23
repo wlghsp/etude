@@ -229,5 +229,44 @@ b.nt('로그가 디스크를 채우지 않게 크기 제한하기',
           'c=' + cid('/tmp/work/q6', 'chatty') + '; [ -n "$c" ] && [ "$(docker inspect -f "{{.State.Running}} {{.HostConfig.LogConfig.Type}} {{index .HostConfig.LogConfig.Config \\"max-size\\"}} {{index .HostConfig.LogConfig.Config \\"max-file\\"}}" $c 2>/dev/null)" = "true json-file 1m 3" ]'),
       chk('quiet 는 처음 그대로다', '[ "$(cd /tmp/work/q6 && docker compose ps -q quiet)" = "$(cat /tmp/work/.quiet6)" ] && [ "$(docker inspect -f "{{.State.Running}}" $(cat /tmp/work/.quiet6))" = true ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cd /tmp/work/q1
+
+# 비교하려고 고치기 전 결과를 남기고, 파일을 읽는다
+docker compose config > /tmp/before.yaml
+cat compose.yaml
+
+''' + EX + '''# 공통 부분을 x-common 에 한 번만 적고(&common) 서비스마다 가져다 쓴다(<<: *common). team 값은 내 파일에 있는 것으로 쓴다
+cat > compose.yaml <<'EOF'
+x-common: &common
+  image: alpine:3.19
+  init: true
+  restart: unless-stopped
+  environment:
+    TZ: Asia/Seoul
+    LOG_FORMAT: json
+  labels:
+    team: shop
+
+services:
+  api:
+    <<: *common
+    command: ["sh", "-c", "echo api up; sleep 3600"]
+  worker:
+    <<: *common
+    command: ["sh", "-c", "echo worker up; sleep 3600"]
+  scheduler:
+    <<: *common
+    command: ["sh", "-c", "echo scheduler up; sleep 3600"]
+EOF
+
+# 차이가 맨 끝 x-common 블록뿐이면 맞다
+docker compose config | diff /tmp/before.yaml -
+
+# << 병합은 얕다. 서비스에서 environment 를 다시 적으면 공통 environment 전체를 덮어쓴다(키 하나만 더하려면 environment 자체를 앵커로 따로 둔다)''',
+})
+
 if __name__ == '__main__':
     preview(b)

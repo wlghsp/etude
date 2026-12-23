@@ -190,5 +190,28 @@ b.nt('에러 줄이 일반 출력에 섞여 들어오는 컨테이너',
           '[ "$(docker inspect -f \'{{json .Config.Cmd}} {{.Config.Image}} {{.HostConfig.RestartPolicy.Name}} {{index .Config.Labels "team"}}\' gateway 2>/dev/null)" = "$(cat /tmp/work/.c4)" ] && '
           'e=$(docker inspect -f "{{range .Config.Env}}{{println .}}{{end}}" gateway) && echo "$e" | grep -qx "GW_MODE=edge" && echo "$e" | grep -qx "GW_REGION=$(cat /tmp/work/.r4)"')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: '''# 표준 에러로는 한 줄도 오지 않는다
+docker logs gateway 2>&1 >/dev/null | wc -l
+
+# Tty 가 true 다. 터미널(-t)을 붙이면 두 출력이 하나로 합쳐지고 줄 끝에 \\r 이 붙는다. 다시 만들 때 쓸 설정도 같이 읽는다
+docker inspect -f '{{.Config.Tty}} {{.HostConfig.RestartPolicy.Name}}' gateway
+docker inspect -f '{{json .Config.Cmd}}' gateway
+docker inspect -f '{{json .Config.Env}} {{json .Config.Labels}}' gateway
+
+''' + EX + '''# -t 만 빼고 읽은 설정 그대로 다시 만든다. PATH 는 이미지가 정한 값이라 적지 않는다
+docker rm -f gateway
+docker run -d --name gateway --restart unless-stopped -l team=net -e GW_MODE=edge -e GW_REGION=r23794 alpine:3.19 sh -c 'while :; do echo "200 GET /health"; echo "ERROR upstream timeout" >&2; sleep 1; done'
+sleep 2
+
+# 이제 ERROR 줄만 표준 에러로 온다
+docker logs gateway 2>&1 >/dev/null
+
+# -t 는 사람이 붙어서 쓰는 대화형 셸(-it)에 쓴다. 백그라운드 서비스(-d)에 붙이면 스트림 구분이 사라진다
+# compose 에서는 tty: true 가 같은 효과다''',
+})
+
 if __name__ == '__main__':
     preview(b)

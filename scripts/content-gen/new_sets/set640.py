@@ -84,5 +84,20 @@ b.order('여러 커밋을 revert 하나로 되돌리는 순서', '공유 브랜�
         ['git push 로 공유한다', 'git log 로 되돌릴 범위의 시작과 끝을 확인한다', 'git revert --no-commit 시작..끝 으로 되돌리기를 모은다', '커밋하기 전에 git diff 로 원하는 상태가 됐는지 확인한다', 'git commit 으로 되돌리기 커밋 하나를 만든다'], [1, 2, 3, 4, 0],
         '범위를 확인하고, `--no-commit` 으로 되돌리기를 모은 뒤 결과를 확인하고 한 번 커밋해 공유합니다. reset 과 달리 이력을 지우지 않아 다른 사람의 작업과 부딪히지 않습니다. 중간에 충돌이 나면 고치고 `git add` 한 뒤 `git revert --continue` 로 이어 갑니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    6: '''cd /tmp/proj
+
+# 어디에도 연결되지 않은 객체를 찾는다. 'dangling blob 해시' 가 보인다
+git fsck --lost-found
+
+# 그 해시의 내용을 확인하고 저장한다
+git show 61dd26a
+git show 61dd26a > /tmp/recovered.txt
+
+# add 한 적이 있는 내용만 살릴 수 있다. 한 번도 add 하지 않고 지운 파일은 git 이 모른다''',
+})
+
 if __name__ == '__main__':
     preview(b)

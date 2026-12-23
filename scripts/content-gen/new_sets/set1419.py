@@ -310,5 +310,34 @@ b.nt('새 버전이 죽은 서비스 하나만 직전 버전으로 되돌리기'
       chk('worker 와 cache 는 다시 만들지 않았다',
           f"[ \"$(for s in worker cache; do (cd /srv/orders && docker compose ps -q $s); done)\" = \"$(cat {L}/ids5)\" ]")])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: '''cd /srv/portal
+
+# 실제로는 아무것도 하지 않고 할 일만 보여 준다. Recreate 로 나온 것이 다시 만들어질 서비스다
+docker compose up -d --dry-run
+
+''' + EX + '''# 컨테이너 이름 portal-서비스-1 에서 서비스 이름만 적는다
+echo api > /tmp/drift.txt
+echo cache >> /tmp/drift.txt
+
+# compose 는 변수를 채운 뒤의 서비스 설정을 컨테이너에 남겨 둔 것과 견준다. 그래서 .env 만 바뀌어도 다시 만들고, 주석만 바꾼 것은 그대로 둔다''',
+    5: '''cd /srv/orders
+
+# api 가 왜 죽는지 보고, 배포 기록을 읽는다
+docker compose logs --tail 3 api
+cat deploy.log
+
+''' + EX + '''# 기록의 마지막 줄이 이번 배포, 그 바로 앞 줄이 직전 버전이다. .env 의 태그를 바꾸고 api 만 다시 올린다
+sed -i 's/^API_TAG=.*/API_TAG=2.3.1/' .env
+docker compose up -d api
+sleep 2
+docker compose ps
+
+# 핫픽스가 문제가 되어 이미 한 번 되돌린 적이 있으면 직전 버전의 번호가 더 작을 수도 있다. 번호가 아니라 기록의 순서로 고른다.
+# 되돌린 사실은 deploy.log 에도 한 줄 남겨 두자''',
+})
+
 if __name__ == '__main__':
     preview(b)

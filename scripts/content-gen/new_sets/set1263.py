@@ -280,5 +280,27 @@ b.nt('docker cp 로 넣은 작업 폴더를 앱이 못 쓴다',
           '[ "$(docker inspect -f "{{.Id}} {{.State.Running}} {{.Config.User}}" indexer 2>/dev/null)" = "$(cat /tmp/work/.id4) true 1000:1000" ] && '
           '[ "$(docker exec indexer id -u)" = 1000 ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 실행이 막혔다. 권한 비트가 아니라 붙이는 방식이 문제다
+docker logs plughost
+
+# 지금 설정을 읽는다
+docker inspect -f '{{json .HostConfig.Tmpfs}} {{.HostConfig.ReadonlyRootfs}} {{.Config.Env}}' plughost
+
+# --tmpfs 로 붙인 폴더에는 noexec(실행 금지)가 붙어 있다
+docker run --rm --tmpfs /run/plugins alpine:3.19 grep /run/plugins /proc/mounts
+
+''' + EX + '''# 같은 설정에 :exec 만 더해 다시 만든다
+docker rm plughost
+docker run -d --name plughost --read-only --tmpfs /run/plugins:exec -e PLUGIN_TOKEN=614834608 plughost:1
+sleep 2
+docker logs plughost
+
+# --tmpfs 와 --mount type=tmpfs 는 기본으로 noexec(그리고 nosuid, nodev)로 붙는다. #! 스크립트도 바이너리도 실행되지 않는다
+# 볼륨이나 쓰기 가능한 루트로 바꾸면 실행은 되지만 플러그인 사본이 디스크에 남는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

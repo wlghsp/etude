@@ -195,5 +195,21 @@ b.order('blame 이 정리 커밋을 건너뛰게 만드는 순서', '변수 이�
         ['git blame 으로 줄의 작성자가 원래 사람으로 나오는지 확인한다', '정리 커밋의 해시를 한 줄로 적은 파일을 만든다', 'git log 로 이름만 바꾼 정리 커밋의 해시를 찾는다', '저장소 설정의 blame.ignoreRevsFile 에 그 파일 경로를 넣는다'], [2, 1, 3, 0],
         '해시를 찾고, 그것을 적은 목록 파일을 만들고, 설정에 파일 경로를 알려 준 뒤, blame 으로 결과를 확인합니다. 설정 자체는 파일이 없어도 되지만, 파일이 없는 채로 blame 을 돌리면 `could not open object name list` 오류가 납니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''cd /tmp/proj
+
+# v1.0 뒤의 커밋에서 바뀐 파일 이름만 뽑아(--format= 은 제목을 비운다) 같은 이름끼리 세고, 많은 순으로 본다
+git log --format= --name-only v1.0..HEAD | sort | uniq -c | sort -rn | head -5
+
+# 빈 줄은 빼고 위의 세 파일을 적는다
+echo src/api.sh > /tmp/hot.txt
+echo src/util.sh >> /tmp/hot.txt
+echo docs/guide.md >> /tmp/hot.txt
+
+# v1.0..HEAD 는 v1.0 에 닿지 않는 커밋들이다. 범위를 주지 않으면 src/core.sh 가 1등으로 나와 답이 달라진다''',
+})
+
 if __name__ == '__main__':
     preview(b)

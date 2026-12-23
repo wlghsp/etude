@@ -222,5 +222,42 @@ b.nt('Dockerfile 을 잃은 이미지를 설정 그대로 다시 만들기',
           f'L1=$(docker image inspect -f \'{{{{range .RootFS.Layers}}}}{{{{println .}}}}{{{{end}}}}\' report:1.1 | grep .) && [ "$(echo "$L1" | head -1)" = "$(cat {H}/q5.base)" ] && '
           f'L0=$(cat {H}/q5.layers) && case "$L1" in "$L0"*) false;; *) true;; esac')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''# 어떤 단계로 만들었는지, 최종 설정이 무엇인지 본다
+docker history --no-trunc --format '{{.CreatedBy}}' report:1.0
+docker image inspect -f '{{json .Config}}' report:1.0
+
+# 실행 사용자의 UID 를 본다
+docker run --rm --entrypoint id report:1.0
+
+# run.sh 를 꺼낸다
+cd /tmp/work/q5
+docker create --name old report:1.0
+docker cp old:/opt/report/run.sh ./run.sh
+docker rm old
+
+''' + EX + '''# 읽은 값으로 Dockerfile 을 쓴다
+cat > Dockerfile <<'EOF'
+FROM alpine:3.19
+RUN adduser -D -u 2116 runner
+WORKDIR /opt/report
+COPY run.sh ./run.sh
+ENV REPORT_MODE=daily REPORT_DIR=/var/report
+EXPOSE 8472
+LABEL team=data
+USER runner
+ENTRYPOINT ["sh", "/opt/report/run.sh"]
+CMD ["--format=csv"]
+EOF
+docker build -t report:1.1 .
+
+# 두 줄을 눈으로 비교한다
+docker image inspect -f '{{json .Config}}' report:1.0 report:1.1
+
+# history 는 단계 순서와 명령을, inspect 의 Config 는 그 결과(최종값)를 보여 준다. 다음부터는 Dockerfile 을 저장소에 두고 이미지에 소스 커밋 라벨을 단다''',
+})
+
 if __name__ == '__main__':
     preview(b)

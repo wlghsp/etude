@@ -137,5 +137,21 @@ git rev-parse HEAD > /var/tmp/.s1410h
       chk('커밋 어디에도 다른 저장소를 가리키는 항목(gitlink)이나 서브모듈 설정이 없다', '! ' + G + ' ls-tree -r HEAD | grep -q "^160000" && ! ' + G + ' cat-file -e HEAD:.gitmodules 2>/dev/null'),
       chk('이미 받아 간 커밋 위에 새 커밋을 더했고 폴더 안의 .git 은 없어졌다', '[ "$(' + G + ' rev-parse HEAD~1 2>/dev/null)" = "$(cat /var/tmp/.s1410h)" ] && [ ! -e /tmp/w/vendor/chartlib/.git ] && [ -z "$(' + G + ' status --porcelain)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''cd /tmp/w
+
+# 버전이 높은 태그가 실험 커밋(wip)에 붙어 있다. release: 로 시작하는 커밋의 해시를 찾는다
+git log --oneline --decorate
+
+''' + EX + '''# 같은 이름의 태그를 그 커밋에 다시 단다 (-f 는 이미 있는 태그를 옮긴다)
+git tag -f v1.5.0 b039830
+git log --oneline --decorate
+
+# 지우고 다시 만들어도 된다: git tag -d 이름 → git tag 이름 커밋
+# 이미 push 한 태그라면 남이 받아 간 태그는 저절로 바뀌지 않으므로 함부로 옮기지 말고 새 버전을 내는 편이 안전하다''',
+})
+
 if __name__ == '__main__':
     preview(b)

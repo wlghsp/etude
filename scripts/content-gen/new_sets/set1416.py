@@ -226,5 +226,57 @@ b.nt('열린 파일이 한도에 가까운 컨테이너 찾기',
      [chk('/tmp/fd.txt 가 한도에 가장 가까운 컨테이너와 그 한도다', '[ "$(tr -s " \\t" " " < /tmp/fd.txt 2>/dev/null | sed "s/^ //; s/ $//")" = "$(cat /var/tmp/.lab1416/ans)" ]'),
       chk('세 컨테이너가 그대로 돈다', 'for c in ingest search notifier; do [ "$(docker inspect -f "{{.State.Running}} {{.RestartCount}}" $c 2>/dev/null)" = "true 0" ] || exit 1; done')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 사용률만 보면 encoder 가 가장 높다
+docker stats --no-stream
+
+# 스로틀 횟수(nr_throttled)를 컨테이너마다 본다. 몇 초 뒤 한 번 더 봐서 가장 크게 느는 것이 답이다
+for c in encoder thumbnail indexer; do echo $c; docker exec $c grep nr_throttled /sys/fs/cgroup/cpu.stat; done
+sleep 3
+for c in encoder thumbnail indexer; do echo $c; docker exec $c grep nr_throttled /sys/fs/cgroup/cpu.stat; done
+
+''' + EX + '''# 이름을 적고 한도를 1 CPU 로 올린다
+echo indexer > /tmp/throttled.txt
+docker update --cpus 1 indexer
+sleep 3
+
+# 이제 숫자가 더 늘지 않는다
+docker exec indexer grep nr_throttled /sys/fs/cgroup/cpu.stat
+
+# CPU 사용률은 한도 안에서 쓴 양이라 낮게 보일 수 있다. 숫자가 조금 있어도 거의 늘지 않는 컨테이너는 가끔 한도에 닿을 뿐이다. 파일이 없다고 나오는 호스트(cgroup v1)에서는 /sys/fs/cgroup/cpu/cpu.stat 을 본다''',
+    3: '''# 호스트에서 보이는 PID 와 nice 값(NI)을 본다
+docker top shop -o pid,nice,args
+
+''' + EX + '''# backup.sh 줄의 PID 하나만 우선순위를 가장 낮게 바꾼다
+renice -n 19 -p 583
+docker top shop -o pid,nice,args
+
+# 컨테이너 안에서 하려면: docker exec shop renice -n 19 -p <컨테이너 안 PID>. 값을 높이는(우선순위를 낮추는) 것은 권한이 없어도 된다.
+# 앞으로 띄울 백업부터 낮추려면 스크립트에서 nice -n 19 sh /app/backup.sh 로 띄운다. 컨테이너 전체를 낮추려면 --cpu-shares 같은 cgroup 쪽 설정을 쓴다''',
+    5: '''# 컨테이너마다 프로세스의 호스트 PID 를 본다
+docker top ingest -o pid,args
+docker top search -o pid,args
+docker top notifier -o pid,args
+
+''' + EX + '''# PID 마다 열린 파일 수와 한도(Max open files 의 첫 숫자)를 견준다. ingest 부터
+ls /proc/557/fd | wc -l
+grep 'Max open files' /proc/557/limits
+
+# search
+ls /proc/714/fd | wc -l
+grep 'Max open files' /proc/714/limits
+
+# notifier
+ls /proc/632/fd | wc -l
+grep 'Max open files' /proc/632/limits
+
+# 한도에서 열린 수를 뺀 여유가 가장 적은 컨테이너의 이름과 한도를 적는다
+echo ingest 492 > /tmp/fd.txt
+
+# 열린 수가 가장 많은 것도, 한도가 가장 낮은 것도 아니라 한도 대비 여유로 본다. 실제 프로세스에 적용된 값은 /proc/PID/limits 가 정확하다''',
+})
+
 if __name__ == '__main__':
     preview(b)

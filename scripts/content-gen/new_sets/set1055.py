@@ -172,5 +172,20 @@ b.fill('셸 없는 컨테이너 옆에 디버그 컨테이너 띄우기',
        ['--network', '--pid', '--volumes-from', '--ipc', '--link'], [0, 1],
        '`--network container:app` 은 app 의 네트워크 공간(127.0.0.1·포트)을, `--pid container:app` 은 프로세스 공간(ps, /proc/1/root)을 함께 씁니다. `--volumes-from` 은 볼륨만, `--ipc` 는 공유 메모리만 나누고, `--link` 는 옛 이름 연결 방식입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 컨테이너마다 로그 파일의 경로와 크기를 본다
+for c in api worker cron; do ls -l $(docker inspect -f '{{.LogPath}}' $c); echo $c; done
+
+''' + EX + '''# 가장 큰 컨테이너의 이름을 적고, 로그 파일을 크기 0 으로 비운다
+echo worker > /tmp/biggest.txt
+truncate -s 0 $(docker inspect -f '{{.LogPath}}' worker)
+ls -l $(docker inspect -f '{{.LogPath}}' worker)
+
+# rm 하면 도커가 파일을 계속 열고 있어 공간이 안 돌아오고 docker logs 도 깨진다. 재발을 막으려면 컨테이너를 다시 만들 때
+# --log-opt max-size=10m --log-opt max-file=3 을 주거나 /etc/docker/daemon.json 의 log-opts 로 기본값을 정한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

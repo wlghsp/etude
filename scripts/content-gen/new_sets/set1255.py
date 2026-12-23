@@ -307,5 +307,67 @@ b.nt('엣지 장비 납품: zstd 레이어의 OCI 이미지 파일과 버전 ann
           SHIP4 + 'docker rmi edge/agent:$v >/dev/null 2>&1; docker load -i out/agent-$v.tar >/dev/null 2>&1 && '
           '[ "$(docker run --rm edge/agent:$v | sed "s/ $v / X /")" = "$(sed "s/ $(cat /tmp/work/.v4) / X /" /tmp/work/.out4)" ]' + END4)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cd /tmp/work/shop
+
+# 이미지마다 --target, --build-arg, -t, 폴더를 본다
+cat build.sh
+
+''' + EX + '''# docker build 한 줄이 target 하나가 된다. REGION 과 QUEUE 값은 build.sh 에서 읽은 것이다
+cat > docker-bake.hcl <<'EOF'
+variable "TAG" { default = "dev" }
+variable "REGION" { default = "kr4" }
+
+group "default" { targets = ["api", "worker"] }
+
+target "api" {
+  target = "api"
+  args = { REGION = "${REGION}", RELEASE = "${TAG}" }
+  tags = ["shop-api:${TAG}"]
+}
+
+target "worker" {
+  target = "worker"
+  args = { REGION = "${REGION}", RELEASE = "${TAG}", QUEUE = "orders-12" }
+  tags = ["shop-worker:${TAG}"]
+}
+
+target "migrate" {
+  context = "tools"
+  dockerfile = "migrate.Dockerfile"
+  args = { REGION = "${REGION}" }
+  tags = ["shop-migrate:${TAG}"]
+}
+EOF
+
+# 만들어 보고 출력을 확인한다
+TAG=1.2.3 docker buildx bake
+docker run --rm shop-worker:1.2.3
+TAG=1.2.3 docker buildx bake migrate
+docker run --rm shop-migrate:1.2.3
+
+# variable 은 같은 이름의 환경 변수가 있으면 그 값을 쓴다. REGION 하나만 바꾸면 세 이미지가 모두 따라온다. 대상이 많아지면 inherits 로 공통 부분을 묶을 수 있다''',
+    3: '''cd /tmp/work/tool
+
+# 어떤 파일을 받는지, 그 파일의 해시가 무엇인지 본다
+cat Dockerfile
+wget -qO- http://127.0.0.1:18080/SHA256SUMS
+
+''' + EX + '''# ADD 에 --checksum=sha256:해시 를 더한다
+cat > Dockerfile <<'EOF'
+FROM alpine:3.19
+ADD --checksum=sha256:d04d0c1d25efb89ff3e467c37cb4feab34c839443fd22bfcca7c945c9ad73133 http://127.0.0.1:18080/kubetool-1.3.6.sh /usr/local/bin/kubetool
+RUN chmod 755 /usr/local/bin/kubetool
+CMD ["kubetool"]
+EOF
+docker build -q -t tool:2 .
+docker run --rm tool:2
+
+# 받은 파일의 해시가 다르면 digest mismatch 로 빌드가 멈춘다
+# 해시는 받는 쪽이 따로 믿을 수 있는 곳(릴리스 노트, 서명된 목록)에서 가져와야 의미가 있다. 같은 서버의 목록은 서버째 털리면 함께 바뀐다''',
+})
+
 if __name__ == '__main__':
     preview(b)

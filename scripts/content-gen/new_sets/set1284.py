@@ -282,5 +282,43 @@ b.nt('경보에 찍힌 호스트 PID 가 어느 컨테이너의 어느 프로세
           'set -- $(cat /tmp/work/.ans4); tp=$2; while read c p; do [ "$p" = "$tp" ] && continue; '
           'grep -q "^State:.*Z" /proc/$p/status 2>/dev/null && exit 1; docker top $c -o pid | grep -qx "$p" || exit 1; done < /tmp/work/.pids4')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 둘 다 똑같이 Killed / job rc=137 이라 로그로는 구분할 수 없다
+docker logs --tail 4 thumb
+docker logs --tail 4 resize
+
+# 커널이 메모리 한도 때문에 죽이면 도커가 oom 이벤트를 남긴다. 최근 10분 동안의 것을 본다
+docker events --since 10m --until 0s --filter event=oom --format '{{.Actor.Attributes.name}} {{.Actor.ID}}'
+
+# 지운 옛 컨테이너의 이벤트가 섞일 수 있으니 지금 컨테이너의 ID 와 맞춰 본다
+docker ps --no-trunc --format '{{.Names}} {{.ID}}'
+
+''' + EX + '''# 이름을 적고 메모리와 스왑 포함 한도를 함께 256MiB 로 올린다 (-m 만 주면 지금의 스왑 포함 한도보다 커서 거절된다)
+echo resize > /tmp/oom.txt
+docker update -m 256m --memory-swap 256m resize
+sleep 5
+docker logs --tail 2 resize
+
+# --memory-swap 은 메모리와 스왑을 더한 한도다. --memory 와 같은 값이면 스왑을 쓰지 않는다. docker update 는 재시작 없이 적용된다''',
+    4: '''# 호스트 PID 를 읽는다
+cat /tmp/alert.txt
+
+# 컨테이너마다 프로세스의 호스트 PID 를 펼쳐 놓고 그 번호가 있는 컨테이너를 찾는다
+for c in feed-a feed-b feed-c feed-d; do echo "== $c"; docker top $c -o pid,args; done
+
+''' + EX + '''# NSpid 줄의 두 숫자는 '호스트 PID, 컨테이너 안 PID' 다
+grep NSpid /proc/552/status
+
+# 컨테이너 이름과 안쪽 PID 를 적고, 그 프로세스 하나만 끝낸다
+echo feed-b > /tmp/pidmap.txt
+echo 10 >> /tmp/pidmap.txt
+docker exec feed-b kill 10
+
+# 컨테이너는 따로 PID 네임스페이스를 쓰므로 안쪽 번호는 작고 바깥 번호와 다르다. docker exec 안에서는 안쪽 번호를 써야 한다
+# docker restart 로 정리하면 같은 컨테이너의 다른 워커까지 모두 다시 시작된다''',
+})
+
 if __name__ == '__main__':
     preview(b)

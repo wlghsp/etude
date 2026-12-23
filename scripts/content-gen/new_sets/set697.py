@@ -219,5 +219,20 @@ b.order('홈 폴더 설정 파일을 추적하는 순서', '홈 폴더에 .git �
         ['add 로 추적할 설정 파일만 골라 올린다', 'commit 으로 기록한다', 'git init --bare 로 저장소 폴더를 만든다', 'status.showUntrackedFiles 를 no 로 설정한다'], [2, 3, 0, 1],
         '저장소 폴더를 만들고, 그 저장소에 상태 출력 설정을 해 두고, 올릴 파일을 add 한 뒤 commit 합니다. 설정은 저장소가 있어야 저장할 수 있고, add 와 commit 은 항상 그 앞 단계가 끝난 뒤에 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: '''cd /srv/lab/rel
+
+# 그 메시지의 커밋 해시를 찾는다
+git log --oneline --grep='payment timeout'
+
+''' + EX + '''# 그 커밋을 이력에 가진 태그만 적는다
+git tag --contains 3f2a1bc > /srv/lab/tags.txt
+cat /srv/lab/tags.txt
+
+# git branch --contains 의 태그 버전이다. v1.0·v1.1 은 그 커밋보다 앞이고, v1.0.1 은 갈라진 가지라 포함하지 않는다. 태그 이름 순서는 사전순이라 v1.2 v1.3 v2.0 으로 나온다''',
+})
+
 if __name__ == '__main__':
     preview(b)

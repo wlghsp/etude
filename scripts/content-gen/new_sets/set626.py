@@ -118,5 +118,20 @@ b.order('강제 push 사고 복구 순서', '공유 브랜치 main 에 강제 pu
         ['되찾은 위치로 브랜치를 되돌린다', '팀에 알려 main 에 push 를 멈추게 한다', '팀원에게 다시 받아 맞추라고 안내한다', 'reflog 나 팀원 저장소에서 사라진 커밋을 찾는다', '원격 main 에 다시 push 한다'], [1, 3, 0, 4, 2],
         '먼저 push 를 멈추게 해 피해를 막고, 사라진 커밋을 찾아 브랜치를 되돌리고, 원격에 다시 올린 뒤, 팀원이 각자 맞추게 안내합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: '''cd /tmp/proj
+
+# 괄호 안의 긴 글자가 지운 stash 의 커밋 해시다
+cat /tmp/drop.log
+
+''' + EX + '''# stash 이름 대신 해시를 줘서 꺼낸다 (앞 7글자만 적어도 된다)
+git stash apply aa962b6
+cat wip.txt
+
+# 메시지를 놓쳤다면 git fsck --unreachable | grep commit 으로 주인 없는 커밋을 찾아 git show 로 확인한다. gc 로 지워지기 전까지만 가능하다. 내용을 손으로 다시 쓰는 것은 되살리기가 아니다''',
+})
+
 if __name__ == '__main__':
     preview(b)

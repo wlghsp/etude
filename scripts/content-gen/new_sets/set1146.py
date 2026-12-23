@@ -271,5 +271,49 @@ b.nt('이미지를 다시 빌드한 뒤에도 옛 이미지로 도는 컨테이�
           'while read w id st; do grep -qx "$w" /tmp/work/.old4 && continue; '
           '[ "$(docker inspect -f "{{.Id}} {{.State.StartedAt}}" $w 2>/dev/null)" = "$id $st" ] || exit 1; done < /tmp/work/.st4')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cat /tmp/work/q1/wait-ready.sh
+
+# 1초마다 세 가지를 확인하도록 바꾼다: 이번 시작 뒤의 로그에 ready 가 있으면 성공, 컨테이너가 멈췄으면 실패, 제한초만큼 돌면 실패
+cat > /tmp/work/q1/wait-ready.sh <<'EOF'
+#!/bin/sh
+start=$(docker inspect -f '{{.State.StartedAt}}' "$1") || exit 1
+for i in $(seq "$2"); do
+  docker logs --since "$start" "$1" 2>&1 | grep -q 'status=ready' && exit 0
+  [ "$(docker inspect -f '{{.State.Running}}' "$1")" = true ] || exit 1
+  sleep 1
+done
+exit 1
+EOF
+
+# 재시작하고 바로 기다려 본다
+docker restart -t 0 shop
+sh /tmp/work/q1/wait-ready.sh shop 30; echo $?
+
+# 초안의 문제 1: docker logs 는 재시작 전 줄도 보여 주므로 옛 status=ready 에 바로 걸린다. 그래서 --since 시작 시각을 준다
+# 초안의 문제 2: logs -f | grep -m1 은 grep 이 끝나도 docker logs 가 다음 줄을 쓸 때까지 안 끝난다. 앱이 조용하면 영원히 기다린다
+# 헬스 체크가 있는 이미지라면 {{.State.Health.Status}} 가 healthy 가 될 때까지 기다리는 방법도 있다''',
+    4: '''# IMAGE 칸이 이름 대신 ID 로 나오는 것이 옛 이미지로 도는 워커다
+docker ps
+
+# 워커 안의 버전으로도 확인한다
+for c in w1 w2 w3 w4 w5; do echo $c; docker exec $c cat /VERSION; done
+
+''' + EX + '''# 옛 워커의 이름을 한 줄에 하나씩 적고, SHARD 값을 본다
+echo w3 > /tmp/work/q4/stale.txt
+echo w4 >> /tmp/work/q4/stale.txt
+docker inspect -f '{{.Name}} {{.Config.Env}}' w3 w4
+
+# 하나씩 지우고 같은 설정으로 다시 띄운다. 이제 latest 는 새 이미지다
+docker rm -f w3
+docker run -d --name w3 --restart unless-stopped -e SHARD=3 shop-api:latest
+docker rm -f w4
+docker run -d --name w4 --restart unless-stopped -e SHARD=4 shop-api:latest
+
+# 같은 태그로 다시 빌드하면 태그만 새 이미지로 옮겨 가고, 이미 도는 컨테이너는 옛 이미지를 계속 쓴다. docker restart 로는 바뀌지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

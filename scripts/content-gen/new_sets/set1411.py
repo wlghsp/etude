@@ -144,5 +144,21 @@ md5sum notes.txt > /var/tmp/.s1411n
       chk('새 커밋은 파일 내용을 하나도 바꾸지 않았다', '[ "$(' + G + ' rev-parse "HEAD^{tree}")" = "$(' + G + ' rev-parse "HEAD~1^{tree}")" ]'),
       chk('고치던 notes.txt 는 커밋되지 않은 채 그대로다', '(cd /tmp/w && md5sum -c --status /var/tmp/.s1411n) && [ "$(' + G + ' status --porcelain)" = " M notes.txt" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cd /tmp/w
+
+# '로그 정리' 가 몇 번째 stash 인지 본다
+git stash list
+
+''' + EX + '''# 그 번호의 변경을 diff 로 저장한다 (-p 가 없으면 바뀐 파일 요약만 나온다)
+git stash show -p 'stash@{1}' > /srv/lab/log.patch
+cat /srv/lab/log.patch
+
+# git stash show 는 기본으로 --stat 요약만, -p 를 주면 보관할 때의 HEAD 대비 diff 전체를 보여 준다
+# pop·apply 와 달리 작업 폴더도 보관함 목록도 바꾸지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

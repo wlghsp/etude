@@ -210,5 +210,26 @@ git log --oneline --stat main..orders
           chk('커밋마다 변경 내용이 맞다', f'[ "$({PIDS5})" = "$(cat {L}/5want)" ]'),
           chk('main 은 그대로이고 작업 폴더가 깨끗하다', f'cd /srv/lab/db && [ "$(git rev-parse main)" = "$(cat {L}/5main)" ] && git merge-base --is-ancestor main orders && [ "$(git symbolic-ref -q --short HEAD)" = orders ] && git diff HEAD --quiet')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: '''cd /srv/lab/rv
+
+# rebase 전의 커밋 셋과 지금의 커밋 셋을 나란히 본다. 메시지가 같은 것끼리 짝이다
+git log --oneline -3 'topic@{1}'
+git log --oneline -3 topic
+
+''' + EX + '''# 짝마다 옛 커밋의 메모를 새 커밋으로 복사한다
+git notes copy 3426ca5 e110510
+git notes copy 9e508f4 6f996f7
+git notes copy 424e739 84e4f18
+
+# 앞으로는 rebase 와 amend 때 메모가 따라오게 한다
+git config notes.rewriteRef refs/notes/commits
+git log --format='%h %s%n  %N' main..topic
+
+# notes.rewrite.rebase 와 notes.rewrite.amend 는 기본이 true 지만 notes.rewriteRef 를 정하지 않으면 아무것도 옮기지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

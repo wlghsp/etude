@@ -174,5 +174,21 @@ b.order('번들로 새 커밋만 전달하는 순서', '인터넷이 안 되는 
         ['git pull 로 번들 파일에서 새 커밋을 가져온다', '본사에서 그 지점 이후만 담아 git bundle create 로 파일을 만든다', '받는 쪽에서 git bundle verify 로 필요한 앞선 커밋이 있는지 확인한다', '받는 쪽이 가진 마지막 태그나 커밋이 무엇인지 확인한다', '파일을 USB 등으로 받는 쪽에 옮긴다'], [3, 1, 4, 2, 0],
         '받는 쪽이 어디까지 가졌는지 알아야 그 이후만 담을 수 있습니다. 번들을 만들어 옮긴 뒤 받는 쪽에서 `verify` 로 선행 조건(앞선 커밋)이 있는지 확인하고 `pull` 이나 `fetch` 로 가져옵니다. 선행 조건이 없는 번들은 `verify` 에서 실패하므로, 풀기 전에 확인하면 엉뚱한 저장소에 적용하는 실수를 막을 수 있습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''cd /srv/lab/shop
+
+# 어디에도 연결되지 않은 커밋을 찾는다. 'dangling commit 해시' 가 보인다
+git fsck --lost-found
+
+''' + EX + '''# 찾던 커밋이 맞는지 보고 브랜치 이름을 붙인다
+git show 5cb6800
+git branch rescued 5cb6800
+git log --oneline rescued
+
+# 640 의 fsck 는 add 만 한 blob 을 찾았다. 커밋은 branch 로 이름만 붙이면 이력이 통째로 돌아온다. gc 가 돌면 이 객체도 사라진다''',
+})
+
 if __name__ == '__main__':
     preview(b)

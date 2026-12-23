@@ -165,14 +165,34 @@ cat /srv/lab/missing.txt
           chk('옛 파일 내용은 아직 받지 않은 상태다', f'[ "$({MISS})" = "$(cat {L}/3n)" ]'),
           chk('적은 숫자가 맞다', f'[ -s /srv/lab/missing.txt ] && [ "$(tr -d " \\n\\r" < /srv/lab/missing.txt)" = "$(cat {L}/3n)" ]')])
 # 4
+SKEL4 = r"""cat > /srv/lab/pre-receive.skel <<'SKEL'
+#!/bin/sh
+# push 를 받기 직전에 도는 훅. 표준 입력으로 '옛해시 새해시 ref이름' 줄을 받는다
+while read old new ref; do
+  # 브랜치를 지우는 push 는 새해시가 0 으로만 되어 있다. 검사하지 않고 넘어간다
+  [ "$new" = 0000000000000000000000000000000000000000 ] && continue
+
+  # 이번 push 로 새로 들어오는 객체마다 '종류 크기 경로' 한 줄 (파일의 종류는 blob)
+  list=$(git rev-list --objects "$new" --not --all | git cat-file --batch-check='%(objecttype) %(objectsize) %(rest)')
+
+  big=""        # TODO 1: list 에서 1048576 바이트보다 큰 blob 줄만 남긴다
+  if false; then   # TODO 2: 남은 줄이 있을 때만 거부한다
+    echo "거부: $ref 에 1MiB 넘는 파일이 있습니다: $big" >&2
+    exit 1
+  fi
+done
+exit 0
+SKEL
+"""
 b.nt('서버 훅으로 1MiB 넘는 파일이 든 push 막기',
      '팀 공용 저장소 `/srv/lab/central.git` 에 누가 큰 덤프 파일을 올려 저장소가 무거워진 일이 있었습니다. 서버 저장소에 훅을 걸어, '
      '**push 에 들어 있는 어느 커밋에든 1MiB(1048576바이트)를 넘는 파일이 있으면 그 push 를 거부**하게 하세요. '
      '큰 파일을 넣었다가 바로 다음 커밋에서 지운 경우도 이력에는 남으니 막아야 하고, 새 브랜치를 처음 올릴 때도 같습니다. '
-     '정확히 1048576바이트까지는 허용합니다. 브랜치를 지우는 push 는 막지 않습니다. 거부할 때는 이유를 한 줄 보여 주세요.',
+     '정확히 1048576바이트까지는 허용합니다. 브랜치를 지우는 push 는 막지 않습니다. 거부할 때는 이유를 한 줄 보여 주세요.\n\n'
+     '뼈대가 `/srv/lab/pre-receive.skel` 에 있습니다. 새로 들어오는 객체의 목록까지는 만들어 두었으니, **`TODO` 가 붙은 두 줄만** 고쳐 훅 자리에 두면 됩니다.',
      '서버에서 push 를 받기 직전에 돌고, 실패로 끝나면 push 전체를 거부하는 훅이 있습니다(문서 githooks). 이 훅은 표준 입력으로 `옛해시 새해시 ref이름` 줄을 받습니다. '
-     '"이번 push 로 새로 들어오는 객체"는 `git rev-list --objects 새해시 --not --all` 로 뽑을 수 있고, 객체 종류와 크기는 `git cat-file --batch-check` 의 서식으로 볼 수 있습니다. '
-     '지우는 push 는 새해시가 0 으로만 채워져 옵니다. 훅 파일에 실행 권한도 잊지 마세요.',
+     '뼈대의 `list` 에는 `종류 크기 경로` 줄이 들어 있습니다. awk 는 첫 칸을 `$1`, 둘째 칸을 `$2` 로 부르고 `조건 && 조건` 에 맞는 줄만 남길 수 있습니다. '
+     '셸에서 글자가 비어 있지 않은지는 `[ -n "$변수" ]` 로 봅니다. 훅은 저장소의 `hooks` 폴더에 정해진 이름으로 두고 실행 권한을 줘야 돕니다.',
      r"""cat > /srv/lab/central.git/hooks/pre-receive <<'HOOK'
 #!/bin/sh
 zero=0000000000000000000000000000000000000000
@@ -194,7 +214,7 @@ git reset -q --hard HEAD~1
 
 # 훅이 도는 동안 새 객체는 임시 공간에 있고, --not --all 은 서버에 이미 있는 ref 에서 닿는 것을 빼 준다
 # 맨 끝 커밋의 파일만 보면 '넣었다가 지운' 경우를 놓친다""",
-     S4, [chk('맨 끝 커밋에 큰 파일이 있으면 거부한다', P4 + f'head -c 1500000 /dev/urandom > big.bin && git add big.bin && git commit -qm big && ! git push -q origin main >/dev/null 2>&1 && [ "$({SRVMAIN})" = "$(git rev-parse HEAD~1)" ]' + E4),
+     S4 + SKEL4, [chk('맨 끝 커밋에 큰 파일이 있으면 거부한다', P4 + f'head -c 1500000 /dev/urandom > big.bin && git add big.bin && git commit -qm big && ! git push -q origin main >/dev/null 2>&1 && [ "$({SRVMAIN})" = "$(git rev-parse HEAD~1)" ]' + E4),
           chk('넣었다가 다음 커밋에서 지운 큰 파일도 거부한다', P4 + f'head -c 1200000 /dev/urandom > big.bin && git add big.bin && git commit -qm big && git rm -q big.bin && git commit -qm rm && ! git push -q origin main >/dev/null 2>&1 && [ "$({SRVMAIN})" = "$(git rev-parse HEAD~2)" ]' + E4),
           chk('새 브랜치를 처음 올릴 때도 거부한다', P4 + 'git switch -qc feat && head -c 1100000 /dev/urandom > big.bin && git add big.bin && git commit -qm big && ! git push -q origin feat >/dev/null 2>&1 && ! git -C /tmp/_s rev-parse -q --verify refs/heads/feat >/dev/null' + E4),
           chk('1MiB 까지의 파일과 브랜치 지우기는 허용한다', P4 + f'head -c 1048576 /dev/urandom > ok.bin && head -c 300000 /dev/urandom > small.bin && git add . && git commit -qm ok && git push -q origin main >/dev/null 2>&1 && [ "$({SRVMAIN})" = "$(git rev-parse HEAD)" ] && git push -q origin --delete old-feature >/dev/null 2>&1 && ! git -C /tmp/_s rev-parse -q --verify refs/heads/old-feature >/dev/null' + E4)])
@@ -217,6 +237,57 @@ git log --oneline -2
 # 'Binary files differ' 줄만 있는 패치는 바뀐 내용이 없어서 적용할 수 없다""",
      S5, [chk('site 에 같은 변경이 커밋 하나로 들어가 있다', f'cd /srv/lab/site && [ "$(git rev-parse "HEAD^{{tree}}")" = "$(cat {L}/5tree)" ] && [ "$(git rev-parse HEAD~1)" = "$(cat {L}/5base)" ] && [ "$(git log -1 --format=%s)" = "{SUBJ5}" ] && git diff HEAD --quiet'),
           chk('패치 파일이 처음 상태에 그대로 적용된다', f'rm -rf /tmp/_p; git clone -q {L}/5base.bundle /tmp/_p 2>/dev/null && cd /tmp/_p && f=/srv/lab/out/logo.patch && [ -s $f ] && if head -1 $f | grep -q "^From "; then git am -q $f >/dev/null 2>&1; else git apply --index $f >/dev/null 2>&1 && git commit -qm p >/dev/null 2>&1; fi && [ "$(git rev-parse "HEAD^{{tree}}")" = "$(cat {L}/5tree)" ]; r=$?; cd /; rm -rf /tmp/_p; [ $r = 0 ]')])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cd /srv/lab/app
+
+# 망가진 객체의 해시와 파일 경로가 나온다
+git fsck --full
+
+''' + EX + '''# 망가진 파일을 치운다. 폴더 이름이 해시의 앞 두 글자다
+mv .git/objects/bc/79a5df147c6783b5d224d9030ef1a33c41dac9 /tmp/broken-object
+
+# 복제본에서 같은 해시의 내용을 꺼내 이 저장소에 다시 써 넣는다. 같은 해시가 출력되면 맞게 들어간 것이다
+git -C /srv/lab/backup cat-file blob bc79a5df147c6783b5d224d9030ef1a33c41dac9 | git hash-object -w --stdin
+git fsck --full
+
+# 망가진 파일을 그대로 두면 fsck 는 계속 오류를 낸다. 같은 내용을 다시 쓰면 같은 해시가 나오므로 그 자리에 정확히 되살아난다
+# 복제본의 pack 파일을 .git/objects/pack/ 에 복사해 넣는 방법도 같은 효과가 있다''',
+    4: '''# 뼈대를 훅 자리에 복사하고 실행 권한을 준다
+cd /srv/lab/central.git/hooks
+cp /srv/lab/pre-receive.skel pre-receive
+chmod +x pre-receive
+
+# vi pre-receive 로 열어 TODO 가 붙은 두 줄만 고친다
+# 1) big= 줄: 종류(첫 칸)가 blob 이고 크기(둘째 칸)가 1048576 보다 큰 줄만 남긴다
+# 2) if 줄: false 를 '남은 줄이 있으면' 이라는 조건으로 바꾼다
+cat > pre-receive <<'HOOK'
+#!/bin/sh
+while read old new ref; do
+  [ "$new" = 0000000000000000000000000000000000000000 ] && continue
+  list=$(git rev-list --objects "$new" --not --all | git cat-file --batch-check='%(objecttype) %(objectsize) %(rest)')
+  big=$(echo "$list" | awk '$1 == "blob" && $2 > 1048576')
+  if [ -n "$big" ]; then
+    echo "거부: $ref 에 1MiB 넘는 파일이 있습니다: $big" >&2
+    exit 1
+  fi
+done
+exit 0
+HOOK
+
+# 큰 파일을 올려 거부되는지 보고, 시험 커밋은 되돌린다
+cd /srv/lab/dev
+head -c 2000000 /dev/urandom > dump.bin
+git add dump.bin
+git commit -qm dump
+git push origin main
+git reset -q --hard HEAD~1
+
+# 훅이 도는 동안 새 객체는 임시 공간에 있고, --not --all 은 서버에 이미 있는 ref 에서 닿는 것을 빼 준다
+# 맨 끝 커밋의 파일만 보면 '넣었다가 지운' 경우를 놓친다''',
+})
 
 if __name__ == '__main__':
     preview(b)

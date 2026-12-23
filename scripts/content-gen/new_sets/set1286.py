@@ -275,5 +275,53 @@ b.nt('운영 중 손으로 고친 컨테이너를 이미지 소스로 옮기기'
           'docker inspect -f "{{range .Config.Env}}{{println .}}{{end}}" gateway | grep -qx REGION=ap-seoul || exit 1; '
           'i=0; until docker logs gateway 2>&1 | grep -qxF "$(cat /tmp/work/.line4)"; do i=$((i+1)); [ $i -gt 20 ] && exit 1; sleep 0.25; done')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# src= 뒤의 주소를 읽는다
+cat /tmp/work/q1/alert.log
+
+# 두 네트워크에 붙은 컨테이너와 주소를 본다
+docker network inspect -f '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{println}}{{end}}' bridge render-back
+
+''' + EX + '''# 그 주소를 쓰는 컨테이너의 이름을 적고 두 네트워크에서 모두 뗀다
+echo render-cedar > /tmp/work/q1/culprit.txt
+docker network disconnect bridge render-cedar
+docker network disconnect render-back render-cedar
+
+# 돌고 있지만(running) 붙은 네트워크가 없는지 본다
+docker inspect -f '{{.State.Status}} {{json .NetworkSettings.Networks}}' render-cedar
+
+# 지우거나 멈추면 메모리와 프로세스 같은 조사 자료가 사라진다. 네트워크만 떼면 그대로 두고 살펴볼 수 있다''',
+    2: '''# 컨테이너는 지워졌어도 도커가 끝난 기록(die 이벤트)을 들고 있다. 시간 순서로 나온다
+docker events --since 2h --until 0s --filter label=batch=nightly --filter event=die --format '{{.Actor.Attributes.name}} {{.Actor.Attributes.exitCode}}'
+
+''' + EX + '''# 이름마다 맨 아래(마지막) 줄만 보고, 숫자가 0 이 아닌 것을 이름 순으로 적는다
+mkdir -p /tmp/work/q2
+cat > /tmp/work/q2/failed.txt <<'EOF'
+nightly-backup 42
+nightly-billing 4
+nightly-index 5
+EOF
+
+# docker events 는 데몬 메모리에 최근 사건만 들고 있고, 데몬을 다시 켜면 사라진다. 오래 남길 결과는 작업이 직접 남기게 하는 것이 맞다
+# nightly-scratch 는 라벨이 없고, nightly-queue 는 아직 돈다(die 가 없다). 이름만 보고 고르면 틀린다''',
+    3: '''# 앱이 만들거나 바꾼 파일을 본다 (A 는 새로 생긴 것, C 는 바뀐 폴더). 가끔 쓰는 곳도 있으니 몇 초 기다렸다 본다
+sleep 5
+docker diff ledger
+
+# 다시 만들 때 쓸 환경 변수를 본다
+docker inspect -f '{{.Config.Env}}' ledger
+
+''' + EX + '''# A 로 나온 파일이 든 폴더 넷만 tmpfs 로 열고 나머지는 읽기 전용으로 띄운다
+docker rm -f ledger
+docker run -d --name ledger -e LEDGER_ID=2411965790 --read-only --tmpfs /run --tmpfs /tmp --tmpfs /var/cache/ledger --tmpfs /var/spool/ledger-q456 ledger:1
+sleep 5
+docker logs ledger
+
+# tmpfs 는 컨테이너가 멈추면 비워진다. outbox 가 재시작 뒤에도 남아야 한다면 그 폴더만 tmpfs 대신 볼륨으로 붙인다
+# 넓은 곳(/var 등)을 tmpfs 로 덮으면 이미지에 든 파일(/var/lib/ledger/seed.dat)까지 가려지고, 앱이 아무 데나 쓰는 것도 막지 못한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

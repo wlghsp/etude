@@ -245,5 +245,27 @@ b.nt('빌드 서버의 프록시가 운영 이미지에 남지 않게',
           B4 + 'p=$(cat /tmp/work/.px4) && docker image inspect px:1 >/dev/null 2>&1 && '
           '! docker image inspect px:1 | grep -qi "$p" && ! docker history --no-trunc px:1 | grep -qi "$p"')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: '''cd /tmp/work/px
+
+# ENV 줄의 프록시 주소를 읽는다
+cat Dockerfile build.sh
+
+''' + EX + '''# Dockerfile 에서 ENV http_proxy 줄을 지우고, build.sh 의 docker build 에 같은 주소를 빌드 인자로 준다 (vi 로 열어 고쳐도 된다)
+sed -i '/^ENV http_proxy/d' Dockerfile
+sed -i 's#docker build -q#docker build -q --build-arg http_proxy=http://proxy-76.corp.example:3128 --build-arg https_proxy=http://proxy-76.corp.example:3128#' build.sh
+
+# 다시 빌드해 앱이 성공하는지, 이미지에 프록시가 안 남았는지(아무것도 안 나옴) 본다
+sh build.sh
+docker run --rm px:1
+docker image inspect px:1 | grep proxy-
+docker history --no-trunc px:1 | grep proxy-
+
+# http_proxy 같은 정해진 프록시 인자는 Dockerfile 에 ARG 로 적지 않아도 RUN 에 전달되고 기록에도 남지 않는다. ARG 로 적으면 RUN 기록에 남는다
+# 프록시에 계정·비밀번호가 들어 있다면 빌드 인자가 아니라 빌드 시크릿(--secret)으로 넘긴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -209,5 +209,39 @@ b.nt('컨테이너 안에서 설정을 바꾼 명령을 찾아 이미지 원본�
           '[ "$(docker exec pricing md5sum /etc/pricing/pricing.conf | cut -d" " -f1)" = "$(cat /tmp/work/.m4)" ] && '
           '[ "$(docker exec pricing stat -c "%a %u %g" /etc/pricing/pricing.conf)" = "644 0 0" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cd /tmp/work/q1
+
+# 시작과 끝 시각을 읽는다
+cat ticket.txt
+
+''' + EX + '''# 날짜와 시각 사이에 T 를 넣고, 뒤에 한국 시간대 +09:00 을 붙여 준다
+docker logs --since 2026-12-23T11:43:14+09:00 --until 2026-12-23T11:43:18+09:00 orders > incident.log
+cat incident.log
+
+# 시간대를 안 붙이면 이 샌드박스의 UTC 로 읽어 9시간 어긋난다. -t 를 주면 줄마다 UTC 시각이 붙어 나와 구간이 맞는지 확인할 수 있다
+# '2026-12-15 21:00:00' 처럼 공백을 쓰면 invalid value 오류가 난다. --since 10m 처럼 지금부터 거꾸로 센 시간도 된다''',
+    4: '''# 바뀐 파일을 확인한다
+docker diff pricing
+
+# 최근 한 시간 동안 이 컨테이너에 exec 한 명령을 모두 본다. 이름으로 거르면 지운 옛 pricing 의 것도 섞이므로 ID 로 거른다
+# --until 에는 지금보다 1초 뒤를 준다. 방금 일어난 일까지 빠짐없이 나온다
+docker events --since 1h --until $(( $(date +%s) + 1 )) --filter container=$(docker inspect -f '{{.Id}}' pricing) --filter event=exec_start --format '{{.Action}}'
+
+''' + EX + '''# pricing.conf 를 고친 sed 줄에서 'exec_start: ' 뒤만 그대로 적는다
+echo 'sed -i s/^discount_rate=.*/discount_rate=80/ /etc/pricing/pricing.conf' > /tmp/work/q4/culprit.txt
+
+# 이미지로 컨테이너를 만들기만 해서(시작하지 않음) 원본 파일을 꺼내고, 그대로 넣는다. - 로 이어 주면 권한과 주인도 따라간다
+docker create --name pricing-orig pricing:1.4
+docker cp pricing-orig:/etc/pricing/pricing.conf - | docker cp - pricing:/etc/pricing/
+docker rm pricing-orig
+docker exec pricing ls -l /etc/pricing/pricing.conf
+docker exec pricing cat /etc/pricing/pricing.conf
+
+# docker diff 는 어떤 파일이 바뀌었는지만, docker events 는 누가 무엇을 실행했는지를 알려 준다. 이벤트는 데몬이 최근 것만 기억한다''',
+})
+
 if __name__ == '__main__':
     preview(b)
