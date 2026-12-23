@@ -194,5 +194,37 @@ b.nt('주소를 사용자 문서 안에 포함시키기',
      mongo_setup(JS4),
      [chk('모든 사용자에 주소가 순서대로 포함됐다', mq(CHK4) + ' | grep -qx OK')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''cat /srv/lab/query.txt
+
+# 태그 배열에 그 태그가 들어 있기만 하면 tags: "태그" 조건에 맞는다. 상한 이하는 $lte 다
+mongosh --quiet lab --eval 'db.products.find({category: "desk", tags: "eco", price: {$lte: 12900}}).sort({price: 1, name: 1}).forEach(d => print(d.name))' > /srv/lab/names.txt
+cat /srv/lab/names.txt
+
+# tags: "eco" 는 배열에 eco 가 들어 있는 문서를 찾는다(배열 전체가 ["eco"] 인 문서만이 아니다)''',
+    6: EX + '''cat /srv/lab/task.txt
+
+# $addToSet 은 이미 있는 태그를 또 넣지 않는다
+mongosh --quiet lab --eval 'db.products.updateMany({category: "net", stock: {$gt: 42}}, {$addToSet: {tags: "sale"}})'
+
+# 버림($floor)처럼 지금 값으로 계산해 넣을 때는 두 번째 인자를 [ ] 로 감싼 업데이트 파이프라인을 쓴다. 두 번 돌리면 값이 두 번 내려가니 한 번만 한다
+mongosh --quiet lab --eval 'db.products.updateMany({category: "net", stock: {$gt: 42}}, [{$set: {price: {$floor: {$multiply: ["$price", 0.9]}}}}])'
+
+# $mul: {price: 0.9} 만 쓰면 소수(11110.5)가 남는다. 두 번 돌렸다면 문제를 다시 열어 처음부터 한다
+# 한 번에 하고 싶으면 파이프라인 하나에서 $cond 로 태그까지 함께 넣을 수도 있다''',
+    7: EX + '''cat /srv/lab/question.txt
+
+# 배열 원소 하나가 두 조건을 함께 만족해야 하므로 $elemMatch 를 쓴다
+mongosh --quiet lab --eval 'db.orders.countDocuments({items: {$elemMatch: {sku: "A2", qty: {$gte: 3}}}})' > /srv/lab/count.txt
+cat /srv/lab/count.txt
+
+# 조건을 따로 걸면 다른 품목끼리 맞은 주문까지 세어 더 크게 나온다
+mongosh --quiet lab --eval 'db.orders.countDocuments({"items.sku": "A2", "items.qty": {$gte: 3}})'
+
+# 점 표기 조건 두 개는 "배열 어딘가에 sku 가 맞는 원소가 있고, 어딘가에 qty 가 맞는 원소가 있다" 는 뜻이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

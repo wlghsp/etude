@@ -201,5 +201,65 @@ b.nt('사용자 1만 명의 시도 횟수를 문자열 하나에',
      [chk('tries 의 칸이 모두 맞다(255 에서 멈춤)', '[ "$(redis-cli STRLEN tries)" = 10000 ] && redis-cli --raw GET tries | head -c 10000 | cmp -s - /var/tmp/.lab_bytes'),
       chk('물어본 사용자의 횟수를 적었다', SAME.format(a='.lab_ask', f='/srv/lab/ask_out.txt'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''cat /srv/lab/now.txt
+head -3 /srv/lab/beats.txt
+
+# "사용자 시각" 을 "ZADD online 시각 사용자" 로 바꿔 흘려 넣는다
+awk '{print "ZADD online", $2, $1}' /srv/lab/beats.txt | redis-cli > /dev/null
+
+# 지금 - 300 = 1800725094 보다 작은 것을 지운다. ( 는 그 값을 빼고라는 뜻이다
+redis-cli ZREMRANGEBYSCORE online -inf '(1800725094'
+
+# 남은 사용자 수와 최근 60초(지금 - 60 = 1800725334 이상)의 수를 한 줄로 적는다
+echo $(redis-cli ZCARD online) $(redis-cli ZCOUNT online 1800725334 +inf) > /srv/lab/count.txt
+cat /srv/lab/count.txt
+
+# 신호가 올 때마다 ZADD 로 시각을 덮고, 주기적으로 ZREMRANGEBYSCORE 로 오래된 사용자를 치운다. 접속 수는 ZCOUNT 한 번이다''',
+    6: EX + '''cat /srv/lab/me.txt
+
+# 방마다 어디까지 읽었는지 본다. 빈 값이면 0 으로 본다
+for r in r1 r2 r3; do redis-cli HGET room:$r:read eve; done
+
+# 그 번호보다 뒤의 메시지를 센다
+redis-cli ZCOUNT room:r1:msgs '(16' +inf
+redis-cli ZCOUNT room:r2:msgs '(328' +inf
+redis-cli ZCOUNT room:r3:msgs '(343' +inf
+
+cat > /srv/lab/unread.txt <<'EOF'
+r1 75
+r2 22
+r3 26
+EOF
+
+# 방마다 마지막 메시지 번호(점수)를 보고 그 값으로 읽은 위치를 바꾼다
+for r in r1 r2 r3; do redis-cli ZREVRANGE room:$r:msgs 0 0 WITHSCORES; done
+redis-cli HSET room:r1:read eve 448
+redis-cli HSET room:r2:read eve 460
+redis-cli HSET room:r3:read eve 459
+
+# 메시지마다 "읽음" 을 저장하지 않고 사용자별 위치 하나만 저장한다. 안 읽은 수는 ZCOUNT 한 번(O(log N))이다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    7: dict(file='/srv/lab/best.lua', runs=['while read u s; do redis-cli --eval /srv/lab/best.lua best , $u $s; done < /srv/lab/new.txt > /dev/null', 'redis-cli ZREVRANGE best 0 4 WITHSCORES'], mark='--', desc=[('를 만드세요: ', '를 완성하세요: ')], hint="조건은 `A or B` 로 잇습니다. 처음 나온 선수면 `cur` 가 false 이고, 점수는 글자라 `tonumber()` 로 바꿔 견줍니다('99' > '100' 은 글자로는 참입니다).", code=r'''
+-- 사용: redis-cli --eval /srv/lab/best.lua <키> , <선수> <점수>
+-- KEYS[1] 은 키, ARGV[1] 은 선수, ARGV[2] 는 새 점수다. ARGV 는 글자라 크기를 견주려면 tonumber() 로 바꾼다
+local cur = redis.call('ZSCORE', KEYS[1], ARGV[1])   -- 지금 기록. 처음 나온 선수면 false
+#[ 처음 나온 선수이거나 새 점수가 지금 기록보다 높을 때만 ZADD 하도록 조건을 고친다
+#> cur 가 없으면(not) 바로 넣고, 있으면 둘 다 수로 바꿔 견준다
+#| if false then
+if (not cur) or tonumber(ARGV[2]) > tonumber(cur) then
+#]
+  return redis.call('ZADD', KEYS[1], ARGV[2], ARGV[1])
+end
+return 0
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

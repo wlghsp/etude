@@ -232,5 +232,101 @@ b.nt('워터마크가 지나간 창에 온 이벤트 버리기',
      ts_setup(SQL4, after='printf "%02d\\n" $(( 1 + RANDOM % 8 )) > /srv/lab/minute.txt\n'),
      [chk('10개 창의 반영·버림 수가 맞다', f'M=$(cat /srv/lab/minute.txt); E=$({q(ANS4)}); [ -n "$E" ] && [ "$(awk \'NF{{print $1, $2, $3}}\' /srv/lab/windows.txt)" = "$E" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: EX + '''# 줄마다 "ZINCRBY views:분 1 상품" 명령을 만들어 흘려 넣는다
+awk '{printf "ZINCRBY views:%d 1 %s\\n", $1 / 60, $2}' /srv/lab/views.log | redis-cli > /dev/null
+for k in $(redis-cli --scan --pattern 'views:*'); do redis-cli EXPIRE $k 900; done
+
+# 지금이 속한 분을 구하고, 바로 앞 5개 분을 합친다
+cat /srv/lab/now.txt
+echo $((1799818699 / 60))
+redis-cli ZUNIONSTORE top:5m 5 views:29996973 views:29996974 views:29996975 views:29996976 views:29996977
+
+redis-cli ZREVRANGE top:5m 0 2 WITHSCORES | paste -d' ' - - > /srv/lab/top3.txt
+cat /srv/lab/top3.txt
+
+# 분 키는 900초 뒤 스스로 사라져 메모리가 일정하다. 매분 ZUNIONSTORE 로 최근 5분을 다시 합치면 움직이는 창 순위가 된다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/load.sh', runs=['bash /srv/lab/load.sh', "psql -c 'SELECT count(*) FROM readings'", 'redis-cli XPENDING ingest loader'], desc=[('100번을 넘으면 안 됩니다.', '100번을 넘으면 안 됩니다.\n\n두 곳을 모두 채운 뒤 `bash /srv/lab/load.sh` 로 돌립니다. 하나만 채우고 돌려 같은 행이 두 번 들어갔다면 문제를 다시 여세요.')], hint='COPY 는 `psql -c "\\copy 테이블 FROM \'파일\' WITH (FORMAT csv)"` 모양입니다. 처리했다고 알리는 명령은 `XACK 스트림 그룹 id...` 이고 id 를 여러 개 이어 적을 수 있습니다. DB 에 넣기 전에 알리면 안 됩니다.', buttons=["psql -c 'SELECT count(*) FROM readings'", 'redis-cli XPENDING ingest loader'], code=r'''
+#!/bin/bash
+# 실행: bash /srv/lab/load.sh
+# 스트림 ingest 에서 500개씩 꺼내 readings 에 넣는다
+from=0      # 0 은 앞서 꺼냈다가 XACK 하지 못한 것, > 는 아직 아무도 꺼내지 않은 것
+while true; do
+  # 500개를 꺼낸다. 메시지 하나가 일곱 줄(id, ts, 시각, device, 장치, value, 값)로 나온다
+  redis-cli --raw XREADGROUP GROUP loader w1 COUNT 500 STREAMS ingest "$from" > /tmp/batch
+  if [ "$(wc -l < /tmp/batch)" -lt 7 ]; then                    # 꺼낼 것이 없다
+    [ "$from" = 0 ] || break
+    from='>'; continue
+  fi
+  tail -n +2 /tmp/batch | paste -d' ' - - - - - - - > /tmp/rows  # 첫 줄(스트림 이름)을 빼고 메시지마다 한 줄로
+  awk '{print $3 "," $5 "," $7}' /tmp/rows > /tmp/rows.csv       # 시각,장치,값
+  awk '{print $1}' /tmp/rows > /tmp/ids
+
+  #[ /tmp/rows.csv 를 \copy 한 번으로 readings 에 넣는다. 실패하면 멈추게 끝에 || break 를 붙인다
+  #> \copy 는 파일 하나를 한 번에 넣는다. 실패했는데 XACK 하면 그 묶음을 잃으므로 바로 멈춘다
+  #| break
+  psql -c "\copy readings FROM '/tmp/rows.csv' WITH (FORMAT csv)" || break
+  #]
+  #[ /tmp/ids 의 메시지를 그룹 loader 에서 처리했다고 알린다(XACK). $(cat /tmp/ids) 로 id 를 모두 넘긴다
+  #> DB 에 넣은 뒤에 알려야, 넣기 전에 죽어도 pending 에 남아 다시 처리할 수 있다
+  #| break
+  redis-cli XACK ingest loader $(cat /tmp/ids)
+  #]
+done
+'''),
+    7: dict(file='/srv/lab/incr.sql', runs=['psql -f /srv/lab/incr.sql', "psql -c 'SELECT * FROM page_counts ORDER BY page' -c 'SELECT * FROM checkpoint'"], mark='--', desc=[('`/srv/lab/incr.sql` 을 만드세요.', '`/srv/lab/incr.sql` 을 완성하세요.'), ('만든 뒤 한 번 돌려', '두 곳을 모두 채운 뒤 한 번 돌려'), ('반영하세요. 채점은', '반영하세요(하나만 채우고 돌렸다면 수가 두 번 더해지거나 빠지니 문제를 다시 여세요). 채점은')], hint='처음 보는 page 와 이미 있는 page 를 한 문장으로 다루려면 `INSERT INTO ... SELECT ... ON CONFLICT (page) DO UPDATE SET n = ...` 를 씁니다. 이미 있는 값은 `page_counts.n`, 넣으려던 값은 `EXCLUDED.n` 입니다. 범위는 `:from_id`, `:to_id` 로 좁힙니다.', buttons=["psql -c 'SELECT * FROM page_counts ORDER BY page' -c 'SELECT * FROM checkpoint'"], code=r'''
+-- 실행: psql -f /srv/lab/incr.sql
+\set ON_ERROR_STOP on
+BEGIN;
+-- 처리할 범위를 정한다. \gset 은 결과를 변수로 받는다(아래에서 :from_id, :to_id 로 쓴다)
+SELECT last_id AS from_id FROM checkpoint WHERE name = 'page_counts' FOR UPDATE \gset
+SELECT coalesce(max(id), :from_id) AS to_id FROM events \gset
+
+#[ from_id 보다 크고 to_id 이하인 events 를 page 별로 세어 page_counts 에 넣는다. 이미 있는 page 는 ON CONFLICT 로 n 에 더한다
+#> 이미 있는 값은 page_counts.n, 새로 센 값은 EXCLUDED.n 이다
+INSERT INTO page_counts
+  SELECT page, count(*) FROM events WHERE id > :from_id AND id <= :to_id GROUP BY page
+  ON CONFLICT (page) DO UPDATE SET n = page_counts.n + EXCLUDED.n;
+#]
+#[ 체크포인트의 last_id 를 to_id 로 옮긴다
+#> 같은 트랜잭션이라 둘 다 되거나 둘 다 안 된다
+UPDATE checkpoint SET last_id = :to_id WHERE name = 'page_counts';
+#]
+COMMIT;
+'''),
+    8: dict(file='/srv/lab/windows.sql', runs=["psql -At -F' ' -v mm=$(cat /srv/lab/minute.txt) -f /srv/lab/windows.sql > /srv/lab/windows.txt; cat /srv/lab/windows.txt"], mark='--', run=True, hint='앞 행들까지의 최댓값은 `max(event_ts) OVER (ORDER BY seq ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)` 입니다. 창 끝은 `win` 에 1분을 더한 시각이고, 워터마크가 창 끝과 같아도 창은 닫힙니다.', code=r'''
+-- 실행: psql -At -F' ' -v mm=$(cat /srv/lab/minute.txt) -f /srv/lab/windows.sql > /srv/lab/windows.txt
+WITH marked AS (              -- 1) 이벤트마다 자기 창의 시작과, 도착하기 직전의 워터마크
+  SELECT seq, time_bucket('1 minute', event_ts) AS win,
+    #[ seq 순으로 자기 앞까지(1 PRECEDING) event_ts 의 최댓값을 구해 30초를 뺀다. max() 에 OVER (ORDER BY ... ROWS BETWEEN ... AND ...) 를 붙인다
+    #> 자기 자신을 넣으면 안 되므로 창을 1 PRECEDING 에서 끝낸다
+    #| NULL::timestamptz
+    max(event_ts) OVER (ORDER BY seq ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) - interval '30 seconds'
+    #]
+    AS watermark FROM arrivals
+), judged AS (                -- 2) 창이 이미 닫혔으면 true (첫 이벤트는 워터마크가 없어 false)
+  SELECT win, coalesce(
+    #[ 워터마크가 창 끝(win + 1분) 이상인지 견주는 식을 적는다
+    #> 창 끝에 닿는 순간 닫히므로 같을 때도 버려진다
+    #| false
+    watermark >= win + interval '1 minute'
+    #]
+    , false) AS late FROM marked
+)
+SELECT to_char(win, 'HH24:MI'), count(*) FILTER (WHERE NOT late), count(*) FILTER (WHERE late)
+FROM judged
+WHERE win >= timestamptz '2027-01-12 10:00+00' + :mm * interval '1 minute'
+  AND win <  timestamptz '2027-01-12 10:00+00' + (:mm + 10) * interval '1 minute'
+GROUP BY win ORDER BY win;
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

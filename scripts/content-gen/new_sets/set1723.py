@@ -90,7 +90,7 @@ b.nt('힌트가 끊긴 뒤의 쓰기 세기',
      '- `/srv/lab/writes.log`: 쓰기마다 `유닉스초 키 복제본IP,복제본IP,복제본IP`\n\n'
      '규칙: 복제본이 내려가 있는 동안(DOWN 시각 ≤ 쓰기 < UP 시각)의 쓰기는, 내려간 지 **10800초 미만**이면 힌트로 남고(hinted), 그 이상이면 힌트 없이 빠집니다(missed).\n\n'
      '`/srv/lab/hints.txt` 에 내려갔던 노드마다 `IP hinted수 missed수` 를 IP 마지막 숫자 순서로 적으세요.',
-     'gossip.log 에서 노드별 DOWN·UP 시각을 꺼내 두고, writes.log 의 셋째 칸을 쉼표로 나눠(`split`) 그 노드가 들어 있는 쓰기만 보면 됩니다. awk 에서 두 파일을 차례로 읽으세요(`NR == FNR`).',
+     "gossip.log 에서 노드별 DOWN·UP 시각을 봐 둡니다. writes.log 는 `awk '$1 >= 시작 && $1 < 끝'` 으로 그 사이의 줄만 고르고, `grep -cw IP` 로 그 노드가 들어 있는 줄을 셉니다.",
      "awk 'NR == FNR {if ($3 == \"DOWN\") s[$2] = $1; else u[$2] = $1; next}\n"
      "  {n = split($3, r, \",\"); for (i = 1; i <= n; i++) if ((r[i] in s) && $1 >= s[r[i]] && $1 < u[r[i]]) { if ($1 - s[r[i]] < 10800) h[r[i]]++; else m[r[i]]++ } }\n"
      "  END {for (ip in s) print ip, h[ip] + 0, m[ip] + 0}' /srv/lab/gossip.log /srv/lab/writes.log | sort -t. -k4,4n > /srv/lab/hints.txt\n"
@@ -143,7 +143,7 @@ b.nt('BATCH 마다 경고·실패 판정하기',
      '- 그 밖에 크기 > 5120(파티션 둘 이상) 이거나, UNLOGGED 이면서 파티션이 10개를 넘으면 `warn`.\n'
      '- 나머지는 `ok`.\n\n'
      '`/srv/lab/verdict.txt` 에 배치마다 `id 파티션수 판정` 을 파일 순서대로 적으세요.',
-     '`jq -r` 로 줄마다 id, type, 파티션 수(`[.stmts[] | [.table, .pk]] | unique | length`), 크기(`[.stmts[].bytes] | add`)를 뽑은 뒤 awk 로 판정하면 됩니다.',
+     '`jq -r` 로 줄마다 id, type, 파티션 수(`[.stmts[] | [.table, .pk]] | unique | length`), 크기(`[.stmts[].bytes] | add`)를 한 줄로 뽑으면, 열두 줄이라 눈으로 판정할 수 있습니다.',
      "jq -r '[.id, .type, ([.stmts[] | [.table, .pk]] | unique | length), ([.stmts[].bytes] | add)] | @tsv' /srv/lab/batches.jsonl |\n"
      "  awk '{v = \"ok\"; if ($3 > 1 && $4 > 51200) v = \"fail\"; else if (($3 > 1 && $4 > 5120) || ($2 == \"UNLOGGED\" && $3 > 10)) v = \"warn\"; print $1, $3, v}' > /srv/lab/verdict.txt\n"
      'cat /srv/lab/verdict.txt\n\n'
@@ -177,7 +177,7 @@ b.nt('뜨거운 파티션을 몇 개로 나눌지 정하기',
      '이 팀은 파티션 하나에 **초당 1,000번 넘게** 쓰지 않기로 했습니다. 넘는 파티션은 키에 버킷 번호(0~N−1)를 붙여 N 개로 나눕니다. '
      'N 은 나눈 뒤 버킷 하나가 초당 1,000번 이하가 되는 가장 작은 수입니다(초당 쓰기 ÷ 1000 의 올림).\n\n'
      '`/srv/lab/buckets.txt` 에 넘는 파티션마다 `파티션 N` 을 파티션 이름순으로 적으세요. 넘는 파티션이 없으면 `none` 한 줄.',
-     '샘플링 시간을 초로 바꿔 Count 를 나누면 초당 쓰기입니다. awk 에는 올림 함수가 없으니, 정수 부분을 구한 뒤 원래 값이 그보다 크면 1 을 더하는 식으로 올리세요.',
+     '샘플링 시간을 초로 바꿔 Count 를 나누면 초당 쓰기입니다. 그 값을 1,000 으로 나눠 올림하면 N 입니다(예: 초당 6,200 이면 7).',
      "D=$(head -1 /srv/lab/toppartitions.txt | awk '{print $NF}')\n"
      "awk -v d=$D '$1 ~ /^sensor-/ {r = $2 / (d / 1000); if (r > 1000) {n = int(r / 1000); if (n * 1000 < r) n++; print $1, n}}' /srv/lab/toppartitions.txt | sort > /srv/lab/buckets.txt\n"
      '[ -s /srv/lab/buckets.txt ] || echo none > /srv/lab/buckets.txt\ncat /srv/lab/buckets.txt\n\n'
@@ -234,6 +234,85 @@ b.nt('데이터센터 둘에서 일관성 수준별 성공 가리기',
      '# 데이터센터 하나가 통째로 끊겨도 서비스하려면 LOCAL_QUORUM 을 쓴다. QUORUM·EACH_QUORUM 은 DC 사이 왕복을 기다려 느리고 다른 DC 장애에 함께 실패한다',
      setup(PY4),
      [chk('요청마다 성공·실패가 맞다', SAME.format(a='.lab_ans', f='/srv/lab/result.txt'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''cat /srv/lab/gossip.log
+
+# 노드마다 내려가 있던 동안의 쓰기를, 내려간 뒤 10800초 앞과 뒤로 나눠 센다
+awk '$1 >= 1800393285 && $1 < 1800393285 + 10800 && $1 < 1800414865' /srv/lab/writes.log | grep -cw 10.0.1.29
+awk '$1 >= 1800393285 + 10800 && $1 < 1800414865' /srv/lab/writes.log | grep -cw 10.0.1.29
+awk '$1 >= 1800398669 && $1 < 1800398669 + 10800 && $1 < 1800400678' /srv/lab/writes.log | grep -cw 10.0.1.35
+awk '$1 >= 1800398669 + 10800 && $1 < 1800400678' /srv/lab/writes.log | grep -cw 10.0.1.35
+
+# 차례로 hinted, missed 다. IP 마지막 숫자 순서로 적는다
+cat > /srv/lab/hints.txt <<'EOF'
+10.0.1.29 394 426
+10.0.1.35 69 0
+EOF
+
+# missed 가 0 보다 큰 노드는 돌아온 뒤 nodetool repair 가 필요하다. 그 전까지 그 노드만 읽는 ONE 읽기는 옛 값을 볼 수 있다''',
+    6: EX + '''# 배치마다 id, 종류, 서로 다른 (table, pk) 의 수, 바이트 합을 한 줄로 본다
+jq -c '[.id, .type, (.stmts | unique_by([.table, .pk]) | length), (.stmts | map(.bytes) | add)]' /srv/lab/batches.jsonl
+
+# 파티션이 둘 이상이고 51200 을 넘으면 fail, 5120 을 넘으면 warn 이다. UNLOGGED 이고 파티션이 10개를 넘어도 warn 이다
+
+cat > /srv/lab/verdict.txt <<'EOF'
+b1 4 fail
+b2 1 ok
+b3 3 ok
+b4 29 warn
+b5 4 warn
+b6 2 ok
+b7 1 ok
+b8 9 ok
+b9 3 ok
+b10 1 ok
+b11 1 ok
+b12 4 warn
+EOF
+
+# 한 파티션의 여러 행을 묶는 배치는 크기가 커도 한 번의 쓰기라 검사하지 않는다(CASSANDRA-10876). 여러 파티션 쓰기는 배치 대신 비동기로 따로 보낸다''',
+    7: EX + '''# 첫 줄 끝의 수가 샘플링한 밀리초다. Count 를 그 초로 나누면 초당 쓰기 수가 된다
+cat /srv/lab/toppartitions.txt
+
+# 초당 1000 을 넘는 파티션만, 1000 으로 나눠 올림한 수를 붙여 이름순으로 적는다. 넘는 파티션이 하나도 없으면 none 한 줄을 적는다
+
+cat > /srv/lab/buckets.txt <<'EOF'
+sensor-270 2
+sensor-390 2
+sensor-569 7
+sensor-605 2
+EOF
+
+# 버킷을 붙이면 쓰기는 고르게 퍼지지만, 읽을 때는 N 개 파티션을 모두 읽어 합쳐야 한다. 그래서 N 은 필요한 만큼만 작게 잡는다''',
+    8: EX + '''# 죽은 노드를 봐 둔다
+grep '^DN' /srv/lab/status.txt
+
+# 키마다 살아 있는 복제본이 dc1(10.1.)에 몇 개, dc2(10.2.)에 몇 개인지 센다
+cat /srv/lab/endpoints.txt
+
+# 요청의 일관성 수준에 필요한 수와 견준다. LOCAL_ 로 시작하면 요청 끝에 적힌 데이터센터만 센다
+cat /srv/lab/requests.txt
+
+cat > /srv/lab/result.txt <<'EOF'
+r1 ok
+r2 ok
+r3 ok
+r4 fail
+r5 fail
+r6 fail
+r7 ok
+r8 fail
+r9 ok
+r10 ok
+r11 ok
+r12 ok
+EOF
+
+# 데이터센터 하나가 통째로 끊겨도 서비스하려면 LOCAL_QUORUM 을 쓴다. QUORUM·EACH_QUORUM 은 DC 사이 왕복을 기다려 느리고 다른 DC 장애에 함께 실패한다''',
+})
 
 if __name__ == '__main__':
     preview(b)

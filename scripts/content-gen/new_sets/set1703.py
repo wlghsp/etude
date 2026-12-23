@@ -168,5 +168,68 @@ b.nt('한 사람 아래의 모든 부하 찾기',
      retry_setup(JS4),
      [chk('아래의 모든 사람을 빠짐없이 적었다', SAME.format(a='.lab_ans', f='/srv/lab/team.txt'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''# boundaries 는 묶음의 아래 경계들이다. 마지막 경계 이상은 default 로 간다
+mongosh --quiet lab --eval 'db.products.aggregate([
+  {$bucket: {groupBy: "$price", boundaries: [0, 10000, 30000, 100000], default: "100000+",
+             output: {n: {$sum: 1}, avg: {$avg: "$rating"}}}},
+  {$set: {avg: {$round: ["$avg", 2]}}}
+]).forEach(d => print(d._id, d.n, d.avg))' > /srv/lab/buckets.txt
+cat /srv/lab/buckets.txt
+
+# 경계 값(30000, 100000)은 위쪽 묶음에 들어간다(아래 포함, 위 제외). 경계 밖 값이 있는데 default 가 없으면 오류''',
+    6: '''# 고객마다 시각 순으로 처음부터 지금 문서까지 더한 값(cum)을 붙이고, 10만 이상인 것 가운데 가장 이른 시각을 고른다
+mongosh --quiet lab --eval 'db.payments.aggregate([
+  {$setWindowFields: {partitionBy: "$customer", sortBy: {at: 1},
+    output: {cum: {$sum: "$amount", window: {documents: ["unbounded", "current"]}}}}},
+  {$match: {cum: {$gte: 100000}}},
+  {$group: {_id: "$customer", at: {$min: "$at"}}},
+  {$sort: {_id: 1}}
+]).forEach(d => print(d._id, d.at.toISOString().slice(0, 10)))' > /srv/lab/vip.txt
+cat /srv/lab/vip.txt
+
+# 창 함수는 문서를 줄이지 않고 옆에 값을 붙인다($group 과 다름). 그래서 "누적이 넘은 첫 문서" 처럼 문서 단위로 고를 수 있다''',
+    8: EX + '''cat /srv/lab/who.txt
+
+# $graphLookup 은 찾은 사람의 _id 를 manager 로 가진 사람을 끝까지 따라간다
+mongosh --quiet lab --eval 'db.employees.aggregate([
+  {$match: {_id: "e05"}},
+  {$graphLookup: {from: "employees", startWith: "$_id", connectFromField: "_id", connectToField: "manager", as: "team"}},
+  {$unwind: "$team"},
+  {$sort: {"team._id": 1}}
+]).forEach(d => print(d.team._id))' > /srv/lab/team.txt
+cat /srv/lab/team.txt
+
+# manager 에 인덱스가 있어야 단계마다 컬렉션을 훑지 않는다. 메모리 한도(100MB)가 있어 아주 큰 그래프는 allowDiskUse 가 듣지 않으니 maxDepth 로 제한한다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    7: dict(file='/srv/lab/refresh.sh', runs=['sh /srv/lab/refresh.sh', "mongosh --quiet lab --eval 'db.daily_sales.find().sort({_id: 1})'"], mark='//', desc=[('로 넣는 `/srv/lab/refresh.sh` 를 만드세요', '로 넣는 `/srv/lab/refresh.sh` 를 완성하세요')], hint='합은 `{$sum: "$필드"}`, 문서 수는 `{$sum: 1}` 입니다. 결과를 다른 컬렉션에 합치는 단계는 `$merge` 이고, `into`(넣을 컬렉션), `on`(같은 문서인지 볼 필드), `whenMatched`, `whenNotMatched` 를 정합니다.', code=r'''
+#!/bin/sh
+# 사용: sh /srv/lab/refresh.sh
+# 결제 완료 주문을 날짜별로 묶어 daily_sales 에 합친다
+mongosh --quiet lab --eval '
+db.orders.aggregate([
+  {$match: {status: "paid"}},
+  {$group: {
+    _id: "$day",
+    #[ total 에 amount 의 합, count 에 주문 수를 구한다
+    #> 문서마다 1 을 더하면 문서 수가 된다
+    total: {$sum: "$amount"},
+    count: {$sum: 1}
+    #]
+  }},
+  #[ 결과를 daily_sales 에 합친다($merge). 같은 _id 가 있으면 새 값으로 바꾸고 없으면 넣는다
+  #> $merge 는 $out 과 달리 결과에 없는 지난달 문서를 지우지 않는다
+  {$merge: {into: "daily_sales", on: "_id", whenMatched: "replace", whenNotMatched: "insert"}}
+  #]
+])'
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

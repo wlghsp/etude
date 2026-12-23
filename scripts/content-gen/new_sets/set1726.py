@@ -222,5 +222,67 @@ b.nt('오래된 청크를 느린 디스크로 옮기기',
       chk('cut 이전 청크만 cold 에 있다', f'C=$(cat /srv/lab/cut.txt); [ "$({q(TS4)})" = "$(psql -At -c "{EXP4}")" ]'),
       chk('옮긴 청크의 인덱스도 cold 에 있고 행 수가 그대로다', f'C=$(cat /srv/lab/cut.txt); [ "$(psql -At -c "{IDX4}")" = 0 ] && [ "$({q("SELECT count(*) FROM metrics")})" = "$(cat /var/tmp/.lab_rows)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''# 실패한 작업의 id, 오류 코드, 오류 글을 본다
+psql -c 'SELECT job_id, proc_name, sqlerrcode, err_message FROM timescaledb_information.job_errors ORDER BY start_time DESC LIMIT 3'
+echo '1001 42P01' > /srv/lab/failed.txt
+
+# 실패하는 작업은 문제를 열 때마다 다르다. 위 결과의 proc_name 을 \\sf 로 열어, 그 프로시저가 읽는 metrics 와 넣는 테이블을 \\d 로 견준다
+# 넣는 테이블은 rollup_hourly 는 hourly_max, count_errors 는 daily_errors, peak_per_host 는 host_peak 다
+psql -c '\\sf count_errors' -c '\\d metrics' -c '\\d daily_errors'
+
+# 아래는 count_errors 가 실패한 예다. 다른 프로시저면 \\sf 가 보여 준 글을 붙여 넣고 틀린 이름 하나만 고친 뒤, 끝에 ; 를 붙여 실행한다
+psql <<'EOF'
+CREATE OR REPLACE PROCEDURE count_errors(job_id int, config jsonb) LANGUAGE plpgsql AS $$ BEGIN
+  INSERT INTO daily_errors SELECT time_bucket('1 day', ts)::date, host, sum(errors) FROM metrics GROUP BY 1, 2
+  ON CONFLICT (d, host) DO UPDATE SET errors = EXCLUDED.errors;
+END $$;
+EOF
+
+# 지금 바로 다시 돌게 하고 성공했는지 본다. 1001 자리에는 위에서 적은 작업 id 를 넣는다
+psql -c 'SELECT alter_job(1001, next_start => now())'
+sleep 3; psql -c 'SELECT job_id, last_run_status FROM timescaledb_information.job_stats WHERE job_id >= 1000'
+psql -c 'SELECT count(*) FROM daily_errors'
+
+# 실패한 작업은 지워지지 않고 간격을 늘려 재시도한다. job_stats 의 last_run_status 를 모니터링해 경보를 걸어 두자''',
+    6: EX + '''# 보존 작업(policy_retention)의 id 를 봐 둔다
+psql -c 'SELECT job_id, proc_name, config FROM timescaledb_information.jobs WHERE job_id >= 1000'
+
+# 갱신 정책을 start_offset 3일로 다시 건다
+psql -c "SELECT remove_continuous_aggregate_policy('metrics_daily')"
+psql -c "SELECT add_continuous_aggregate_policy('metrics_daily', start_offset => INTERVAL '3 days', end_offset => INTERVAL '1 hour', schedule_interval => INTERVAL '1 hour')"
+
+# 이제 보존 작업을 돌린다. 원본은 7일치만 남고 일 요약은 그대로다
+psql -c 'CALL run_job(1001)'
+psql -c 'SELECT min(ts) FROM metrics' -c 'SELECT count(*), min(day) FROM metrics_daily'
+
+# 원본이 지워진 구간은 다시 계산하지 않아야 요약이 남는다. 규칙: 갱신 start_offset < 보존 drop_after''',
+    7: EX + '''psql -c 'SELECT max(received_at - ts) FROM readings'
+
+# 12:58:15 을 시간으로 올림하면 13 이다(앞에 1 day 가 붙어 있으면 24 를 더한다)
+echo 13 > /srv/lab/hours.txt
+
+psql -c "ALTER TABLE readings SET (timescaledb.compress, timescaledb.compress_segmentby = 'device', timescaledb.compress_orderby = 'ts DESC')"
+psql -c "SELECT add_compression_policy('readings', compress_after => INTERVAL '13 hours')"
+psql -c "SELECT job_id, config FROM timescaledb_information.jobs WHERE proc_name = 'policy_compression'"
+
+# 지연 분포는 수집 경로가 바뀌면 달라진다. 주기적으로 max(received_at - ts) 를 보고 compress_after 를 다시 맞춘다''',
+    8: EX + '''# 폴더의 주인을 postgres 로 바꾸고 테이블스페이스를 만든다
+mkdir -p /srv/cold; chown postgres:postgres /srv/cold
+psql -c "CREATE TABLESPACE cold LOCATION '/srv/cold'"
+
+# move_chunk 는 청크를 순서대로 새로 쓰므로 기준 인덱스(reorder_index)가 필요하다. 이름을 봐 둔다
+psql -c '\\d metrics'
+
+cat /srv/lab/cut.txt
+psql -c "SELECT move_chunk(chunk => c, destination_tablespace => 'cold', index_destination_tablespace => 'cold', reorder_index => 'metrics_ts_idx')
+  FROM show_chunks('metrics', older_than => timestamptz '2027-01-07 00:00:00+00') c"
+psql -c "SELECT chunk_name, range_start, chunk_tablespace FROM timescaledb_information.chunks WHERE hypertable_name = 'metrics' ORDER BY range_start"
+
+# 옮기는 동안 그 청크는 잠긴다(move_chunk 는 읽기를 오래 막지 않게 새로 만든 뒤 바꿔 끼운다). 새 청크는 계속 빠른 디스크에 생긴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

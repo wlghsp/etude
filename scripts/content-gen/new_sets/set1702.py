@@ -188,5 +188,40 @@ b.nt('대소문자 섞인 이메일을 인덱스로 찾기',
      retry_setup(JS4, files={f'{L}/find.sh': FIND}),
      [chk('무작위 대소문자로 줘도 인덱스로 찾는다', CHK4)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''# 문자열로 들어간 문서가 몇 건인지 본다
+mongosh --quiet lab --eval 'db.sessions.countDocuments({lastSeen: {$type: "string"}})'
+
+# 그 문서들만 Date 로 바꾼 뒤 TTL 인덱스를 만든다
+mongosh --quiet lab --eval 'db.sessions.updateMany({lastSeen: {$type: "string"}}, [{$set: {lastSeen: {$toDate: "$lastSeen"}}}])'
+mongosh --quiet lab --eval 'db.sessions.createIndex({lastSeen: 1}, {expireAfterSeconds: 1800})'
+
+# TTL 감시자는 Date 가 아닌 값을 조용히 건너뛴다. 오류도 경고도 없어서 "왜 안 지워지지" 하게 되는 흔한 함정이다''',
+    7: EX + '''cat /srv/lab/keyword.txt
+
+# weights 에 적지 않은 필드의 가중치는 1 이다
+mongosh --quiet lab --eval 'db.articles.createIndex({title: "text", body: "text"}, {weights: {title: 5}})'
+
+# 점수($meta: "textScore")가 높은 순으로 3개만 본다
+mongosh --quiet lab --eval 'db.articles.find({$text: {$search: "replica"}}).sort({score: {$meta: "textScore"}}).limit(3).forEach(d => print(d._id))' > /srv/lab/top.txt
+cat /srv/lab/top.txt
+
+# 텍스트 인덱스는 컬렉션에 하나만 둘 수 있다. 낱말을 어간으로 줄이고(영어 기본) 불용어를 뺀다. 한국어 형태소 분석은 없어 운영에서는 Atlas Search·Elasticsearch 를 쓰기도 한다''',
+    8: '''# strength 2 는 대소문자를 같게 본다는 뜻이다. 이미 있는 email_1 인덱스와 이름이 겹치지 않게 이름을 준다
+mongosh --quiet lab --eval 'db.users.createIndex({email: 1}, {name: "email_ci", collation: {locale: "en", strength: 2}})'
+
+# 쿼리도 인덱스와 같은 collation 을 줘야 그 인덱스를 쓴다
+```edit /srv/lab/find.sh
+-mongosh --quiet lab --eval "const d = db.users.findOne({ email: new RegExp('^' + '$1'.replace(/[.]/g, '[.]') + '\\$', 'i') }); if (d) print(d.name)"
++mongosh --quiet lab --eval "const d = db.users.find({ email: '$1' }).collation({ locale: 'en', strength: 2 }).toArray()[0]; if (d) print(d.name)"
+```
+
+sh /srv/lab/find.sh lEE9@eXAMPLE.cOM
+
+# collation 이 다른 쿼리는 그 인덱스를 못 쓴다. 컬렉션 기본 collation 을 정하거나, 소문자로 바꾼 email_lower 필드를 따로 두는 방법도 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

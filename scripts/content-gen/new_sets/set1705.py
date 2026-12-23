@@ -151,7 +151,7 @@ b.nt('앞글자로 낱말 5개 자동 완성',
      NOTE + '\n\n검색어 낱말이 집합 `words:set` 에 들어 있습니다. 자동 완성을 만들려 합니다.\n'
      '1. 낱말을 모두 **점수 0** 으로 정렬 집합 `words` 에 옮기세요.\n'
      '2. `/srv/lab/prefix.txt` 의 앞글자로 시작하는 낱말을 사전순으로 **최대 5개** 찾아 `/srv/lab/suggest.txt` 에 한 줄씩 적으세요(정렬 집합 `words` 에서 찾기).',
-     '옮기기: `redis-cli SMEMBERS words:set` 결과마다 `ZADD words 0 낱말`. 찾기: `ZRANGEBYLEX words "[앞글자" "(앞글자<0xff 바이트>" LIMIT 0 5`. 셸 인자에서는 `\\xff` 가 글자 그대로 넘어가니 `FF=$(printf \'\\377\')` 로 바이트를 만들어 붙이세요.',
+     "옮기기: `redis-cli SMEMBERS words:set` 결과마다 `ZADD words 0 낱말`. 찾기: `ZRANGEBYLEX words '[시작' '(끝' LIMIT 0 5` 입니다. `[` 는 그 값을 포함하고 `(` 는 뺍니다. 끝은 앞글자의 마지막 글자를 알파벳 다음 글자로 바꾼 것입니다(예: `ab` 로 시작하는 낱말은 `ac` 보다 앞).",
      'redis-cli SMEMBERS words:set | while read -r w; do redis-cli ZADD words 0 "$w" >/dev/null; done\n'
      'P=$(cat /srv/lab/prefix.txt); FF=$(printf \'\\377\')      # 바이트 0xff\nredis-cli ZRANGEBYLEX words "[$P" "($P$FF" LIMIT 0 5 > /srv/lab/suggest.txt\ncat /srv/lab/suggest.txt\n\n'
      '# 집합(SET)은 순서가 없어 앞글자 범위로 찾을 수 없다. 점수가 같은 정렬 집합은 사전순 B-트리처럼 쓰인다',
@@ -193,6 +193,85 @@ b.nt('2km 안의 영업 중인 매장 가까운 순 5곳',
      '# GEO 는 위치를 52비트 geohash 점수로 바꾼 정렬 집합이라 TYPE 이 zset 이다. 영업 여부처럼 자주 바뀌는 조건은 인덱스에서 빼고 넣는(ZREM) 방식으로 맞춘다',
      setup(PY4),
      [chk('영업 중 매장으로 2km 안 가까운 순 5곳이 맞다', CHK4)])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: '''# 커서가 없으면 +inf(가장 최신부터), 있으면 "(점수"(그 점수는 빼고 더 오래된 것부터)로 시작한다
+# WITHSCORES 를 붙이면 이름과 점수가 한 줄씩 번갈아 나온다. 홀수 줄이 이름이고, 마지막 줄이 다음 커서가 된다
+```edit /srv/lab/page.sh
+-P=${1:-0}
+-redis-cli ZREVRANGE inbox:u7 $((P * 10)) $((P * 10 + 9))
+-echo "next $((P + 1))"
++if [ -n "$1" ]; then start="($1"; else start="+inf"; fi
++redis-cli ZREVRANGEBYSCORE inbox:u7 "$start" -inf WITHSCORES LIMIT 0 10 > /tmp/page
++awk 'NR % 2 == 1' /tmp/page
++echo "next $(tail -n 1 /tmp/page)"
+```
+
+# 첫 쪽의 next 뒤에 나온 커서로 다음 쪽을 본다
+sh /srv/lab/page.sh
+sh /srv/lab/page.sh $(sh /srv/lab/page.sh | tail -n 1 | cut -d' ' -f2)
+
+# 커서가 "어디까지 봤나" 를 값으로 들고 있어서 앞에 새 원소가 끼어도 다음 쪽이 밀리지 않는다. 점수가 같은 원소가 있으면 점수에 일련번호를 섞어 유일하게 만든다''',
+    7: EX + '''# 낱말마다 ZADD 명령을 만들어 redis-cli 에 흘려 넣는다
+redis-cli SMEMBERS words:set | sed 's/^/ZADD words 0 /' | redis-cli > /dev/null
+redis-cli ZCARD words
+
+# red 로 시작하는 낱말은 사전순으로 red 이상, ree 미만이다. ree 는 마지막 글자 d 를 알파벳 다음 글자 e 로 바꾼 것이다. [ 는 그 값을 포함하고 ( 는 뺀다
+cat /srv/lab/prefix.txt
+redis-cli ZRANGEBYLEX words '[red' '(ree' LIMIT 0 5 > /srv/lab/suggest.txt
+cat /srv/lab/suggest.txt
+
+# 집합(SET)은 순서가 없어 앞글자 범위로 찾을 수 없다. 점수가 같은 정렬 집합은 사전순 B-트리처럼 쓰인다''',
+    8: EX + '''# 매장마다 open 을 보고, 1 이면 위치를 GEO 인덱스에 넣는다
+for id in $(redis-cli --scan --pattern 'store:*' | cut -d: -f2); do
+  if [ "$(redis-cli HGET store:$id open)" = 1 ]; then
+    redis-cli GEOADD stores:geo $(redis-cli HMGET store:$id lon lat) $id
+  fi
+done > /dev/null
+
+# 내 위치에서 2km 안을 가까운 순으로 5곳까지 찾는다
+cat /srv/lab/me.txt
+redis-cli GEORADIUS stores:geo 127.080556 37.490636 2 km ASC COUNT 5 > /srv/lab/near.txt
+cat /srv/lab/near.txt
+
+# GEO 는 위치를 52비트 geohash 점수로 바꾼 정렬 집합이라 TYPE 이 zset 이다. 영업 여부처럼 자주 바뀌는 조건은 인덱스에서 빼고 넣는(ZREM) 방식으로 맞춘다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/allow.sh', runs=['for i in 1 2 3 4 5 6 7; do sh /srv/lab/allow.sh u1; done'], end='거절된 요청은 넣지 않으므로 세지 않는다. 지우기, 세기, 넣기 사이에 다른 요청이 끼면 6번이 통과할 수 있어 운영에서는 Lua 스크립트로 묶는다', hint='`ZREMRANGEBYSCORE 키 0 "(값"` 은 값보다 작은 점수를 지우고, `ZCARD 키` 는 개수를 셉니다. `ZADD 키 점수 이름` 으로 넣고 `PEXPIRE 키 밀리초` 로 만료를 겁니다. 명령 결과를 변수에 넣는 모양은 `n=$(명령)` 입니다.', code=r'''
+#!/bin/sh
+# 사용: sh /srv/lab/allow.sh <사용자>
+# 사용자별로 "최근 3초 동안 5번까지" 만 허용한다. 허용이면 allow, 막으면 deny 를 찍는다.
+# 정렬 집합 하나에 허용한 요청을 담는다: 점수 = 요청 시각(밀리초)
+K=rl:$1
+now=$(date +%s%3N)
+old=$((now - 3000))
+
+#[ K 에서 점수가 old 보다 작은(3초가 지난) 요청을 지운다(ZREMRANGEBYSCORE)
+#> 점수가 0 부터 old 앞까지인 것을 지운다. 괄호는 그 값을 뺀다는 뜻이다
+redis-cli ZREMRANGEBYSCORE $K 0 "($old" > /dev/null
+#]
+#[ n 에 남은 요청 수를 넣는다(ZCARD)
+#> 지난 것을 지운 뒤 남은 수가 최근 3초의 요청 수다
+#| n=0
+n=$(redis-cli ZCARD $K)
+#]
+if [ "$n" -lt 5 ]; then
+  #[ 이번 요청을 점수 now, 이름 "$now-$$" 로 넣고(ZADD), 키가 3000 밀리초 뒤 사라지게 한다(PEXPIRE)
+  #> 이름에 프로세스 번호($$)를 붙여, 같은 밀리초에 온 두 요청이 하나로 합쳐지지 않게 한다
+  redis-cli ZADD $K $now "$now-$$" > /dev/null
+  redis-cli PEXPIRE $K 3000 > /dev/null
+  #]
+  echo allow
+else
+  echo deny
+fi
+'''),
+})
 
 if __name__ == '__main__':
     preview(b)

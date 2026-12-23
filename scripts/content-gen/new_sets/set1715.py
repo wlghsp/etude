@@ -199,5 +199,24 @@ b.nt('세 쿼리 가운데 가장 낭비가 큰 것 찾아 고치기',
      [chk('가장 나쁜 쿼리의 이름이 맞다', CHK4_NAME),
       chk('세 쿼리 모두 읽은 문서가 돌려준 수의 1.5배 이하다', CHK4_FIX + ' | grep -qx OK')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    8: EX + '''cat /srv/lab/queries.txt
+
+# 쿼리마다 읽은 문서 수와 돌려준 문서 수를 본다. 날짜가 든 조건({"$date": ...})은 EJSON.parse 로 감싸 넣는다
+mongosh --quiet lab --eval 'const s = db.logs.find(EJSON.parse(`{"svc":"svc7","level":"error"}`)).explain("executionStats").executionStats; print("q1", s.totalDocsExamined, s.nReturned)'
+mongosh --quiet lab --eval 'const s = db.logs.find(EJSON.parse(`{"user":"u1046","svc":"svc4"}`)).explain("executionStats").executionStats; print("q2", s.totalDocsExamined, s.nReturned)'
+mongosh --quiet lab --eval 'const s = db.logs.find(EJSON.parse(`{"level":"fatal","ts":{"$gte":{"$date":"2026-11-08T12:00:00Z"}}}`)).explain("executionStats").executionStats; print("q3", s.totalDocsExamined, s.nReturned)'
+
+# 읽은 수가 돌려준 수보다 훨씬 많은 것이 가장 나쁘다(어느 쿼리인지는 문제를 열 때마다 다르다)
+echo q1 > /srv/lab/worst.txt
+
+# 그 쿼리의 조건에 나온 두 필드로 복합 인덱스를 만든다. q1 이면 svc·level, q2 면 user·svc, q3 이면 level·ts 다(같음 조건을 앞에, 범위 조건을 뒤에)
+mongosh --quiet lab --eval 'db.logs.createIndex({svc: 1, level: 1})'
+
+# 비율이 크면 인덱스로 고른 뒤 나머지 조건을 문서에서 거르고 있다는 뜻이다. 같음 조건 필드를 먼저, 범위 조건 필드를 뒤에 둔 복합 인덱스로 거르기를 인덱스 안으로 옮긴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

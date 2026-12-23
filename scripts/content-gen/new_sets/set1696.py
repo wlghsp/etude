@@ -149,5 +149,23 @@ b.nt('센서 값을 시간 묶음 문서로 담기(버킷 패턴)',
      mongo_setup(JS3),
      [chk('센서·시간별 묶음 문서가 맞다', mq(CHK3) + ' | grep -qx OK')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: EX + '''# @> 조건은 GIN 인덱스가 받는다. 계획에 Bitmap Index Scan 이 나오는지 본다
+psql <<'EOF'
+CREATE INDEX ON events USING gin (payload jsonb_path_ops);
+EXPLAIN SELECT count(*) FROM events WHERE payload @> '{"type": "login", "ok": false}';
+EOF
+
+cat /srv/lab/ua.txt
+psql -At > /srv/lab/count.txt <<'EOF'
+SELECT count(*) FROM events WHERE payload @> '{"type": "login", "ok": false, "meta": {"ua": "web"}}';
+EOF
+cat /srv/lab/count.txt
+
+# 문서 모양이 자유로워도 관계형 DB 안에서 트랜잭션·조인과 함께 쓸 수 있다. 이 정도 규모면 NoSQL 을 따로 두지 않아도 된다''',
+})
+
 if __name__ == '__main__':
     preview(b)

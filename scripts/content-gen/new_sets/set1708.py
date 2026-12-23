@@ -162,5 +162,22 @@ b.nt('원본 7일, 시간 요약 90일로 남기는 정책',
      ts_setup(SQL4),
      [chk('정책이 원본 7일·요약 90일·안전한 refresh 세 개다', f'[ "$({q(JOBS)})" = "hour90 raw7 refresh" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    7: EX + '''cat /srv/lab/incident.txt
+
+# 하루치 1440행이 바뀌는지 UPDATE 뒤의 수를 본다
+psql -c "UPDATE readings SET temp = temp - 3.5 WHERE sensor = 's2' AND ts >= timestamptz '2026-12-02 00:00+00' AND ts < timestamptz '2026-12-02 00:00+00' + interval '1 day'"
+
+# 고친 청크의 status 가 부분 압축(9 = 1 + 8)으로 바뀌었다. 0 인 줄은 압축하지 않은 청크다
+psql -c "SELECT relid, status FROM _timescaledb_catalog.chunk ORDER BY id"
+
+# 압축돼 있던 구간을 다시 압축한다. 이미 압축된 청크는 그대로 지나간다
+psql -c "SELECT compress_chunk(c) FROM show_chunks('readings', older_than => timestamptz '2026-12-06 00:00+00') c"
+
+# 압축 청크를 고치면 그 묶음이 풀려 "부분 압축" 이 된다. 정정이 잦은 구간은 압축을 늦추고(compress_after 를 길게), 큰 정정은 모아서 한 번에 하고 다시 압축한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

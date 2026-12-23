@@ -180,5 +180,65 @@ b.nt('맞팔로우와 친구의 친구 추천',
      [chk('맞팔로우 목록이 맞다', '[ "$(grep "^mutual" /srv/lab/rel.txt | tr -s " " | sed "s/ *$//")" = "$(grep "^mutual" /var/tmp/.lab_ans | sed "s/ *$//")" ]'),
       chk('추천 목록이 맞다', '[ "$(grep "^rec" /srv/lab/rel.txt | tr -s " " | sed "s/ *$//")" = "$(grep "^rec" /var/tmp/.lab_ans | sed "s/ *$//")" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''cat /srv/lab/tags.txt
+
+# 두 집합에 모두 든 id 를 찾는다
+redis-cli SINTER tag:sale tag:pro
+
+# 위에서 본 id 마다 이름과 가격만 읽어 가격순(같으면 이름순)으로 적는다
+for id in $(redis-cli SINTER tag:sale tag:pro); do echo $(redis-cli HMGET product:$id name price); done | sort -k2,2n -k1,1 > /srv/lab/hit.txt
+cat /srv/lab/hit.txt
+
+# 정렬까지 Redis 에서 하려면 가격 정렬 집합 idx:price 를 두고 ZINTERSTORE 로 교집합과 점수를 함께 얻는다''',
+    6: EX + '''cat /srv/lab/task.txt
+
+# 순위는 오래된 것이 0 번, 가장 최근이 -1 번이다. 최근 30 개를 남기려면 0 번부터 -31 번까지 지운다
+redis-cli ZREMRANGEBYRANK feed:u7 0 -31
+redis-cli ZCARD feed:u7
+
+# 점수(시각) 범위로 꺼낸다. 작은 점수부터 나온다
+redis-cli ZRANGEBYSCORE feed:u7 1796069874 1796080762 > /srv/lab/range.txt
+cat /srv/lab/range.txt
+
+# ZREMRANGEBYRANK key 0 -(N+1) 은 최근 N 개만 남긴다. 실제로는 ZADD 와 함께 MULTI 로 묶어 넣을 때마다 자른다''',
+    7: EX + '''# 한 명의 모양을 본다
+redis-cli --raw GET user:1
+
+# 값을 변수에 받아 둔 뒤 문자열 키를 지우고, 같은 이름의 해시로 넣는다
+for i in $(seq 1 40); do
+  j=$(redis-cli --raw GET user:$i)
+  redis-cli DEL user:$i
+  redis-cli HSET user:$i name "$(echo "$j" | jq -r .name)" city "$(echo "$j" | jq -r .city)" points "$(echo "$j" | jq -r .points)"
+done > /dev/null
+redis-cli HGETALL user:1
+
+cat /srv/lab/task.txt
+redis-cli HINCRBY user:8 points 37
+
+# 이제 포인트 하나를 바꿀 때 문서 전체를 읽고 쓸 필요가 없고, 동시에 올려도 값이 사라지지 않는다
+# 운영 중이라면 DEL 과 HSET 을 MULTI/EXEC 로 묶어, 그 사이에 키가 없는 순간이 보이지 않게 한다''',
+    8: EX + '''cat /srv/lab/me.txt
+
+# 내가 팔로우하고 나를 팔로우하는 사람
+redis-cli SINTER following:17 followers:17 | sort -n | paste -sd' '
+
+# 첫 줄에 내가 팔로우하는 사람이 나온다. 그 id 마다 following:id 를 하나씩 적어 모두 합친 뒤(몇 명인지는 사람마다 다르다), 이미 팔로우한 사람을 뺀다
+redis-cli SMEMBERS following:17 | sort -n | paste -sd' '
+redis-cli SUNIONSTORE tmp:fof following:1 following:3 following:20 following:21 following:26 following:27 following:29
+redis-cli SDIFF tmp:fof following:17 | sort -n | paste -sd' '
+redis-cli DEL tmp:fof
+
+# 나온 두 줄을 적는다. 둘째 줄에서 나 자신(17)은 뺀다
+cat > /srv/lab/rel.txt <<'EOF'
+mutual 3 21
+rec 2 4 5 6 7 8 9 10 11 13 14 16 18 19 22 23 24 25 28 30
+EOF
+
+# 관계를 양쪽 방향 집합으로 함께 저장해 두면(쓰기 두 번) 어느 쪽 질문이든 집합 연산 한 번으로 답한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

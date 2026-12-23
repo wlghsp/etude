@@ -137,7 +137,7 @@ b.nt('쓰기를 끊지 않는 순서로 세 노드 재시작',
      '- secondary 를 하나씩 끄고(`kill` 로 **정상 종료**, `-9` 아님) `sh /srv/lab/start-node.sh <n>` 으로 다시 띄운 뒤, SECONDARY 로 돌아오면 다음 노드로 넘어간다.\n'
      '- primary(27017)는 **마지막에**, 갑자기 죽이지 말고 primary 를 먼저 넘긴 뒤 재시작한다.\n\n'
      '채점은 세 mongod 가 모두 새 프로세스인지, 27017 이 마지막에 떴는지, 지금 primary 가 장애(선거 시간 초과)가 아니라 넘겨받아 뽑혔는지 봅니다.',
-     '노드 n 의 PID 는 `/run/mongolab/n.pid` 입니다. `kill <PID>`(SIGTERM)는 정상 종료이고, 끝날 때까지 몇 초 걸릴 수 있으니 기다리세요. 이 컨테이너에서는 끝난 mongod 가 좀비(`/proc/<PID>/stat` 의 상태 Z)로 남을 수 있어 `kill -0` 만으로는 끝났는지 알 수 없습니다. primary 는 `rs.stepDown()` 으로 먼저 넘깁니다.',
+     '노드 n 의 PID 는 `/run/mongolab/n.pid` 입니다. `kill <PID>`(SIGTERM)는 정상 종료이고, 기존 연결을 정리하느라 15초쯤 걸리니 20초쯤 기다렸다가 다시 띄우세요. 이 컨테이너에서는 끝난 mongod 가 좀비(`/proc/<PID>/stat` 의 상태 Z)로 남을 수 있어 `kill -0` 만으로는 끝났는지 알 수 없습니다. primary 는 `rs.stepDown()` 으로 먼저 넘깁니다.',
      "restart() {  # $1: 노드 번호\n  p=$(cat /run/mongolab/$1.pid); kill $p\n  while kill -0 $p 2>/dev/null && [ \"$(sed 's/.*) //' /proc/$p/stat 2>/dev/null | cut -c1)\" != Z ]; do sleep 0.3; done   # 끝난 뒤 거둬지지 않은 좀비(Z)도 꺼진 것\n  sh /srv/lab/start-node.sh $1\n"
      "  until [ \"$(mongosh --quiet --port $((27017 + $1)) --eval 'print(db.hello().secondary)' 2>/dev/null)\" = true ]; do sleep 0.5; done\n}\n"
      "restart 1; restart 2\n"
@@ -207,6 +207,52 @@ b.nt('서울·부산 두 곳에 모두 남아야 성공하는 쓰기',
      mongo_setup(SEED, replset=3, files={f'{L}/app.sh': APP4}, after="echo $(( 27018 + RANDOM % 2 )) > /srv/lab/busan.txt\n"),
      [chk('dc 태그와 multiDC 쓰기 보장이 설정됐다', CHK4_CONF + ' | grep -qx OK'),
       chk('평소엔 저장되고 부산 노드가 멈추면 saved 가 찍히지 않는다', CHK4_RUN)])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: '''# secondary 인 27018(1번)부터 정상 종료하고 다시 띄운다. 복제셋의 mongod 는 kill 을 받고도 기존 연결을 정리하느라 15초쯤 더 떠 있으니 넉넉히 기다린다
+kill $(cat /run/mongolab/1.pid); sleep 20
+sh /srv/lab/start-node.sh 1; sleep 5
+mongosh --quiet --port 27017 --eval 'rs.status().members.forEach(m => print(m.name, m.stateStr))'
+
+# 1번이 SECONDARY 로 돌아온 것을 보고 27019(2번)로 넘어간다
+kill $(cat /run/mongolab/2.pid); sleep 20
+sh /srv/lab/start-node.sh 2; sleep 5
+mongosh --quiet --port 27017 --eval 'rs.status().members.forEach(m => print(m.name, m.stateStr))'
+
+# 둘 다 SECONDARY 이면 primary 를 넘기고, 27017 이 SECONDARY 가 된 것을 본 뒤 재시작한다
+mongosh --quiet --port 27017 --eval 'rs.stepDown(60)'
+sleep 5; mongosh --quiet --port 27018 --eval 'rs.status().members.forEach(m => print(m.name, m.stateStr))'
+kill $(cat /run/mongolab/0.pid); sleep 20
+sh /srv/lab/start-node.sh 0; sleep 5
+mongosh --quiet --port 27018 --eval 'rs.status().members.forEach(m => print(m.name, m.stateStr))'
+
+# secondary 재시작은 쓰기를 끊지 않는다. primary 는 넘긴 뒤(stepDown, 또는 SIGTERM 정상 종료도 먼저 넘긴다) 재시작해 쓰기가 끊기는 시간을 선출 1~2초로 줄인다. kill -9 로 primary 를 죽이면 다른 노드가 선거 시간 제한만큼 기다린 뒤 뽑아 더 오래 끊기고, 복제 안 된 쓰기는 롤백될 수 있다''',
+    8: EX + '''cat /srv/lab/busan.txt
+mongosh --quiet --port 27017 --eval 'rs.conf().members.forEach((m, i) => print(i, m.host))'
+
+# 노드마다 dc 태그를 붙이고, "dc 값이 서로 다른 두 곳" 이라는 쓰기 보장에 multiDC 라는 이름을 준다
+# 여기서는 busan.txt 가 27019(members[2])인 예다. 27018 이면 members[1] 을 busan, 나머지를 seoul 로 한다
+mongosh --quiet --port 27017 --eval '
+const c = rs.conf();
+c.members[0].tags = {dc: "seoul"};
+c.members[1].tags = {dc: "seoul"};
+c.members[2].tags = {dc: "busan"};
+c.settings.getLastErrorModes = {multiDC: {dc: 2}};
+rs.reconfig(c)'
+
+```edit /srv/lab/app.sh
+ print('connected');
+-db.orders.insertOne({at: new Date(), by: 'app'}, {writeConcern: {w: 'majority', wtimeout: 3000}});
++db.orders.insertOne({at: new Date(), by: 'app'}, {writeConcern: {w: 'multiDC', wtimeout: 3000}});
+ print('saved');
+```
+
+sh /srv/lab/app.sh
+
+# {dc: 2} 는 "dc 태그 값이 서로 다른 노드 둘 이상이 받을 때" 라는 뜻이다. 부산이 멈추면 이 쓰기는 wtimeout 오류가 나지만 primary 에는 이미 쓰였다(되돌려지지 않음). 앱은 오류를 "실패" 가 아니라 "확인 못 함" 으로 다룬다''',
+})
 
 if __name__ == '__main__':
     preview(b)

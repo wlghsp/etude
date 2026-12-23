@@ -160,5 +160,31 @@ b.nt('에포크 밀리초와 한국 시간 문자열을 같은 UTC 로',
      ts_setup(SQL4, after=put('/var/tmp/.s.py', PY4) + '\npython3 /var/tmp/.s.py; rm -f /var/tmp/.s.py\n'),
      [chk('3,000행이 밀리초·시간대까지 맞게 들어갔다', f'[ -s /var/tmp/.lab_rows ] && [ "$({GOT4} | sort)" = "$(sort /var/tmp/.lab_rows)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: EX + '''cat /srv/lab/task.txt
+
+# first(price, ts) 는 구간에서 시각이 가장 이른 값, last 는 가장 늦은 값이다
+psql -At -F' ' -c "
+SELECT to_char(time_bucket('1 hour', ts), 'HH24'), first(price, ts), max(price), min(price), last(price, ts), sum(qty)
+FROM trades
+WHERE symbol = 'QQQ' AND ts >= timestamptz '2027-01-04 12:00+00' AND ts < timestamptz '2027-01-04 12:00+00' + interval '6 hours'
+GROUP BY 1 ORDER BY 1" > /srv/lab/candles.txt
+cat /srv/lab/candles.txt
+
+# first·last 는 구간 안 행을 모두 훑는다. 봉을 자주 그리면 이 쿼리를 연속 집계로 만들어 둔다''',
+    7: EX + '''cat /srv/lab/task.txt
+
+# histogram(값, 최소, 최대, 칸 수). 결과의 맨 앞 칸은 최소 미만, 맨 뒤 칸은 최대 이상의 수다
+psql -At -c "SELECT histogram(ms, 0, 500, 5) FROM requests WHERE service = 'search' AND ts >= timestamptz '2027-01-06 21:00+00' AND ts < timestamptz '2027-01-06 21:00+00' + interval '1 hour'" > /srv/lab/hist.txt
+cat /srv/lab/hist.txt
+
+# 맨 뒤 칸을 적는다
+echo 73 > /srv/lab/slow.txt
+
+# 평균만 보면 느린 꼬리가 묻힌다. 분포를 시간마다 남겨 두면 "언제부터 꼬리가 길어졌나" 를 볼 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

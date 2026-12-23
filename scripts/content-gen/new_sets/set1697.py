@@ -87,7 +87,7 @@ b.nt('토큰 링에서 키의 복제본 찾기',
      '- 노드는 (앞 노드 토큰, 자기 토큰] 범위를 맡는다. 키 토큰 **이상**인 첫 노드가 첫 복제본(가장 큰 토큰보다 크면 맨 앞 노드로 돌아감).\n'
      '- 나머지 두 복제본은 링을 따라 다음 두 노드.\n\n'
      '`/srv/lab/replicas.txt` 에 키마다 `키 첫복제본 둘째 셋째`(IP) 를 `keys.txt` 와 같은 순서로 적으세요.',
-     '토큰은 아주 큰 수(음수 포함)라 셸 산술보다 `python3`·`awk`(정밀도 주의)·`sort -g` 가 편합니다. 링 출력은 이미 토큰순입니다. 실제 클러스터에서는 `nodetool getendpoints 키스페이스 테이블 키` 가 이 계산을 해 줍니다.',
+     '링 출력은 이미 토큰순입니다. 키 토큰이 어느 두 줄 사이에 드는지 찾으면 됩니다. 음수는 절댓값이 클수록 작은 수이고, 자릿수가 다른 것도 있으니 조심하세요. 실제 클러스터에서는 `nodetool getendpoints 키스페이스 테이블 키` 가 이 계산을 해 줍니다.',
      "python3 - <<'PY'\nring = [l.split() for l in open('/srv/lab/ring.txt') if l.startswith('10.')]\n"
      "nodes = sorted((int(r[-1]), r[0]) for r in ring)\nout = []\n"
      "for line in open('/srv/lab/keys.txt'):\n    k, t = line.split(); t = int(t)\n"
@@ -161,7 +161,7 @@ b.nt('tablestats 에서 위험한 테이블 찾기',
      '- **big**: 가장 큰 파티션이 가장 큰 테이블(`Compacted partition maximum bytes` 가 가장 큼). 큰 파티션은 컴팩션·복구·읽기를 느리게 한다.\n'
      '- **tomb**: 읽을 때 tombstone 을 가장 많이 훑는 테이블(`Average tombstones per slice (last five minutes)` 가 가장 큼).\n\n'
      '`/srv/lab/check.txt` 에 `big=키스페이스.테이블 tomb=키스페이스.테이블` 한 줄로 적으세요.',
-     '테이블 이름(`Table:`)은 그 아래 숫자들보다 먼저 나옵니다. `awk` 로 마지막으로 본 테이블 이름을 기억해 두고 숫자 줄에서 최댓값을 비교하세요. 키스페이스 이름은 `Keyspace :` 줄에 있습니다.',
+     "테이블 이름(`Table:`)은 그 아래 숫자들보다 먼저 나옵니다. `grep -E 'Table:|partition maximum|tombstones per slice'` 로 필요한 줄만 뽑아 보면 한눈에 견줄 수 있습니다. 키스페이스 이름은 `Keyspace :` 줄에 있습니다.",
      "awk -F': ' '/^Keyspace/{ks=$2} /Table:/{t=ks\".\"$2}\n"
      "  /Compacted partition maximum bytes/{if ($2+0 > bm) {bm=$2+0; big=t}}\n"
      "  /Average tombstones per slice/{if ($2+0 > tm) {tm=$2+0; tomb=t}}\n"
@@ -169,6 +169,59 @@ b.nt('tablestats 에서 위험한 테이블 찾기',
      '# 파티션이 수백 MB 면 파티션 키에 시간 버킷을 넣어 쪼갠다. tombstone 이 많으면 지우는 패턴(큐처럼 쓰기)을 TTL·시간 단위 테이블로 바꾼다',
      setup(PY3),
      [chk('큰 파티션 테이블과 tombstone 테이블이 맞다', '[ "$(tr -d "[:space:]" < /srv/lab/check.txt)" = "$(tr -d "[:space:]" < /var/tmp/.lab_ans)" ]')])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: EX + '''# 토큰이 작은 순서로 노드가 나온다
+cat /srv/lab/ring.txt
+cat /srv/lab/keys.txt
+
+# 키 토큰보다 크거나 같은 첫 토큰의 노드가 첫 복제본이고, 그 아래 두 줄이 나머지다. 맨 아래를 지나면 맨 위로 돌아간다
+# 음수는 절댓값이 클수록 작은 수다
+
+cat > /srv/lab/replicas.txt <<'EOF'
+dev-1195 10.0.0.22 10.0.0.51 10.0.0.34
+dev-9704 10.0.0.22 10.0.0.51 10.0.0.34
+dev-5977 10.0.0.15 10.0.0.38 10.0.0.35
+dev-2468 10.0.0.34 10.0.0.15 10.0.0.38
+dev-9293 10.0.0.15 10.0.0.38 10.0.0.35
+dev-5314 10.0.0.15 10.0.0.38 10.0.0.35
+EOF
+
+# 실제 기본값은 노드마다 vnode 토큰 16개(num_tokens)라 범위가 잘게 섞이고, NetworkTopologyStrategy 는 랙·데이터센터가 겹치지 않게 고른다''',
+    7: EX + '''# DN 인 노드 둘을 봐 둔다
+grep '^DN' /srv/lab/status.txt
+
+# 키마다 복제본 셋 가운데 죽은 노드를 빼고 몇 개가 남는지 센다
+cat /srv/lab/endpoints.txt
+
+# 남은 수가 요청의 일관성 수준(ONE 1, TWO·QUORUM 2, ALL 3) 이상이면 ok 다. 아래의 ok, fail 은 예시이니 내 파일로 다시 판단한다
+cat /srv/lab/requests.txt
+
+cat > /srv/lab/result.txt <<'EOF'
+r1 ok
+r2 ok
+r3 fail
+r4 fail
+r5 ok
+r6 ok
+r7 fail
+r8 ok
+r9 ok
+r10 ok
+EOF
+
+# 같은 키라도 복제본이 어느 노드냐에 따라 결과가 갈린다. 실패한 쓰기도 일부 복제본에는 남을 수 있어(롤백 없음) 재시도는 멱등하게 짠다''',
+    8: EX + '''# 테이블마다 필요한 두 줄만 골라 본다
+grep -E 'Keyspace|Table:|partition maximum|tombstones per slice' /srv/lab/tablestats.txt
+
+# 가장 큰 파티션을 가진 테이블과 tombstone 평균이 가장 큰 테이블을 적는다
+
+echo 'big=ks.audit tomb=ks.sessions' > /srv/lab/check.txt
+
+# 파티션이 수백 MB 면 파티션 키에 시간 버킷을 넣어 쪼갠다. tombstone 이 많으면 지우는 패턴(큐처럼 쓰기)을 TTL·시간 단위 테이블로 바꾼다''',
+})
 
 if __name__ == '__main__':
     preview(b)

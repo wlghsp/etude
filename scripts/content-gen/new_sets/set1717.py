@@ -199,5 +199,21 @@ b.nt('메모리 한도에 걸린 정렬 보고서 고치기',
      [chk('서버의 메모리·디스크 설정은 그대로다', CHK4_PARAM),
       chk('보고서가 끝까지 돌고 결과가 금액 순으로 맞다', CHK4_RUN)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    8: '''# 이 집계만 디스크를 써도 된다고 알린다. aggregate 의 두 번째 인자가 옵션이다
+```edit /srv/lab/report.sh
+   {$project: {customer: 1, amount: 1}}
+-]).toArray().map(d => d._id + "," + d.customer + "," + d.amount);
++], {allowDiskUse: true}).toArray().map(d => d._id + "," + d.customer + "," + d.amount);
+```
+
+sh /srv/lab/report.sh
+head -3 /srv/lab/report.csv
+
+# allowDiskUse 는 그 집계만 한도를 넘는 정렬·묶기를 임시 파일로 돌린다. {amount: -1, _id: 1} 인덱스를 만들면 인덱스 순서대로 읽어 메모리 정렬이 아예 없어진다(자주 도는 보고서라면 이쪽이 낫다)'''
+})
+
 if __name__ == '__main__':
     preview(b)

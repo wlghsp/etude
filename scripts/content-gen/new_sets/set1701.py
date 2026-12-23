@@ -201,5 +201,46 @@ b.nt('작업자 넷이 같은 작업을 집지 않게',
                  'mongosh --quiet lab /var/tmp/.s.js >/dev/null 2>&1 && break; [ $k -lt 10 ] || exit 1; done\nrm -f /var/tmp/.s.js\n'),
      [chk('네 작업자가 우선순위 상위 4개를 하나씩 가져갔다', CHK4)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''head -3 /srv/lab/views.txt
+
+# 한 줄마다 count 를 1 올린다. upsert 는 맞는 문서가 없을 때 새로 만든다
+mongosh --quiet lab --eval '
+const lines = require("fs").readFileSync("/srv/lab/views.txt", "utf8").trim().split("\\n");
+for (const l of lines) {
+  const [page, day] = l.split(" ");
+  db.page_views.updateOne({page: page, day: day}, {$inc: {count: 1}}, {upsert: true});
+}'
+mongosh --quiet lab --eval 'db.page_views.find({}, {_id: 0}).sort({page: 1, day: 1})'
+
+# 같은 (page, day) 를 셀 때마다 읽고 쓰지 않는다. 같은 키로 동시에 처음 upsert 하면 둘 다 넣으려 할 수 있는데, 고유 인덱스가 둘째를 막고 서버가(4.2 부터, 필터가 고유 키와 같으면) 한 번 다시 시도해 갱신으로 바꾼다. 여러 줄을 묶어 bulkWrite 로 보내면 왕복이 준다''',
+    6: EX + '''cat /srv/lab/recall.txt
+
+# items.$[el] 은 arrayFilters 조건에 맞는 원소만 가리킨다. el 은 내가 붙인 이름이다
+mongosh --quiet lab --eval 'db.orders.updateMany({"items.sku": "A1"}, {$set: {"items.$[el].status": "cancelled"}}, {arrayFilters: [{"el.sku": "A1", "el.status": "pending"}]})'
+
+# 남은 pending 이 없는지 확인한다
+mongosh --quiet lab --eval 'db.orders.countDocuments({items: {$elemMatch: {sku: "A1", status: "pending"}}})'
+
+# items.$ 는 문서마다 처음 맞은 원소 하나만 바꿔 같은 sku 가 두 줄인 주문에서 하나가 남는다. arrayFilters 의 조건은 원소 하나에 함께 적용된다''',
+    8: '''# 찾기와 바꾸기가 두 명령이라 그 사이에 다른 작업자가 같은 작업을 본다. findOneAndUpdate 는 둘을 한 번에 한다
+# 정렬(sort)로 우선순위를 지키고, 가져간 문서를 돌려받아 번호를 찍는다. 셸의 큰따옴표 안이라 $set 의 $ 앞에 \\ 를 붙인다. 셸 변수 $W 에는 붙이지 않는다
+```edit /srv/lab/claim.sh
+ mongosh --quiet lab --eval "
+-const j = db.jobs.find({ status: 'pending' }).sort({ priority: -1, created: 1 }).limit(1).toArray()[0];
+-if (j) { sleep(300); db.jobs.updateOne({ _id: j._id }, { \\$set: { status: 'running', worker: '$W' } }); print(j._id); }
++const j = db.jobs.findOneAndUpdate({ status: 'pending' }, { \\$set: { status: 'running', worker: '$W' } }, { sort: { priority: -1, created: 1 } });
++if (j) print(j._id);
+ "
+```
+
+# 넷을 동시에 돌려 서로 다른 번호가 나오는지 본다
+for w in w1 w2 w3 w4; do sh /srv/lab/claim.sh $w & done; wait
+
+# 한 문서에 대한 findOneAndUpdate 는 원자적이라, 둘이 같은 문서를 노려도 하나만 pending 조건에 맞아 바뀌고 나머지는 다음 문서로 간다. 작업자가 죽은 경우를 위해 가져간 시각(lease)을 적어 두고 오래된 running 을 되돌리는 정리 작업을 둔다''',
+})
+
 if __name__ == '__main__':
     preview(b)

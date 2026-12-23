@@ -164,5 +164,45 @@ b.nt('지난 일주일을 압축하기',
       chk('데이터는 한 행도 줄지 않았다', ROWS),
       chk('압축 비율을 맞게 적었다', RATIO)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''psql -c "CREATE MATERIALIZED VIEW metrics_hourly WITH (timescaledb.continuous) AS
+  SELECT time_bucket('1 hour', ts) AS bucket, host, avg(cpu) AS avg_cpu, max(cpu) AS max_cpu
+  FROM metrics GROUP BY bucket, host WITH NO DATA"
+
+# 끝 시각은 포함되지 않으므로 마지막 날 다음 날까지 준다
+psql -c "CALL refresh_continuous_aggregate('metrics_hourly', '2026-12-01', '2026-12-11')"
+psql -c 'SELECT count(*) FROM metrics_hourly'
+
+cat /srv/lab/hour.txt
+psql -At -c "SELECT host FROM metrics_hourly WHERE bucket = '2026-12-07 07:00+00' ORDER BY max_cpu DESC, host LIMIT 1" > /srv/lab/top.txt
+cat /srv/lab/top.txt
+
+# 대시보드는 원본 57,600행 대신 요약 960행을 읽는다. 원본을 지워도(보존 정책) 요약은 남길 수 있다''',
+    6: EX + '''cat /srv/lab/late.txt
+
+# 요약의 행 수(n)와 원본의 행 수가 다르다. 늦게 온 값이 요약에 없다
+psql -c "SELECT n, max_cpu FROM metrics_hourly WHERE bucket = '2026-12-06 02:00+00' AND host = 'api-1'"
+psql -c "SELECT count(*), max(cpu) FROM metrics WHERE host = 'api-1' AND ts >= '2026-12-06 02:00+00' AND ts < timestamptz '2026-12-06 02:00+00' + interval '1 hour'"
+
+# 그 한 시간만 다시 계산한다
+psql -c "CALL refresh_continuous_aggregate('metrics_hourly', timestamptz '2026-12-06 02:00+00', timestamptz '2026-12-06 02:00+00' + interval '1 hour')"
+psql -At -c "SELECT max_cpu FROM metrics_hourly WHERE bucket = '2026-12-06 02:00+00' AND host = 'api-1'" > /srv/lab/max.txt
+cat /srv/lab/max.txt
+
+# 정책의 start_offset 이 늦게 오는 데이터를 덮을 만큼 길어야 자동으로 고쳐진다. materialized_only = false(실시간 집계)면 아직 집계 안 된 최근 구간만 원본에서 더해 준다''',
+    7: EX + '''cat /srv/lab/cut.txt
+
+# 지울 청크를 먼저 보고, 같은 조건으로 버린다
+psql -c "SELECT show_chunks('metrics', older_than => timestamptz '2036-12-03 00:00:00+00')"
+psql -c "SELECT drop_chunks('metrics', older_than => timestamptz '2036-12-03 00:00:00+00')"
+
+psql -c "SELECT add_retention_policy('metrics', drop_after => INTERVAL '30 days')"
+psql -c "SELECT job_id, proc_name, config FROM timescaledb_information.jobs WHERE hypertable_name = 'metrics'"
+
+# 청크 범위가 cut 에 딱 맞아 남는 데이터 손실이 없다. cut 이 하루 중간이면 그 청크는 통째로 남는다(청크 단위로만 버린다)''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -115,8 +115,7 @@ b.nt('작은 값 2만 개를 해시 버킷 200개로 옮기기',
      '1. 모두 해시 `rateb:<id 를 100 으로 나눈 몫>` 의 필드 `<id 를 100 으로 나눈 나머지>` 로 옮기세요(예: `rate:12345` → `HSET rateb:123 45 값`). 원래 `rate:*` 키는 모두 지웁니다. 다 하면 키는 200개입니다.\n'
      '2. `INFO memory` 의 `used_memory` 가 줄었는지 확인하세요(데이터 몫이 절반 아래로 줄어야 합니다).\n'
      '3. `/srv/lab/id.txt` 의 id 값을 새 구조에서 읽어 `/srv/lab/val.txt` 에 적으세요.',
-     '`seq` 와 `awk` 로 `GET rate:N` 명령 2만 줄을 만들어 `redis-cli` 에 표준 입력으로 넣으면 값이 한 줄씩 나옵니다. id 와 값을 `paste` 로 붙인 뒤 다시 awk 로 `HSET` 명령을 만드세요. '
-     '`OBJECT ENCODING rateb:0` 이 무엇인지도 보세요.',
+     "`seq 0 19999 | sed 's/^/GET rate:/'` 로 명령 2만 줄을 만들어 `redis-cli` 에 표준 입력으로 넣으면 값이 id 순서대로 한 줄씩 나옵니다. 줄 번호에서 1 을 뺀 것이 id 이니, awk 의 `NR` 로 `HSET` 명령을 만들어 다시 넣으세요. `OBJECT ENCODING rateb:0` 이 무엇인지도 보세요.",
      "redis-cli INFO memory | grep '^used_memory:'\n"
      'seq 0 19999 > /tmp/ids\n'
      "awk '{print \"GET rate:\" $1}' /tmp/ids | redis-cli > /tmp/vals\n"
@@ -219,6 +218,71 @@ b.nt('원본과 어긋난 보조 인덱스를 SCAN 으로 다시 맞추기',
      [chk('가격 인덱스가 상품 해시와 정확히 맞다', CHK4A),
       chk('분류 인덱스가 정확히 맞고 다른 키는 그대로다', CHK4B),
       chk('KEYS 를 쓰지 않았다', CHK4C)])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''head -3 /srv/lab/results.txt
+
+# 점수를 10^10 배로 키우고, 빈 아랫자리에 "먼저 풀수록 큰 수"(9999999999 - 시각)를 더해 점수 하나로 만든다
+awk '{printf "ZADD board %.0f %s\\n", $2 * 10000000000 + (9999999999 - $3), $1}' /srv/lab/results.txt | redis-cli > /dev/null
+redis-cli ZREVRANGE board 0 4
+
+# ZREVRANK 는 0 부터 센다. 68 이 나오면 69 등이다
+cat /srv/lab/me.txt
+redis-cli ZREVRANK board u306
+echo 69 > /srv/lab/rank.txt
+
+# 합성 점수는 5×10^11 정도라 2^53 안이다. 화면에 원래 점수를 보일 때는 점수 / 10^10 의 정수 부분을 쓴다''',
+    6: EX + '''redis-cli INFO memory | grep '^used_memory:'
+
+# 2만 번 따로 부르면 느리니, 명령을 줄로 만들어 redis-cli 에 한꺼번에 흘려 넣는다. 먼저 값을 모두 읽는다
+seq 0 19999 | sed 's/^/GET rate:/' | redis-cli > /tmp/vals
+
+# 줄 번호 - 1 이 id 다. 100 으로 나눈 몫이 키, 나머지가 필드가 된다
+awk '{id = NR - 1; printf "HSET rateb:%d %d %s\\n", id / 100, id % 100, $1}' /tmp/vals | redis-cli > /dev/null
+redis-cli HGET rateb:123 45; redis-cli GET rate:12345
+
+# 두 값이 같으면 원래 키를 지운다
+seq 0 19999 | sed 's/^/DEL rate:/' | redis-cli > /dev/null
+redis-cli DBSIZE
+redis-cli INFO memory | grep '^used_memory:'
+
+# id 의 앞자리(100 으로 나눈 몫)가 키, 끝 두 자리(나머지)가 필드다. 13301 이면 rateb:133 의 1 이다
+cat /srv/lab/id.txt
+redis-cli HGET rateb:133 1 > /srv/lab/val.txt
+
+# 버킷 하나가 hash-max-ziplist-entries(이 서버 512)를 넘으면 일반 해시로 바뀌어 이득이 사라진다. 만료는 버킷 단위로만 걸 수 있다''',
+    7: EX + '''head -3 /srv/lab/views.log
+
+# 줄마다 "HINCRBY pv:시간 페이지 1" 명령을 만들어 흘려 넣는다. strftime 의 마지막 1 은 UTC 라는 뜻이다
+awk '{print "HINCRBY pv:" strftime("%Y%m%d%H", $1, 1), $2, 1}' /srv/lab/views.log | redis-cli > /dev/null
+redis-cli --scan --pattern 'pv:*' | sort
+
+# 키마다 이틀 뒤 사라지게 한다
+for k in $(redis-cli --scan --pattern 'pv:*'); do redis-cli EXPIRE $k 172800; done
+
+# from 부터 to 까지의 시간을 적어 그 페이지의 수를 읽고 더한다
+cat /srv/lab/task.txt
+for h in 2027011220 2027011221 2027011222; do redis-cli HGET pv:$h /item; done | awk '{s += $1} END {print s}' > /srv/lab/sum.txt
+cat /srv/lab/sum.txt
+
+# 키 이름에 시간을 넣으면 오래된 통계를 EXPIRE 로 키째 버릴 수 있고, 한 키가 끝없이 커지지 않는다''',
+    8: '''# 인덱스는 원본에서 언제든 다시 만들 수 있다. 어긋난 것을 찾아다니지 말고 비운 뒤 다시 채운다
+redis-cli DEL idx:price idx:cat:book idx:cat:food idx:cat:toy idx:cat:tool
+
+for id in $(redis-cli --scan --pattern 'product:*' | cut -d: -f2); do
+  redis-cli ZADD idx:price $(redis-cli HGET product:$id price) $id
+  redis-cli SADD idx:cat:$(redis-cli HGET product:$id cat) $id
+done > /dev/null
+
+# 원본 수와 인덱스 수가 같은지 본다
+redis-cli --scan --pattern 'product:*' | wc -l
+redis-cli ZCARD idx:price
+
+# 비운 뒤 다 채울 때까지는 검색 결과가 모자란다. 멈출 수 없는 서비스라면 임시 키(tmp:price)에 채운 뒤 RENAME 으로 한 번에 바꾼다
+# 앞으로는 상품을 바꿀 때 해시와 인덱스를 MULTI/EXEC(또는 Lua)로 함께 바꿔야 다시 어긋나지 않는다''',
+})
 
 if __name__ == '__main__':
     preview(b)

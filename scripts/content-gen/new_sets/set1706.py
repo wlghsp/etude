@@ -172,5 +172,61 @@ b.nt('옛 모양 사용자 문서를 새 버전으로 옮기기',
      retry_setup(JS3),
      [chk('모든 사용자가 버전 2 모양이고 값이 맞다', mq(CHK3) + ' | grep -qx OK')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: '''# 먼저 Redis 에서 찾고, 비어 있을 때만 DB 를 읽어 5분 동안 넣어 둔다
+```edit /srv/lab/get.sh
+-psql -At -F' ' -c "SELECT name, price FROM products WHERE id = $1"
++v=$(redis-cli GET product:$1)
++if [ -z "$v" ]; then
++  v=$(psql -At -F' ' -c "SELECT name, price FROM products WHERE id = $1")
++  redis-cli SET product:$1 "$v" EX 300 > /dev/null
++fi
++echo "$v"
+```
+
+# DB 를 먼저 고치고 캐시를 지운다. 다음에 읽을 때 새 값이 들어간다
+```edit /srv/lab/update.sh
+ psql -q -c "UPDATE products SET price = $2 WHERE id = $1"
++redis-cli DEL product:$1 > /dev/null
+```
+
+sh /srv/lab/get.sh 17
+redis-cli GET product:17
+sh /srv/lab/update.sh 17 5000; sh /srv/lab/get.sh 17
+
+# 캐시에 없는 값을 많은 요청이 동시에 찾으면 모두 DB 로 간다(캐시 쇄도). 인기 키는 락이나 미리 채우기로 막는다. 없는 id 도 짧게 캐시해 두면 존재하지 않는 키 공격을 줄인다''',
+    7: '''# 리뷰를 하나씩 펼쳐 상품 번호를 붙이고 reviews 컬렉션에 넣는다
+mongosh --quiet lab --eval 'db.products.aggregate([
+  {$unwind: "$reviews"},
+  {$replaceWith: {$mergeObjects: ["$reviews", {product_id: "$_id"}]}},
+  {$merge: "reviews"}
+])'
+
+# 옮긴 것을 확인한 뒤 상품에는 최근 3개와 수만 남긴다
+mongosh --quiet lab --eval 'db.reviews.countDocuments()'
+mongosh --quiet lab --eval 'db.products.updateMany({}, [
+  {$set: {review_count: {$size: "$reviews"},
+          recent_reviews: {$slice: [{$sortArray: {input: "$reviews", sortBy: {at: -1}}}, 3]}}},
+  {$unset: "reviews"}
+])'
+mongosh --quiet lab --eval 'db.products.findOne({}, {recent_reviews: 1, review_count: 1})'
+
+# 앞으로 리뷰를 쓸 때는 reviews 에 넣고, 상품에는 $push + $each + $position 0 + $slice 3 과 $inc review_count 로 두 곳을 함께 고친다(빈칸 문제)''',
+    8: '''# 첫 공백의 자리(sp)를 구해, 그 앞은 first, 그 뒤는 last 로 자른다
+mongosh --quiet lab --eval 'db.users.updateMany({schema_version: {$exists: false}}, [
+  {$set: {sp: {$indexOfCP: ["$name", " "]}}},
+  {$set: {schema_version: 2, name: {
+    first: {$substrCP: ["$name", 0, "$sp"]},
+    last: {$substrCP: ["$name", {$add: ["$sp", 1]}, {$strLenCP: "$name"}]}}}},
+  {$unset: "sp"}
+])'
+mongosh --quiet lab --eval 'db.users.find({schema_version: {$ne: 2}}).toArray()'
+mongosh --quiet lab --eval 'db.users.findOne({_id: 1})'
+
+# 한꺼번에 옮기기 어렵게 크면, 앱이 두 버전을 모두 읽을 수 있게 먼저 바꾸고 읽을 때·쓸 때 하나씩 새 모양으로 옮긴다(스키마 버전 패턴). 그동안 버전 필드가 어느 모양인지 알려 준다''',
+})
+
 if __name__ == '__main__':
     preview(b)

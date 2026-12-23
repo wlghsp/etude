@@ -94,7 +94,7 @@ b.nt('system.log 에서 툼스톤 경고를 테이블별로 모으기',
      '- 툼스톤을 1,000개 넘게 읽은 쿼리는 `WARN ... Read N live rows and M tombstone cells for query SELECT ... FROM 키스페이스.테이블 ...` 줄을 남깁니다.\n'
      '- 100,000개를 넘으면 쿼리가 중단되고 `ERROR ... Scanned over N tombstones during query \'SELECT ... FROM 키스페이스.테이블 ...\' ... query aborted` 줄을 남깁니다.\n\n'
      '`/srv/lab/tomb.txt` 에 경고나 중단이 한 번이라도 있었던 테이블마다 `키스페이스.테이블 경고수 중단수` 를 테이블 이름 순서로 적으세요.',
-     '`grep` 으로 두 종류 줄을 따로 뽑고, `FROM` 다음 낱말이 테이블 이름입니다(`sed -E \'s/.* FROM ([a-z_.]+) .*/\\1/\'`). awk 로 테이블마다 두 수를 세면 한 번에 됩니다.',
+     "`grep` 으로 두 종류 줄을 따로 뽑고, `FROM` 다음 낱말이 테이블 이름입니다(`sed -E 's/.* FROM ([a-z_.]+) .*/\\1/'`). 뽑은 이름을 `sort | uniq -c` 로 세면 됩니다.",
      "awk '/tombstone cells for query/ {for (i = 1; i < NF; i++) if ($i == \"FROM\") w[$(i+1)]++}\n"
      "     /tombstones during query/ && /query aborted/ {for (i = 1; i < NF; i++) if ($i == \"FROM\") e[$(i+1)]++}\n"
      "     END {for (t in w) s[t] = 1; for (t in e) s[t] = 1; for (t in s) print t, w[t] + 0, e[t] + 0}' /srv/lab/system.log | sort > /srv/lab/tomb.txt\n"
@@ -138,7 +138,7 @@ b.nt('만료됐는데 지워지지 않는 SSTable 찾기',
      '1. **만료 후보**: `max_local_deletion_time < now − gc_grace_seconds` 인 SSTable(안의 모든 셀이 만료되고 gc_grace 도 지남).\n'
      '2. 후보가 아닌 SSTable 들의 `min_timestamp` 중 가장 작은 값보다 후보의 `max_timestamp` 가 **작으면** 버린다. 아니면 그 오래된 셀이 후보의 툼스톤에 가려져야 할 수 있어 **막힌다**.\n\n'
      '`/srv/lab/expired.txt` 에 버릴 수 있는 것은 `drop 이름`, 후보인데 막힌 것은 `blocked 이름` 으로 적으세요. drop 줄을 먼저, 각각 이름의 번호 순서로.',
-     '헤더 줄에서 now 와 gc_grace_seconds 를 꺼내고, awk 를 두 번(후보가 아닌 것들의 최소 min_timestamp 구하기, 후보 판정) 돌리면 됩니다. 번호 순 정렬은 `sort -t- -k2,2n`.',
+     '첫 줄의 now 에서 gc_grace_seconds 를 빼 기준 시각을 구하고, `sort -k4,4n` 으로 마지막 열 순서로 줄 세우면 기준보다 작은 위쪽 줄이 후보입니다. 나머지 줄에서 가장 작은 min_timestamp 를 찾아 후보의 max_timestamp 와 견주세요.',
      "NOW=$(sed -n 's/.*now=\\([0-9]*\\).*/\\1/p' /srv/lab/sstables.txt); GC=$(sed -n 's/.*gc_grace_seconds=\\([0-9]*\\).*/\\1/p' /srv/lab/sstables.txt)\n"
      "MIN=$(awk -v c=$((NOW - GC)) '!/^#/ && $4 >= c {print $2}' /srv/lab/sstables.txt | sort -n | head -1)\n"
      "awk -v c=$((NOW - GC)) -v m=$MIN '!/^#/ && $4 < c {print ($3 < m ? \"drop\" : \"blocked\"), $1}' /srv/lab/sstables.txt | sort -k1,1r -t' ' > /tmp/x\n"
@@ -201,7 +201,7 @@ b.nt('repair 간격이 gc_grace_seconds 를 넘는 테이블',
      '- `/srv/lab/repairs.log`: 지난 60일 repair 기록 `유닉스초 repair 테이블 completed|failed`, 첫 줄에 지금 시각(`# now=`)\n\n'
      '성공한(completed) repair 사이의 간격과, 마지막 성공부터 지금까지의 간격 중 **하나라도** 그 테이블의 gc_grace_seconds 보다 길면 위험합니다(failed 는 repair 가 없었던 것으로 봅니다). '
      '위험한 테이블을 이름순으로 한 줄씩 `/srv/lab/risky.txt` 에 적으세요.',
-     '테이블마다 completed 시각만 모아 차례로 차이를 구하고, 마지막은 now 와 비교하세요. awk 의 배열에 테이블별 "직전 시각" 과 "가장 큰 간격" 을 두면 한 번에 됩니다.',
+     '`grep completed` 로 성공한 것만 고르고 `sort -k3,3 -k1,1n` 으로 테이블·시각 순으로 줄 세운 뒤, 앞뒤 시각의 차이를 테이블의 gc_grace_seconds 와 견주세요. 마지막 성공은 now 와 견줍니다.',
      "NOW=$(sed -n 's/^# now=//p' /srv/lab/repairs.log)\n"
      "awk -v now=$NOW 'NR == FNR {gc[$1] = $2; next}\n"
      "  $4 == \"completed\" {if ($3 in last && $1 - last[$3] > mx[$3]) mx[$3] = $1 - last[$3]; last[$3] = $1}\n"
@@ -241,13 +241,87 @@ b.nt('재시도로 부풀려진 카운터 찾기',
      '- `/srv/lab/client.log`: 앱이 보낸 요청과 결과(`req=번호 key=페이지 delta=더한값 result=ok|timeout [retry=1]`). 같은 req 번호는 같은 요청입니다.\n'
      '- `/srv/lab/applied.log`: 서버에 실제로 반영된 더하기(`applied req=번호 key=페이지 delta=더한값`)\n\n'
      '페이지마다 "앱이 의도한 값"(요청 번호마다 delta 한 번)과 "실제 카운터 값"(applied 를 모두 더함)을 비교해, **다른 페이지만** `/srv/lab/diff.txt` 에 `페이지 실제−의도` 로 페이지 이름순으로 적으세요.',
-     '의도한 값은 client.log 에서 req 번호별로 한 번만 더해야 합니다(awk 의 `seen[req]++` 로 처음 본 것만). 실제 값은 applied.log 를 그대로 더합니다. `-F\'[ =]\'` 로 나누면 필드를 꺼내기 쉽습니다.',
+     "의도한 값은 client.log 에서 `retry` 줄을 빼고(`grep -v retry`) 더하면 요청마다 한 번씩입니다. 실제 값은 applied.log 를 그대로 더합니다. `-F'[ =]'` 로 나누면 필드를 꺼내기 쉽습니다.",
      "awk -F'[ =]' 'NR == FNR {if (!seen[$2]++) want[$4] += $6; next} {got[$5] += $7}\n"
      "  END {for (k in got) if (got[k] != want[k]) print k, got[k] - want[k]}' /srv/lab/client.log /srv/lab/applied.log | sort > /srv/lab/diff.txt\n"
      'cat /srv/lab/diff.txt\n\n'
      '# 카운터 더하기는 멱등하지 않아 "결과를 모르는" 시간 초과 뒤 재시도가 두 번 더한다. 카운터는 재시도 정책에서 빼거나, 정확해야 하면 이벤트를 고유 키로 저장해 센다',
      setup(PY4),
      [chk('부풀려진 페이지와 차이가 맞다', SAME.format(a='.lab_ans', f='/srv/lab/diff.txt'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''# 경고(WARN)를 테이블별로 센다. FROM 뒤에 테이블 이름이 있다
+grep 'tombstone cells for query' /srv/lab/system.log | grep -o 'FROM [a-z_.]*' | sort | uniq -c
+
+# 중단(ERROR)도 같은 방법으로 센다
+grep 'query aborted' /srv/lab/system.log | grep -o 'FROM [a-z_.]*' | sort | uniq -c
+
+# 두 결과를 테이블 이름 순서로 합쳐 적는다. 한쪽에 없으면 0 이다
+
+cat > /srv/lab/tomb.txt <<'EOF'
+auth.tokens 68 13
+iot.alerts 62 13
+shop.queue_jobs 67 7
+shop.sessions 64 17
+EOF
+
+# 경고가 많은 테이블은 큐처럼 넣고 지우는 패턴이거나 넓은 범위 삭제를 쓰는 곳이다. 한도를 올리기보다 데이터 모델(TTL·시간 단위 테이블)을 고친다''',
+    6: EX + '''head -2 /srv/lab/sstables.txt
+
+# now - gc_grace_seconds 를 구한다
+echo $((1800283602 - 259200))
+
+# 마지막 열로 줄 세운다. 마지막 열이 1800024402 보다 작은 위쪽 줄이 만료 후보다
+sort -k4,4n /srv/lab/sstables.txt
+
+# 후보가 아닌 아래쪽 줄에서 둘째 열(min_timestamp)이 가장 작은 값은 1799161747 이다
+# 후보의 셋째 열(max_timestamp)이 그보다 작으면 drop, 아니면 blocked 다. drop 줄을 먼저, 각각 번호 순서로 적는다
+cat > /srv/lab/expired.txt <<'EOF'
+drop nb-1
+blocked nb-2
+blocked nb-3
+blocked nb-4
+EOF
+
+# 실제 클러스터에서는 sstableexpiredblockers 키스페이스 테이블 이 막는 SSTable 을 알려 준다. 옛 시각 셀이 최근 파일에 섞이는 원인은 읽기 복구·힌트·USING TIMESTAMP 쓰기다''',
+    7: EX + '''cat /srv/lab/gc_grace.txt
+head -1 /srv/lab/repairs.log
+
+# 성공한 것만 테이블별로 모으고, 바로 앞 줄과의 간격(초)을 옆에 찍는다
+grep completed /srv/lab/repairs.log | sort -k3,3 -k1,1n | awk '{print $3, $1, $1 - prev; prev = $1}'
+
+# 테이블마다 간격이 gc_grace_seconds 보다 긴 줄이 있는지 본다(테이블이 바뀌는 첫 줄의 간격은 뜻이 없다)
+# 마지막 성공부터 지금(now)까지도 뺄셈으로 견준다
+
+cat > /srv/lab/risky.txt <<'EOF'
+auth.users
+shop.carts
+EOF
+
+# 위험한 테이블은 repair 주기를 gc_grace 보다 짧게 하거나(Reaper 같은 도구로 자동화), gc_grace 를 늘린다(툼스톤이 더 오래 남는 대가)''',
+    8: EX + '''# 앱이 의도한 값: 다시 보낸 줄(retry)을 빼고 페이지마다 delta 를 더한다
+grep -v retry /srv/lab/client.log | awk -F'[ =]' '{n[$4] += $6} END {for (k in n) print k, n[k]}' | sort
+
+# 실제 값: 서버에 반영된 delta 를 모두 더한다
+awk -F'[ =]' '{n[$5] += $7} END {for (k in n) print k, n[k]}' /srv/lab/applied.log | sort
+
+# 두 값이 다른 페이지만 "페이지 차이" 로 적는다
+
+cat > /srv/lab/diff.txt <<'EOF'
+/cart 12
+/faq 23
+/help 7
+/home 16
+/item 13
+/login 15
+/pay 17
+/search 15
+EOF
+
+# 카운터 더하기는 멱등하지 않아 "결과를 모르는" 시간 초과 뒤 재시도가 두 번 더한다. 카운터는 재시도 정책에서 빼거나, 정확해야 하면 이벤트를 고유 키로 저장해 센다''',
+})
 
 if __name__ == '__main__':
     preview(b)

@@ -176,5 +176,43 @@ b.nt('탈퇴한 사람 이메일은 다시 쓸 수 있는 고유 제약',
      mongo_setup(JS4),
      [chk('활성 계정만 이메일이 고유하다', mq(CHK4) + ' | grep -qx OK')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''cat /srv/lab/customer.txt
+
+# 8000건을 모두 읽고 몇 건만 돌려준다
+mongosh --quiet lab --eval 'const s = db.orders.find({customer: "c0778"}).explain("executionStats").executionStats; print(s.totalDocsExamined, s.nReturned)'
+
+# 조건에 쓰는 필드에 인덱스를 만들면 읽은 수와 돌려준 수가 같아진다
+mongosh --quiet lab --eval 'db.orders.createIndex({customer: 1})'
+mongosh --quiet lab --eval 'const s = db.orders.find({customer: "c0778"}).explain("executionStats").executionStats; print(s.totalDocsExamined, s.nReturned)'
+
+# 인덱스가 없으면 조건에 맞는 문서가 몇 개든 전체를 읽는다. 읽은 수와 돌려준 수를 비교하는 습관을 들인다''',
+    6: EX + '''cat /srv/lab/query.txt
+
+# 같음 조건(status), 정렬(created), 범위 조건(amount) 순서로 둔다
+mongosh --quiet lab --eval 'db.orders.createIndex({status: 1, created: -1, amount: 1})'
+
+# 고른 계획(winningPlan)에 SORT 가 없고 마지막 줄의 읽은 키 수가 300 보다 작은지 본다
+mongosh --quiet lab --eval '
+const e = db.orders.find({status: "shipped", amount: {$gte: 30300}}).sort({created: -1}).limit(20).explain("executionStats");
+printjson(e.queryPlanner.winningPlan);
+print(e.executionStats.totalKeysExamined);'
+
+# {status, amount, created} 순서면 amount 범위 안에서 created 가 섞여 SORT 가 다시 생긴다. limit 20 이면 정렬 순서대로 읽다가 20건에서 멈춘다''',
+    7: EX + '''cat /srv/lab/status.txt
+
+# 조건(status)과 돌려줄 값(amount)이 모두 인덱스에 있으면 문서를 읽지 않는다
+mongosh --quiet lab --eval 'db.orders.createIndex({status: 1, amount: 1})'
+mongosh --quiet lab --eval 'db.orders.find({status: "shipped"}, {_id: 0, status: 1, amount: 1}).explain("executionStats").executionStats.totalDocsExamined'
+
+# 합계를 구한다
+mongosh --quiet lab --eval 'let sum = 0; db.orders.find({status: "shipped"}, {_id: 0, status: 1, amount: 1}).forEach(d => sum += d.amount); print(sum)' > /srv/lab/sum.txt
+cat /srv/lab/sum.txt
+
+# _id 는 이 인덱스에 없으므로 투영에서 빼지 않으면 문서를 읽으러(FETCH) 간다''',
+})
+
 if __name__ == '__main__':
     preview(b)

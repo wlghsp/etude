@@ -142,5 +142,21 @@ b.nt('시간 조건이 읽는 청크 찾기',
      [chk('chunks.txt 가 있다', f'[ -s {L}/chunks.txt ]'),
       chk('계획이 읽는 청크와 정확히 같다', f'[ "$(grep -oE "_hyper_[0-9]+_[0-9]+_chunk" {L}/chunks.txt | sort -u)" = "$(cat /var/tmp/.lab_chunks)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    7: EX + '''cat /srv/lab/from.txt /srv/lab/to.txt
+
+# 계획에 나오는 _hyper_ 이름이 실제로 읽는 청크다. 빠짐없이 한 줄에 하나씩 적는다. 시간 범위에 따라 하나만 나오기도 하고 둘이 나오기도 한다
+psql -c "EXPLAIN SELECT count(*) FROM events WHERE ts >= '2026-12-01 02:00+00' AND ts < '2026-12-01 07:00+00'"
+
+cat > /srv/lab/chunks.txt <<'EOF'
+_hyper_1_1_chunk
+_hyper_1_2_chunk
+EOF
+
+# 시간 조건이 상수면 계획을 세울 때 겹치지 않는 청크를 빼 버린다(청크 제외). 8개 중 겹치는 것만 읽는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

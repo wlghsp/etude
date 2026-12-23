@@ -191,5 +191,19 @@ b.nt('같은 상품에 두 번 쓴 리뷰 정리하고 다시 못 쓰게',
      mongo_setup(JS4),
      [chk('쌍마다 가장 늦은 리뷰만 남았고 같은 쌍을 다시 넣으면 거절된다', CHK4 + ' | grep -qx OK')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: EX + '''# 인덱스마다 쓰인 횟수를 본다
+mongosh --quiet lab --eval 'db.events.aggregate([{$indexStats: {}}]).forEach(s => print(s.name, s.accesses.ops))'
+
+# 0 인 인덱스를 하나씩 모두 숨긴다(_id_ 는 빼고). 몇 개인지는 문제를 열 때마다 다르다
+mongosh --quiet lab --eval 'db.events.hideIndex("b_1")'
+mongosh --quiet lab --eval 'db.events.hideIndex("d_1")'
+mongosh --quiet lab --eval 'db.events.hideIndex("c_1")'
+
+# 숨긴 동안 느려진 쿼리가 없는지 slow 로그·프로파일러로 지켜본 뒤 dropIndex 한다. accesses.ops 는 노드마다, 서버를 다시 띄우면 0 부터라 짧은 기간·한 노드만 보고 지우면 위험하다''',
+})
+
 if __name__ == '__main__':
     preview(b)

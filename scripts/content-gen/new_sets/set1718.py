@@ -162,5 +162,49 @@ b.nt('세 노드의 oplog 를 모두 2000MB 로',
      mongo_setup(SEED, replset=3),
      [chk('세 노드 모두 oplog 최대 크기가 2000MB 다', CHK4)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''cat /srv/lab/target.txt
+
+# 대상이 아닌 secondary 를 2분 동안 후보에서 뺀다
+mongosh --quiet --port 27018 --eval 'rs.freeze(120)'
+
+# 27017 이 물러나면 남은 후보는 27019 하나뿐이다
+mongosh --quiet --port 27017 --eval 'rs.stepDown(60)'
+sleep 5; mongosh --quiet --port 27019 --eval 'rs.status().members.forEach(m => print(m.name, m.stateStr))'
+
+# stepDown 은 따라잡은 secondary 가 있을 때만 물러나고, 그 secondary 에게 바로 선출을 넘긴다(election handoff). freeze 로 후보를 하나로 좁히면 설정을 건드리지 않고 원하는 노드로 옮긴다. replSetStepUp 명령을 대상 노드에서 직접 보내는 방법도 있다''',
+    6: '''mongosh --quiet "mongodb://127.0.0.1:27017,127.0.0.1:27018,127.0.0.1:27019/lab?replicaSet=rs0" --eval 'db.adminCommand({setDefaultRWConcern: 1, defaultWriteConcern: {w: "majority", wtimeout: 3000}, defaultReadConcern: {level: "majority"}})'
+
+# 앱이 따로 적은 값이 기본값보다 우선하므로 지운다
+```edit /srv/lab/app.sh
+ print('connected');
+-db.payments.insertOne({at: new Date(), amount: 1000}, {writeConcern: {w: 1}});
++db.payments.insertOne({at: new Date(), amount: 1000});
+ print('saved');
+```
+
+sh /srv/lab/app.sh
+mongosh --quiet "mongodb://127.0.0.1:27017,127.0.0.1:27018,127.0.0.1:27019/lab?replicaSet=rs0" --eval 'db.adminCommand({getDefaultRWConcern: 1})'
+
+# 기본값은 요청에 쓰기·읽기 보장이 없을 때만 쓰인다. 5.0 부터 기본 쓰기 보장은 대개 majority 이지만 arbiter 가 있는 구성 등에서는 w:1 이 되니, 운영에서는 setDefaultRWConcern 으로 못박아 둔다''',
+    7: EX + '''cat /srv/lab/analytics.txt
+mongosh --quiet --port 27017 --eval 'rs.conf().members.forEach((m, i) => print(i, m.host))'
+
+# 번호는 0 부터라 27018 은 members[1], 27019 는 members[2] 다
+mongosh --quiet --port 27017 --eval 'const c = rs.conf(); c.members[1].tags = {role: "analytics"}; rs.reconfig(c)'
+
+# 접속 주소 끝에 읽을 곳을 적는다. secondary 이면서 태그가 맞는 노드에서만 읽는다
+```edit /srv/lab/report.sh
+-mongosh --quiet "mongodb://127.0.0.1:27017,127.0.0.1:27018,127.0.0.1:27019/lab?replicaSet=rs0" --eval "
++mongosh --quiet "mongodb://127.0.0.1:27017,127.0.0.1:27018,127.0.0.1:27019/lab?replicaSet=rs0&readPreference=secondary&readPreferenceTags=role:analytics" --eval "
+```
+
+sh /srv/lab/report.sh
+
+# 태그에 맞는 노드가 없으면 읽기가 실패한다(다른 노드로 넘어가지 않는다). 태그 목록을 여러 개 주거나 마지막에 {} 를 두면 차례로 물러선다. 분석 노드가 늦게 따라오면 보고서도 그만큼 옛 데이터다''',
+})
+
 if __name__ == '__main__':
     preview(b)

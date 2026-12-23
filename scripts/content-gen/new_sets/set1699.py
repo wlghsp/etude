@@ -176,5 +176,55 @@ b.nt('들어오는 즉시 기기별 최신 값 갱신하기',
       chk('latest 가 기기별 가장 최근 값과 같다', f'[ "$({q(MISMATCH)} 2>/dev/null)" = 0 ]'),
       chk('새 값은 바로 반영되고 늦게 온 옛 값은 덮지 않는다', PROBE)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    7: EX + '''cat /srv/lab/from.txt
+
+# 이벤트 시각으로 1분씩 묶고, 받은 시각이 구간 시작 + 3분보다 앞인지 뒤인지로 나눠 센다
+psql -At -F' ' -c "
+SELECT to_char(m, 'HH24:MI'),
+       count(*) FILTER (WHERE received_ts < m + interval '3 minutes'),
+       count(*) FILTER (WHERE received_ts >= m + interval '3 minutes')
+FROM (SELECT time_bucket('1 minute', event_ts) AS m, received_ts FROM clicks) x
+WHERE m >= timestamptz '2026-12-01 09:47:00+00' AND m < timestamptz '2026-12-01 09:47:00+00' + interval '5 minutes'
+GROUP BY m ORDER BY m" > /srv/lab/late.txt
+cat /srv/lab/late.txt
+
+# 이벤트 시각으로 묶되 받은 시각으로 제때·늦음을 가른다. 스트림 처리기(Flink 등)의 워터마크와 허용 지연이 같은 개념이다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    8: dict(file='/srv/lab/latest.sql', runs=['psql -f /srv/lab/latest.sql', "sleep 2; psql -c 'SELECT * FROM latest ORDER BY device'"], mark='--', run=False, desc=[('지금까지 들어온 값으로도 채워 두세요.', '지금까지 들어온 값으로도 채워 두세요. 다 채운 뒤 `psql -f /srv/lab/latest.sql` 로 돌립니다.')], hint='함수 안은 `INSERT INTO latest VALUES (...) ON CONFLICT (device) DO UPDATE SET ... WHERE 새 시각 > 지금 시각` 모양입니다. 넣으려던 값은 `EXCLUDED.ts`, 지금 값은 `latest.ts` 입니다. 트리거는 `CREATE OR REPLACE TRIGGER 이름 AFTER INSERT ON 테이블 FOR EACH ROW EXECUTE FUNCTION 함수()` 입니다.', end='읽기를 쓰기 때로 옮겨 대시보드는 기기 수만큼만 읽는다. WHERE EXCLUDED.ts > latest.ts 가 없으면 늦게 온 옛 값이 최신 값을 덮는다', code=r'''
+-- 실행: psql -f /srv/lab/latest.sql   (고쳐서 다시 돌려도 된다)
+CREATE TABLE IF NOT EXISTS latest (device text PRIMARY KEY, ts timestamptz, value double precision);
+
+-- readings 에 한 행이 들어올 때마다 부르는 함수. NEW 가 새로 들어온 행이다
+CREATE OR REPLACE FUNCTION upsert_latest() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  #[ NEW 의 device, ts, value 를 latest 에 넣는다. 이미 있는 device 면 새 ts 가 더 늦을 때만 바꾼다(INSERT ... ON CONFLICT)
+  #> EXCLUDED 는 넣으려던 값이다. 뒤의 WHERE 가 없으면 늦게 온 옛 값이 최신 값을 덮는다
+  INSERT INTO latest VALUES (NEW.device, NEW.ts, NEW.value)
+  ON CONFLICT (device) DO UPDATE SET ts = EXCLUDED.ts, value = EXCLUDED.value
+  WHERE EXCLUDED.ts > latest.ts;
+  #]
+  RETURN NULL;
+END $$;
+
+#[ readings 에 행이 들어온 뒤(AFTER INSERT) 행마다 upsert_latest() 를 부르는 트리거를 만든다. 다시 돌려도 되게 CREATE OR REPLACE TRIGGER 로 쓴다
+#> readings 에 행이 들어온 뒤 행마다 upsert_latest() 를 부른다. OR REPLACE 라서 다시 돌려도 오류가 나지 않는다
+CREATE OR REPLACE TRIGGER readings_latest AFTER INSERT ON readings
+  FOR EACH ROW EXECUTE FUNCTION upsert_latest();
+#]
+
+-- 지금까지 들어온 값으로 채운다. 트리거가 먼저 넣은 더 새로운 값은 덮지 않는다
+INSERT INTO latest
+  SELECT DISTINCT ON (device) device, ts, value FROM readings ORDER BY device, ts DESC
+  ON CONFLICT (device) DO UPDATE SET ts = EXCLUDED.ts, value = EXCLUDED.value WHERE EXCLUDED.ts > latest.ts;
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

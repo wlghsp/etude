@@ -147,5 +147,36 @@ b.nt('80도를 넘는 값이 들어오는 순간 알리기',
      ts_setup(SQL4),
      [chk('80 초과 값 두 개만 알리고, 값은 모두 들어갔다', NOTI)])
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/sessions.sql', runs=["psql -At -F' ' -f /srv/lab/sessions.sql > /srv/lab/sessions.txt; cat /srv/lab/sessions.txt"], mark='--', run=True, hint="조건에 따라 값을 고르는 식은 `CASE WHEN 조건 THEN 1 ELSE 0 END`, 30분은 `interval '30 minutes'` 입니다. `sum(is_new) OVER (PARTITION BY ... ORDER BY ...)` 는 처음부터 지금 행까지 더해 갑니다.", code=r'''
+-- 실행: psql -At -F' ' -f /srv/lab/sessions.sql > /srv/lab/sessions.txt
+WITH clicks_gap AS (          -- 1) 클릭마다 같은 사용자의 앞 클릭과 얼마나 떨어졌는지
+  SELECT user_id, ts, ts - lag(ts) OVER (PARTITION BY user_id ORDER BY ts) AS gap FROM clicks
+), clicks_flag AS (           -- 2) 새 세션이 시작되는 클릭이면 1, 아니면 0
+  SELECT user_id, ts,
+    #[ gap 이 30분을 넘으면 1, 아니면 0 이 되는 식을 CASE 로 적는다. 첫 클릭은 gap 이 NULL 이라 0 이 된다
+    #> 정각 30분은 같은 세션이므로 >= 가 아니라 > 다
+    #| 0
+    CASE WHEN gap > interval '30 minutes' THEN 1 ELSE 0 END
+    #]
+    AS is_new FROM clicks_gap
+), clicks_session AS (        -- 3) 사용자마다 시각순으로 1 을 더해 가면 세션 번호가 된다
+  SELECT user_id, ts,
+    #[ 사용자별, 시각순으로 is_new 를 처음부터 지금까지 더한다(sum 에 OVER 를 붙인다)
+    #> 1 이 나올 때마다 번호가 하나 커지고, 0 인 클릭은 앞 클릭과 같은 번호를 받는다
+    #| 0
+    sum(is_new) OVER (PARTITION BY user_id ORDER BY ts)
+    #]
+    AS session_no FROM clicks_flag
+), sessions AS (              -- 4) 세션마다 길이(분)
+  SELECT user_id, session_no, round(extract(epoch FROM max(ts) - min(ts)) / 60)::int AS minutes
+  FROM clicks_session GROUP BY user_id, session_no
+)
+SELECT user_id, count(*), max(minutes) FROM sessions GROUP BY user_id ORDER BY user_id;
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

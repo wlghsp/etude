@@ -191,5 +191,42 @@ b.nt('수집이 끊긴 10분 구간을 보간해 채우기',
               after="psql -At -c \"SELECT to_char(timestamptz '2027-01-05 00:00+00' + interval '10 minutes' * $S, 'YYYY-MM-DD HH24:MI:00+00')\" > /srv/lab/task.txt\necho d-$DEV >> /srv/lab/task.txt\n"),
      [chk('24구간 값이 보간까지 맞다', CHK4)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''# 한 줄씩 1000줄이 걸리는 시간을 보고 지운다
+time sh /srv/lab/load_slow.sh 1000
+psql -c 'TRUNCATE readings'
+
+# 5만 줄을 COPY 한 번으로 넣는다
+time psql -c "\\copy readings FROM '/srv/lab/readings.csv' WITH (FORMAT csv, HEADER)"
+psql -c 'SELECT count(*) FROM readings'
+
+# 1,000줄 한 줄씩보다 5만 줄 COPY 가 더 빠르다. 앱에서는 여러 행 INSERT(VALUES 여러 개)나 드라이버의 COPY 지원을 쓴다''',
+    7: EX + '''cat /srv/lab/device.txt
+psql -c "EXPLAIN (costs off) SELECT * FROM readings WHERE device = 'd-5' AND ts >= timestamptz '2027-01-10 12:00+00' ORDER BY ts DESC LIMIT 20"
+
+# 같음 조건인 device 를 앞에, 정렬과 범위에 쓰는 ts 를 뒤에 둔다
+psql -c 'CREATE INDEX ON readings (device, ts DESC)'
+psql -c "EXPLAIN (costs off) SELECT * FROM readings WHERE device = 'd-5' AND ts >= timestamptz '2027-01-10 12:00+00' ORDER BY ts DESC LIMIT 20"
+
+psql -At -c "SELECT max(temp) FROM readings WHERE device = 'd-5' AND ts >= timestamptz '2027-01-10 12:00+00'" > /srv/lab/max.txt
+cat /srv/lab/max.txt
+
+# 장치가 많을수록 차이가 커진다. 처음부터 장치별 조회가 주라면 create_hypertable 전에 (device, ts DESC) 인덱스를 계획에 넣는다''',
+    8: EX + '''cat /srv/lab/task.txt
+
+# time_bucket_gapfill 이 빈 구간의 줄을 만들고 interpolate 가 앞뒤 값으로 채운다
+psql -At -F' ' -c "
+SELECT to_char(b, 'HH24:MI'), round(v::numeric, 2) FROM (
+  SELECT time_bucket_gapfill('10 minutes', ts) AS b, interpolate(avg(temp)) AS v FROM readings
+  WHERE device = 'd-3' AND ts >= timestamptz '2027-01-05 01:00:00+00' AND ts < timestamptz '2027-01-05 01:00:00+00' + interval '4 hours'
+  GROUP BY b) x
+ORDER BY b" > /srv/lab/filled.txt
+cat /srv/lab/filled.txt
+
+# 보간은 끊긴 구간 앞뒤에 값이 있어야 한다. 범위 처음이나 끝이 비면 interpolate 에 앞·뒤 값을 구하는 서브쿼리를 인자로 줄 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

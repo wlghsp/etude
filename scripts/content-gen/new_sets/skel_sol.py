@@ -1,5 +1,5 @@
 # 프로그램을 통째로 짜게 하던 실습을 "동작하는 뼈대에서 핵심 줄만 채우기" 로 바꾼다 (docs/specs/spec_file_editor_quests.md).
-# skel(b, {문제 번호: dict(file=경로, code=완성된 파일, runs=[확인 명령], end='끝 설명')}) (end 가 없으면 원래 풀이의 끝 설명을 쓴다. also=[(경로, 코드)] 로 파일을 더 줄 수 있다. show=글 은 풀이에서 runs 대신 보일 확인 순서다. buttons=[명령] 은 편집기의 실행 버튼에 runs 대신 놓을 명령이다(runs 에 답을 뽑아 적는 명령이 있을 때). run=True 면 실행해서 결과 파일을 만들라는 말을 문제 글에 붙인다) — 뼈대·풀이·검증용 정답이 모두 code 하나에서 나온다.
+# skel(b, {문제 번호: dict(file=경로, code=완성된 파일, runs=[확인 명령], end='끝 설명')}) (end 가 없으면 원래 풀이의 끝 설명을 쓴다. also=[(경로, 코드)] 로 파일을 더 줄 수 있다. show=글 은 풀이에서 runs 대신 보일 확인 순서다. buttons=[명령] 은 편집기의 실행 버튼에 runs 대신 놓을 명령이다(runs 에 답을 뽑아 적는 명령이 있을 때). run=True 면 실행해서 결과 파일을 만들라는 말을 문제 글에 붙인다. mark='//' 나 '--' 는 셸 말고 다른 언어의 주석 기호다) — 뼈대·풀이·검증용 정답이 모두 code 하나에서 나온다.
 #
 # code 안에서 비울 곳은 이렇게 적는다 (들여쓰기는 자유, 표시 줄은 파일에 남지 않는다):
 #   #[ 뼈대의 TODO 에 적을 할 일. 쓸 명령·함수 이름을 알려 준다
@@ -10,14 +10,14 @@
 import re
 
 
-def _parse(code):
+def _parse(code, mark='#'):
     skel, full, holes, hole = [], [], [], None
     for line in code.strip('\n').split('\n'):
         t = line.strip()
         if t.startswith('#[ '):
             assert hole is None, line
             ind = line[:len(line) - len(line.lstrip())]
-            hole = dict(todo=t[3:], why='', old=[f'{ind}# TODO {len(holes) + 1}: {t[3:]}'], new=[], at=len(full), sk=len(skel))
+            hole = dict(todo=t[3:], why='', old=[f'{ind}{mark} TODO {len(holes) + 1}: {t[3:]}'], new=[], at=len(full), sk=len(skel))
         elif t.startswith('#> '):
             hole['why'] = (hole['why'] + ' ' + t[3:]).strip()
         elif t.startswith('#| '):
@@ -53,7 +53,7 @@ def skel(b, items):
         q['setup'] = re.sub(r'exit \$rc\s*$', '[ $rc -eq 0 ] || exit $rc', q['setup'])
         assert not re.search(r'(^|[;&|\n]) *exit\b[^\n;|]*\s*$', q['setup'].replace('|| exit $rc', '')), f'세트 {b.sid}: {n}번 준비가 exit 로 끝난다'
         for path, code in sources:
-            sk, full, holes = _parse(code)
+            sk, full, holes = _parse(code, it.get('mark', '#'))
             assert 'SKELETON' not in code
             folder = path.rsplit('/', 1)[0]
             q['setup'] = q['setup'].rstrip('\n') + f"\nmkdir -p {folder}; cat > {path} <<'SKELETON'\n" + '\n'.join(sk) + f'\nSKELETON\nchmod +x {path}'

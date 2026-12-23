@@ -229,5 +229,99 @@ b.nt('베스트셀러만 구매자 목록을 따로 빼기(이상치 패턴)',
      mongo_setup(JS4),
      [chk('큰 책만 앞 1000명과 표시를 남기고 나머지를 1000명 단위로 옮겼고 빠진 구매자가 없다', CHK4 + ' | grep -qx OK')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    5: '''# 세션을 열고, 그 세션으로 붙은 DB 를 d 라는 이름으로 쓴다. 트랜잭션에 넣을 일은 모두 d 로 해야 한다
+# 잔액 확인도 트랜잭션 안에 넣는다. 안에서 throw 하면 지금까지 한 일이 모두 되돌려진다
+```edit /srv/lab/transfer.sh
+ const from = '$1', to = '$2', amt = Number('$3');
+-const a = db.accounts.findOne({_id: from});
+-if (a.balance < amt) { print('insufficient'); quit(1); }
+-db.accounts.updateOne({_id: from}, {\\$inc: {balance: -amt}});
++const s = db.getMongo().startSession();
++const d = s.getDatabase('lab');
++try {
++s.withTransaction(() => {
++const a = d.accounts.findOne({_id: from});
++if (a.balance < amt) throw new Error('insufficient');
++d.accounts.updateOne({_id: from}, {\\$inc: {balance: -amt}});
+ if (require('fs').existsSync('/srv/lab/crash')) throw new Error('crash after debit');   // 장애 흉내(지우지 않는다)
+```
+
+# 더하기와 기록까지가 한 트랜잭션이다. 던져진 오류의 글(insufficient)은 catch 에서 찍는다
+```edit /srv/lab/transfer.sh
+-db.accounts.updateOne({_id: to}, {\\$inc: {balance: amt}});
+-db.ledger.insertOne({from, to, amt, at: new Date()});
++d.accounts.updateOne({_id: to}, {\\$inc: {balance: amt}});
++d.ledger.insertOne({from, to, amt, at: new Date()});
++});
+ print('done');
++} catch (e) { print(e.message); quit(1); }
+ "
+```
+
+sh /srv/lab/transfer.sh A1 A2 10
+
+# 트랜잭션 안의 쓰기는 커밋 전까지 밖에서 보이지 않고, 실패하면 모두 되돌려진다. 같은 문서를 동시에 고치는 트랜잭션은 하나가 WriteConflict 로 되돌려져 다시 돌며 바뀐 잔액을 읽는다. 한 문서 안에서 끝나는 일(잔액 조건부 $inc)이면 트랜잭션 없이도 원자적이니, 트랜잭션은 여러 문서를 함께 맞춰야 할 때 쓴다''',
+    6: '''# 고객마다, 그 고객의 주문에 id·이름·도시를 복사한다
+mongosh --quiet lab --eval '
+db.customers.find().forEach(c => {
+  db.orders.updateMany({customerId: c._id}, {$set: {customer: {id: c._id, name: c.name, city: c.city}}});
+})'
+mongosh --quiet lab --eval 'db.orders.findOne()'
+
+# 이름을 바꾸는 곳에서 주문의 복사본도 함께 바꾼다. 셸의 큰따옴표 안이라 $set 의 $ 앞에 \\ 를 붙인다
+cat > /srv/lab/rename.sh <<'EOF'
+#!/bin/sh
+mongosh --quiet lab --eval "
+db.customers.updateOne({_id: Number('$1')}, {\\$set: {name: '$2'}});
+db.orders.updateMany({customerId: Number('$1')}, {\\$set: {'customer.name': '$2'}});
+"
+EOF
+sh /srv/lab/rename.sh 1 Minsu
+mongosh --quiet lab --eval 'db.orders.findOne({customerId: 1})'
+
+# 확장 참조는 조인을 없애는 대신 복사본을 갱신하는 책임이 생긴다. 이름처럼 드물게 바뀌는 필드만 복사하고, 바뀔 때 함께 고치는 곳(여기서는 rename.sh)을 한 군데로 모은다''',
+    7: '''# firstSeen 은 $setOnInsert 로 옮겨 새로 만들 때만 넣는다. lastSeen 은 $currentDate 로 DB 서버의 시각을 넣는다
+```edit /srv/lab/seen.sh
+ mongosh --quiet lab --eval "
+-db.devices.updateOne({_id: '$1'}, {\\$set: {ip: '$2', firstSeen: new Date(), lastSeen: new Date()}, \\$inc: {hits: 1}}, {upsert: true});
++db.devices.updateOne({_id: '$1'}, {\\$set: {ip: '$2'}, \\$setOnInsert: {firstSeen: new Date()}, \\$currentDate: {lastSeen: true}, \\$inc: {hits: 1}}, {upsert: true});
+ print('ok');
+```
+
+# 두 번 불러 firstSeen 은 그대로이고 lastSeen 과 hits 만 바뀌는지 본다
+sh /srv/lab/seen.sh dev-1 10.1.1.1; mongosh --quiet lab --eval 'db.devices.findOne({_id: "dev-1"})'
+sleep 1; sh /srv/lab/seen.sh dev-1 10.1.1.2; mongosh --quiet lab --eval 'db.devices.findOne({_id: "dev-1"})'
+
+# $setOnInsert 는 upsert 가 새로 만들 때만 적용된다. 같은 필드를 $set 과 $setOnInsert 에 함께 두면 "conflict" 오류다. $currentDate 는 DB 서버 시각이라 앱 서버 시계가 어긋나도 순서가 맞는다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    8: dict(file='/srv/lab/split.js', runs=['mongosh --quiet lab /srv/lab/split.js'], mark='//', desc=[('채점용 원본이니 고치지 마세요.', '채점용 원본이니 고치지 마세요.\n\n두 곳을 모두 채운 뒤 `mongosh --quiet lab /srv/lab/split.js` 로 돌립니다. 하나만 채우고 돌리면 구매자를 잃거나 두 번 담으니, 그랬다면 문제를 다시 여세요.')], hint='배열의 일부는 `배열.slice(시작, 끝)` 으로 자릅니다(끝 번호는 빠집니다). 문서 넣기는 `db.book_extras.insertOne({...})`, 고치기는 `db.books.updateOne({_id: b._id}, {$set: {...}})` 입니다.', code=r'''
+// 실행: mongosh --quiet lab /srv/lab/split.js
+const MAX = 1000;
+
+// buyers 의 1001번째(번호 1000) 원소가 있는 책 = 구매자가 1000명을 넘는 책
+db.books.find({"buyers.1000": {$exists: true}}).forEach(b => {
+  const rest = b.buyers.slice(MAX);        // 1001번째부터 끝까지
+  for (let i = 0; i < rest.length; i += MAX) {
+    #[ rest 의 i 번째부터 MAX 명을 book_extras 에 문서 하나로 넣는다: {bookId, buyers}
+    #> slice(시작, 끝)은 끝을 빼고 자른다
+    db.book_extras.insertOne({bookId: b._id, buyers: rest.slice(i, i + MAX)});
+    #]
+  }
+  #[ 이 책의 buyers 를 앞의 MAX 명으로 줄이고 hasExtras: true 를 단다
+  #> 나머지를 옮긴 뒤에 줄여야 중간에 멈춰도 잃는 구매자가 없다
+  db.books.updateOne({_id: b._id}, {$set: {buyers: b.buyers.slice(0, MAX), hasExtras: true}});
+  #]
+});
+print("나눈 책", db.books.countDocuments({hasExtras: true}), "넘친 문서", db.book_extras.countDocuments());
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

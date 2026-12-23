@@ -213,5 +213,69 @@ b.nt('주문 3000건의 합계를 업데이트 한 번에',
      [chk('모든 주문의 total 이 맞다', CHK4_STATE + ' | grep -qx OK'),
       chk('update 명령 한 번(3번 안)으로 했고 지우거나 넣지 않았다', CHK4_CMD + ' | grep -qx OK')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    5: '''# 읽은 값으로 계산해 통째로 덮어쓰면, 기다리는 동안 다른 수집기가 쓴 값이 사라진다. 읽는 줄을 지운다
+```edit /srv/lab/observe.sh
+ const sku = '$1', p = Number('$2');
+-const d = db.prices.findOne({_id: sku}) || {n: 0, sum: 0, low: p, high: p};
+ sleep(300);   // 다른 일을 하는 시간(지우지 않는다)
+```
+
+# 계산을 서버에 맡긴다. $inc 는 더하고, $min·$max 는 더 작거나 클 때만 바꾼다. 셸의 큰따옴표 안이라 $ 앞에 \\ 를 붙인다
+```edit /srv/lab/observe.sh
+ sleep(300);   // 다른 일을 하는 시간(지우지 않는다)
+-db.prices.replaceOne({_id: sku}, {n: d.n + 1, sum: d.sum + p, low: Math.min(d.low, p), high: Math.max(d.high, p)}, {upsert: true});
++db.prices.updateOne({_id: sku}, {\\$inc: {n: 1, sum: p}, \\$min: {low: p}, \\$max: {high: p}}, {upsert: true});
+ print('ok');
+```
+
+for p in 500 300 900; do sh /srv/lab/observe.sh T1 $p & done; wait
+mongosh --quiet lab --eval 'db.prices.findOne({_id: "T1"})'
+
+# $inc·$min·$max 는 한 문서 안에서 원자적으로 비교·계산하므로 동시에 와도 빠지는 값이 없다. upsert 로 처음 만들 때도 $min·$max 가 그 값을 넣는다''',
+    7: '''# 읽을 때 본 version 을 조건에 넣는다. 그 사이 누가 고쳤으면 맞는 문서가 없어(matchedCount 0) 아무것도 바뀌지 않는다
+```edit /srv/lab/edit.sh
+-db.notices.updateOne({_id: id}, {\\$set: {title: title, version: d.version + 1}});
+-print('saved');
++const r = db.notices.updateOne({_id: id, version: d.version}, {\\$set: {title: title, version: d.version + 1}});
++print(r.matchedCount === 1 ? 'saved' : 'conflict');
+ "
+```
+
+# 동시에 고치면 하나는 saved, 하나는 conflict 가 나온다
+sh /srv/lab/edit.sh 3 hello & sh /srv/lab/edit.sh 3 world & wait
+
+# 잠그지 않고 "내가 읽은 버전 그대로일 때만" 쓰므로 충돌이 드문 곳에서 빠르다. 충돌이 잦으면 다시 읽어 합치거나 순서를 한 곳으로 모으는 설계를 검토한다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    6: dict(file='/srv/lab/apply.js', runs=['mongosh --quiet lab /srv/lab/apply.js'], mark='//', desc=[('하나씩 고쳐 보며 연습했다면 문제를 다시 열어 처음부터 하세요.', '다 채운 뒤 `mongosh --quiet lab /srv/lab/apply.js` 로 돌립니다. 여러 번 돌려 명령 수가 넘쳤다면 문제를 다시 열어 처음부터 하세요.')], hint='bulkWrite 는 할 일의 배열을 받습니다. 지우기는 `{deleteOne: {filter: {...}}}`, 넣기는 `{insertOne: {document: {...}}}` 이고, 두 번째 인자 `{ordered: false}` 는 실패한 것이 있어도 나머지를 계속하게 합니다.', code=r'''
+// 실행: mongosh --quiet lab /srv/lab/apply.js
+const fs = require("fs");
+const changes = JSON.parse(fs.readFileSync("/srv/lab/changes.json", "utf8"));
+
+const ops = [];     // bulkWrite 에 넘길 할 일 목록
+for (const c of changes) {
+  // 가격 바꾸기는 이렇게 적는다
+  if (c.op === "price") ops.push({updateOne: {filter: {sku: c.sku}, update: {$set: {price: c.price}}}});
+  #[ c.op 가 "discontinue" 면 deleteOne 을, "new" 면 insertOne 을 ops 에 넣는다(새 문서는 sku, name, price)
+  #> 위의 updateOne 과 같은 모양이다. deleteOne 은 filter 만, insertOne 은 document 만 받는다
+  if (c.op === "discontinue") ops.push({deleteOne: {filter: {sku: c.sku}}});
+  if (c.op === "new") ops.push({insertOne: {document: {sku: c.sku, name: c.name, price: c.price}}});
+  #]
+}
+print("할 일", ops.length, "건");
+
+#[ ops 를 products 에 bulkWrite 한 번으로 보낸다. 실패한 것이 있어도 나머지를 계속하는 옵션을 붙인다
+#> ordered: false 는 하나가 실패해도 나머지를 계속한다
+printjson(db.products.bulkWrite(ops, {ordered: false}));
+#]
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

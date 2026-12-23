@@ -179,5 +179,86 @@ b.nt('재시작이 섞인 누적 카운터에서 증가량 구하기',
      ts_setup(SQL4, vars={'r1': '$(( 1 + RANDOM % 9 ))', 'r2': '$(( 1 + RANDOM % 9 ))'}),
      [chk('서버별 증가량이 재시작까지 따져 맞다', f'E=$({q(ANS4)}); [ -n "$E" ] && [ "$(awk \'NF{{print $1, $2}}\' /srv/lab/increase.txt)" = "$E" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: EX + '''cat /srv/lab/task.txt
+
+# percentile_cont(0.95) 가 연속 백분위수 p95 다
+psql -At -F' ' -c "
+SELECT to_char(w, 'HH24:MI'), round(p50::numeric, 1), round(p95::numeric, 1) FROM (
+  SELECT time_bucket('5 minutes', ts) AS w,
+         percentile_cont(0.5) WITHIN GROUP (ORDER BY ms) AS p50,
+         percentile_cont(0.95) WITHIN GROUP (ORDER BY ms) AS p95
+  FROM requests
+  WHERE service = 'search' AND ts >= timestamptz '2027-01-08 16:00+00' AND ts < timestamptz '2027-01-08 16:00+00' + interval '1 hour'
+  GROUP BY w) x
+ORDER BY w" > /srv/lab/p.txt
+cat /srv/lab/p.txt
+
+# p50 은 평범한 요청, p95 는 느린 꼬리를 보여 준다. 창마다의 p95 를 다시 평균 내면 한 시간 p95 가 아니다(원본에서 다시 계산)''',
+    7: EX + '''cat /srv/lab/hour.txt
+psql -c 'SELECT * FROM device_site ORDER BY device, valid_from LIMIT 5'
+
+# 이벤트마다 valid_from 이 이벤트 시각 이하인 이력 가운데 가장 늦은 하나를 붙인다
+psql -At -F' ' -c "
+SELECT s.site, count(*), round(avg(e.value)::numeric, 1)
+FROM events e
+CROSS JOIN LATERAL (
+  SELECT site FROM device_site d
+  WHERE d.device = e.device AND d.valid_from <= e.ts
+  ORDER BY d.valid_from DESC LIMIT 1) s
+WHERE e.ts >= timestamptz '2027-01-09 01:00+00' AND e.ts < timestamptz '2027-01-09 01:00+00' + interval '3 hours'
+GROUP BY s.site ORDER BY s.site" > /srv/lab/sites.txt
+cat /srv/lab/sites.txt
+
+# 스트림 처리에서는 이것을 "시점 조인(temporal / as-of join)" 이라 한다. 차원 테이블에 이력을 남기지 않으면 지난 이벤트를 다시 처리할 때 결과가 바뀐다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/alarms.py', runs=['python3 /srv/lab/alarms.py; cat /srv/lab/alarms.txt /srv/lab/naive.txt'], run=True, hint='지금 켜져 있는 센서는 사전 `on` 에 들어 있습니다. `if sensor not in on and ...` 이면 꺼짐에서 켜짐, `elif sensor in on and ...` 이면 켜짐에서 꺼짐입니다. 70~80 사이에서는 아무것도 하지 않으면 상태가 유지됩니다.', code=r'''
+# 실행: python3 /srv/lab/alarms.py
+import subprocess
+
+# 센서별, 시각순으로 읽는다. 한 줄은 "센서|HH:MM:SS|온도"
+sql = "SELECT sensor, to_char(ts, 'HH24:MI:SS'), temp FROM temps ORDER BY sensor, ts"
+rows = subprocess.run(['psql', '-At', '-c', sql], capture_output=True, text=True).stdout.split()
+
+alarms = []      # (켜진 시각, 센서, 꺼진 시각)
+on = {}          # 지금 켜져 있는 센서 -> 켜진 시각
+naive = 0        # 임계값 하나(80)만 썼을 때 울린 횟수
+prev = {}        # 센서 -> 바로 앞 온도
+
+for row in rows:
+    sensor, time, temp = row.split('|')
+    temp = float(temp)
+    if temp >= 80 and prev.get(sensor, 0) < 80:
+        naive += 1
+    prev[sensor] = temp
+
+    #[ 꺼져 있고 temp 가 80 이상이면 on[sensor] 에 time 을 적는다. 켜져 있고 70 보다 작으면 alarms 에 (켜진 시각, 센서, time)을 넣고 on 에서 뺀다
+    #> sensor in on 이 "켜져 있다" 는 뜻이다. on.pop(sensor) 는 켜진 시각을 돌려주면서 지운다. 70~80 사이면 아무 일도 하지 않는다
+    if sensor not in on and temp >= 80:
+        on[sensor] = time
+    elif sensor in on and temp < 70:
+        alarms.append((on.pop(sensor), sensor, time))
+    #]
+
+#[ 끝까지 on 에 남은 센서를 꺼진 시각 '-' 로 alarms 에 넣는다
+#> 아직 울리고 있는 경보다
+for sensor in on:
+    alarms.append((on[sensor], sensor, '-'))
+#]
+
+with open('/srv/lab/alarms.txt', 'w') as f:
+    for start, sensor, end in sorted(alarms):     # 켜진 시각, 센서 이름 순
+        print(sensor, start, end, file=f)
+with open('/srv/lab/naive.txt', 'w') as f:
+    print(naive, file=f)
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

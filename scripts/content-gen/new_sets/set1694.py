@@ -142,5 +142,50 @@ b.nt('노드 하나가 죽자 멈춘 주문 저장 고치기',
      [chk('쓰기 보장이 과반이고 제한 시간이 3초 이하다', "grep -q \"w: *['\\\"]majority['\\\"]\" /srv/lab/app.sh && grep -oE 'wtimeout(MS)?: *[0-9]+' /srv/lab/app.sh | grep -oE '[0-9]+$' | awk '$1 > 0 && $1 <= 3000 {f=1} END {exit !f}'"),
       chk('노드 하나가 죽은 채로 저장이 끝난다', CHK4)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''mongosh --quiet --port 27017 --eval 'rs.status().members.forEach(m => print(m.name, m.stateStr))'
+
+# PRIMARY 인 노드의 포트를 적는다
+
+echo '27017' > /srv/lab/primary.txt
+
+# 드라이버는 복제셋 URI 로 붙으면 이렇게 primary 를 찾아 쓰기를 보낸다. 노드 하나의 주소만 박아 두면 장애 조치 뒤에 쓰기가 실패한다''',
+    6: EX + '''# 지금 primary 를 보고, 그 노드 번호(포트 - 27017)의 PID 파일로 끈다
+mongosh --quiet --port 27017 --eval 'rs.status().members.forEach(m => print(m.name, m.stateStr))'
+kill -9 $(cat /run/mongolab/0.pid)
+
+# 잠깐 기다렸다가 살아 있는 노드에 새 primary 를 물어본다. 아직 없으면 조금 뒤 다시 본다
+sleep 15; mongosh --quiet --port 27019 --eval 'rs.status().members.forEach(m => print(m.name, m.stateStr))'
+
+# 새 primary 의 포트를 적는다
+mongosh --quiet --port 27019 --eval 'print(db.hello().primary.split(":")[1])' > /srv/lab/new_primary.txt
+cat /srv/lab/new_primary.txt
+
+mongosh --quiet "mongodb://127.0.0.1:27017,127.0.0.1:27018,127.0.0.1:27019/lab?replicaSet=rs0" --eval 'db.items.insertOne({_id: "after-failover"})'
+
+# 과반(3개 중 2개)이 남아 있으므로 새 primary 를 뽑는다. 장애 조치 동안(약 2초) 쓰기는 실패하므로 앱은 재시도 가능한 쓰기(retryWrites, 기본 켬)로 넘긴다''',
+    7: EX + '''cat /srv/lab/backup_node.txt
+
+# members 에서 몇 번째인지 본다(0 부터 센다)
+mongosh --quiet --port 27017 --eval 'rs.conf().members.forEach((m, i) => print(i, m.host, m.priority))'
+
+# 설정을 받아 그 노드의 priority 만 0 으로 바꿔 다시 건다
+mongosh --quiet --port 27017 --eval 'const c = rs.conf(); c.members[2].priority = 0; rs.reconfig(c)'
+mongosh --quiet --port 27017 --eval 'rs.conf().members.forEach((m, i) => print(i, m.host, m.priority))'
+
+# priority 0 은 복제·투표는 하고 primary 후보에서만 빠진다. hidden 을 함께 켜면 앱의 읽기 대상에서도 빠지고, 지연 복제(secondaryDelaySecs)용 노드도 이렇게 만든다''',
+    8: '''# w: 3 은 세 노드가 모두 받아야 끝난다. 과반만 받으면 되게 하고 3초까지만 기다린다
+```edit /srv/lab/app.sh
+-mongosh --quiet "$URI" --eval "db.orders.insertOne({at: new Date(), by: 'app'}, {writeConcern: {w: 3}}); print('saved')"
++mongosh --quiet "$URI" --eval "db.orders.insertOne({at: new Date(), by: 'app'}, {writeConcern: {w: 'majority', wtimeout: 3000}}); print('saved')"
+```
+
+sh /srv/lab/app.sh
+
+# w: 1 로 낮추면 멈추지는 않지만 장애 조치 때 롤백될 수 있다. 과반이 살아 있는 한 'majority' 는 바로 끝나고, wtimeout 은 과반마저 늦을 때의 안전장치다''',
+})
+
 if __name__ == '__main__':
     preview(b)

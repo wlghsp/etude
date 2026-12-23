@@ -164,5 +164,71 @@ b.nt('27019 를 한 시간 늦은 숨은 노드로',
      rs_setup(''),
      [chk('27019 만 priority 0, hidden, 3600초 지연이다', mq(CONF4, uri='mongodb://127.0.0.1:27017/lab?directConnection=true') + ' | grep -qx OK')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''cat /srv/lab/order.txt
+
+# oplog 항목에서 ns 는 컬렉션, op "u" 는 업데이트, o2._id 는 바뀐 문서다. 먼저 하나를 열어 모양을 본다
+mongosh --quiet --port 27017 --eval 'db.getSiblingDB("local").oplog.rs.findOne({ns: "lab.orders", op: "u"})'
+mongosh --quiet --port 27017 --eval 'db.getSiblingDB("local").oplog.rs.countDocuments({ns: "lab.orders", op: "u", "o2._id": 10})' > /srv/lab/count.txt
+cat /srv/lab/count.txt
+
+# oplog 은 "무엇을 했나" 가 아니라 "결과가 어떻게 됐나" 를 적는다($inc 도 다시 적용해도 같은 결과가 되는 형태로). 값이 바뀌지 않은 업데이트는 남지 않는다''',
+    6: EX + '''# secondary 마다 primary 보다 얼마나 늦었는지(behind) 본다
+mongosh --quiet --port 27017 --eval 'rs.printSecondaryReplicationInfo()'
+
+# 늦은 노드의 포트를 적고, 그 노드에 직접 붙어 잠금을 푼다
+echo 27019 > /srv/lab/lagging.txt
+mongosh --quiet --port 27019 --eval 'db.fsyncUnlock()'
+sleep 2; mongosh --quiet --port 27017 --eval 'rs.printSecondaryReplicationInfo()'
+
+# 잠긴 노드도 하트비트는 보내서 상태는 SECONDARY 로 보인다. 상태만 보지 말고 optime(복제 지연)을 봐야 한다. 지연이 길면 w: majority 쓰기도 느려질 수 있다''',
+    8: '''# 27019 는 members 의 셋째(0 부터 세어 2)다
+mongosh --quiet --port 27017 --eval 'rs.conf().members.forEach((m, i) => print(i, m.host))'
+
+# priority 0 은 primary 가 되지 않게, hidden 은 앱이 읽지 않게, secondaryDelaySecs 는 늦게 따라오게 한다
+mongosh --quiet --port 27017 --eval 'const c = rs.conf(); c.members[2].priority = 0; c.members[2].hidden = true; c.members[2].secondaryDelaySecs = 3600; rs.reconfig(c)'
+mongosh --quiet --port 27017 --eval 'rs.conf().members.forEach(m => print(m.host, m.priority, m.hidden, m.secondaryDelaySecs))'
+
+# 지연 노드의 데이터는 한 시간 전 것이므로 지운 뒤 한 시간 안에 발견해야 쓸모가 있다. 지연 노드가 투표 과반에 꼭 필요하면 w: majority 쓰기가 한 시간 기다릴 수 있으니 노드 구성을 함께 본다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    7: dict(file='/srv/lab/watch.sh', runs=['sh /srv/lab/watch.sh; cat /srv/lab/paid.txt'], mark='//', buttons=[], desc=[('`/srv/lab/watch.sh` 를 만드세요.', '`/srv/lab/watch.sh` 를 완성하세요. 세 곳을 모두 채운 뒤에 돌리세요. 덜 채우고 돌리면 token.json 이 앞으로 넘어가 놓친 변경을 다시 받을 수 없거나 paid.txt 에 잘못 쌓이니, 그랬다면 문제를 다시 여세요.')], hint='바뀐 필드는 `"updateDescription.updatedFields.필드이름"` 처럼 점으로 이어 견줍니다. 이어 받는 옵션은 `resumeAfter` 입니다. 파일 쓰기는 `fs.writeFileSync(파일, 글자)` 이고, token 은 객체라 `EJSON.stringify()` 로 글자로 바꿔야 합니다.', code=r'''
+#!/bin/sh
+# 사용: sh /srv/lab/watch.sh
+# token.json 의 지점 다음부터 지금까지의 변경을 읽어 paid.txt 에 붙이고, 읽은 지점을 token.json 에 남긴다
+mongosh --quiet "mongodb://127.0.0.1:27017,127.0.0.1:27018,127.0.0.1:27019/lab?replicaSet=rs0" --eval '
+const fs = require("fs");
+const token = EJSON.parse(fs.readFileSync("/srv/lab/token.json", "utf8"));
+const only = {$match: {
+  operationType: "update",
+  #[ 업데이트로 status 가 "paid" 가 된 것만 남긴다. 바뀐 필드는 updateDescription.updatedFields 아래에 있다
+  #> 바뀐 필드의 값을 점 표기로 견준다. 다른 필드만 바뀐 업데이트에는 이 필드가 없어 걸러진다
+  "updateDescription.updatedFields.status": "paid"
+  #]
+}};
+const cs = db.orders.watch([only], {
+  #[ token 다음부터 이어 받는 옵션을 준다
+  #> resumeAfter 는 그 token 의 바로 다음 변경부터 준다
+  resumeAfter: token
+  #]
+});
+let e;
+while ((e = cs.tryNext()) !== null) {        // 더 없으면 기다리지 않고 null
+  fs.appendFileSync("/srv/lab/paid.txt", e.documentKey._id + "\n");
+}
+#[ 다음에 이어 받을 지점(cs.getResumeToken())을 EJSON.stringify 로 글자로 바꿔 token.json 에 쓴다
+#> 파일에 붙이는 일을 끝낸 뒤에 저장해야 중간에 죽어도 놓치지 않는다
+fs.writeFileSync("/srv/lab/token.json", EJSON.stringify(cs.getResumeToken()) + "\n");
+#]
+cs.close();
+'
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

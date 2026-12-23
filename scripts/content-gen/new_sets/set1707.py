@@ -128,7 +128,7 @@ b.nt('엇갈려 들어온 쓰기와 삭제 합치기',
      '- 셀(키 + 열)마다 따로 정한다. **시각이 가장 큰 것**이 이긴다(도착 순서·노드와 상관없음).\n- 가장 큰 시각에 DELETE 가 하나라도 있으면 그 셀은 지워진 것이다.\n'
      '- 가장 큰 시각에 SET 만 여럿이면 값의 바이트가 큰(사전순으로 뒤인) 값이 이긴다.\n\n'
      '`/srv/lab/final.txt` 에 키 순서대로 `키 열=값 열=값 ...` 을 적으세요. 열은 `email plan city` 순서로, 살아 있는 셀만 씁니다. 살아 있는 셀이 없는 키는 적지 않습니다.\n\n예)\n```\nu1 email=b@x.io city=jeju\nu3 plan=pro\n```',
-     '셀마다 (시각, 삭제 여부, 값) 이 가장 큰 것을 고른다고 생각하면 쉽습니다. python3 로 `max` 를 쓰거나, `sort -k` 로 정렬해 셀마다 마지막 줄을 고르세요.',
+     '`sort -k4,4 -k5,5 -k1,1n` 으로 키·열·시각 순으로 줄 세우면 셀(키와 열)마다 마지막 줄이 이긴 쓰기입니다. 마지막 시각이 같은 줄이 여럿이면 위의 규칙으로 가리세요.',
      "python3 - <<'EOF' > /srv/lab/final.txt\nops = [l.split() for l in open('/srv/lab/writes.txt') if not l.startswith('#')]\nbest = {}\n"
      "for ts, node, op, k, c, v in ops:\n    key = (int(ts), op == 'DELETE', v.encode())   # 시각 > 삭제 > 값 바이트\n"
      "    if (k, c) not in best or key > best[(k, c)]: best[(k, c)] = key\n"
@@ -199,6 +199,58 @@ b.nt('ALLOW FILTERING 없이 도는 쿼리 가리기',
      '# filter 쿼리는 여러 파티션이나 파티션 전체를 훑는다. 운영에서는 쿼리마다 그 쿼리에 맞는 테이블을 하나 더 만든다(쿼리 우선 설계, 데이터 중복을 받아들임)',
      S3,
      [chk('쿼리마다 ok/filter 가 맞다', SAME.format(a='.lab_ans', f='/srv/lab/answer.txt'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''# 초당 바이트(초당 행 수 x 행 바이트)가 가장 큰 센서를 찾는다. 이 센서가 들어가면 나머지도 모두 들어간다
+grep -v '^#' /srv/lab/sensors.txt | awk '{print $2 * $3, $1}' | sort -n
+
+# s03 의 초당 바이트에 버킷 초를 곱해 MB 로 바꾼다. 차례로 hour, day, week, month 다
+awk 'BEGIN {b = 13073.432 / 1024 / 1024; print b * 3600, b * 86400, b * 604800, b * 2592000}'
+
+# 100 이하인 것 가운데 가장 큰 버킷과 그 크기(소수 버림)를 적는다
+cat > /srv/lab/bucket.txt <<'EOF'
+hour
+44
+EOF
+
+# 가장 바쁜 센서가 버킷을 정한다. 센서마다 속도 차이가 크면 바쁜 센서만 작은 버킷을 쓰게(버킷 크기를 키로 저장) 하기도 한다''',
+    6: EX + '''# 키, 열, 시각 순으로 줄 세우면 셀마다 마지막 줄이 이긴 쓰기다
+sort -k4,4 -k5,5 -k1,1n /srv/lab/writes.txt
+
+# 셀마다 마지막 줄이 SET 이면 그 값이 살아 있고, DELETE 면 지워졌다
+# 마지막 시각이 같은 줄이 여럿이면 DELETE 가 이기고, SET 만 있으면 사전순으로 뒤인 값이 이긴다
+# 적을 때 열 순서는 email, plan, city 다
+
+cat > /srv/lab/final.txt <<'EOF'
+u1 plan=free
+u2 email=c@x.io plan=free
+u3 email=z@x.io city=busan
+u4 email=z@x.io plan=team city=busan
+EOF
+
+# 행 전체가 아니라 셀(열) 단위로 겨룬다. 그래서 두 서버가 같은 행의 다른 열을 동시에 고쳐도 둘 다 남는다. 대신 "읽고 고쳐 쓰기" 는 보호되지 않는다''',
+    7: EX + '''cat /srv/lab/queries.txt
+
+# 쿼리마다 다음을 차례로 본다. 하나라도 걸리면 filter 다
+# 1) tenant 와 day 가 모두 = 또는 IN 인가  2) status, latency 조건이 없는가
+# 3) service, ts, req_id 를 앞에서부터 빈틈없이 쓰는가  4) > 나 < 뒤에 다른 클러스터링 열 조건이 없는가
+# 아래의 ok, filter 는 예시이니 내 쿼리로 다시 판단한다
+
+cat > /srv/lab/answer.txt <<'EOF'
+q1 filter
+q2 ok
+q3 filter
+q4 filter
+q5 ok
+q6 filter
+q7 ok
+q8 filter
+EOF
+
+# filter 쿼리는 여러 파티션이나 파티션 전체를 훑는다. 운영에서는 쿼리마다 그 쿼리에 맞는 테이블을 하나 더 만든다(쿼리 우선 설계, 데이터 중복을 받아들임)''',
+})
 
 if __name__ == '__main__':
     preview(b)

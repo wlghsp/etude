@@ -149,5 +149,21 @@ b.nt('한국 날짜 기준 일별 주문 수',
      mongo_setup(JS4),
      [chk('한국 날짜별 주문 수가 맞다', '[ "$(awk \'NF{print $1, $2}\' /srv/lab/daily.txt 2>/dev/null)" = "$(cat /var/tmp/.lab_ans)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    8: EX + '''cat /srv/lab/days.txt
+
+# created 를 한국 날짜 문자열로 바꿔 날짜별로 센 뒤, 그 5일만 남긴다
+mongosh --quiet lab --eval 'db.orders.aggregate([
+  {$group: {_id: {$dateToString: {date: "$created", format: "%Y-%m-%d", timezone: "Asia/Seoul"}}, n: {$sum: 1}}},
+  {$match: {_id: {$gte: "2026-11-19", $lte: "2026-11-23"}}},
+  {$sort: {_id: 1}}
+]).forEach(d => print(d._id, d.n))' > /srv/lab/daily.txt
+cat /srv/lab/daily.txt
+
+# 데이터가 많으면 created 범위를 UTC 로 바꿔 $match 를 맨 앞에 두는 편이 낫다(인덱스 사용). 여기서는 문자열 날짜로 거른다''',
+})
+
 if __name__ == '__main__':
     preview(b)

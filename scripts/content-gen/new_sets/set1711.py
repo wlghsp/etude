@@ -198,5 +198,40 @@ b.nt('모양이 제각각인 상품 사양을 속성 패턴으로',
      [chk('모든 상품의 attrs 가 specs 와 같은 {k, v} 목록이다', CHK4_DATA + ' | grep -qx OK'),
       chk('아무 사양 조건이나 attrs 인덱스로 풀리고 맞는 문서만 읽는다', CHK4_IDX + ' | grep -qx OK')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''cat /srv/lab/user.txt
+
+# 첫 SELECT 가 직접 친구(1단계)이고, UNION ALL 아래가 한 단계씩 더 따라간다. 3단계에서 멈춘다
+# 여러 길로 닿은 사람은 min(depth) 로 가장 짧은 것만 남긴다
+psql <<'EOF'
+CREATE VIEW reach AS
+WITH RECURSIVE r(id, depth) AS (
+  SELECT b, 1 FROM friends WHERE a = 523
+  UNION ALL
+  SELECT f.b, r.depth + 1 FROM r JOIN friends f ON f.a = r.id WHERE r.depth < 3
+)
+SELECT id, min(depth) AS depth FROM r WHERE id <> 523 GROUP BY id;
+EOF
+psql -c 'SELECT depth, count(*) FROM reach GROUP BY depth ORDER BY depth'
+
+# 단계가 정해진 탐색은 재귀 CTE 로 충분하다. 단계가 늘면 경로 수가 친구 수의 거듭제곱으로 불어나니, 깊이를 모르는 경로 탐색·최단 경로가 주된 일이면 그래프 DB 를 검토한다''',
+    6: EX + '''# 앱의 조건식과 글자까지 같은 식으로 인덱스를 만든다
+psql -c "CREATE INDEX ON articles USING gin (to_tsvector('simple', title || ' ' || body))"
+
+cat /srv/lab/query.txt
+psql -c "EXPLAIN SELECT id FROM articles WHERE to_tsvector('simple', title || ' ' || body) @@ to_tsquery('simple', 'redis & grafana')"
+
+psql -At -c "
+SELECT id FROM articles
+WHERE to_tsvector('simple', title || ' ' || body) @@ to_tsquery('simple', 'redis & grafana')
+ORDER BY ts_rank(to_tsvector('simple', title || ' ' || body), to_tsquery('simple', 'redis & grafana')) DESC, id
+LIMIT 3" > /srv/lab/top3.txt
+cat /srv/lab/top3.txt
+
+# 단어 찾기와 간단한 관련도는 PostgreSQL 로 충분하다. 한국어 형태소 분석·오타 허용·패싯·대량 색인이 필요해지면 검색 엔진을 두고 원본 DB 와의 동기화를 설계한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

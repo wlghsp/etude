@@ -173,5 +173,23 @@ b.nt('오래 남길 5분 요약도 압축하기',
       chk('요약의 청크가 모두 압축됐고 조회 결과는 그대로다', ALL4),
       chk('30일 압축 정책이 요약에 걸렸다', f'[ "$({POL4})" = 1 ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: EX + '''# 큰 청크부터 본다. 맨 위가 범인이다
+psql -c "SELECT chunk_name, total_bytes FROM chunks_detailed_size('metrics') ORDER BY total_bytes DESC LIMIT 3"
+
+# 그 청크의 시작 날짜와 하이퍼테이블 전체 크기를 본다
+psql -c "SELECT chunk_name, range_start FROM timescaledb_information.chunks WHERE chunk_name = '_hyper_1_3_chunk'"
+psql -c "SELECT hypertable_size('metrics')"
+
+# 비율(%)을 구해 반올림한다
+awk 'BEGIN {print 14745600 * 100 / 18964480}'
+
+echo '_hyper_1_3_chunk 2027-01-03 78' > /srv/lab/big.txt
+
+# 청크 크기를 날마다 기록해 두면 수집 쪽 이상(로그 폭주, 중복 전송)을 디스크가 차기 전에 잡는다''',
+})
+
 if __name__ == '__main__':
     preview(b)
