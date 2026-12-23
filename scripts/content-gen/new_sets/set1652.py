@@ -165,5 +165,51 @@ b.nt('프록시 뒤에서 끊기는 SSE 고치기',
      [chk('프록시 설정이 올바르다', 'haproxy -c -q -f /srv/lab/haproxy.cfg'),
       chk('프록시를 거친 SSE 가 끊기지 않고 새 이벤트를 두 번 받는다', LIVE)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''# 지금까지의 마지막 id 를 알아낸다
+last=$(curl -s "localhost:8080/events" | jq '.[-1].id // 0')
+echo $last
+
+# 새 이벤트를 하나 받을 때마다 last 를 그 id 로 바꾸고 다시 기다린다. 이것을 네 번 한다
+for i in 1 2 3 4; do
+  curl -s "localhost:8080/events/wait?after=$last&timeout=30" > /tmp/e.json
+  jq -r '.[].order' /tmp/e.json >> /tmp/orders.txt
+  last=$(jq '.[-1].id' /tmp/e.json)
+done
+head -n 4 /tmp/orders.txt > /srv/lab/orders.txt
+cat /srv/lab/orders.txt
+
+# 롱 폴링은 새 것이 생길 때까지 응답을 붙잡아 두어, 짧은 폴링처럼 빈 응답을 계속 받지 않는다''',
+    7: EX + '''cat /srv/lab/after.txt
+
+# 메시지를 한 줄씩 보내고 잠깐씩 기다린다. 대화형으로 띄워 놓고 두 줄을 직접 쳐도 된다
+(echo '{"op": "subscribe", "after": 2}'; sleep 5; echo '{"op": "ping"}'; sleep 1) | python3 -m websockets ws://localhost:8080/ws
+
+# "type": "order" 인 줄 가운데 처음 두 개의 order 를 적는다. ping 에는 "type": "pong" 이 왔다
+echo ord-3199-3 > /srv/lab/ws.txt
+echo ord-3199-4 >> /srv/lab/ws.txt
+
+# WebSocket 은 연결 하나로 양쪽이 아무 때나 메시지를 보낸다. 구독·핑처럼 클라이언트가 보내는 명령도 같은 연결로 간다''',
+    8: '''curl -sN -m 10 -w "\\n%{time_total}s\\n" "http://localhost:9460/stream?after=999999"   # 약 3초에 끊긴다
+
+# 이벤트가 5초마다 오니 그보다 넉넉히 길게 둔다
+```edit /srv/lab/haproxy.cfg
+     timeout connect 5s
+-    timeout client 3s
+-    timeout server 3s
++    timeout client 60s
++    timeout server 60s
+ frontend web
+```
+
+sh /srv/lab/restart-proxy.sh
+curl -sN -m 12 "http://localhost:9460/stream"
+
+# 스트림은 이벤트 사이에 아무 데이터도 안 흐르는 시간이 있다. 프록시의 유휴 시간 제한이 그보다 짧으면 끊긴다.
+# 서버가 주기적으로 주석 줄(: ping)을 보내는 하트비트로 막기도 한다. WebSocket 이면 HAProxy 는 timeout tunnel 을 본다''',
+})
+
 if __name__ == '__main__':
     preview(b)

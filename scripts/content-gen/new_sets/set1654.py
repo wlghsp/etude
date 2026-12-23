@@ -208,5 +208,70 @@ b.nt('같은 메일이 두 번 나가는 작업자 고치기',
      S4,
      [chk('새 작업 6개가 각각 한 번씩만 처리됐다', CHK4)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''cat /srv/lab/item.txt
+
+# 상관 ID 는 겹치지 않는 아무 글자면 된다. 답은 나만 쓰는 목록 reply:me 로 받는다
+redis-cli LPUSH req:price '{"id": "my-1", "reply_to": "reply:me", "item": "dock"}'
+redis-cli --raw BLPOP reply:me 5
+
+echo 31400 > /srv/lab/price.txt
+
+# 메시지로 하는 요청·응답: 요청에 답 받을 곳(reply_to)과 상관 ID 를 실어 보낸다. 받을 곳을 요청한 쪽만 쓰는 목록으로 하면 남의 답과 섞이지 않는다''',
+    6: EX + '''cat /srv/lab/items.txt
+
+# 상관 ID 를 상품 이름으로 하면 답만 보고도 어느 상품인지 안다
+redis-cli LPUSH req:price '{"id": "router", "reply_to": "reply:shared", "item": "router"}'
+redis-cli LPUSH req:price '{"id": "mouse", "reply_to": "reply:shared", "item": "mouse"}'
+redis-cli LPUSH req:price '{"id": "cable", "reply_to": "reply:shared", "item": "cable"}'
+
+# 답 셋을 하나씩 꺼낸다. 순서가 섞여 있다
+redis-cli --raw BLPOP reply:shared 10
+redis-cli --raw BLPOP reply:shared 10
+redis-cli --raw BLPOP reply:shared 10
+
+# id 를 보고 items.txt 순서로 적는다
+cat > /srv/lab/prices.txt <<'EOF'
+router 14900
+mouse 8400
+cable 18900
+EOF
+
+# 공유 응답 큐에서는 순서를 믿을 수 없다. 상관 ID 로 짝을 찾는다(Correlation Identifier 패턴)''',
+    7: '''# 15초 동안 받아 둔다. 가운데 * 는 어느 지역이든이라는 뜻이다
+timeout 15 redis-cli --raw PSUBSCRIBE 'orders.*.created' > /tmp/sub.txt
+head -n 7 /tmp/sub.txt
+
+grep '^ord-' /tmp/sub.txt | head -n 5 > /srv/lab/created.txt
+cat /srv/lab/created.txt
+
+# 받는 쪽이 필요한 이벤트만 고른다. 보내는 쪽은 누가 받는지 모른다(PUBLISH 는 받은 구독자 수만 돌려준다)''',
+    8: '''# 방송(PUBLISH)은 두 작업자가 모두 받는다. 목록에 넣어 두면 한 작업자만 꺼내 간다
+```edit /srv/lab/produce.sh
+ for j in "$@"; do
+-  redis-cli PUBLISH mail-jobs "$j" >/dev/null
++  redis-cli LPUSH mail-jobs "$j" >/dev/null
+ done
+```
+
+# 구독 대신, 목록에서 하나 꺼낼 때까지 기다린다. BRPOP 은 목록 이름과 값을 찍으니 마지막 줄만 쓴다
+```edit /srv/lab/worker.sh
+ W=$1
+-redis-cli --raw SUBSCRIBE mail-jobs | while read -r line; do
++while true; do
++  line=$(redis-cli --raw BRPOP mail-jobs 0 | tail -n 1)
+   case "$line" in
+```
+
+sh /srv/lab/restart-workers.sh
+sh /srv/lab/produce.sh job-a job-b job-c
+sleep 1; cat /var/log/commlab/sent.log
+
+# 방송(Pub/Sub): 모든 구독자가 받는다 → 알림을 여러 서비스에 퍼뜨릴 때
+# 작업 큐(경쟁 소비자): 한 작업자만 받는다 → 일을 나눠 처리할 때. 작업자가 처리 중 죽어도 잃지 않으려면 BRPOPLPUSH(6.2 부터 BLMOVE)나 Stream 소비자 그룹을 쓴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

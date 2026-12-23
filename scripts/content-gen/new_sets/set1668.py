@@ -344,5 +344,96 @@ b.nt('큐를 지나도 추적 ID 가 이어지게',
          files={f'{L}/worker.sh': WORKER, f'{L}/restart-worker.sh': RESTART}),
      [chk('배송 요청과 기록에 추적 ID 를 이어 붙였다', TR)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    5: '''# 결제가 거절되면 앞에서 한 예약을 푼다. 예약 명령에서 op 만 release 로 바꿔 보내면 된다
+```edit /srv/lab/saga.sh
+ r=$(send cmd:payment "{\\"op\\": \\"charge\\", \\"order\\": \\"$O\\", \\"amount\\": $4, \\"reply_to\\": \\"$RT\\"}")
+-if [ "$(echo "$r" | jq -r .ok)" != true ]; then redis-cli HSET order:$O status failed >/dev/null; echo failed; exit 1; fi
++if [ "$(echo "$r" | jq -r .ok)" != true ]; then
++  send cmd:inventory "{\\"op\\": \\"release\\", \\"order\\": \\"$O\\", \\"item\\": \\"$2\\", \\"qty\\": $3, \\"reply_to\\": \\"$RT\\"}" >/dev/null
++  redis-cli HSET order:$O status cancelled >/dev/null; echo cancelled; exit 1
++fi
+ 
+```
+
+sh /srv/lab/saga.sh o-1 lamp 3 90000
+redis-cli HGETALL stock
+tail -n 2 /var/log/commlab/inventory.log
+
+# 서비스마다 DB 가 다르면 한 트랜잭션으로 되돌릴 수 없다. 앞 단계마다 거꾸로 하는 명령(보상)을 정해 두고 실패하면 역순으로 보낸다. 보상도 실패할 수 있으니 멱등하게 만들고 성공할 때까지 다시 시도한다''',
+    6: '''# 버전에 따라 읽는 자리를 바꾼다. v 가 없으면 1 로 본다. 모르는 버전은 버리지 않고 따로 둔다
+```edit /srv/lab/consume.sh
+   [ -n "$m" ] || break
+-  echo "$m" | jq -r '"\\(.order) \\(.amount)"' >> /srv/lab/ledger.txt
++  v=$(echo "$m" | jq -r '.v // 1')
++  case "$v" in
++    1) echo "$m" | jq -r '"\\(.order) \\(.amount)"' >> /srv/lab/ledger.txt ;;
++    2) echo "$m" | jq -r '"\\(.order_id) \\(.total.amount)"' >> /srv/lab/ledger.txt ;;
++    *) redis-cli LPUSH ev:parked "$m" >/dev/null ;;
++  esac
+ done
+```
+
+sh /srv/lab/consume.sh
+cat /srv/lab/ledger.txt
+redis-cli LRANGE ev:parked 0 -1
+
+# 받는 쪽은 "아는 것만 읽고 모르는 필드는 무시" 하는 관대한 읽기(tolerant reader)를 한다. 모르는 버전을 버리면 데이터를 잃고, 오류로 멈추면 뒤 메시지가 막힌다. 보류해 두었다가 소비자를 고친 뒤 다시 넣는다. 스키마 레지스트리(Avro·Protobuf)는 이런 호환성을 배포 전에 검사한다''',
+    7: '''# 사본의 version 을 먼저 읽고(없으면 0), 더 새 이벤트일 때만 적는다
+```edit /srv/lab/apply.sh
+ while read -r id v name city; do
+-  redis-cli HSET cust:$id version $v name $name city $city >/dev/null
++  cur=$(redis-cli --raw HGET cust:$id version)
++  if [ "$v" -gt "${cur:-0}" ]; then
++    redis-cli HSET cust:$id version $v name $name city $city >/dev/null
++  fi
+ done
+```
+
+sh /srv/lab/apply.sh
+for k in $(redis-cli KEYS 'cust:*'); do echo $k; redis-cli HGETALL $k; done
+
+# 이벤트에 상태 전체를 실으면 받는 쪽은 보낸 쪽 없이 일할 수 있다. 대신 늦게 온 옛 이벤트가 새 값을 덮지 않게 버전(순번)을 비교해야 한다. 읽고 비교하고 쓰는 사이에 다른 작업자가 끼어들 수 있으면 Lua 스크립트나 WATCH 로 묶는다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    8: dict(file='/srv/lab/worker.sh', runs=['sh /srv/lab/restart-worker.sh', 'redis-cli LPUSH q:orders \'{"order": "o-1", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "span_id": "00f067aa0ba902b7"}\'', 'sleep 1; redis-cli LRANGE q:shipping 0 -1', 'tail -n 1 /var/log/commlab/worker.log'], code=r'''
+#!/bin/sh
+# 주문 처리 작업자: q:orders 에서 {"order", "trace_id", "span_id"} 를 꺼내 처리하고
+# 배송 요청을 q:shipping 에 넣는다. 처리 기록은 /var/log/commlab/worker.log.
+hex() { openssl rand -hex $1; }          # hex 8 은 16자리, hex 16 은 32자리 16진수를 만든다
+while :; do
+  m=$(redis-cli --raw BRPOP q:orders 0 | tail -1)
+  o=$(echo "$m" | jq -r .order)
+  t=$(echo "$m" | jq -r '.trace_id // empty')      # 없으면 빈 값
+  p=$(echo "$m" | jq -r '.span_id // empty')
+  #[ t 가 비어 있으면 새 추적을 시작한다: t 에 hex 16 의 결과를 담고 p 는 비운다
+  #> 추적 정보 없이 온 주문은 여기서부터 새 추적이 시작된다
+  [ -n "$t" ] || { t=$(hex 16); p=; }
+  #]
+  #[ 작업자의 span_id 를 hex 8 로 새로 만들어 s 에 담는다
+  #> 추적 ID 는 끝까지 같고, 구간(span) ID 는 일하는 곳마다 새로 만든다
+  s=$(hex 8)
+  #]
+  #[ 배송 요청에 trace_id 는 $t, parent_id 는 $p, span_id 는 $s 로 싣는다
+  #> 받은 span_id 가 새 구간의 부모가 된다. 받은 것이 없으면 아래 줄이 parent_id 를 뺀다
+  #| j=$(jq -nc --arg o "$o" '{order: $o}')
+  j=$(jq -nc --arg o "$o" --arg t "$t" --arg p "$p" --arg s "$s" '{order: $o, trace_id: $t, parent_id: $p, span_id: $s}')
+  #]
+  [ -n "$p" ] || j=$(echo "$j" | jq -c 'del(.parent_id)')
+  redis-cli LPUSH q:shipping "$j" >/dev/null
+  #[ 기록 줄 끝에 trace=<trace_id> 도 남긴다
+  #> 기록에서도 추적 ID 로 찾을 수 있어야 한다
+  #| echo "$(date +%s) processed order=$o" >> /var/log/commlab/worker.log
+  echo "$(date +%s) processed order=$o trace=$t" >> /var/log/commlab/worker.log
+  #]
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

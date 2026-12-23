@@ -122,5 +122,37 @@ b.nt('서버가 알리는 HTTP/3 주소 읽기',
      S2,
      [chk('HTTP/3 포트와 기억 시간이 맞다', '[ "$(awk \'NF{print $1, $2}\' /srv/lab/h3.txt 2>/dev/null)" = "$(cat /var/tmp/.lab_ans)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    7: EX + '''cat /srv/lab/ports.txt
+
+# 포트마다 네 가지로 말을 걸어 본다
+for p in $(cat /srv/lab/ports.txt); do
+  echo "== $p"
+  timeout 2 redis-cli -p $p ping
+  curl -sk -m 2 -o /dev/null -w "https: HTTP/%{http_version} %{http_code}\\n" https://localhost:$p/
+  curl -s -m 2 --http1.1 -o /dev/null -w "http/1.1: %{http_code}\\n" http://localhost:$p/
+  grpcurl -plaintext -max-time 2 localhost:$p list
+done
+
+# PONG 이면 redis, https 가 200 이면 h2-tls, http/1.1 이 200 이면 http1, 서비스 이름이 나오면 grpc, 모두 아니면 h2c 다
+cat > /srv/lab/answer.txt <<'EOF'
+9472 h2c
+9477 http1
+9480 h2-tls
+9482 redis
+9484 grpc
+EOF
+
+# 포트 번호만 보고 짐작하지 말고 말을 걸어 본다. TLS 는 ALPN(openssl s_client -alpn h2)으로 무엇을 하는지도 알 수 있다''',
+    8: EX + '''# alt-svc 줄의 h3=":포트" 와 ma=초 를 읽는다
+curl -sI "$(cat /srv/lab/url.txt)"
+
+echo "8552 147600" > /srv/lab/h3.txt
+
+# 같은 호스트의 다른 포트로 HTTP/3 를 알릴 수 있다. 방화벽이 그 UDP 포트를 막으면 브라우저는 조용히 TCP 로 돌아가므로, HTTP/3 가 실제로 쓰이는지는 브라우저 개발자 도구의 Protocol(h3) 로 확인한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -154,5 +154,62 @@ b.nt('같은 상품을 JSON 과 protobuf 로 만들어 크기 재기',
      setup('', after=ITEMS3),
      [chk('세 상품의 JSON·protobuf 크기가 맞다', SZ)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''# 줄 끝의 & 는 끝나기를 기다리지 않고 다음으로 넘어가게 한다. wait 가 셋이 모두 끝날 때까지 기다린다
+```edit /srv/lab/checkout.sh
+-curl -s "localhost:8080/slow?ms=700" > /srv/lab/out/price.json
+-curl -s "localhost:8080/slow?ms=600" > /srv/lab/out/stock.json
+-curl -s "localhost:8080/slow?ms=500" > /srv/lab/out/ship.json
++curl -s "localhost:8080/slow?ms=700" > /srv/lab/out/price.json &
++curl -s "localhost:8080/slow?ms=600" > /srv/lab/out/stock.json &
++curl -s "localhost:8080/slow?ms=500" > /srv/lab/out/ship.json &
++wait
+ cat /srv/lab/out/price.json /srv/lab/out/stock.json /srv/lab/out/ship.json
+```
+
+time sh /srv/lab/checkout.sh
+
+# 응답 시간이 합(1.8초)에서 최댓값(0.7초)으로 준다. 단, 동시에 보내면 받는 쪽 부하가 순간적으로 몰리고, 하나가 실패했을 때 나머지를 어떻게 할지(취소·부분 응답)를 정해야 한다''',
+    6: '''# 분류를 주면 상품을 하나씩 흘려보내 주는 메서드가 있는지 본다
+grpcurl -plaintext localhost:50051 describe lab.Inventory
+grpcurl -plaintext localhost:50051 describe lab.ListRequest
+
+# 18번 부르던 루프를 ListItems 한 번으로 바꾼다
+```edit /srv/lab/report.sh
+-: > /srv/lab/stock.txt
+-while read -r id; do
+-  grpcurl -plaintext -d "{\\"id\\": \\"$id\\"}" localhost:50051 lab.Inventory/GetItem | jq -r '"\\(.id) \\(.stock)"' >> /srv/lab/stock.txt
+-done < /srv/lab/desk_ids.txt
++grpcurl -plaintext -d '{"category": "desk"}' localhost:50051 lab.Inventory/ListItems | jq -r '"\\(.id) \\(.stock)"' > /srv/lab/stock.txt
+```
+
+time sh /srv/lab/report.sh
+tail -n 3 /var/log/commlab/grpc.log
+
+# 단건 호출 N번은 왕복 지연이 N번 쌓이고(N+1 문제와 같은 모양), 서버 스트리밍은 한 번 열어 흘려받는다. 목록이 아주 크면 페이지 나누기보다 스트리밍이 메모리에 유리하고, 작으면 단항 RPC 하나로 목록을 돌려주는 것(ListItemsResponse)도 좋다''',
+    7: EX + '''cat /srv/lab/items3.jsonl
+
+# JSON 의 크기: 줄마다 줄바꿈을 빼고 센다
+head -n 1 /srv/lab/items3.jsonl | tr -d '\\n' | wc -c
+sed -n 2p /srv/lab/items3.jsonl | tr -d '\\n' | wc -c
+sed -n 3p /srv/lab/items3.jsonl | tr -d '\\n' | wc -c
+
+# protobuf 의 크기: 같은 값을 "이름: 값" 으로 적어 lab.Item 으로 인코딩하고 센다
+cd /opt/commlab/proto
+echo 'id: "Z-956" name: "desk-lamp" category: "desk" stock: 54 price: 379000' | python3 -m grpc_tools.protoc --encode=lab.Item -I . inventory.proto | wc -c
+echo 'id: "Z-119" name: "keyboard" category: "parts" stock: 217 price: 81000' | python3 -m grpc_tools.protoc --encode=lab.Item -I . inventory.proto | wc -c
+echo 'id: "Z-875" name: "desk-lamp" category: "parts" stock: 297 price: 416000' | python3 -m grpc_tools.protoc --encode=lab.Item -I . inventory.proto | wc -c
+
+cat > /srv/lab/size.txt <<'EOF'
+Z-956 77 30
+Z-119 77 31
+Z-875 79 32
+EOF
+
+# protobuf 는 필드 이름 대신 번호(1바이트 태그)를, 숫자는 가변 길이 정수로 보낸다. 그래서 보통 JSON 의 절반 아래다. 대신 스키마(.proto) 없이는 읽을 수 없다. gzip 을 걸면 차이가 줄어들기도 하니, 크기만이 아니라 스키마 관리·디버깅 편의까지 보고 고른다''',
+})
+
 if __name__ == '__main__':
     preview(b)

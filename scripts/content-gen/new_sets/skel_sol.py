@@ -49,6 +49,9 @@ def skel(b, items):
         assert q['kind'] == 'terminal' and q['n'] == n, f'세트 {b.sid}: {n}번은 실습이 아니다'
         runs, parts, answer, todos = it.get('runs', []), [], '', []
         sources = [(it['file'], it['code']), *it.get('also', [])]
+        # 준비가 exit 로 끝나면 그 뒤에 붙인 뼈대가 만들어지지 않는다. 실패했을 때만 끝나게 한다
+        q['setup'] = re.sub(r'exit \$rc\s*$', '[ $rc -eq 0 ] || exit $rc', q['setup'])
+        assert not re.search(r'(^|[;&|\n]) *exit\b[^\n;|]*\s*$', q['setup'].replace('|| exit $rc', '')), f'세트 {b.sid}: {n}번 준비가 exit 로 끝난다'
         for path, code in sources:
             sk, full, holes = _parse(code)
             assert 'SKELETON' not in code

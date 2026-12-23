@@ -267,5 +267,36 @@ b.nt('앞단이 받은 데드라인을 뒷단으로 넘기기',
          after=': >> /var/log/commlab/grpc.log\nchmod 755 /srv/lab/restart-front.sh\nsh /srv/lab/restart-front.sh >/dev/null\n'),
      [chk('앞단이 1초·3초 데드라인을 받으면 뒷단도 매번 그 안의 데드라인을 받아 중간에 멈춘다', G4)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    5: '''python3 /srv/lab/client.py
+tail -n 5 /var/log/commlab/i.log         # UNAVAILABLE 이 몇 번 나는지 본다
+
+# 다시 부를 상태 코드를 UNAVAILABLE 로, 횟수를 첫 시도까지 5번으로 바꾼다
+```edit /srv/lab/retry.json
+-{"methodConfig": [{"name": [{"service": "lab.Inventory"}], "retryPolicy": {"maxAttempts": 2, "initialBackoff": "0.1s", "maxBackoff": "1s", "backoffMultiplier": 2, "retryableStatusCodes": ["DEADLINE_EXCEEDED"]}}]}
++{"methodConfig": [{"name": [{"service": "lab.Inventory"}], "retryPolicy": {"maxAttempts": 5, "initialBackoff": "0.1s", "maxBackoff": "1s", "backoffMultiplier": 2, "retryableStatusCodes": ["UNAVAILABLE"]}}]}
+```
+
+python3 /srv/lab/client.py
+tail -n 5 /var/log/commlab/i.log
+
+# 재시도는 gRPC 라이브러리가 한다. 다시 보낸 시도에는 grpc-previous-rpc-attempts 메타데이터가 붙는다. maxAttempts 는 첫 시도 포함이고 5 가 상한이다''',
+    8: '''# 앞단이 받은 데드라인의 남은 시간은 context.time_remaining() 이다. 이것을 뒷단 호출의 timeout 으로 준다
+```edit /srv/lab/front.py
+         try:
+-            return backend.GetItem(request)
++            return backend.GetItem(request, timeout=context.time_remaining())
+         except grpc.RpcError as e:
+```
+
+sh /srv/lab/restart-front.sh
+grpcurl -plaintext -max-time 1 -d '{"id": "A-100", "slow_ms": 4000}' localhost:50081 lab.Inventory/GetItem
+sleep 1; tail -n 2 /var/log/commlab/grpc.log        # GetItem CANCELLED deadline=0.99 쯤
+
+# 데드라인을 넘기지 않으면 앞 손님이 떠난 뒤에도 뒷단이 일을 계속해 스레드·연결이 쌓인다. Go·Java 는 받은 컨텍스트를 넘기면 자동으로 전파되지만 파이썬 서버는 직접 넘긴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

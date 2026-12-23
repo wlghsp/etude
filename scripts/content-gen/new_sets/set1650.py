@@ -131,5 +131,32 @@ b.nt('TLS 없는 HTTP/2 포트에 붙기',
      [chk('stats.json 이 JSON 객체다', f'jq -e "type == \\"object\\"" {L}/stats.json >/dev/null'),
       chk('8081 로 /stats 를 HTTP/2 로 받았다', f'grep -qE \'"GET http://(localhost|127\\.0\\.0\\.1):8081/stats HTTP/2\\.0"\' {LOGD}/tls.out')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''# 포트마다 무엇으로 통신했는지 본다. 2 가 나온 포트가 HTTP/2 를 받는 포트다
+for p in 9441 9442 9443 9444 9445; do
+  curl -sk --http2 -o /dev/null -w "$p %{http_version}\\n" https://localhost:$p/
+done
+
+cat > /srv/lab/h2ports.txt <<'EOF'
+9441
+9443
+9444
+9445
+EOF
+
+# --http2 는 ALPN 으로 h2 를 제안할 뿐이다. 서버가 http/1.1 만 내놓으면 1.1 로 통신한다(nghttp 나 openssl s_client -alpn h2 로도 확인할 수 있다)''',
+    7: EX + '''# 서버가 보낸 SETTINGS 에서 SETTINGS_MAX_CONCURRENT_STREAMS 를 찾는다
+nghttp -nv https://localhost:9450/ | grep MAX_CONCURRENT
+echo 12 > /srv/lab/streams.txt
+
+# 동시에 여는 수(-m)를 한도에 맞춘다
+h2load -n 20 -c 1 -m 12 "https://localhost:9450/slow?ms=300" > /srv/lab/h2load.txt
+grep requests: /srv/lab/h2load.txt   # 20 succeeded
+
+# 한도를 넘겨 연 스트림은 서버가 거부한다. 걸린 시간은 대략 (20 ÷ N 을 올림) × 0.3초''',
+})
+
 if __name__ == '__main__':
     preview(b)

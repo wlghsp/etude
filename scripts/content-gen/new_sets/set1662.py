@@ -288,5 +288,50 @@ b.nt('chunked 응답을 날것으로 읽기',
      [chk('/export 를 받았다', f'grep -q " GET /export 200 " {LOGD}/origin.log'),
       chk('조각 수와 가장 큰 조각 크기가 맞다', f'[ -s /var/tmp/.lab_chunks ] && [ "$(awk \'NF {{print $1, $2}}\' {L}/chunks.txt)" = "$(cat /var/tmp/.lab_chunks)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''cd /srv/lab/cache
+# --etag-compare 는 파일에 적힌 ETag 를 If-None-Match 로 보내고, --etag-save 는 새 ETag 를 파일에 적는다
+for n in users prices regions flags limits; do
+  curl -s --etag-compare $n.etag --etag-save $n.etag -o $n.json -w "$n %{http_code}\\n" http://localhost:8090/files/$n.json
+done
+
+# 304 Not Modified 는 본문 없이 "가진 것을 그대로 써라" 는 답이다. 서버는 바이트를 보내지 않고, 클라이언트는 바뀐 것만 새로 받는다''',
+    7: '''# 저장할 자리를 만들고, 요청 때 캐시를 먼저 보고(cache-use) 응답 때 저장한다(cache-store).
+# 캐시에서 나간 응답은 원본 서버를 거치지 않아 srv_id 가 없다. 이것으로 HIT 와 MISS 를 가른다
+```edit /srv/lab/haproxy.cfg
++cache pages
++    total-max-size 16
++    max-age 300
+ frontend web
+     bind 127.0.0.1:9480
++    http-request cache-use pages
++    http-response cache-store pages
++    http-response set-header X-Cache HIT if !{ srv_id -m found }
++    http-response set-header X-Cache MISS if { srv_id -m found }
+     default_backend origin
+```
+
+sh /srv/lab/restart-proxy.sh
+curl -s -D - -o /dev/null http://localhost:9480/p/catalog     # MISS
+curl -s -D - -o /dev/null http://localhost:9480/p/catalog     # HIT
+curl -s -D - -o /dev/null http://localhost:9480/p/cart
+curl -s -D - -o /dev/null http://localhost:9480/p/cart        # private 이라 다시 MISS
+
+# public·max-age 응답은 공유 캐시가 저장해 원본에 다시 가지 않는다. private 는 공유 캐시가 저장하면 남의 장바구니가 보이니 저장하지 않는다''',
+    8: EX + '''curl -s -D - -o /dev/null http://localhost:8090/export     # Transfer-Encoding: chunked
+curl -s --raw http://localhost:8090/export > /tmp/raw.txt
+head -n 5 /tmp/raw.txt
+
+# 조각마다 16진수로 된 크기 줄이 앞에 온다. 그 줄만 모아 세고(마지막 0 은 빼고) 가장 큰 것을 찾는다
+tr -d '\\r' < /tmp/raw.txt | grep -E '^[0-9a-f]+$'
+echo $((0x72d))      # 16진수를 10진수로
+
+echo "8 1837" > /srv/lab/chunks.txt
+
+# chunk 는 "16진 크기\\r\\n 데이터\\r\\n" 의 반복이고 "0\\r\\n\\r\\n" 으로 끝난다. 줄 수와 chunk 수는 다르다(한 조각에 여러 줄)''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -226,5 +226,91 @@ b.nt('보낸 쪽이 이미 포기한 요청은 처리하지 않기',
      lab(files={f'{L}/quote-worker.sh': QWORKER}),
      [chk('시한이 지난 3개는 버리고 남은 3개만 처리했다', EXP)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    6: '''# 주문 번호로 큐 1과 2 가운데 하나를 고른다. 같은 주문은 늘 같은 큐로 간다
+```edit /srv/lab/produce.sh
+ for o in "$@"; do
++  n=$(( $(echo "$o" | cksum | cut -d ' ' -f 1) % 2 + 1 ))
+   for st in created paid shipped; do
+-    redis-cli LPUSH q:events "$o $st" >/dev/null
++    redis-cli LPUSH q:events:w$n "$o $st" >/dev/null
+   done
+```
+
+# 작업자는 자기 이름(w1, w2)이 붙은 큐에서만 꺼낸다
+```edit /srv/lab/worker.sh
+ while :; do
+-  ev=$(redis-cli --raw BRPOP q:events 0 | tail -1)
++  ev=$(redis-cli --raw BRPOP q:events:$W 0 | tail -1)
+   set -- $ev; o=$1; st=$2
+```
+
+sh /srv/lab/restart-workers.sh
+sh /srv/lab/produce.sh o-1 o-2 o-3 o-4
+sleep 6; redis-cli HGETALL state
+
+# 한 큐를 여럿이 나눠 꺼내면 처리 시간이 다를 때 순서가 뒤집힌다. 키로 큐(파티션)를 정하면 같은 주문은 한 작업자가 차례로 처리한다. 다른 방법: 이벤트에 순번을 싣고 받는 쪽이 더 오래된 순번은 버리기''',
+    8: '''# 꺼낸 바로 뒤에 시한을 지금 시각(밀리초)과 견준다. 지났으면 기록만 남기고 다음 요청으로 간다
+```edit /srv/lab/quote-worker.sh
+   id=$(echo "$req" | jq -r .id)
++  exp=$(echo "$req" | jq -r .expires_at)
++  if [ "$exp" -le "$(date +%s%3N)" ]; then
++    echo "expired $id" >> /var/log/commlab/expired.log
++    continue
++  fi
+   sleep 0.4
+```
+
+redis-cli LPUSH req:quote "{\\"id\\": \\"old\\", \\"expires_at\\": 1000}"                       # 시한이 지난 요청
+redis-cli LPUSH req:quote "{\\"id\\": \\"new\\", \\"expires_at\\": $(date +%s%3N -d "+60 sec")}"   # 시한이 남은 요청
+sh /srv/lab/quote-worker.sh
+cat /var/log/commlab/expired.log
+
+# 꺼낼 때 시한을 본다. 넣을 때만 보면 큐에서 기다리는 동안 지난 것을 못 거른다. 서로 다른 서버의 시계를 비교하므로 시계 차이(NTP)만큼 여유를 두기도 한다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/place_order.py', runs=['python3 /srv/lab/place_order.py o-1 100', 'CRASH=1 python3 /srv/lab/place_order.py o-2 250', 'python3 /srv/lab/relay.py', 'python3 /srv/lab/relay.py', 'redis-cli LRANGE events:order 0 -1'], also=[('/srv/lab/relay.py', "\nimport sqlite3, subprocess\n# 아직 보내지 않은 outbox 행을 순서대로 Redis 로 보낸다\ndb = sqlite3.connect('/srv/lab/shop.db')\nrows = db.execute('SELECT seq, payload FROM outbox WHERE sent = 0 ORDER BY seq').fetchall()\nfor seq, payload in rows:\n    subprocess.run(['redis-cli', 'LPUSH', 'events:order', payload], stdout=subprocess.DEVNULL, check=True)\n    #[ 보낸 행의 sent 를 1 로 바꾸고 commit 한다 (UPDATE outbox ... WHERE seq = ?)\n    #> 표시해 두어야 다시 실행했을 때 같은 이벤트를 또 보내지 않는다\n    db.execute('UPDATE outbox SET sent = 1 WHERE seq = ?', (seq,))\n    db.commit()\n    #]\n")], desc=[('`/srv/lab/relay.py` 를 새로 만든다: ', '`/srv/lab/relay.py` 를 완성한다: ')], code=r'''
+import os, sqlite3, subprocess, sys, json
+# 사용: python3 /srv/lab/place_order.py <주문번호> <금액>
+oid, amount = sys.argv[1], int(sys.argv[2])
+event = json.dumps({'order_id': oid, 'amount': amount})
+db = sqlite3.connect('/srv/lab/shop.db')
+db.execute('INSERT INTO orders(id, amount) VALUES (?, ?)', (oid, amount))
+#[ 같은 트랜잭션에서 outbox 테이블의 payload 에 event 를 넣는다 (위 줄과 같은 모양의 INSERT)
+#> commit 하기 전에 넣으면 주문과 이벤트가 함께 저장되거나 함께 없다
+db.execute('INSERT INTO outbox(payload) VALUES (?)', (event,))
+#]
+db.commit()
+if os.environ.get('CRASH') == '1':      # 커밋 직후 프로세스가 죽는 상황 흉내
+    os._exit(1)
+#[ Redis 에는 relay.py 가 보낸다. 아래 줄을 지운다
+#> 보내는 일은 relay.py 한 곳에서만 한다. 남겨 두면 같은 이벤트가 두 번 간다
+#| subprocess.run(['redis-cli', 'LPUSH', 'events:order', event], stdout=subprocess.DEVNULL, check=True)
+#]
+'''),
+    7: dict(file='/srv/lab/catchup.sh', runs=['sh /srv/lab/catchup.sh', 'cat /srv/lab/seen.txt /srv/lab/last_id'], desc=[('`/srv/lab/catchup.sh` 를 만드세요.', '`/srv/lab/catchup.sh` 를 완성하세요.')], code=r'''
+#!/bin/sh
+last=$(cat /srv/lab/last_id)
+#[ 스트림 ev:orders 에서 last 다음 항목부터 읽어 /tmp/raw 에 담는다 (redis-cli --raw XREAD COUNT 1000 STREAMS 스트림 id)
+#> XREAD 는 준 id 의 바로 다음 항목부터 돌려준다. BLOCK 을 쓰지 않으니 새것이 없으면 바로 끝난다
+#| : > /tmp/raw
+redis-cli --raw XREAD COUNT 1000 STREAMS ev:orders "$last" > /tmp/raw
+#]
+# 첫 줄은 스트림 이름이고, 그 뒤로 항목마다 세 줄(id, 필드 이름, 주문 번호)이 온다
+tail -n +2 /tmp/raw > /tmp/new
+[ -s /tmp/new ] || exit 0
+awk 'NR % 3 == 0' /tmp/new >> /srv/lab/seen.txt      # 셋째 줄마다 주문 번호
+#[ 마지막 항목의 id 를 last_id 에 적는다 (id 줄은 awk 'NR % 3 == 1' 로 고른다)
+#> 처리를 끝낸 뒤에 적어야, 중간에 죽어도 놓치지 않는다
+awk 'NR % 3 == 1' /tmp/new | tail -n 1 > /srv/lab/last_id
+#]
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -401,5 +401,97 @@ b.nt('목록 전체 대신 바뀐 것만 받아 사본 맞추기',
      lab(files={f'{L}/sync.sh': SYNC}),
      [chk('처음엔 전체, 그다음은 바뀐 것만 받아 사본이 원본과 같다', DS)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    7: '''curl -si localhost:9300/config | head
+
+# --etag-compare 는 파일에 적힌 ETag 를 If-None-Match 로 보내고, --etag-save 는 새 ETag 를 적는다. 304 면 두 파일이 그대로다
+```edit /srv/lab/fetch_conf.sh
+-curl -s localhost:9300/config -o /srv/lab/config.json
++curl -s --etag-compare /srv/lab/config.etag --etag-save /srv/lab/config.etag localhost:9300/config -o /srv/lab/config.json
+```
+
+sh /srv/lab/fetch_conf.sh
+sh /srv/lab/fetch_conf.sh
+grep "GET /config" /var/log/commlab/lab.log
+
+# 조건부 요청은 "바뀌었을 때만" 본문을 받는다. 304 는 머리글뿐이라 전송량이 거의 없다. ETag 대신 Last-Modified·If-Modified-Since 를 쓰기도 하고, 브라우저와 CDN 캐시도 같은 방식으로 다시 검증한다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/export.sh', runs=['time sh /srv/lab/export.sh', 'head -n 3 /srv/lab/export.csv', 'grep exports /var/log/commlab/lab.log'], desc=[('`/srv/lab/export.sh` 는 동기 API `POST /export-sync` 로 주문 내보내기를 받는데, 8초쯤 걸려 5초 시간 제한에 늘 실패합니다.', '`/srv/lab/export.sh` 는 주문 내보내기를 받습니다. 원래 쓰던 동기 API `POST /export-sync` 는 8초쯤 걸려 5초 시간 제한에 늘 실패했습니다.')], code=r'''
+#!/bin/sh
+# 주문 내보내기를 받아 /srv/lab/export.csv 에 저장한다.
+curl -s -D /tmp/head.txt -o /dev/null -X POST localhost:9300/exports      # 작업을 만든다
+loc=$(tr -d '\r' < /tmp/head.txt | grep -i '^location:' | cut -d ' ' -f 2)      # /exports/<id>
+while :; do
+  sleep 1                                  # Retry-After: 1
+  #[ 작업 주소 localhost:9300$loc 에 상태를 물어 응답을 /tmp/job.json 에 담는다
+  #> 만들 때 받은 주소로 묻는다. 여기서 POST 를 또 하면 작업이 하나 더 생긴다
+  #| echo '{"status": "done", "result": "/"}' > /tmp/job.json
+  curl -s localhost:9300$loc > /tmp/job.json
+  #]
+  [ "$(jq -r .status /tmp/job.json)" = done ] && break
+done
+#[ 응답의 result 에 적힌 경로(jq -r .result)에서 결과를 받아 /srv/lab/export.csv 에 저장한다
+#> 결과 파일은 작업이 끝난 뒤에만 있다
+curl -sf "localhost:9300$(jq -r .result /tmp/job.json)" -o /srv/lab/export.csv
+#]
+'''),
+    6: dict(file='/srv/lab/handoff.sh', runs=['head -c 3000000 /dev/urandom > /tmp/big.bin', 'sh /srv/lab/handoff.sh /tmp/big.bin', 'tail -n 3 /var/log/commlab/lab.log'], code=r'''
+#!/bin/sh
+# 사용: sh /srv/lab/handoff.sh <파일>
+F=$1
+path=/files/private/$(basename "$F")
+key=$(cat /srv/lab/url.secret)
+exp=$(( $(date +%s) + 300 ))              # 300초 뒤 만료
+#[ 파일 바이트를 localhost:9300$path 에 PUT 으로 올린다 (curl -X PUT --data-binary @파일)
+#> 큰 바이트는 저장소로 바로 보낸다
+#| curl -s -X POST localhost:9300/ingest --data-binary @"$F"; exit
+curl -sf -X PUT --data-binary @"$F" "localhost:9300$path" >/dev/null || exit 1
+#]
+#[ "<path>:<exp>" 의 HMAC-SHA256 을 구해 sig 에 담는다 (openssl dgst -sha256 -hmac "$key" -r, 앞 칸만 cut 으로)
+#> 이 서명이 있으면 키를 모르는 변환 서비스도 이 파일만, 만료 전까지 받을 수 있다
+sig=$(printf '%s' "$path:$exp" | openssl dgst -sha256 -hmac "$key" -r | cut -d ' ' -f 1)
+#]
+url="http://localhost:9300$path?exp=$exp&sig=$sig"
+sum=$(sha256sum "$F" | cut -d ' ' -f 1)
+#[ url 과 sha256 을 JSON 으로 POST /ingest-url 에 보낸다
+#> 변환 서비스에는 짧은 주소만 넘어간다
+curl -sf -X POST localhost:9300/ingest-url -H 'Content-Type: application/json' -d "{\"url\": \"$url\", \"sha256\": \"$sum\"}"
+#]
+'''),
+    8: dict(file='/srv/lab/sync.sh', runs=['sh /srv/lab/sync.sh', 'cat /srv/lab/cursor', 'sh /srv/lab/sync.sh', 'grep "GET /products" /var/log/commlab/lab.log'], desc=[('는 1분마다 실행되어 상품 목록 **전체**를 받아 사본 `/srv/lab/products.json`(`{"상품id": {"name", "price"}}`)을 덮어씁니다. 원본 API 는', '는 1분마다 실행되어 사본 `/srv/lab/products.json`(`{"상품id": {"name", "price"}}`)을 원본과 맞춥니다. 지금은 매번 목록 **전체**를 받습니다. 원본 API 는')], code=r'''
+#!/bin/sh
+# 상품 사본 /srv/lab/products.json ({"상품id": {"name", "price"}, ...})을 원본과 맞춘다. 1분마다 실행된다.
+P=/srv/lab/products.json; C=/srv/lab/cursor
+if [ -s $C ]; then
+  #[ 지난번에 적어 둔 커서를 since 에 담는다
+  #> 이 커서 이후에 바뀐 것만 온다
+  #| since=0
+  since=$(cat $C)
+  #]
+else
+  since=0; echo '{}' > $P                  # 처음이면 빈 사본에서 시작한다
+fi
+curl -sf "localhost:9300/products?since=$since" > /tmp/chg.json || exit 1
+# 사본($P)에 바뀐 항목을 하나씩 적용한다
+jq --slurpfile chg /tmp/chg.json 'reduce $chg[0].items[] as $i (.;
+  #[ 지워진 상품($i.deleted)이면 사본에서 지우고(del(.[$i.id])), 아니면 지금처럼 넣거나 바꾼다
+  #> 지워진 상품은 deleted 표시로만 알 수 있다
+  #| .[$i.id] = {name: $i.name, price: $i.price}
+  if $i.deleted then del(.[$i.id]) else .[$i.id] = {name: $i.name, price: $i.price} end
+  #]
+)' $P > $P.new && mv $P.new $P || exit 1
+#[ 응답의 next 를 커서 파일에 적는다 (jq .next /tmp/chg.json)
+#> 사본을 바꾼 뒤에 적어야 중간에 죽어도 바뀐 것을 놓치지 않는다
+jq .next /tmp/chg.json > $C
+#]
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

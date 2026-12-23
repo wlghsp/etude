@@ -252,5 +252,41 @@ b.nt('nc 로 요청 두 개를 한 연결에 써 보내기',
      [chk('raw.txt 에 200 응답 두 개와 두 토큰이 있다', C4A),
       chk('서버 기록에 curl 이 아닌 한 연결로 /raw/a 와 /raw/b 가 왔다', C4B)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    5: '''# 문제 글대로 재현한 뒤 원 서버 기록을 보면 GET 으로 왔고 본문도 사라졌다
+curl -sL -H "Content-Type: application/json" -d '{"item": "pen"}' http://localhost:9480/v1/orders
+grep v2/orders /var/log/commlab/origin.log
+
+# 301 을 받은 curl 은 POST 를 GET 으로 바꾼다. 308 은 메서드와 본문을 그대로 두고 옮기라는 뜻이다
+```edit /srv/lab/haproxy.cfg
+     bind 127.0.0.1:9480
+-    http-request redirect location /v2/orders code 301 if { path /v1/orders }
++    http-request redirect location /v2/orders code 308 if { path /v1/orders }
+     default_backend origin
+```
+
+sh /srv/lab/restart-proxy.sh
+curl -sL -H "Content-Type: application/json" -d '{"item": "pen"}' http://localhost:9480/v1/orders   # {"created": 1, ...}
+
+# 301·302 는 역사적으로 POST 를 GET 으로 바꿔 따라가는 클라이언트가 많다. 영구 이동은 308, 임시 이동은 307 이 메서드와 본문을 지킨다''',
+    7: '''time sh /srv/lab/upload.sh
+head -c 1500000 /dev/zero > /tmp/t.bin
+curl -v -o /dev/null --data-binary @/tmp/t.bin http://localhost:8090/upload     # Expect: 100-continue 를 보내고 1초 기다린다
+
+# 값이 빈 -H "Expect:" 는 그 머리글을 보내지 말라는 뜻이다
+```edit /srv/lab/upload.sh
+ for f in /srv/lab/out/*.bin; do
+-  curl -s -o /dev/null --data-binary @"$f" -H "Content-Type: application/octet-stream" http://localhost:8090/upload || exit 1
++  curl -s -o /dev/null -H "Expect:" --data-binary @"$f" -H "Content-Type: application/octet-stream" http://localhost:8090/upload || exit 1
+ done
+```
+
+time sh /srv/lab/upload.sh
+
+# curl 7.81 은 1 MiB 를 넘는 본문에 Expect: 100-continue 를 붙이고 100 Continue 를 기다린다. 이 서버는 100 을 보내지 않아 매번 1초(--expect100-timeout) 뒤에야 본문을 보낸다''',
+})
+
 if __name__ == '__main__':
     preview(b)

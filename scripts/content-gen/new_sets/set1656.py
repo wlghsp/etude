@@ -112,7 +112,7 @@ b.nt('쉬는 연결이 몇 초 만에 끊기는지 재기',
      '클라이언트의 연결 풀 유휴 시간을 프록시보다 짧게 맞추려고, **프록시가 쉬는 연결을 몇 초 만에 끊는지** 직접 재려 합니다.\n\n'
      '같은 연결로 요청을 하나 보내고, 몇 초 쉬었다가 같은 연결로 다시 보내 보세요. 쉬는 시간을 늘려 가며 끊기기 시작하는 지점을 찾아, '
      '그 시간 제한(초, 정수)을 `/srv/lab/idle.txt` 에 적으세요.',
-     'curl 은 요청 사이에 쉬지 못합니다. 파이썬 `http.client.HTTPConnection` 은 연결을 다시 쓰고, 끊긴 연결로 보내면 `RemoteDisconnected` 같은 예외가 납니다. 매번 새 연결로 시작해 시험하세요.',
+     'curl 은 요청 사이에 쉬지 못합니다. 파이썬 `http.client.HTTPConnection` 은 연결을 다시 쓰고, 끊긴 연결로 보내면 `RemoteDisconnected` 같은 예외가 납니다. 매번 새 연결로 시작해 시험하세요. `(printf 요청; sleep 초; printf 요청) | nc` 처럼 셸로 해도 됩니다.',
      "python3 - <<'PY'\nimport http.client, time\n"
      "for s in range(1, 9):\n    c = http.client.HTTPConnection('localhost', 9480)\n    c.request('GET', '/'); c.getresponse().read()\n    time.sleep(s)\n"
      "    try:\n        c.request('GET', '/'); c.getresponse().read(); print(s, 'reused')\n"
@@ -135,6 +135,63 @@ b.nt('큰 쿠키를 보내면 400 이 나는 문제 고치기',
      '# 버퍼를 키우면 연결마다 메모리를 더 쓴다. 근본적으로는 큰 토큰을 쿠키에 넣지 않고 서버 쪽 세션 id 만 보내는 편이 낫다',
      lab(cfg(glob='    tune.bufsize 16384\n')),
      [chk('21KB 쿠키 요청과 보통 요청이 모두 200 이다', BIG)])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''# option httpclose 는 응답마다 연결을 닫는다. 이 줄을 지운다
+```edit /srv/lab/haproxy.cfg
+     timeout server 60s
+-    option httpclose
+ frontend web
+```
+
+sh /srv/lab/restart-proxy.sh
+curl -s -o /dev/null -o /dev/null -o /dev/null -w "%{num_connects}\\n" http://localhost:9480/ http://localhost:9480/events http://localhost:9480/stats   # 1 0 0
+
+# option httpclose 는 응답마다 양쪽 연결을 닫는다. 요청마다 TCP(와 TLS) 악수를 다시 하게 된다''',
+    6: '''# 압축 방법과 압축할 응답의 종류를 적는다
+```edit /srv/lab/haproxy.cfg
+ frontend web
+     bind 127.0.0.1:9480
++    compression algo gzip
++    compression type application/json
+     default_backend app
+```
+
+sh /srv/lab/restart-proxy.sh
+curl -s -H "Accept-Encoding: gzip" -D - -o /tmp/b http://localhost:9480/events
+ls -l /tmp/b
+curl -s http://localhost:9480/events | wc -c     # 압축하지 않은 크기
+
+# 압축은 CPU 를 써서 네트워크를 아낀다. 이미 압축된 이미지·zip 은 대상에서 뺀다(compression type 으로 고른다)''',
+    7: EX + '''# 요청을 보내고 3초 쉰 뒤 같은 연결로 한 번 더 보낸다. 2 가 나오면 응답이 둘이니 연결이 살아 있던 것이다
+R='GET / HTTP/1.1\\r\\nHost: localhost\\r\\n\\r\\n'
+(printf "$R"; sleep 3; printf "$R"; sleep 0.5) | nc -q 1 localhost 9480 | grep -c "HTTP/1.1 200"
+
+# 쉬는 초만 늘려 다시 해 본다. 4초에서는 1 이 나온다
+(printf "$R"; sleep 4; printf "$R"; sleep 0.5) | nc -q 1 localhost 9480 | grep -c "HTTP/1.1 200"
+
+# 2 가 나온 마지막 초를 적는다
+echo 3 > /srv/lab/idle.txt
+
+# 클라이언트 풀의 유휴 시간(예: keepAliveTimeout, idle timeout)을 이 값보다 짧게 두면 끊긴 연결을 다시 쓰는 오류가 사라진다''',
+    8: '''tail -n 3 /var/log/commlab/lab-haproxy.log      # 400 이 프록시에서 났다(<BADREQ>)
+
+# 머리글 전체가 버퍼 하나에 들어가야 한다. 21KB 가 들어가게 키운다
+```edit /srv/lab/haproxy.cfg
+     log stdout format raw local0
+-    tune.bufsize 16384
++    tune.bufsize 32768
+ defaults
+```
+
+sh /srv/lab/restart-proxy.sh
+C=$(head -c 7000 /dev/zero | tr '\\0' c)
+curl -s -o /dev/null -w "%{http_code}\\n" -H "Cookie: a=$C" -H "Cookie: b=$C" -H "Cookie: c=$C" http://localhost:9480/
+
+# 버퍼를 키우면 연결마다 메모리를 더 쓴다. 근본적으로는 큰 토큰을 쿠키에 넣지 않고 서버 쪽 세션 id 만 보내는 편이 낫다''',
+})
 
 if __name__ == '__main__':
     preview(b)

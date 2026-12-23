@@ -355,5 +355,103 @@ b.nt('오래 걸리는 정상 전송은 받고 멈춘 전송만 끊기',
      [chk('5초 걸리는 정상 전송은 끝까지 받는다', DL1),
       chk('멈춘 전송은 5초 안에 끊고 파일을 남기지 않는다', DL2)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''# 한 번 실행하는 동안 쓸 수 있는 재시도 수를 루프 밖에 둔다
+```edit /srv/lab/batch.sh
+ : > /srv/lab/out.txt
++budget=2
+ while read -r id; do
+```
+
+# id 마다 두 번까지만 시도한다. 두 번째 시도를 하려면 예산에서 하나를 쓰고, 예산이 없으면 그만둔다
+```edit /srv/lab/batch.sh
+   n=0; v=FAIL
+-  while [ $n -lt 4 ]; do
++  while [ $n -lt 2 ]; do
+     if r=$(curl -sf "localhost:9100/item?id=$id"); then v=$(echo "$r" | jq -r .value); break; fi
+     n=$((n + 1))
++    [ $budget -gt 0 ] || break
++    [ $n -lt 2 ] && budget=$((budget - 1))
+   done
+```
+
+sh /srv/lab/batch.sh
+grep -c " /item " /var/log/commlab/lab.log      # 22
+
+# 횟수 제한만 있으면 장애 때 부하가 (1 + 재시도 수)배가 된다. 예산은 "재시도 / 전체 요청" 비율로 묶어 장애 때 1.1배에 그치게 한다. 여러 요청에 걸친 예산은 토큰 버킷(성공마다 0.1개 쌓고 재시도마다 1개 씀)으로 구현하기도 한다''',
+    6: '''# 처음 온 키면 processing 을 적고 지나간다(NX). 이미 있으면 값을 보고 처리 중인지 끝났는지 가른다
+```edit /srv/lab/handle.sh
++K=idem:$1
++if [ "$(redis-cli SET $K processing NX EX 30)" != OK ]; then
++  v=$(redis-cli --raw GET $K)
++  if [ "$v" = processing ]; then echo "409 in progress"; exit 1; fi
++  echo "$v"
++  exit 0
++fi
+ tx=tx-$(od -An -N4 -tx1 /dev/urandom | tr -d ' ')
+```
+
+# 결제가 끝나면 결과 줄을 같은 키에 하루 동안 남긴다
+```edit /srv/lab/handle.sh
+-echo "charged $2 $tx"
++redis-cli SET $K "charged $2 $tx" EX 86400 >/dev/null
++echo "charged $2 $tx"
+```
+
+sh /srv/lab/handle.sh k1 500 &
+sleep 0.2; sh /srv/lab/handle.sh k1 500     # 409 in progress
+sleep 1; sh /srv/lab/handle.sh k1 500       # 저장된 결과가 그대로 나온다
+
+# 멱등 키를 "있다/없다" 로만 보면 결과가 아직 없는 처리 중에 온 같은 키를 다룰 수 없다. 그래서 키에 "처리 중" 과 "끝남(결과)" 두 상태를 두고, 처리 중이면 409 로 돌려보낸다. 진행 중 표시에는 짧은 만료(30초)를 두어 처리하던 서버가 죽어도 키가 영영 막히지 않게 하고, 끝난 결과는 클라이언트가 다시 시도할 만한 기간(보통 24시간) 동안 보관한다. 두 상태의 만료가 다르다는 것이 핵심이다''',
+    8: '''# 속도가 2초 동안 초당 5000바이트보다 느리면 끊는다. 다 받은 뒤에만 제 이름으로 바꾸고, 실패하면 지운다
+```edit /srv/lab/download.sh
+-curl -sf "$1" -o "$2"
++if curl -sf --speed-limit 5000 --speed-time 2 "$1" -o "$2.part"; then
++  mv "$2.part" "$2"
++else
++  rm -f "$2.part"
++  exit 1
++fi
+```
+
+time sh /srv/lab/download.sh "http://localhost:9100/export?mode=stall" /tmp/a.csv
+time sh /srv/lab/download.sh "http://localhost:9100/export?mode=steady" /tmp/b.csv
+ls -l /tmp/*.csv
+
+# 전체 시간 제한(-m)은 큰 정상 전송까지 자른다. "느린 상태가 이어지는 시간" 으로 보면 멈춘 전송만 끊는다. curl 은 최근 몇 초의 평균 속도를 보므로 멈춘 직후 바로 끊기지는 않는다(여기서는 약 4.2초). 끊긴 뒤에는 `-C -` 로 이어 받을 수 있다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    7: dict(file='/srv/lab/send.sh', runs=['curl -s -X POST localhost:9100/admin/reset', 'sh /srv/lab/send.sh', 'cat /srv/lab/rejected.txt', 'curl -s localhost:9100/admin/state'], code=r'''
+#!/bin/sh
+# /srv/lab/items.json 의 주문 항목들을 일괄 API(POST /batch)로 보낸다.
+cp /srv/lab/items.json /tmp/todo.json      # 이번에 보낼 본문
+: > /tmp/rejected
+for round in 1 2 3; do
+  curl -s -X POST localhost:9100/batch -H 'Content-Type: application/json' -d @/tmp/todo.json > /srv/lab/resp.json
+  #[ 다시 보내도 안 되는 항목(retryable 이 false)의 id 를 /tmp/rejected 끝에 붙인다 (jq -r '.results[] | select(조건) | .id')
+  #> 성공한 항목에는 retryable 이 없어 이 조건에 걸리지 않는다
+  jq -r '.results[] | select(.retryable == false) | .id' /srv/lab/resp.json >> /tmp/rejected
+  #]
+  #[ 다시 보낼 항목(retryable 이 true)의 id 를 목록 하나로 retry 에 담는다 (jq -c '[ ... ]')
+  #> 성공한 항목을 다시 보내면 주문이 두 번 생기니 이 항목만 고른다
+  #| retry='[]'
+  retry=$(jq -c '[.results[] | select(.retryable == true) | .id]' /srv/lab/resp.json)
+  #]
+  [ "$retry" = "[]" ] && break
+  # retry 에 든 id 의 항목만 남겨 다음에 보낼 본문을 만든다
+  jq --argjson retry "$retry" '.items |= map(select(.id | IN($retry[])))' /tmp/todo.json > /tmp/next.json
+  mv /tmp/next.json /tmp/todo.json
+  sleep 0.5
+done
+# items.json 에 적힌 순서대로 적는다
+jq -r '.items[].id' /srv/lab/items.json | grep -Fx -f /tmp/rejected > /srv/lab/rejected.txt
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

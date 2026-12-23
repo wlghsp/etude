@@ -162,5 +162,44 @@ b.nt('양방향 스트림 하나로 메시지 주고받기',
      setup('grpc', after=MK_CHAT),
      [chk('스트림 하나로 모두 보냈고 답을 순서대로 적었다', CHK4)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''# proto 정의로 바이너리를 풀면 name 과 price 가 보인다
+python3 -m grpc_tools.protoc --decode=lab.Item -I /opt/commlab/proto inventory.proto < /srv/lab/item.bin
+
+echo "lamp 17800" > /srv/lab/item.txt
+
+# 바이너리에는 이름이 없고 번호만 있다. proto 가 있어야 번호를 이름으로 바꿀 수 있다(없으면 --decode_raw)''',
+    6: EX + '''# proto 에 없는 필드는 이름 대신 번호로 나온다. 6 이 할인 금액, 7 이 프로모션 이름이다
+python3 -m grpc_tools.protoc --decode=lab.Item -I /opt/commlab/proto inventory.proto < /srv/lab/item_v2.bin
+
+# price, 6번, 7번 값을 차례로 적는다
+echo "71500 1900 clearance" > /srv/lab/v2.txt
+
+# 옛 proto 로도 디코드가 실패하지 않는다. 필드를 추가하는 변경은 앞뒤로 호환된다''',
+    7: '''# 뺀 필드의 번호와 이름을 reserved 로 막는다
+```edit /srv/lab/item_v2.proto
+ message Item {
++  reserved 4;
++  reserved "stock";
+   string id = 1;
+```
+
+# location 은 쓴 적 없는 6번으로 옮기고, price 는 원래 형식으로 되돌린다
+```edit /srv/lab/item_v2.proto
+   string category = 3;
+-  string location = 4;
+-  string price = 5;
++  int64 price = 5;
++  string location = 6;
+ }
+```
+
+python3 -m grpc_tools.protoc -I /srv/lab --descriptor_set_out=/tmp/x.pb item_v2.proto && echo compiled
+
+# 형식을 바꿔야 하면 새 번호로 새 필드를 만들고(예: price_text = 7) 옛 필드는 한동안 함께 채운 뒤 reserved 로 막는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

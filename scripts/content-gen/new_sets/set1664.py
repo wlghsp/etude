@@ -398,5 +398,36 @@ b.Q[-1]['verify'] = ("python3 - <<'PY'\nimport json, re, subprocess\nt = open('/
                      "r = subprocess.run(['grpcurl', '-plaintext', '-d', json.dumps(q), 'localhost:50052', 'shop.Shipping/Quote'], capture_output=True, text=True)\n"
                      "print(r.stdout, r.stderr)\nopen('/srv/lab/quote_id.txt', 'w').write(json.loads(r.stdout)['quote_id'] + '\\n')\nPY")
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''# 지금 상태를 본다. 응답의 status 가 SERVING 이나 NOT_SERVING 이다
+grpcurl -plaintext -d '{"service": "shop.Orders"}' localhost:50052 grpc.health.v1.Health/Check
+grpcurl -plaintext -d '{"service": "shop.Reports"}' localhost:50052 grpc.health.v1.Health/Check
+grpcurl -plaintext -d '{"service": "shop.Shipping"}' localhost:50052 grpc.health.v1.Health/Check
+
+# 응답에 "SERVING" 이 있으면 grep 이 0, 없으면 1 로 끝난다. 따옴표까지 찾아야 NOT_SERVING 이 걸리지 않는다
+```edit /srv/lab/probe.sh
+ # 그 서비스가 SERVING 이면 종료 코드 0, 아니면(NOT_SERVING, 없는 서비스, 서버 오류) 0 이 아닌 값으로 끝나야 한다
+-echo "TODO" >&2
+-exit 2
++grpcurl -plaintext -max-time 3 -d "{\\"service\\": \\"$1\\"}" localhost:50052 grpc.health.v1.Health/Check | grep -q '"SERVING"'
+```
+
+sh /srv/lab/probe.sh shop.Orders; echo $?
+sh /srv/lab/probe.sh no.Such; echo $?
+
+# 쿠버네티스의 grpc 프로브(readinessProbe.grpc.service)도 같은 Health/Check 를 부른다''',
+    6: EX + '''# 오류의 Details 에 어느 필드가 왜 틀렸는지 나온다
+grpcurl -plaintext -d @ localhost:50052 shop.Orders/Create < /srv/lab/order.json
+
+# 허용되는 가장 큰 수량과 첫 번째 지역으로 바꾼 파일을 만들어 보낸다
+jq '.qty = 3 | .region = "eu-1"' /srv/lab/order.json > /tmp/fixed.json
+grpcurl -plaintext -d @ localhost:50052 shop.Orders/Create < /tmp/fixed.json | tee /tmp/created.json
+jq -r .order_id /tmp/created.json > /srv/lab/order_id.txt
+
+# 상태 코드는 "어떤 종류의 실패인가"를, 상세는 "어느 필드가 왜 틀렸는가"를 담는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

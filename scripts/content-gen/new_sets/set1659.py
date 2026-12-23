@@ -86,8 +86,8 @@ curl -s "localhost:8080/slow?ms=$2" > /dev/null || exit 1
 echo done
 '''
 BUDGET = ('L0=$(wc -l < /var/log/commlab/http.log); run(){ S=$(date +%s%N); timeout 6 sh /srv/lab/two.sh $1 $2 >/dev/null 2>&1; rc=$?; E=$(date +%s%N); echo $rc $(( (E - S) / 1000000 )); }; '
-          'set -- $(run 300 400); [ $1 = 0 ] && [ $2 -lt 1300 ] && '
-          'set -- $(run 900 900); [ $1 != 0 ] && [ $1 != 124 ] && [ $2 -lt 1900 ] && [ $2 -gt 1350 ] && '
+          'set -- $(run 300 400); [ $1 = 0 ] && [ $2 -lt 1300 ] || exit 1; '
+          'set -- $(run 900 900); [ $1 != 0 ] && [ $1 != 124 ] && [ $2 -lt 1900 ] && [ $2 -gt 1350 ] || exit 1; '
           'set -- $(run 1800 100); [ $1 != 0 ] && [ $1 != 124 ] && [ $2 -lt 1700 ] && '
           'B=$(tail -n +$((L0 + 1)) /var/log/commlab/http.log | grep -c "ms=100 "); [ "$B" = 0 ]')
 b.nt('두 호출이 1.5초 예산을 나눠 쓰게 하기',
@@ -162,6 +162,66 @@ b.nt('두 번 온 메시지로 포인트가 두 번 쌓이지 않게',
      '# 확인(GET)과 기록(SET)을 따로 하면 두 작업자가 같은 메시지를 동시에 처리할 수 있다. 실제로는 INCRBY 까지 MULTI 나 Lua 로 묶어 "기록했는데 더하기 전에 죽는" 경우도 막는다',
      setup('', after=REDIS + MSGS),
      [chk('사용자별 포인트가 중복 없이 맞고 처리 기록에 만료가 있다', CHK4)])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    6: '''# 첫 호출은 1.5초까지 기다리고 걸린 시간을 받아 둔다. 다 썼으면 여기서 끝내고, 남았으면 둘째 호출에는 남은 시간만 준다
+```edit /srv/lab/two.sh
+-curl -s "localhost:8080/slow?ms=$1" > /dev/null || exit 1
+-curl -s "localhost:8080/slow?ms=$2" > /dev/null || exit 1
++used=$(curl -sf -m 1.5 -o /dev/null -w "%{time_total}" "localhost:8080/slow?ms=$1") || exit 1
++awk "BEGIN { exit !($used < 1.5) }" || exit 1
++left=$(awk "BEGIN { print 1.5 - $used }")
++curl -sf -m $left -o /dev/null "localhost:8080/slow?ms=$2" || exit 1
+ echo done
+```
+
+time sh /srv/lab/two.sh 300 400
+time sh /srv/lab/two.sh 900 900
+time sh /srv/lab/two.sh 1800 100
+
+# 호출마다 고정 제한(예: 각 1초)을 주면 합이 예산을 넘는다. 남은 시간을 넘겨 주는 것이 gRPC 데드라인 전파와 같은 생각이다''',
+    7: '''# shuf 가 0~10000 가운데 하나를 고르게 뽑는다. 그 비율만큼 상한에 곱한다
+cat > /srv/lab/backoff.sh <<'EOF'
+#!/bin/sh
+r=$(shuf -i 0-10000 -n 1)
+awk "BEGIN { c = 0.2 * 2 ^ $1; if (c > 3) c = 3; print c * $r / 10000 }"
+EOF
+sh /srv/lab/backoff.sh 0
+sh /srv/lab/backoff.sh 2
+sh /srv/lab/backoff.sh 5
+
+# 모두가 같은 공식으로 기다리면 같은 순간에 다시 몰린다. 0~상한 전체에서 고르는 완전 지터는 ±20% 지터보다 재시도를 더 넓게 흩고 전체 대기 합도 짧다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/call.sh', runs=['for i in $(seq 10); do sh /srv/lab/call.sh; done', 'grep -c /flaky /var/log/commlab/http.log', 'cat /srv/lab/breaker.state'], code=r'''
+#!/bin/sh
+# 결제 API 호출(실습용). 성공하면 본문을 찍고 0, 실패하면 1 로 끝난다.
+S=/srv/lab/breaker.state                  # "연속 실패 수  열린 시각(초)" 한 줄
+fails=0; opened=0
+[ -f $S ] && read fails opened < $S
+now=$(date +%s)
+#[ 열려 있으면(fails 가 3 이상이고 열린 지 5초가 안 됐으면) 서버를 부르지 않고 exit 1
+#> 5초가 지나면 이 조건을 지나쳐 서버를 한 번 불러 본다(반열림)
+if [ "$fails" -ge 3 ] && [ $((now - opened)) -lt 5 ]; then exit 1; fi
+#]
+if curl -sf -m 2 localhost:8080/flaky; then
+  echo "0 0" > $S                         # 성공하면 닫힌다
+  exit 0
+fi
+#[ 실패했다. fails 를 1 늘리고, 3 이상이면 opened 에 now 를 담는다
+#> 반열림에서 부른 것이 또 실패하면 opened 가 새 시각으로 바뀌어 다시 5초 동안 열린다
+fails=$((fails + 1))
+[ "$fails" -ge 3 ] && opened=$now
+#]
+echo "$fails $opened" > $S
+exit 1
+'''),
+})
 
 if __name__ == '__main__':
     preview(b)

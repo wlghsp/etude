@@ -277,5 +277,76 @@ b.nt('늦는 요청은 한 번 더 보내 먼저 온 답 쓰기(헤지 요청)',
      [chk('느린 첫 요청에는 한 번 더 보내 1.2초 안에 답을 찍는다', HG),
       chk('빠른 요청에는 두 번째 요청을 보내지 않는다', HG2)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    5: '''curl -v -m 3 http://127.0.0.1:9101/     # Trying ... 에서 멈춘다. 연결을 맺지 못한 것이다
+
+# 연결은 1초, 전체는 4초로 따로 묶는다
+```edit /srv/lab/fetch.sh
+-curl -sf -m 10 "$1"
++curl -sf --connect-timeout 1 -m 4 "$1"
+```
+
+time sh /srv/lab/fetch.sh http://127.0.0.1:9101/
+time sh /srv/lab/fetch.sh "http://localhost:8080/slow?ms=2500"
+
+# 연결은 같은 망에서 몇 ms 면 끝난다. 연결 제한을 짧게 두면 꺼진 서버를 빨리 건너뛰고, 처리 시간은 전체 제한으로 따로 지킨다''',
+    6: '''# 잠금 파일 두 개가 두 칸이다. flock -n 은 칸이 비어 있으면 명령을 돌리고, 차 있으면 기다리지 않고 실패한다
+```edit /srv/lab/page.sh
+ P=$(curl -s -m 3 "localhost:8080/slow?ms=100")
+-R=$(curl -s -m 3 "localhost:8080/slow?ms=1500")
++R=$(flock -n /tmp/reco1.lock curl -s -m 3 "localhost:8080/slow?ms=1500") ||
++  R=$(flock -n /tmp/reco2.lock curl -s -m 3 "localhost:8080/slow?ms=1500") ||
++  R=fallback
+ echo "product: $P"
+```
+
+for k in 1 2 3 4 5 6; do sh /srv/lab/page.sh & done; wait
+
+# 추천이 아무리 느려도 묶이는 것은 두 칸뿐이다. 실제 서비스에서는 의존 서비스마다 스레드 풀·세마포어·연결 풀 크기를 따로 둔다''',
+    7: '''# 하나 보내고 0.2초 쉬면 1초에 5개를 넘지 않는다
+```edit /srv/lab/sync.sh
+   curl -s "localhost:9100/item?id=$id" | jq -r '"\\(.id) \\(.value)"' >> /srv/lab/out.txt
++  sleep 0.2
+ done < /srv/lab/ids.txt
+```
+
+time sh /srv/lab/sync.sh
+cat /srv/lab/out.txt
+
+# 429 를 받고 Retry-After 만큼 쉬는 것은 사후 대처다. 한도를 알면 보내는 쪽이 미리 속도를 맞춘다(클라이언트 쪽 토큰 버킷·속도 제한기). 여러 프로세스가 같은 한도를 나눠 쓰면 한도를 프로세스 수로 나누거나 공용 카운터(Redis)를 쓴다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    8: dict(file='/srv/lab/hedge.sh', runs=['time sh /srv/lab/hedge.sh t1', 'time sh /srv/lab/hedge.sh f1', 'grep price /var/log/commlab/lab.log'], code=r'''
+#!/bin/sh
+# 사용: sh /srv/lab/hedge.sh <id>
+D=$(mktemp -d)
+# ask a 는 가격을 물어 답을 $D/a 에 둔다. 답을 다 받은 뒤에만 $D/a 가 생긴다
+ask() { curl -s "localhost:9100/price?id=$id" > $D/$1.part && mv $D/$1.part $D/$1; }
+id=$1
+
+ask a &
+# 0.3초까지 기다린다. 답이 오면 바로 넘어간다
+for i in 1 2 3; do [ -s $D/a ] || sleep 0.1; done
+#[ 아직 $D/a 가 없으면 같은 요청을 한 번 더 백그라운드로 보낸다 ([ -s 파일 ] 은 파일이 있고 비어 있지 않은지 본다)
+#> 0.3초 안에 답이 온 요청은 여기서 두 번째 요청을 보내지 않는다
+[ -s $D/a ] || ask b &
+#]
+while :; do
+  #[ $D/a 와 $D/b 가운데 먼저 생긴 것을 찍고 바로 끝난다
+  #> 늦은 쪽은 기다리지 않는다
+  #| if [ -s $D/a ]; then cat $D/a; echo; exit 0; fi
+  if [ -s $D/a ]; then cat $D/a; echo; exit 0; fi
+  if [ -s $D/b ]; then cat $D/b; echo; exit 0; fi
+  #]
+  sleep 0.05
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

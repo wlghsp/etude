@@ -341,5 +341,81 @@ b.nt('주문 상태만 필요하면 상태만 받기',
      lab(ORDERS, files={f'{L}/status.sh': STATUS}),
      [chk('필요한 필드만 받아 응답이 3000바이트 이하이고 결과가 맞다', SF)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: '''# 서명을 확인한 뒤 두 가지를 더 본다. 시각이 지금과 300초 안인지, 처음 보는 이벤트인지다
+```edit /srv/lab/verify.sh
+ [ "$exp" = "$v" ] || exit 1
++now=$(date +%s)
++[ "$t" -ge $((now - 300)) ] && [ "$t" -le $((now + 300)) ] || exit 1
++id=$(jq -r .id "$B")
++[ "$(redis-cli SET "webhook:$id" 1 NX EX 86400)" = OK ] || exit 2
+ exit 0
+```
+
+cat /srv/lab/verify.sh
+
+# 서명은 "누가 만들었나" 만 증명한다. 받는 쪽 중복 제거(이벤트 id 기록)만으로는 기록이 만료된 뒤 옛 요청을 그대로 다시 보내면 또 처리된다. 그래서 여기서 새로 더하는 것이 시각 창이다: 창(300초)이 기록 만료(86400초)보다 훨씬 짧으니, 창 밖의 재생은 시각으로, 창 안의 재생과 정상 재전송 중복은 id 기록으로 걸러 빈틈이 없다. 중복에 401 을 주면 보낸 쪽이 계속 다시 보내므로 200 으로 답한다''',
+    8: '''curl localhost:9200/     # ?fields= 로 필드를 고를 수 있다
+
+```edit /srv/lab/status.sh
+ while read -r id; do
+-  curl -s "localhost:9200/orders/$id" | jq -r '"\\(.id) \\(.status)"' >> /srv/lab/status.txt
++  curl -s "localhost:9200/orders/$id?fields=id,status" | jq -r '"\\(.id) \\(.status)"' >> /srv/lab/status.txt
+ done < /srv/lab/order_ids.txt
+```
+
+sh /srv/lab/status.sh
+grep "GET /orders/" /var/log/commlab/lab.log | tail -n 3
+
+# 필요 없는 필드까지 받는 과다 조회(over-fetching)는 전송량·직렬화 비용을 키운다. 필드 고르기(JSON:API 의 fields, Google API 의 fields), GraphQL 처럼 받는 쪽이 모양을 정하는 방법, 화면용 BFF 가 있다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/verify.sh', desc=[('지금 `verify.sh` 는 **아무것도 확인하지 않습니다**.', '지금 `verify.sh` 는 머리글에서 `t` 와 `v1` 만 꺼내고 **서명은 확인하지 않습니다**.')], runs=['echo -n \'{"id":"evt_1"}\' > /tmp/b.json', 'T=$(date +%s); S=$(printf "$T.%s" "$(cat /tmp/b.json)" | openssl dgst -sha256 -hmac "$(cat /srv/lab/webhook.secret)" -r | cut -d " " -f 1)', 'curl -si localhost:9200/webhook -H "X-Signature: t=$T,v1=$S" --data-binary @/tmp/b.json', 'curl -si localhost:9200/webhook -H "X-Signature: t=$T,v1=0000" --data-binary @/tmp/b.json'], code=r'''
+#!/bin/sh
+# 웹훅 검증. 사용: sh /srv/lab/verify.sh <받은 본문 파일> <X-Signature 머리글 값>
+# 종료 코드 0 = 받아서 처리, 그 밖 = 거절(401).
+B=$1; H=$2
+t=$(echo "$H" | tr ',' '\n' | sed -n 's/^t=//p')       # t= 뒤의 시각
+v=$(echo "$H" | tr ',' '\n' | sed -n 's/^v1=//p')      # v1= 뒤의 서명
+[ -n "$t" ] && [ -n "$v" ] || exit 1
+key=$(cat /srv/lab/webhook.secret)
+#[ "<t>.<본문>" 의 HMAC-SHA256 을 구해 want 에 담는다 (printf '%s.%s' 로 잇고 openssl dgst -sha256 -hmac "$key" -r, 앞 칸만 cut 으로)
+#> 결제사와 같은 키, 같은 글로 계산하니 본문이 한 글자라도 다르면 다른 값이 나온다
+#| want=$v
+want=$(printf '%s.%s' "$t" "$(cat "$B")" | openssl dgst -sha256 -hmac "$key" -r | cut -d ' ' -f 1)
+#]
+#[ 받은 서명 v 가 want 와 다르면 1 로 끝낸다
+#> 여기까지 지나온 요청만 0 으로 끝나 처리된다
+[ "$v" = "$want" ] || exit 1
+#]
+exit 0
+'''),
+    7: dict(file='/srv/lab/prices.sh', runs=['time sh /srv/lab/prices.sh', 'head -n 3 /srv/lab/prices.txt', 'grep -c "POST /prices" /var/log/commlab/lab.log'], desc=[('는 장바구니 상품 120개(`/srv/lab/skus.txt`)의 가격을 `GET /price?sku=` 로 **하나씩** 불러 `/srv/lab/prices.txt` 에 `sku 가격` 으로 적습니다. 왕복이 120번이라 몇 초 걸립니다.', '는 장바구니 상품 120개(`/srv/lab/skus.txt`)의 가격을 `/srv/lab/prices.txt` 에 `sku 가격` 으로 적습니다. 원래는 `GET /price?sku=` 로 **하나씩** 불러 왕복이 120번이고 몇 초가 걸렸습니다.')], code=r'''
+#!/bin/sh
+# 장바구니 상품 120개의 가격을 /srv/lab/prices.txt 에 "sku 가격" 으로 적는다(skus.txt 순서).
+D=$(mktemp -d)
+#[ skus.txt 를 50줄씩 나눠 $D/part.aa, $D/part.ab ... 로 만든다 (split -l 50 파일 앞이름)
+#> 한 번에 50개까지만 받으니 120개는 세 묶음이 된다
+split -l 50 /srv/lab/skus.txt $D/part.
+#]
+for p in $D/part.*; do
+  # 한 줄에 하나인 상품을 {"skus": ["SKU-1", ...]} 로 바꾼다
+  jq -Rn '{skus: [inputs]}' $p > $D/body.json
+  #[ $D/body.json 을 POST /prices 로 보내고 응답을 $D/res.json 끝에 붙인다 (Content-Type 은 application/json)
+  #> 왕복이 120번에서 세 번으로 준다
+  curl -s -X POST localhost:9200/prices -H 'Content-Type: application/json' -d @$D/body.json >> $D/res.json
+  #]
+done
+# 응답 셋의 가격표를 하나로 합쳐, skus.txt 순서대로 "sku 가격" 을 찍는다
+jq -s 'map(.prices) | add' $D/res.json > $D/all.json
+jq -Rr --slurpfile p $D/all.json '. + " " + ($p[0][.] | tostring)' /srv/lab/skus.txt > /srv/lab/prices.txt
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

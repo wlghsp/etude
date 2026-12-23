@@ -138,5 +138,46 @@ b.nt('지수 백오프로 간격을 늘려 다시 시도하기',
      [chk('성공 응답만 저장했다', f'[ "$(jq -r .ok {L}/result.json 2>/dev/null)" = true ] && [ "$(grep -c " GET /flaky" {LOGD}/http.log)" = 5 ]'),
       chk('기다림이 0.2초부터 두 배씩 늘었다', EXP)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    6: '''# 같은 주문이라는 표시로 쓸 키를 하나 만든다. 다시 보낼 때도 이 키를 그대로 쓴다
+KEY=$(cat /proc/sys/kernel/random/uuid)
+
+# 세 번 보내 본다. 첫 응답이 504 여도 같은 키라 다시 보내도 된다. 두 번째부터는 200 이 온다
+for i in 1 2 3; do
+  curl -s -o /tmp/r.json -w "%{http_code}\\n" -H "Idempotency-Key: $KEY" -H "Content-Type: application/json" -d @/srv/lab/order.json localhost:8080/orders
+  sleep 1
+done
+cat /tmp/r.json
+jq -r .order_id /tmp/r.json > /srv/lab/order_id.txt
+cat /var/log/commlab/orders.log      # 한 줄뿐이다
+
+# 키 없이 다시 보내면 504 뒤의 재시도가 주문을 하나 더 만든다. 같은 키면 서버가 처음 결과(200)를 돌려준다''',
+    7: '''# 시도마다 -m 1 로 1초까지만 기다린다. 성공하면 바로 끝나고, 세 번 다 실패하면 1 로 끝난다
+```edit /srv/lab/call.sh
+-curl -s "localhost:8080/slow?ms=$1"
++for i in 1 2 3; do
++  curl -sf -m 1 "localhost:8080/slow?ms=$1" && exit 0
++done
++exit 1
+```
+
+sh /srv/lab/call.sh 150; echo "rc=$?"
+time sh /srv/lab/call.sh 4321     # 약 3초
+
+# 시간 제한이 없으면 느린 상대 하나 때문에 호출한 쪽의 연결·스레드가 모두 묶인다.
+# 시도마다 제한 × 횟수가 곧 이 호출의 전체 시간 예산이다(여기서는 약 3초)''',
+    8: '''# 성공하면 멈추고, 실패하면 정해 둔 시간만큼 쉰다. 쉬는 시간은 두 배씩 는다
+for w in 0.2 0.4 0.8 1.6 3.2 6.4; do
+  curl -sf localhost:8080/flaky > /srv/lab/result.json && break
+  sleep $w
+done
+cat /srv/lab/result.json
+grep /flaky /var/log/commlab/http.log   # 맨 앞 숫자(시각)의 간격을 본다
+
+# 장애가 길수록 덜 자주 두드려 회복할 틈을 준다. 실제로는 최대 간격·최대 횟수(또는 전체 시간)도 함께 정한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

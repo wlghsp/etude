@@ -146,7 +146,7 @@ b.nt('너무 큰 WebSocket 메시지가 끊기는 한도 찾기',
      '1. 큰 글(예: 5MB)을 보내 연결이 끊길 때의 **닫힘 코드**를 확인하세요.\n'
      '2. 끊기지 않고 echo 를 받는 **가장 큰 메시지 크기(바이트)** 를 찾으세요.\n\n'
      '`/srv/lab/ws_limit.txt` 에 `닫힘코드 최대바이트` 한 줄로 적으세요.',
-     '`websockets.sync.client.connect(주소, max_size=None)` 로 붙으면 클라이언트 쪽 한도는 없어집니다. 끊기면 `ConnectionClosedError` 에 받은 코드가 있습니다(`e.rcvd.code`). 크기는 이분 탐색으로 좁히세요.',
+     '`websockets.sync.client.connect(주소, max_size=None)` 로 붙으면 클라이언트 쪽 한도는 없어집니다. 끊기면 `ConnectionClosedError` 에 받은 코드가 있습니다(`e.rcvd.code`). 한도는 대개 1 MiB(1048576바이트)의 배수이니, 배수마다 그 크기와 1바이트 더 큰 크기를 보내 보세요.',
      "python3 - <<'PY'\nfrom websockets.sync.client import connect\n"
      "def ok(n):\n    ws = connect('ws://localhost:8080/ws', max_size=None); ws.recv()\n"
      "    try:\n        ws.send('x' * n); ws.recv(timeout=10); ws.close(); return True, None\n    except Exception as e:\n        return False, getattr(getattr(e, 'rcvd', None), 'code', None)\n"
@@ -155,6 +155,96 @@ b.nt('너무 큰 WebSocket 메시지가 끊기는 한도 찾기',
      '# 1009 Message Too Big. 이 서버(aiohttp)의 기본 한도는 4MiB 다. 큰 파일은 HTTP 로 올리고 WebSocket 으로는 "올라갔다" 알림만 보낸다',
      setup('http', body=conf({'event_ms': 60000})),
      [chk('닫힘 코드와 최대 크기가 맞다', '[ "$(awk \'NF{print $1, $2}\' /srv/lab/ws_limit.txt 2>/dev/null)" = "1009 4194304" ]')])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''# timeout tunnel 은 WebSocket 처럼 업그레이드된 연결에만 쓰인다
+```edit /srv/lab/haproxy.cfg
+     timeout server 4s
++    timeout tunnel 1h
+ frontend web
+```
+
+sh /srv/lab/restart-proxy.sh
+(sleep 6; echo '{"op": "ping"}'; sleep 1) | python3 -m websockets ws://localhost:9460/ws   # 6초 쉬어도 pong 이 온다
+
+# timeout client/server 를 1시간으로 올리면 일반 요청이 매달려도 1시간을 기다리게 된다. 터널에만 길게 준다''',
+    7: EX + '''# 짧은 폴링: 0.5초마다 스무 번 묻는다. 새 이벤트가 없으면 [] 가 온다
+last=0
+for i in $(seq 20); do
+  curl -s "localhost:8080/events?after=$last" > /tmp/e.json
+  last=$(jq ".[-1].id // $last" /tmp/e.json)
+  sleep 0.5
+done
+
+# 롱 폴링: 새 이벤트가 생길 때마다 답이 온다. 3초마다 하나이니 10초면 세 번쯤이다
+for i in 1 2 3; do
+  curl -s "localhost:8080/events/wait?after=$last&timeout=20" > /tmp/e.json
+  last=$(jq '.[-1].id' /tmp/e.json)
+done
+
+grep -c "GET /events?" /var/log/commlab/http.log
+grep -c "GET /events/wait" /var/log/commlab/http.log
+# 화면에 나온 두 수를 적는다
+echo "20 3" > /srv/lab/count.txt
+
+# 같은 이벤트 서너 개를 받는 데 짧은 폴링은 스무 번 가까이, 롱 폴링은 이벤트 수만큼만 요청한다. 대신 롱 폴링은 기다리는 동안 연결을 붙잡아 둔다''',
+    8: '''# 5MB 를 보내면 연결이 끊기고 마지막 줄에 닫힘 코드 1009 (message too big) 가 나온다
+cat > /tmp/big.py <<'EOF'
+import sys
+from websockets.sync.client import connect
+ws = connect('ws://localhost:8080/ws', max_size=None)
+ws.recv()
+ws.send('x' * int(sys.argv[1]))
+print(ws.recv()[:40])
+EOF
+python3 /tmp/big.py 5000000
+
+# 한도는 대개 1 MiB(1048576) 의 배수다. 4 MiB 는 되고 1바이트만 더 보내면 끊긴다
+python3 /tmp/big.py 4194304
+python3 /tmp/big.py 4194305
+echo "1009 4194304" > /srv/lab/ws_limit.txt
+
+# 1009 Message Too Big. 이 서버(aiohttp)의 기본 한도는 4MiB 다. 큰 파일은 HTTP 로 올리고 WebSocket 으로는 "올라갔다" 알림만 보낸다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    6: dict(file='/srv/lab/follow.py', runs=['python3 /srv/lab/follow.py', 'cat /srv/lab/orders.txt'], run=True, end='브라우저의 EventSource 는 이 일(id 를 기억하고 다시 붙을 때 Last-Event-ID 를 보내기)을 알아서 한다. 다른 클라이언트에서는 직접 해야 한다', code=r'''
+# SSE 로 이벤트 5개를 이어 받아 order 를 /srv/lab/orders.txt 에 적는다
+import json, urllib.request
+
+last = int(open('/srv/lab/start.txt').read())   # 마지막으로 받은 이벤트 id
+got = []
+while len(got) < 5:
+    #[ 어디까지 받았는지 Last-Event-ID 머리글로 알린다 (머리글 값은 숫자가 아니라 글자여야 한다)
+    #> 서버는 이 머리글을 보고 그 id 다음부터 보낸다
+    #| headers = {}
+    headers = {'Last-Event-ID': str(last)}
+    #]
+    req = urllib.request.Request('http://localhost:9460/stream', headers=headers)
+    try:
+        for raw in urllib.request.urlopen(req, timeout=10):
+            line = raw.decode().strip()       # "id: 7" 이나 "data: {...}" 꼴
+            if line.startswith('id:') and len(got) < 5:
+                #[ 받은 id 를 숫자로 바꿔 last 에 기억해 둔다 (줄 앞의 'id:' 세 글자는 뺀다)
+                #> 기억해 두지 않으면 끊길 때마다 같은 이벤트부터 다시 받는다
+                #| pass
+                last = int(line[3:])
+                #]
+            if line.startswith('data:') and len(got) < 5:
+                got.append(json.loads(line[5:])['order'])
+                print(last, got[-1])
+            if len(got) == 5:
+                break
+    except Exception as e:
+        print('끊김:', e)
+
+open('/srv/lab/orders.txt', 'w').write('\n'.join(got) + '\n')
+'''),
+})
 
 if __name__ == '__main__':
     preview(b)

@@ -268,5 +268,96 @@ b.nt('잠깐 꺼져 있던 구독자도 이벤트를 놓치지 않게(구독자�
      [chk('꺼져 있던 구독자까지 세 구독자가 이벤트 5개를 한 번씩 받았다', FO),
       chk('집합에 새로 넣은 구독자의 목록에도 이벤트가 들어간다', FO2)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    6: '''# 넣기 전에 큐 길이를 보고, 30 이상이면 받는 쪽이 따라올 때까지 기다린다
+```edit /srv/lab/produce.sh
+ while [ $i -le $2 ]; do
++  while [ "$(redis-cli LLEN q:jobs)" -ge 30 ]; do sleep 0.05; done
+   redis-cli LPUSH q:jobs "$1-$i" >/dev/null
+```
+
+sh /srv/lab/produce.sh t 120 &
+sleep 1; redis-cli LLEN q:jobs
+sleep 1; redis-cli LLEN q:jobs     # 30 을 넘지 않는다
+
+# 큐는 순간적인 몰림을 받아 주는 완충이지 무한 저장소가 아니다. 상한을 두고 넘치면 보내는 쪽을 늦추거나(블록) 거절해(429) 위로 알린다. 작업자 수를 늘리는 것은 그다음 일이다. 여러 생산자라면 LLEN 확인과 넣기 사이에 끼어들 수 있으니 Lua 로 묶는다''',
+    8: '''# 구독자 이름마다 있는 목록에 하나씩 넣는다
+```edit /srv/lab/publish.sh
+-redis-cli PUBLISH orders "$1" >/dev/null
++for n in $(redis-cli SMEMBERS subs:orders); do
++  redis-cli LPUSH q:orders:$n "$1" >/dev/null
++done
+```
+
+# 구독 대신 자기 목록에서 꺼낸다. 꺼져 있던 동안의 이벤트도 목록에 남아 있다
+```edit /srv/lab/sub.sh
+ N=$1
+-redis-cli --raw SUBSCRIBE orders | while read -r line; do
++while true; do
++  line=$(redis-cli --raw BRPOP q:orders:$N 0 | tail -n 1)
+   case "$line" in
+```
+
+sh /srv/lab/restart-subs.sh
+sh /srv/lab/publish.sh ev-1
+sleep 0.5; cat /var/log/commlab/sub.log
+
+# Pub/Sub 은 그 순간 붙어 있는 구독자에게만 간다. 구독자마다 보관되는 큐를 두면(RabbitMQ 의 fanout 교환기 + 구독자별 큐, Kafka 의 소비자 그룹별 오프셋과 같은 생각) 꺼져 있던 동안의 이벤트도 돌아와서 받는다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/best.sh', runs=['time sh /srv/lab/best.sh lamp', 'cat /var/log/commlab/quotes.log'], desc=[('`/srv/lab/best.sh <상품>` 을 만드세요.', '`/srv/lab/best.sh <상품>` 을 완성하세요.')], code=r'''
+#!/bin/sh
+# 사용: sh /srv/lab/best.sh <상품>
+ID=$(cat /proc/sys/kernel/random/uuid)
+RT=reply:quote:$ID                       # 이번 요청의 답만 받을 목록
+start=$(date +%s%N)
+#[ 채널 quote.req 에 요청을 한 번 보낸다 (redis-cli PUBLISH). id 는 $ID, item 은 $1, reply_to 는 $RT
+#> 채널에 한 번만 보내도 구독 중인 공급사 셋이 모두 받는다
+redis-cli PUBLISH quote.req "{\"id\": \"$ID\", \"item\": \"$1\", \"reply_to\": \"$RT\"}" >/dev/null
+#]
+: > /tmp/quotes.$ID
+while :; do
+  passed=$(( ($(date +%s%N) - start) / 1000000 ))      # 지난 시간(밀리초)
+  #[ 마감 1500밀리초까지 남은 시간을 left 에 담는다
+  #> 답이 하나 올 때마다 남은 시간을 다시 계산해야 전체가 1.5초를 넘지 않는다
+  #| left=0
+  left=$((1500 - passed))
+  #]
+  [ $left -gt 0 ] || break
+  redis-cli --raw BLPOP $RT $(awk "BEGIN{print $left / 1000}") | sed 1d >> /tmp/quotes.$ID
+done
+#[ 모은 답 가운데 price 가 가장 작은 것을 "공급사 가격" 으로 찍는다 (jq -rs 와 min_by(.price))
+#> jq -s 는 여러 줄의 JSON 을 배열 하나로 모은다
+#| jq -rs '.[0] | "\(.supplier) \(.price)"' /tmp/quotes.$ID
+jq -rs 'min_by(.price) | "\(.supplier) \(.price)"' /tmp/quotes.$ID
+#]
+'''),
+    7: dict(file='/srv/lab/asof.sh', runs=['sh /srv/lab/rebuild.sh', 'redis-cli HGETALL balance', 'sh /srv/lab/asof.sh $(date +%s%3N)'], also=[('/srv/lab/rebuild.sh', '\n#!/bin/sh\nredis-cli DEL balance:new >/dev/null\nsh /srv/lab/asof.sh | while read -r acct amount; do\n  #[ 해시 balance:new 의 필드 $acct 에 $amount 를 넣는다 (HSET)\n  #> 쓰고 있는 balance 는 건드리지 않고 옆에 새로 만든다\n  #| :\n  redis-cli HSET balance:new $acct $amount >/dev/null\n  #]\ndone\n#[ 다 만든 balance:new 를 balance 로 바꾼다 (RENAME)\n#> 이름을 한 번에 바꾸니 틀어진 옛 값과 없어진 필드가 남지 않는다\nredis-cli RENAME balance:new balance >/dev/null\n#]\n')], desc=[('스크립트 두 개를 만드세요.', '스크립트 두 개를 완성하세요.')], code=r'''
+#!/bin/sh
+# 사용: sh /srv/lab/asof.sh <밀리초>   (밀리초가 없으면 끝까지)
+#[ 스트림 처음(-)부터 $1 시각까지만 읽는다. $1 이 없으면 끝(+)까지다 (셸에서 값이 없을 때 대신 쓸 값: ${변수:-기본값})
+#> XRANGE 의 끝에 밀리초만 주면 그 밀리초에 들어온 항목까지 포함한다
+#| redis-cli --raw XRANGE ev:account - + > /tmp/ev.txt
+redis-cli --raw XRANGE ev:account - "${1:-+}" > /tmp/ev.txt
+#]
+# 항목마다 일곱 줄이다: id, acct, 계좌, type, 종류, amount, 금액
+awk '
+  NR % 7 == 3 { acct = $0 }
+  NR % 7 == 5 { type = $0 }
+  #[ 일곱째 줄은 금액이다. 입금(deposit)이면 더하고, 출금이면 뺀다
+  #> 이벤트를 처음부터 차례로 더하고 빼면 그 시점의 잔액이 된다
+  #| NR % 7 == 0 { sum[acct] += $0 }
+  NR % 7 == 0 { if (type == "deposit") sum[acct] += $0; else sum[acct] -= $0 }
+  #]
+  END { for (a in sum) print a, sum[a] }
+' /tmp/ev.txt | sort
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -403,5 +403,101 @@ b.nt('연결이 50개 남짓에서 더 늘지 않는 서버 고치기',
      lab(files={f'{L}/restart.sh': restart_wsd(8140, 'plain', pre='ulimit -n 64\n')}, after='chmod 755 /srv/lab/restart.sh\nsh /srv/lab/restart.sh >/dev/null\n'),
      [chk('동시 연결 200개가 모두 hello 를 받는다', G4)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: EX + '''openssl rand -base64 16     # 이 값을 키로 쓴다
+
+# 400 이 오고, 본문에 하위 프로토콜 lab.v1 을 제안하라고 나온다
+curl -si -m 2 -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: LWm1vCeBDIVEp67kA5e35w==" http://localhost:8130/ws
+
+# 프로토콜을 제안하면 101 이 오고, 그 뒤에 토큰이 온다
+curl -si -m 2 -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: LWm1vCeBDIVEp67kA5e35w==" -H "Sec-WebSocket-Protocol: lab.v1" http://localhost:8130/ws > /tmp/hs.txt
+cat -v /tmp/hs.txt
+
+# 키 뒤에 표준이 정한 문자열을 붙여 SHA-1 을 구하면 Sec-WebSocket-Accept 와 같다
+printf %s "LWm1vCeBDIVEp67kA5e35w==258EAFA5-E914-47DA-95CA-C5AB0DC85B11" | openssl dgst -sha1 -binary | base64
+echo "LWm1vCeBDIVEp67kA5e35w== o9x8Jf9/LKdZ9SPBPuYeVyLO5fg=" > /srv/lab/handshake.txt
+echo wst-37ddfa43553d > /srv/lab/token.txt
+
+# 101 뒤로는 HTTP 가 아니라 WebSocket 프레임이다. 첫 바이트 0x81 = FIN + 텍스트, 둘째 바이트 = 길이(서버 프레임은 마스크 없음)''',
+    8: '''# 문제 글의 시험 명령을 한 번 돌린 뒤 기록을 보면 Too many open files 가 있다
+tail -n 3 /var/log/commlab/wsd.out
+
+# 접속 하나가 열린 파일 하나를 쓴다. 띄우는 스크립트가 한도를 64 로 묶고 있다
+```edit /srv/lab/restart.sh
+-ulimit -n 64
++ulimit -n 4096
+```
+
+sh /srv/lab/restart.sh
+grep "open files" /proc/$(cat /run/commlab/wsd.pid)/limits
+
+# 실시간 서버는 접속자마다 소켓(파일 디스크립터)을 붙잡고 있다. systemd 는 LimitNOFILE, 컨테이너는 --ulimit nofile 로 정한다. 커널 전체 한도(fs.file-max)와 메모리도 함께 본다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/chat.py', runs=['sh /srv/lab/restart-chat.sh', 'redis-cli PUBSUB NUMSUB chat'], code=r'''
+#!/usr/bin/env python3
+# 채팅 서버. 사용: chat.py 포트. 받은 글을 {"from": 포트, "text": 글} 로 모든 접속자에게 보낸다
+import asyncio, json, sys
+from aiohttp import web, WSMsgType
+sys.path.insert(0, '/srv/lab')
+import resp  # Redis 도우미: resp.publish(채널, 글), resp.subscribe(채널)
+
+PORT = int(sys.argv[1])
+clients = set()
+
+
+async def broadcast(text):
+    # 이 서버에 붙은 접속자 모두에게 보낸다
+    for c in list(clients):
+        try:
+            await c.send_str(text)
+        except ConnectionError:
+            clients.discard(c)
+
+
+async def relay():
+    # 서버가 뜰 때 백그라운드로 돌기 시작한다
+    #[ 채널 chat 을 구독해 온 글마다 broadcast 로 내 접속자에게 보낸다 (async for text in resp.subscribe(채널))
+    #> 두 서버가 모두 채널을 구독하니, 어느 서버에서 쓴 글이든 두 서버의 접속자가 받는다
+    #| pass
+    async for text in resp.subscribe('chat'):
+        await broadcast(text)
+    #]
+
+
+async def ws(req):
+    sock = web.WebSocketResponse()
+    await sock.prepare(req)
+    clients.add(sock)
+    try:
+        async for msg in sock:
+            if msg.type == WSMsgType.TEXT:
+                text = json.dumps({'from': PORT, 'text': msg.data})
+                #[ 바로 보내지 말고 채널 chat 에 발행한다 (resp.publish)
+                #> 여기서 broadcast 까지 하면 이 서버 접속자는 같은 글을 두 번 받는다. 발행만 하고 보내기는 relay 에 맡긴다
+                #| await broadcast(text)
+                await resp.publish('chat', text)
+                #]
+    finally:
+        clients.discard(sock)
+    return sock
+
+
+async def start_relay(app):
+    app['relay'] = asyncio.create_task(relay())
+
+
+app = web.Application()
+app.router.add_get('/ws', ws)
+app.on_startup.append(start_relay)
+web.run_app(app, host='127.0.0.1', port=PORT, access_log=None, print=None)
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

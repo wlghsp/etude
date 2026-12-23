@@ -308,5 +308,60 @@ b.nt('TTL 하트비트로 접속 상태 만들기',
      [chk('접속 중인 사용자를 맞게 적었고 유령 키를 지웠다', C4A),
       chk('presence:me 가 10초 TTL 로 유지되며 하트비트로 다시 채워진다', C4B)])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''curl -sN http://localhost:8090/feed > /tmp/feed.txt
+head -n 40 /tmp/feed.txt
+
+# event: alert 줄과 그 아래 네 줄만 남기고, 그 안의 code 값만 꺼낸다
+grep -A 4 '^event: alert' /tmp/feed.txt | grep '"code"' | cut -d '"' -f 4 > /srv/lab/alerts.txt
+cat /srv/lab/alerts.txt
+
+# SSE 는 줄 단위가 아니라 "빈 줄로 끝나는 이벤트" 단위다. event 로 종류를 가르고, data 여러 줄은 \\n 으로 이어 하나로 만든다''',
+    6: EX + '''# 받은 줄에서 JSON 만 남긴다
+sleep 3 | python3 -m websockets ws://localhost:8090/ws | grep -o '{.*}' > /tmp/msgs.jsonl
+tail -n 1 /tmp/msgs.jsonl     # last_seq
+
+# 순번만 늘어놓고 건너뛴 번호를 찾는다
+jq .seq /tmp/msgs.jsonl | tr '\\n' ' '
+
+# 빠진 번호만 하나씩 받아 붙인다
+curl -s "http://localhost:8090/history?seq=2" >> /tmp/msgs.jsonl
+curl -s "http://localhost:8090/history?seq=10" >> /tmp/msgs.jsonl
+curl -s "http://localhost:8090/history?seq=27" >> /tmp/msgs.jsonl
+curl -s "http://localhost:8090/history?seq=30" >> /tmp/msgs.jsonl
+
+# 순번 차례로 늘어놓고 text 만 적는다
+jq -rs 'map(select(.seq)) | sort_by(.seq) | .[].text' /tmp/msgs.jsonl > /srv/lab/messages.txt
+wc -l /srv/lab/messages.txt
+
+# 실시간 경로는 빠르지만 잃을 수 있고, 기록 경로는 느리지만 확실하다. 순번으로 빈 곳만 기록에서 채우면 둘의 장점을 함께 얻는다''',
+    7: EX + '''# 읽지 않으면 받은 쪽 커널에 데이터가 쌓여 Recv-Q 가 커진다. 8092 로 붙은 줄 가운데 Recv-Q 가 큰 줄의 pid 를 본다
+ss -tnp dport = :8092
+ps -o pid,args -p 50
+
+echo 50 > /srv/lab/slow.txt
+kill 50
+
+# 읽지 않는 소비자는 커널 버퍼(Recv-Q·Send-Q)를 채우고, 그다음은 서버의 보낼 큐가 쌓인다. 백프레셔가 없는 서버라면 메모리가 계속 는다''',
+    8: EX + '''# 키마다 남은 시간을 본다. -1 은 만료가 없다는 뜻이니 유령이다
+for k in $(redis-cli --scan --pattern 'presence:*'); do echo "$k $(redis-cli TTL $k)"; done
+redis-cli DEL presence:dan
+
+cat > /srv/lab/online.txt <<'EOF'
+ann
+cho
+eve
+fay
+EOF
+
+# 3초마다 10초짜리 키를 다시 쓰는 하트비트를 백그라운드로 돌린다
+nohup sh -c 'while true; do redis-cli SET presence:me 1 EX 10; sleep 3; done' > /dev/null 2>&1 &
+sleep 1; redis-cli TTL presence:me
+
+# TTL 은 하트비트 간격의 2~3배. 클라이언트가 죽으면 10초 안에 키가 사라진다. TTL 없이 쓴 키는 클라이언트가 죽어도 영원히 "접속 중" 으로 남는다''',
+})
+
 if __name__ == '__main__':
     preview(b)
