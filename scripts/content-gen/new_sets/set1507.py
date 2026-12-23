@@ -351,5 +351,58 @@ b.fill('2.4 에서 소켓으로 서버를 더할 때 앞에 붙이는 것',
        '`expert-mode on` 은 위험한 고급 명령(디버그용)을 여는 다른 모드라 `add server` 를 열지 않고, `prompt` 는 대화식 모드로 바꾸며, `operator` 는 권한을 낮춥니다. '
        '2.4 에서는 더한 서버가 점검 상태로 들어와 `enable server` 가 필요하고, check 를 붙일 수 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 첫 줄이 열 이름이다. 500번대 응답 수(hrsp_5xx)가 몇 번째 칸인지 찾는다
+echo 'show stat' | nc -U /run/haproxy.sock | head -1 | tr , '\\n' | cat -n | grep hrsp_5xx
+
+# 서버 이름과 그 칸만 본다. 한 서버만 수십 개다
+echo 'show stat' | nc -U /run/haproxy.sock | cut -d, -f1,2,44
+
+echo 'set server app/s3 state maint' | nc -U /run/haproxy.sock
+echo 'show stat' | nc -U /run/haproxy.sock | cut -d, -f1,2,18    # s3 가 MAINT
+
+# 통계는 HAProxy 가 뜬 뒤(또는 clear counters 뒤) 누적값이라 지금은 멈춘 오류도 남는다. 다른 서버의 한두 개와 견줘 튀는 서버를 고른다
+# maint 는 헬스체크 결과와 상관없이 손님을 보내지 않는다(drain 은 쿠키 손님은 받는다). 조사가 끝나면 state ready 로 되돌린다''',
+    2: EX + '''# 맨 앞의 0x… 가 세션 번호(끝의 : 는 뺀다), src= 가 손님 주소다. 주소가 두 번 나오는 손님(127.0.0.5)이 수집기다
+echo 'show sess' | nc -U /run/haproxy.sock | cut -d' ' -f1-5
+
+# 그 두 줄의 번호로 세션을 닫는다
+echo 'shutdown session 0x5653ab8c7340' | nc -U /run/haproxy.sock
+echo 'shutdown session 0x7ff8a403ac00' | nc -U /run/haproxy.sock
+echo 'show sess' | nc -U /run/haproxy.sock | cut -d' ' -f1-5
+
+# shutdown sessions server 백엔드/서버 는 그 서버의 세션을 모두 닫아 보통 손님까지 끊는다. 한 손님만이면 show sess 로 번호를 골라 shutdown session
+# 같은 주소가 다시 붙지 못하게 하려면 그다음 일(ACL·stick-table 로 막기)이다. 세션을 닫는 것만으로는 다시 연결할 수 있다''',
+    5: EX + '''# 새 서버의 포트를 본다
+cat /srv/lab/s3_port
+
+# 지금 도는 HAProxy 에 더한다. 점검 상태로 들어오므로 enable 까지 해야 손님을 받는다
+echo 'experimental-mode on; add server app/s3 127.0.0.1:9161' | nc -U /run/haproxy.sock
+echo 'enable server app/s3' | nc -U /run/haproxy.sock
+for i in 1 2 3 4 5 6; do curl -s localhost:8080/; done    # s1 s2 s3 이 돌아가며
+
+# 다시 읽어도 남게 설정 파일에도 적는다. 헬스체크는 위의 default-server 줄이 함께 붙여 준다
+```edit /srv/haproxy/haproxy.cfg
+     server s2 127.0.0.1:9102
++    server s3 127.0.0.1:9161
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg
+
+# 2.4 의 add server 는 experimental-mode 가 켜진 같은 연결에서만 되고, check 를 붙이면 'not accepted for dynamic server' 로 거절된다(2.5 부터 된다)
+# 소켓으로 바꾼 것은 다시 읽으면 사라진다. 같은 내용을 설정 파일에 적어 두어야 다음 다시 읽기 뒤에도 남고, 그때 default-server 의 check 도 붙는다''',
+    6: EX + '''# HAProxy 가 거절한 요청 가운데 pay 프런트 것을 본다
+echo 'show errors pay request' | nc -U /run/haproxy.sock
+
+# "error at position 85" 가 막힌 자리다. 아래 줄 앞의 숫자는 그 줄이 몇 번째 글자에서 시작하는지다.
+# 85 번째 글자가 든 줄의 헤더 이름에 쓸 수 없는 글자가 있다
+echo 'X-Pay(Ref)' > /tmp/bad_header.txt
+
+# 헤더 이름에는 토큰 글자(영문·숫자·!#$%&'*+-.^_`|~)만 쓸 수 있어 @ · 공백 · 괄호 · / 가 들어가면 HAProxy 가 400 으로 거절하고 서버로 보내지 않는다
+# show errors 는 프록시마다 마지막 오류 하나만 남는다. 원인을 찾기 전에 같은 프런트로 시험 요청을 보내면 증거가 덮인다''',
+})
+
 if __name__ == '__main__':
     preview(b)

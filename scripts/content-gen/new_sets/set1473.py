@@ -212,5 +212,91 @@ b.fill('손님이 먼저 끊어도 뒤 서버 요청은 끝까지',
        '`proxy_ignore_client_abort on` 이면 손님이 응답을 기다리지 않고 연결을 닫아도 nginx 는 뒤 서버와의 연결을 유지해 응답을 끝까지 받습니다(기본은 off 라 함께 닫습니다). 로그에는 여전히 499 가 남을 수 있습니다. '
        '`proxy_next_upstream` 은 실패 때 다음 서버로 넘기는 조건, `proxy_request_buffering` 은 요청 본문을 다 받은 뒤 보낼지, `keepalive_requests` 는 연결 하나로 받을 요청 수라 이 상황과 관계가 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''docker logs gw 2>&1 | grep -m1 'connect() failed'     # upstream: "http://10.91.0.10:80/" (옛 IP)
+docker inspect api | grep '"IPAddress"'    # 지금 IP 는 다르다
+
+# 이름을 변수에 담으면 요청이 올 때마다 도커 DNS(127.0.0.11)에 다시 묻는다
+```edit /srv/gw/conf.d/default.conf
+     listen 80;
++    resolver 127.0.0.11 valid=5s;
+     location / {
+-        proxy_pass http://api;
++        set $api_up http://api;
++        proxy_pass $api_up;
+         proxy_connect_timeout 2s;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s 'http://gw/orders/7?x=1'
+
+# proxy_pass http://api; 는 설정을 읽을 때 이름을 IP 로 바꿔 두고 다시 묻지 않는다. 변수를 쓰면 요청 때 resolver 로 묻고 valid(없으면 DNS 응답의 TTL) 동안만 기억한다
+# 변수 proxy_pass 에 경로를 붙이지 않으면 원래 요청 경로·쿼리가 그대로 간다(경로를 붙이면 그 값으로 통째로 바뀐다)''',
+    2: '''docker exec cli curl -s http://gw/static/app.css     # img: not found (정규식 \\.css$ 가 가져감)
+docker exec cli curl -s http://gw/healthz            # api: no health here (정규식 ^/health 가 가져감)
+
+# 정규식 location 은 보통 앞부분 비교보다 먼저 뽑힌다. ^~ 는 정규식을 보지 말라는 뜻, = 는 정확히 이 주소라는 뜻이다
+```edit /srv/gw/conf.d/default.conf
+ 
+-    location /static/ {
++    location ^~ /static/ {
+         expires 7d;
+     }
+-    location /healthz {
++    location = /healthz {
+         default_type text/plain;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -si http://gw/static/img/logo.png | grep -i -e '^HTTP' -e cache-control
+docker exec cli curl -s http://gw/healthz
+
+# 고르는 순서: = 정확히 일치 → 가장 긴 접두사(^~ 면 여기서 끝) → 정규식(적은 순서, 처음 맞는 것) → 기억해 둔 가장 긴 접두사
+# 그래서 접두사 location 이 정규식에 지면 ^~ 나 = 를 붙인다. 정규식 순서를 바꾸는 것만으로는 접두사가 이기지 못한다''',
+    3: '''docker exec cli curl -s 'http://gw/api/users?id=3'    # uri=/apiusers?id=3  (/api/ 가 /api 로 바뀜)
+docker exec cli curl -s http://gw/shopping              # uri=/store/ping      (/shop 이 /store/ 로 바뀜)
+
+# /api/ 는 떼지 않고 그대로 넘긴다. 주소 뒤에 경로를 적지 않으면 된다
+# /shop 은 끝에 / 를 붙여 /shopping 이 걸리지 않게 하고, 바뀌는 앞부분도 맞춘다
+```edit /srv/gw/conf.d/default.conf
+     location /api/ {
+-        proxy_pass http://app/api;
++        proxy_pass http://app;
+     }
+-    location /shop {
++    location /shop/ {
+         proxy_pass http://app/store/;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; for u in '/api/users?id=3' '/shop/items?c=1' /shopping; do docker exec cli curl -sL "http://gw$u"; done
+docker exec cli curl -sL http://gw/shop                 # 301 /shop/ → uri=/store/
+
+# 바뀌는 것은 'location 과 일치한 글자' 다. location /shop + proxy_pass .../store/ 면 /shop 이 /store/ 로 바뀌어 /shop/items → /store//items, /shopping → /store/ping
+# location /shop/ 로 끝 슬래시를 맞추면 두 문제가 함께 사라지고, /shop 은 nginx 가 /shop/ 로 301 을 돌려준다''',
+    5: '''docker exec gw cat /var/log/nginx/timing.log
+# GET /search ... 499 rt=1.0  → 손님(앱)이 1초 만에 끊음. 뒤 서버는 2초면 답하므로 nginx 문제 아님
+# GET /export ... 504 rt=3.0  → nginx 가 3초에 포기. 내보내기는 5초 걸리므로 이 경로만 늘린다
+
+# 오래 걸리는 것이 정상인 /export 만 10초까지 기다린다
+```edit /srv/gw/conf.d/default.conf
+     proxy_read_timeout 3s;
++    location /export {
++        proxy_pass http://s1;
++        proxy_read_timeout 10s;
++    }
+     location / {
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s -w ' %{http_code}\\n' http://gw/export/1
+docker exec cli curl -s -o /dev/null -w '%{http_code} %{time_total}\\n' http://gw/report/1   # 여전히 504, 3초
+
+# 499 는 rt 가 손님 쪽 제한(여기선 앱의 1초)과 같고 urt 도 거기서 끊긴다. 504 는 rt 가 nginx 의 proxy_read_timeout 과 같다
+# 전체 시간 제한을 올리면 정말 멈춘 뒤 서버를 기다리는 연결까지 길어진다. 오래 걸리는 것이 정상인 경로에만 늘린다'''
+})
+
 if __name__ == '__main__':
     preview(b)

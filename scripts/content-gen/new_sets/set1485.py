@@ -253,5 +253,106 @@ b.fill('해시 무리에서 서버 한 대를 잠깐 뺄 때',
        '`down` 은 서버를 무리에 둔 채 쓸 수 없다고 표시합니다. 서버 목록과 순서가 그대로라 다른 사용자의 해시 자리는 바뀌지 않고, app3 의 키만 다른 서버로 다시 해시됩니다(ip_hash 문서도 같은 이유로 down 을 권합니다). '
        '`backup` 은 hash 무리에서 쓸 수 없어 설정 검사가 실패하고, `drain` 은 상용판(Plus) 전용 매개변수이며, `max_fails=0` 은 실패를 세지 않게 할 뿐 서버를 빼지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# non_idempotent 는 결제(POST) 같은 요청도 다시 보내라는 뜻이다. 지운다
+```edit /srv/gw/conf.d/default.conf
+         proxy_read_timeout 1s;
+-        proxy_next_upstream error timeout non_idempotent;
++        proxy_next_upstream error timeout;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s -o /dev/null -w '%{http_code}\\n' -d amt=100 'http://gw/pay?id=t1'    # 504 (app1 이 느림)
+for s in app1 app2; do echo "$s: $(docker exec $s grep -c 'id=t1$' /tmp/req.log)"; done    # app1: 1, app2: 0
+
+# nginx 는 POST·LOCK·PATCH 같은 멱등이 아닌 요청을 이미 백엔드에 보낸 뒤에는 다른 서버로 다시 보내지 않는다. non_idempotent 는 이 안전장치를 끈다
+# 시간 초과는 백엔드가 요청을 받아 처리 중일 수 있다는 뜻이라, 결제처럼 두 번 실행되면 안 되는 요청은 다시 보내지 않고 결과 조회나 멱등 키로 푼다''',
+    2: '''# 처음 한 번을 포함해 두 번까지만 보낸다
+```edit /srv/gw/conf.d/default.conf
+         proxy_read_timeout 1s;
++        proxy_next_upstream_tries 2;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s -o /dev/null -w '%{http_code} %{time_total}\\n' 'http://gw/search?q=a&id=t1'    # 504 약 2초
+for s in app1 app2 app3 app4; do echo "$s: $(docker exec $s cat /tmp/req.log 2>/dev/null | grep -c 'id=t1$')"; done    # 1 1 0 0
+
+# proxy_next_upstream_tries 2 는 처음 시도를 포함해 두 곳까지만 보낸다(proxy_next_upstream_timeout 으로 전체 시간을 묶어도 된다)
+# 과부하 때 재시도는 부하를 키운다. 상한 없이 두면 서버 수만큼 같은 요청이 퍼진다''',
+    3: '''# 나누는 방식을 먼저 적고
+```edit /srv/gw/conf.d/default.conf
+ upstream pool {
++    least_conn;
+     server app1;
+```
+
+# keepalive 는 그 뒤에 온다. 순서가 바뀌면 재사용이 꺼진다
+```edit /srv/gw/conf.d/default.conf
+     keepalive 16;
+-    least_conn;
+ }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli sh -c 'for i in 1 2 3 4 5 6; do curl -s http://gw/; done'
+
+# keepalive 는 그 앞에 정해진 나누기 방식을 감싸서 연결 캐시를 붙인다. 뒤에 least_conn·hash 를 적으면 나누기 방식이 keepalive 를 덮어써 재사용이 꺼진다
+# 문법 오류가 아니라서 nginx -t 도 로그도 조용하다. 나누기 방식을 바꾼 뒤에는 백엔드 쪽 연결 수(creq 같은 값)로 재사용을 확인한다''',
+    4: '''# $request_uri 는 ? 뒤까지, $uri 는 경로만이다. 꼬리표가 달라도 같은 서버로 가게 한다
+```edit /srv/gw/conf.d/default.conf
+ upstream cache {
+-    hash $request_uri consistent;
++    hash $uri consistent;
+     server c1;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli sh -c 'for u in mail sns ad; do curl -s "http://gw/img/a.png?utm_source=$u"; done'
+
+# $request_uri 는 쿼리 문자열까지 담은 원래 요청 줄이라 꼬리표마다 다른 해시 키가 된다. $uri 는 쿼리를 뺀(정규화한) 경로다
+# 쿼리가 내용을 바꾸는 경로(/img/a.png?w=200 같은 크기 조절)라면 그 인자만 키에 더한다(hash $uri$arg_w consistent)''',
+    5: '''# hash 묶음에는 backup 을 둘 수 없다. 예비 서버를 따로 묶는다
+```edit /srv/gw/conf.d/default.conf
+     server c3;
+-    server spare backup;
++}
++upstream spare_pool {
++    server spare;
+ }
+```
+
+# 캐시가 모두 실패해 502, 504 가 나면 예비 묶음에 다시 묻는다
+```edit /srv/gw/conf.d/default.conf
+         proxy_connect_timeout 1s;
++        error_page 502 504 = @spare;
++    }
++    location @spare {
++        proxy_pass http://spare_pool;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+for c in c1 c2 c3; do docker exec $c nginx -s stop; done; sleep 1; docker exec cli curl -s http://gw/img/a.png; for c in c1 c2 c3; do docker exec $c nginx >/dev/null 2>&1; done    # name=spare
+
+# hash·ip_hash·random 무리에서는 backup 을 쓸 수 없다(balancing method does not support parameter "backup"). 해시는 키마다 서버가 정해져 있어 '평소 쉬는 서버' 를 둘 자리가 없다
+# 무리 전체가 실패하면 nginx 가 502·504 를 만든다. error_page ... = @spare 로 그 응답 대신 예비 무리의 응답을 돌려준다''',
+    6: '''# 실패 횟수를 worker 넷이 저마다 센다. 함께 보는 메모리(zone)를 주면 하나가 겪은 실패를 모두가 안다
+```edit /srv/gw/conf.d/default.conf
+ upstream pool {
++    zone pool 64k;
+     server app1 max_fails=1 fail_timeout=30s;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 2; docker pause app1; docker exec cli sh -c 'for i in $(seq 12); do curl -s -o /dev/null -w "%{http_code} %{time_total}\\n" http://gw/; done'; docker unpause app1    # 첫 실패 한 번만 1초 걸린다
+
+# zone 이 없으면 실패 횟수와 '빠진 상태' 를 worker 마다 따로 들고 있어, 요청이 worker 넷에 고루 가면 넷이 저마다 한 번씩 실패를 겪는다
+# zone 을 두면 무리의 설정과 실행 상태를 공유 메모리에 두어 모든 worker 가 같은 판정을 본다(서버 수가 많으면 크기를 늘린다)'''
+})
+
 if __name__ == '__main__':
     preview(b)

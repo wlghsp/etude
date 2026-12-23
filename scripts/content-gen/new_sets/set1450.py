@@ -264,5 +264,109 @@ b.fill('frontend 와 backend 를 한 구역에',
        '`listen` 은 frontend 와 backend 를 합친 구역이라 bind·acl 과 server·balance 를 함께 적을 수 있습니다. '
        '`frontend` 에는 server 를 못 적고, `defaults` 는 공통 값만 두는 구역이며, `peers` 는 HAProxy 끼리 stick-table 을 나누는 구역입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# defaults: 아래 모든 구역이 함께 쓰는 값. 시간 제한 셋이 없으면 경고가 난다
+```edit /srv/haproxy/haproxy.cfg
+ # 여기에 HAProxy 설정을 쓰세요
++defaults
++    mode http
++    timeout connect 2s
++    timeout client 30s
++    timeout server 30s
+```
+
+# frontend: 손님을 받는 곳. 어느 포트에서 받아 어디로 넘길지 적는다
+```edit /srv/haproxy/haproxy.cfg
+     timeout server 30s
++
++frontend web
++    bind *:8080
++    default_backend app
+```
+
+# backend: 요청을 넘길 서버들. roundrobin 은 번갈아 보내기, check 는 헬스체크다
+```edit /srv/haproxy/haproxy.cfg
+     default_backend app
++
++backend app
++    balance roundrobin
++    server s1 127.0.0.1:9101 check
++    server s2 127.0.0.1:9102 check
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg
+haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid
+for i in 1 2 3 4; do curl -s localhost:8080/; done    # s1 s2 s1 s2
+
+# timeout connect·client·server 가 없으면 '경고만' 나고 뜨기는 한다. 그대로 두면 끊긴 손님 연결이 끝없이 남는다
+# mode http 를 defaults 에 두면 frontend·backend 가 함께 쓴다. 둘의 mode 가 다르면 설정 검사가 오류를 낸다''',
+    2: '''# 주소의 user= 값으로 서버를 고르게 한다. 경로가 달라도 user 가 같으면 같은 서버다
+```edit /srv/haproxy/haproxy.cfg
+ backend app
+-    balance roundrobin
++    balance url_param user
+     server s1 127.0.0.1:9101 check inter 1s
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+for u in mina joon; do curl -s "localhost:8080/cart?user=$u"; curl -s "localhost:8080/orders?page=2&user=$u"; done
+for i in 1 2 3; do curl -s localhost:8080/; done    # user 가 없으면 번갈아
+
+# url_param 은 값이 없으면 roundrobin 으로 돌아간다. 기본 해시(map-based)는 서버 수가 바뀌면 많은 사용자가 다른 서버로 옮겨 간다. hash-type consistent 면 빠진 서버의 사용자만 옮긴다
+# balance source 는 같은 NAT 뒤 손님을 한 서버로 몰고, balance uri 는 경로·파라미터가 바뀌면 서버가 바뀐다''',
+    3: '''# 상태 코드뿐 아니라 본문에 이 글자가 있어야 정상으로 본다. 설정 파일에서는 글자 속 빈칸 앞에 \\ 를 붙인다
+```edit /srv/haproxy/haproxy.cfg
+     option httpchk GET /health
++    http-check expect string status:\\ ok
+     server s1 127.0.0.1:9101 check inter 1s
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 4; echo 'show stat' | nc -U /run/haproxy.sock | cut -d, -f2,18,37    # s2 DOWN L7RSP
+for i in 1 2 3 4; do curl -s localhost:8080/; done    # s1 만
+
+# 설정 파일에서 문자열 속 공백은 역슬래시로 이스케이프한다(status:\\ ok). rstring 으로 정규식도 쓸 수 있다
+# 앱이 아플 때 200 을 주면 상태 코드만 보는 점검은 속는다. 가장 좋은 고침은 앱이 아플 때 503 을 주게 하는 것이다''',
+    4: '''# path_end 는 ? 뒤를 뺀 경로의 끝을 보고, -i 는 대소문자를 가리지 않는다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
++    acl is_static path_end -i .jpg .png .css .js
++    use_backend static if is_static
+     default_backend app
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+for u in /IMG/A.JPG '/site.css?v=3' '/view?file=a.png' /api/items; do echo "$u $(curl -s "localhost:8080$u")"; done
+
+# url_end 를 쓰면 '/site.css?v=3' 은 app 으로, '/view?file=a.png' 는 static 으로 가 둘 다 틀린다
+# use_backend 는 위에서부터 처음 맞는 줄을 쓰고, 아무것도 맞지 않으면 default_backend 로 간다''',
+    5: EX + '''# 첫 줄이 열 이름이다. chkdown(UP 에서 DOWN 으로 바뀐 횟수)이 몇 번째 칸인지 찾는다
+curl -s '127.0.0.1:8404/stats;csv' | head -1 | tr , '\\n' | cat -n | grep chk
+
+# 이름(1, 2번째)과 chkdown(23번째) 칸만 본다. app 의 s1, s2, s3 가운데 가장 큰 것을 고른다
+curl -s '127.0.0.1:8404/stats;csv' | cut -d, -f1,2,23
+
+echo 's3 5' > /tmp/flap.txt
+
+# chkfail 은 점검 하나하나의 실패 수, chkdown 은 UP→DOWN 으로 바뀐 횟수다. 깜빡임은 chkdown 과 lastchg(마지막으로 바뀐 뒤 지난 초)로 본다
+# 통계 화면은 HAProxy 가 뜬 뒤부터 센다. 다시 읽기(-sf)나 다시 시작을 하면 0 부터 다시 센다''',
+    6: '''# /lb-health 로 물으면 HAProxy 가 직접 200 으로 답한다. app 에 살아 있는 서버가 없으면 503 으로 바꾼다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
++    monitor-uri /lb-health
++    monitor fail if { nbsrv(app) lt 1 }
+     default_backend app
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+curl -si localhost:8080/lb-health    # 200
+echo 'disable server app/s1; disable server app/s2' | nc -U /run/haproxy.sock; curl -si localhost:8080/lb-health; echo 'enable server app/s1; enable server app/s2' | nc -U /run/haproxy.sock    # 둘 다 빼면 503
+
+# 상태 주소가 HAProxy 프로세스만 보고 늘 200 이면, 뒤가 모두 죽어도 앞단이 손님을 계속 보낸다
+# monitor-uri 요청은 로그에도 남지 않는다(앞단이 몇 초마다 보내는 점검이 로그를 덮지 않는다)''',
+})
+
 if __name__ == '__main__':
     preview(b)

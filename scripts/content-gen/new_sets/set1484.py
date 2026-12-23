@@ -357,5 +357,93 @@ b.fill('같은 서버의 사이드카에서 온 요청에는 X-Forwarded-For 를
        '`option forwardfor except 127.0.0.0/8` 은 출발 주소가 그 대역인 요청에는 머리를 붙이지 않습니다. `if-none` 은 손님 요청에 이미 머리가 있으면 붙이지 않는 옵션이라 출발지와 상관없이 꾸민 머리도 그대로 믿게 됩니다. '
        '`header` 는 머리 이름을 바꾸는 옵션(`header X-Client-IP`)이고, `unless` 는 이 옵션의 낱말이 아닙니다(acl 조건에 쓰는 말).')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 손님의 실제 주소는 CDN 이 붙인 X-Forwarded-For 헤더에 있다. 그 값으로 서버를 고른다
+```edit /srv/haproxy/haproxy.cfg
+ backend app
+-    balance source
++    balance hdr(X-Forwarded-For)
+     server s1 127.0.0.1:9101 check
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1; for i in 11 12 13 14 15 16; do echo "$i $(curl -s --interface 127.0.0.$i localhost:8000/)"; done
+
+# CDN 이 HAProxy 에 새로 연결하므로 출발 주소는 늘 CDN(127.0.0.1)이고, source 해시는 모든 손님에게 같은 값이 된다
+# hdr(X-Forwarded-For) 는 머리 값으로 해시하고, 머리가 없는 요청(CDN 을 거치지 않은 요청)은 roundrobin 으로 보낸다''',
+    2: '''# 기본 방식은 해시를 서버 수로 나눈 나머지로 고르므로, 서버 수가 바뀌면 거의 모두 자리를 옮긴다.
+# consistent 는 더해진 서버 몫의 손님만 옮긴다
+```edit /srv/haproxy/haproxy.cfg
+     balance source
++    hash-type consistent
+     server s1 127.0.0.1:9101 check
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+for i in 11 12 13 14 15 16; do echo "$i $(curl -s --interface 127.0.0.$i localhost:8080/)"; done    # 여러 번 해도 손님마다 같은 서버다
+
+# hash-type consistent 는 서버를 원 위의 여러 점에 놓고 손님 해시에 가장 가까운 서버를 고른다. 서버를 더하면 그 서버가 차지한 구간의 손님만 옮겨 간다
+# 기본 map-based 는 서버 수가 3 에서 4 로 바뀌면 약 3/4 이 자리를 옮긴다. hash-type 을 바꾸는 오늘 한 번은 손님 자리가 섞이므로 한가한 시간에 한다''',
+    3: '''# check 가 없으면 서버가 죽어도 HAProxy 는 모른다. 주 서버가 DOWN 이 되어야 backup 이 나선다
+```edit /srv/haproxy/haproxy.cfg
+ backend app
+-    server s1 127.0.0.1:9101
+-    server s2 127.0.0.1:9102
++    server s1 127.0.0.1:9101 check inter 1s
++    server s2 127.0.0.1:9102 check inter 1s
+     server s3 127.0.0.1:9103 backup check
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+/srv/lab/svc stop s1; /srv/lab/svc stop s2; sleep 4; curl -s localhost:8080/; /srv/lab/svc start s1; /srv/lab/svc start s2    # s3
+
+# backup 은 주 서버가 모두 DOWN 일 때만 쓰인다. check 가 없는 서버는 헬스체크를 하지 않아 상태가 늘 'no check'(UP 취급)라, 죽어도 DOWN 이 되지 않는다
+# 그래서 HAProxy 는 죽은 주 서버에 계속 연결을 시도하다 503 을 낸다. 주 서버에 check 를 붙이면 몇 초 안에 DOWN 이 되고 backup 이 받는다''',
+    4: '''# 손님이 보낸 값을 먼저 지운다. 그러면 forwardfor 가 붙이는 실제 주소만 남는다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
++    http-request del-header X-Forwarded-For
+     option forwardfor
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1; curl -s -H 'X-Forwarded-For: 10.0.0.1' --interface 127.0.0.23 localhost:8080/whoami    # s1 xff=127.0.0.23
+
+# option forwardfor 는 손님이 보낸 X-Forwarded-For 를 지우지 않고 자기 값을 한 줄 더 붙인다. 첫 값을 믿는 앱은 손님이 꾸민 값을 쓰게 된다
+# 맨 앞 장비라면 먼저 손님 머리를 지우고(del-header, 이름은 대소문자를 가리지 않음) 붙이거나, http-request set-header X-Forwarded-For %[src] 로 덮어쓴다''',
+    5: '''# 이 컴퓨터에서만 열리게 좁히고, 비밀번호를 걸고, 화면에서 서버 상태를 바꿀 수 있게 한다
+```edit /srv/haproxy/haproxy.cfg
+ listen stats
+-    bind *:8404
++    bind 127.0.0.1:8404
+     stats enable
+     stats uri /haproxy
++    stats auth ops:Lb-ops-2026
++    stats admin if LOCALHOST
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1; curl -s -u ops:Lb-ops-2026 -d 's=s2&action=maint&b=app' -o /dev/null -w '%{http_code}\\n' http://127.0.0.1:8404/haproxy    # 303 (;st=DONE 로 돌려보냄)
+curl -s -u ops:Lb-ops-2026 'http://127.0.0.1:8404/haproxy;csv' | cut -d, -f1,2,18 | grep '^app,'
+
+# bind *:8404 는 모든 주소에서 받는다. 127.0.0.1 로 좁히면 같은 컴퓨터(또는 ssh 터널)에서만 볼 수 있다
+# stats admin 은 화면에서 서버 상태를 바꾸는 권한이라 반드시 비밀번호(stats auth)와 함께 켠다. 화면·소켓으로 바꾼 상태는 다시 읽으면 사라진다''',
+    6: EX + '''# backend 이름 뒤의 TR/Tw/Tc/Tr/Ta 를 backend 별로 모아 본다
+grep -oE '(cart|pay|search)/[a-z0-9]+ [0-9/-]+' /var/log/haproxy.log | sort
+
+# backend 마다 유난히 큰 칸이 하나씩 있다. 첫째 칸은 TR, 둘째는 Tw, 넷째는 Tr 이다(다섯째 Ta 는 모두 더한 전체 시간이라 뺀다).
+# 그 칸에서 가장 큰 값을 골라 적는다
+cat > /tmp/timers.txt <<'EOF'
+pay TR 1306
+cart Tw 1243
+search Tr 1210
+EOF
+
+# Tr 이 크면 서버가 느리다(서버를 본다). Tw 가 크면 maxconn·대기열 때문에 줄을 섰다(한도나 서버 수를 본다)
+# TR 이 크면 손님이 요청을 늦게 보냈다(서버 탓이 아니다. 느린 손님은 timeout http-request 로 끊는다). Ta 만 보고 서버를 탓하지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

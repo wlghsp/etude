@@ -253,7 +253,7 @@ b.nt('MariaDB 가 HAProxy 뒤에서도 원래 손님 주소를 보게 (PROXY pro
      "mariadb -h127.0.0.1 -P4405 -ureport -prp -e \"select user(), host from information_schema.processlist where id = connection_id()\"   # 127.0.0.5\n"
      "mariadb -h127.0.0.1 -P4406 -ureport -prp -e 'select 1'     # 다른 PC 는 거부\n\n"
      "# send-proxy 는 연결 맨 앞에 'PROXY TCP4 원래주소 ...' 한 줄을 붙인다. 받는 쪽은 믿을 수 있는 앞단 주소에서 온 머리말만 받아들여야 한다(아무나 주소를 꾸밀 수 있으므로)\n"
-     "# HAProxy 의 기본 점검(check)은 TCP 연결만 맺고 데이터를 보내지 않으므로 머리말이 없어도 UP 이다(MariaDB 도 믿는 주소에서 머리말 없이 온 연결은 그대로 받는다)",
+     "# 기본 점검(check)은 TCP 연결만 되면 성공으로 친다. DB 가 머리말을 거절해도 UP 으로 보이니 실제로 접속해 확인한다",
      setup(DBUP, CFG5, PCS),
      [OK0,
       chk('리포트 PC 는 로그인되고 MariaDB 가 그 연결을 127.0.0.5 에서 온 것으로 본다',
@@ -275,7 +275,7 @@ b.choice('send-proxy 만 붙이고 DB 는 그대로 두었을 때',
           'HAProxy 가 시작할 때 뒤 서버가 PROXY protocol 을 지원하는지 물어보고, 모르면 머리말 없이 보내 그대로 붙는다'], 0,
          '`send-proxy` 는 실제 데이터 전에 `PROXY TCP4 원래주소 ...` 한 줄을 보냅니다. MariaDB 10.6 은 이 머리말을 알아보지만, 보낸 주소가 `proxy_protocol_networks` 에 없으면 믿지 않고 거절해 앱은 '
          '`ERROR 1130 (HY000): Proxy header is not accepted from 127.0.0.1` 을 받습니다. 머리말을 무시하고 붙여 주는 기능도, 지원 여부를 미리 묻는 협상도 없습니다. '
-         '점검(`check`)은 머리말을 보내지 않으므로(`check-send-proxy` 를 따로 주지 않으면) db1 은 UP 으로 남아, "점검은 초록인데 앱만 실패" 하는 모습이 됩니다. 그래서 받는 쪽 설정을 먼저 켜고 send-proxy 를 붙입니다.')
+         '점검(`check`)은 머리말도 함께 보내지만 TCP 연결만 되면 성공으로 치므로 db1 은 UP 으로 남아, "점검은 초록인데 앱만 실패" 하는 모습이 됩니다. 그래서 받는 쪽 설정을 먼저 켜고 send-proxy 를 붙입니다.')
 
 # ---------- 7 fill
 b.fill('동시 연결 수가 아니라 연결 빈도로 막기',
@@ -285,6 +285,105 @@ b.fill('동시 연결 수가 아니라 연결 빈도로 막기',
        ['conn_rate', 'conn_cur', 'http_req_rate', 'sess_cnt'], [0],
        '`conn_rate(기간)` 은 그 기간 동안 들어온 연결 수를 세고, `sc0_conn_rate` 로 읽습니다. `conn_cur` 는 지금 열린 연결 수라 열고 바로 닫는 클라이언트는 늘 0~1 이고, 기간을 받지 않습니다. '
        '`http_req_rate` 는 HTTP 요청 수라 tcp 모드의 Redis 에는 쌓이지 않습니다. `sess_cnt` 는 기간 없이 누적만 하는 수라 시간이 지나면 정상 클라이언트까지 막게 됩니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb -h127.0.0.1 -P3306 -uapp -papp -e 'select 1'     # 실패: http 프록시가 DB 연결을 기다림
+
+# DB 는 HTTP 가 아니므로 이 프런트만 tcp 로 받는다
+```edit /srv/haproxy/haproxy.cfg
+ frontend db
++    mode tcp
+     bind *:3306
+```
+
+# 받는 쪽과 넘기는 쪽의 mode 는 같아야 한다. mysql-check 는 이 계정으로 DB 에 실제로 로그인해 본다
+```edit /srv/haproxy/haproxy.cfg
+ backend mariadb
++    mode tcp
++    option mysql-check user haproxy_check
+     balance roundrobin
+```
+
+# 점검이 쓸 계정을 만든다. 비밀번호도 권한도 주지 않는다
+mariadb -e "CREATE USER IF NOT EXISTS haproxy_check@'127.0.0.1'"
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 4; echo 'show stat' | nc -U /run/haproxy.sock | cut -d, -f1,2,18,37     # db1 UP L7OK, db2 DOWN L7TOUT
+for i in 1 2 3 4; do mariadb -h127.0.0.1 -P3306 -uapp -papp -N -e 'select 1'; done
+
+# DB·Redis 처럼 HTTP 가 아닌 프로토콜은 프런트와 백엔드 모두 mode tcp 여야 한다. defaults 를 tcp 로 바꾸면 웹이 http 기능(헤더 고치기)을 잃는다
+# mysql-check 는 서버 인사 패킷을 읽고(user 를 주면 로그인·QUIT 까지 해서) 판단하므로 포트만 열린 멈춘 DB 를 뺀다''',
+    2: '''echo 'show stat' | nc -U /run/haproxy.sock | cut -d, -f1,2,18,37    # r1·r2 DOWN
+printf 'PING\\r\\n' | nc -q1 127.0.0.1 6382                  # -NOAUTH Authentication required.
+
+# 비밀번호가 걸려 있어 PING 앞에 로그인부터 해야 한다. 점검 전용 계정(hc)으로 AUTH 를 보내고 +OK 를 기다린다
+```edit /srv/haproxy/haproxy.cfg
+     option tcp-check
++    tcp-check send AUTH\\ hc\\ chkpw\\r\\n
++    tcp-check expect string +OK
+     tcp-check send PING\\r\\n
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 3; echo 'show stat' | nc -U /run/haproxy.sock | cut -d, -f1,2,18,37    # r2 UP, r1 DOWN(role:slave)
+redis-cli -p 6379 -a appPw --no-auth-warning set k 1
+
+# 점검도 하나의 Redis 손님이라 비밀번호가 걸리면 AUTH 부터 해야 한다. 첫 expect 가 실패하면 그 서버는 DOWN 이다
+# 점검에 앱(default) 비밀번호를 적으면 비밀번호를 돌릴 때마다 점검이 모두 깨진다. 최소 권한 ACL 계정을 따로 둔다''',
+    3: '''# client 와 server 가 모두 3초라, 3초만 조용해도 연결이 끊긴다.
+# tunnel 은 이미 이어진 연결에 두 값 대신 쓰인다. 이것만 길게 잡으면 다른 제한은 그대로 둘 수 있다
+```edit /srv/haproxy/haproxy.cfg
+     timeout server 3s
++    timeout tunnel 1h
+ 
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+(echo 'select connection_id();'; sleep 9; echo 'select connection_id();') | mariadb --skip-reconnect -h127.0.0.1 -P3306 -uapp -papp -N   # 같은 번호가 두 번 나온다
+
+# 조용한 연결은 timeout client 와 server 중 짧은 쪽에 끊긴다. 하나만 올리면 다른 쪽이 끊는다
+# timeout tunnel 은 연결이 이어진 뒤 client·server 대신 쓰인다. 풀의 최대 쉬는 시간보다 길게, DB wait_timeout 보다는 짧게 잡는다''',
+    4: '''# 주소마다 지금 열린 연결 수(conn_cur)를 세는 표를 만들고, 3개를 넘으면 거절한다.
+# 세는 줄(track-sc0)이 거절하는 줄보다 먼저 와야 한다
+```edit /srv/haproxy/haproxy.cfg
+ frontend redis
++    stick-table type ip size 100k expire 30s store conn_cur
++    tcp-request connection track-sc0 src
++    tcp-request connection reject if { sc0_conn_cur gt 3 }
+     bind *:6379
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+for k in 1 2 3 4; do (printf 'AUTH appPw\\r\\nPING\\r\\n'; sleep 5) | nc -s 127.0.0.7 127.0.0.1 6379 & done; sleep 1; echo 'show table redis' | nc -U /run/haproxy.sock                       # key=127.0.0.7 conn_cur=3 (네 번째는 거절)
+printf 'AUTH appPw\\r\\nPING\\r\\n' | nc -s 127.0.0.8 -w2 127.0.0.1 6379   # 다른 주소는 +PONG
+
+# conn_cur 는 지금 열린 연결 수다. tcp-request connection 단계에서 거절하면 TLS·버퍼 일 없이 가장 싸게 끊는다
+# 세는 표(track-sc0)가 거절 규칙보다 먼저 와야 sc0_conn_cur 에 값이 있다''',
+    5: '''mariadb -h127.0.0.1 -P4405 -ureport -prp -e 'select 1'     # Access denied for user 'report'@'127.0.0.1'
+# DB 에는 HAProxy(127.0.0.1)가 알려 주는 주소를 믿으라고 한다. 지금 바로 반영한다
+mariadb -e "SET GLOBAL proxy_protocol_networks='127.0.0.1'"
+
+# 다시 켠 뒤에도 남게 DB 설정 파일에도 적는다
+```edit /etc/mysql/mariadb.conf.d/99-lab.cnf
+ skip-name-resolve
++proxy-protocol-networks = 127.0.0.1
+```
+
+# DB 서버 줄에 send-proxy 를 붙인다. 연결 맨 앞에 원래 손님 주소를 적어 보낸다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:3306
+-    server db1 127.0.0.1:3307 check inter 2s
++    server db1 127.0.0.1:3307 check send-proxy inter 2s
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+mariadb -h127.0.0.1 -P4405 -ureport -prp -e "select user(), host from information_schema.processlist where id = connection_id()"   # 127.0.0.5
+mariadb -h127.0.0.1 -P4406 -ureport -prp -e 'select 1'     # 다른 PC 는 거부
+
+# send-proxy 는 연결 맨 앞에 'PROXY TCP4 원래주소 ...' 한 줄을 붙인다. 받는 쪽은 믿을 수 있는 앞단 주소에서 온 머리말만 받아들여야 한다(아무나 주소를 꾸밀 수 있으므로)
+# 기본 점검(check)은 TCP 연결만 되면 성공으로 친다. DB 가 머리말을 거절해도 UP 으로 보이니 실제로 접속해 확인한다''',
+})
 
 if __name__ == '__main__':
     preview(b)

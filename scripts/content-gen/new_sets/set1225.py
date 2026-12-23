@@ -214,5 +214,72 @@ b.fill('되살아난 서버에 손님을 천천히 늘리기',
        '`slowstart 30s` 는 서버가 UP 이 된 뒤 30초 동안 무게를 조금씩 올립니다(처음 켤 때는 적용되지 않고 DOWN 에서 돌아올 때 적용). '
        '`inter` 는 헬스체크 주기, `downinter` 는 DOWN 인 서버를 점검하는 주기, `agent-inter` 는 에이전트에 묻는 주기입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# 다시 읽는 순서를 스크립트로 적는다: 지금 상태 저장, 설정 검사(틀리면 멈춤), 다시 읽기
+cat > /srv/lab/reload.sh <<'EOF'
+#!/bin/sh
+echo 'show servers state' | nc -U -w1 /run/haproxy.sock > /var/lib/haproxy/server-state
+haproxy -c -q -f /srv/haproxy/haproxy.cfg || exit 1
+haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+EOF
+
+# 상태를 적어 둔 파일이 어디 있는지 알려 준다
+```edit /srv/haproxy/haproxy.cfg
+     stats socket /run/haproxy.sock mode 600 level admin
++    server-state-file /var/lib/haproxy/server-state
+ 
+```
+
+# 시작할 때 그 파일에서 서버 상태를 읽게 한다
+```edit /srv/haproxy/haproxy.cfg
+     mode http
++    load-server-state-from-file global
+     timeout connect 1s
+```
+
+sh /srv/lab/reload.sh
+echo 'show servers state app' | nc -U /run/haproxy.sock    # s3 의 srv_admin_state 가 1(maint) 그대로
+
+# 상태 파일에는 maint·drain·무게·주소가 담긴다. 저장과 다시 읽기 사이에 상태를 바꾸면 그 변경은 잃으니 둘을 붙여서 한다
+# 설정 파일에서 서버 이름을 바꾸면 그 서버의 옛 상태는 이어받지 못한다''',
+    4: '''# 에이전트가 지금 뭐라고 답하는지 본다
+nc 127.0.0.1 9202
+
+# agent-check 를 켜고, 서버마다 자기 에이전트 포트에 1초마다 묻게 한다
+```edit /srv/haproxy/haproxy.cfg
+-    server s1 127.0.0.1:9101 weight 100 check inter 1s
+-    server s2 127.0.0.1:9102 weight 100 check inter 1s
+-    server s3 127.0.0.1:9103 weight 100 check inter 1s
++    server s1 127.0.0.1:9101 weight 100 check inter 1s agent-check agent-port 9201 agent-inter 1s
++    server s2 127.0.0.1:9102 weight 100 check inter 1s agent-check agent-port 9202 agent-inter 1s
++    server s3 127.0.0.1:9103 weight 100 check inter 1s agent-check agent-port 9203 agent-inter 1s
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+echo 50% > /srv/lab/agent/s2; sleep 3; echo 'get weight app/s2' | nc -U /run/haproxy.sock; echo 'ready up 100%' > /srv/lab/agent/s2    # 50 (initial 100)
+
+# 에이전트 답: ready(드레인·maint 풀기), drain, maint, up, down, 숫자%(처음 무게의 몇 %). 여러 개를 한 줄에 함께 쓸 수 있다
+# HTTP 헬스체크는 '응답하는가' 를, 에이전트는 '서버가 스스로 판단한 여유(CPU·배포 상태)' 를 알려 준다''',
+    5: '''# 지금 도는 HAProxy 는 관리 소켓으로 바로 바꾼다
+echo 'set server app/s2 addr 127.0.0.1 port 9112' | nc -U /run/haproxy.sock
+
+# 다음에 다시 읽어도 옛 주소로 돌아가지 않게 설정 파일도 같이 고친다
+```edit /srv/haproxy/haproxy.cfg
+     server s1 127.0.0.1:9101 check inter 1s
+-    server s2 127.0.0.1:9102 check inter 1s
++    server s2 127.0.0.1:9112 check inter 1s
+     server s3 127.0.0.1:9103 check inter 1s
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg
+sleep 3; echo 'show stat' | nc -U /run/haproxy.sock | cut -d, -f2,18
+for i in 1 2 3; do curl -s localhost:8080/; done
+
+# 소켓으로만 바꾸면 다음 다시 읽기 때 옛 주소로 돌아간다. 설정 파일(또는 상태 파일)과 늘 맞춘다
+# 주소가 자주 바뀌는 환경(컨테이너)은 resolvers 와 server-template 으로 DNS 에서 주소를 받게 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

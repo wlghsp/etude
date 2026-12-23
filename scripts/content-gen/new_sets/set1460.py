@@ -156,5 +156,98 @@ b.fill('캐시 서버를 한 대 더해도 대부분 URL 이 원래 서버에 �
        'upstream cache_pool {\n    hash $request_uri {0};\n    server cache1;\n    server cache2;\n    server cache3;\n}', ['consistent', 'sticky', 'persistent', 'stable'], [0],
        '`hash ... consistent` 는 ketama 일관 해싱을 써서 서버를 더하거나 뺄 때 그 서버 몫의 키만 옮겨 갑니다. 이 매개변수가 없으면 키를 서버 수로 나눈 나머지처럼 배정해 서버 수가 바뀌면 대부분의 키가 다른 서버로 갑니다. `sticky` 는 nginx 상용판(Plus)의 별도 지시어이고, `persistent`·`stable` 은 hash 의 매개변수가 아닙니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# app1 은 3, app2 는 1 의 몫으로 받고, app3 은 둘 다 안 될 때만 받는다
+```edit /srv/gw/conf.d/default.conf
+ upstream pool {
+-    server app1;
+-    server app2;
+-    server app3;
++    server app1 weight=3;
++    server app2 weight=1;
++    server app3 backup;
+ }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli sh -c 'for i in $(seq 20); do curl -s http://gw/; done' | cut -d' ' -f2 | sort | uniq -c
+
+# weight 는 라운드 로빈에서 받는 몫이다(기본 1). backup 서버는 backup 이 아닌 서버가 모두 쓸 수 없을 때만 요청을 받는다''',
+    2: '''# 지금 처리 중인 연결이 가장 적은 서버로 보낸다
+```edit /srv/gw/conf.d/default.conf
+ upstream pool {
++    least_conn;
+     server s1;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec -d cli curl -s http://gw/report/1
+sleep 1; docker exec cli sh -c 'for i in 1 2 3 4; do curl -s http://gw/a$i; done'
+
+# least_conn 은 활성 연결이 가장 적은 서버를 고르고, 같으면 라운드 로빈으로 고른다. 요청마다 처리 시간이 크게 다를 때 라운드 로빈보다 고르게 부하가 간다''',
+    3: '''# ip_hash 는 주소의 앞 세 자리만 봐서 한 사무실이 모두 같은 서버로 간다. 주소 전체를 보게 한다
+```edit /srv/gw/conf.d/default.conf
+ upstream pool {
+-    ip_hash;
++    hash $remote_addr;
+     server app1;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli sh -c 'for i in $(seq 200 215); do echo "$i $(curl -s --interface 10.89.0.$i http://gw/ | cut -d" " -f2)"; done'
+
+# ip_hash 는 IPv4 주소의 앞 세 자리(/24)만 키로 쓴다. 한 사무실·한 NAT 대역 사용자는 모두 같은 키라 한 서버로 몰린다. hash $remote_addr 는 주소 전체를 키로 쓴다''',
+    4: '''# 한 번 실패하면 30초 동안 그 서버를 뺀다. 0 은 실패를 세지 않는다는 뜻이다
+```edit /srv/gw/conf.d/default.conf
+ upstream pool {
+-    server app1 max_fails=0;
+-    server app2 max_fails=0;
++    server app1 max_fails=1 fail_timeout=30s;
++    server app2 max_fails=1 fail_timeout=30s;
+ }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 2; docker pause app1; docker exec cli sh -c 'for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w "%{time_total}\\n" http://gw/; done'; docker unpause app1    # 한 번만 느리다
+
+# max_fails=0 은 실패를 세지 않아 서버를 절대 빼지 않는다. max_fails=1 fail_timeout=30s 면 한 번 실패한 서버를 30초 동안 빼 두고, 그 뒤 다시 시도한다''',
+    5: '''# 뒤 서버 주소(up)와 뒤 서버가 준 코드(ups)까지 남기는 로그 모양을 하나 만든다
+```edit /srv/gw/conf.d/default.conf
++log_format up '$remote_addr "$request" $status up=$upstream_addr ups=$upstream_status urt=$upstream_response_time rt=$request_time';
+ upstream pool {
+```
+
+# 그 모양으로 로그를 남기고, 503 을 받아도 다음 서버로 넘긴다
+```edit /srv/gw/conf.d/default.conf
+     listen 80;
++    access_log /var/log/nginx/upstream.log up;
+     location / {
+         proxy_pass http://pool;
++        proxy_next_upstream error timeout http_503;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli sh -c 'for i in 1 2 3 4; do curl -s http://gw/; done'
+docker exec gw tail -4 /var/log/nginx/upstream.log
+
+# http_503 을 넣으면 503 응답도 실패로 보고 다음 서버에 다시 보낸다(POST 같은 비멱등 요청은 non_idempotent 를 따로 적지 않으면 다시 보내지 않는다).
+# $upstream_addr·$upstream_status·$upstream_response_time 은 시도한 서버마다 값을 쉼표로 이어 적어, 어느 서버가 실패했는지 한 줄로 보인다''',
+    6: '''# 뒤 서버와 연결을 이어 쓰려면 HTTP/1.1 로 말하고, 기본으로 붙는 Connection: close 를 비워야 한다
+```edit /srv/gw/conf.d/default.conf
+         proxy_pass http://pool;
++        proxy_http_version 1.1;
++        proxy_set_header Connection "";
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli sh -c 'for i in 1 2 3 4 5 6; do curl -s http://gw/; done'
+
+# nginx 1.26 은 백엔드에 HTTP/1.0 과 Connection: close 를 보내므로 keepalive 만으로는 연결을 매번 닫는다. HTTP/1.1 로 바꾸고 Connection 헤더를 비워야 연결이 풀에 남는다'''
+})
+
 if __name__ == '__main__':
     preview(b)

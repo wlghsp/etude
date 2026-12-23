@@ -165,5 +165,79 @@ b.fill('서버별 동시 연결 상한',
        ['maxconn', 'weight', 'maxqueue', 'rise'], [0],
        '`maxconn` 을 server 줄에 두면 그 서버에 동시에 보내는 연결 수의 상한이 되고, 넘는 요청은 대기열에서 기다립니다. `weight` 는 분산 비율, `maxqueue` 는 대기열 길이 상한, `rise` 는 헬스체크가 몇 번 성공해야 UP 이 되는지입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# HAProxy 가 SRV 라는 쿠키를 붙이게 하고, 서버마다 쿠키에 적을 이름(s1, s2)을 정한다.
+# 다음 요청의 쿠키에 적힌 이름을 보고 같은 서버로 보낸다
+```edit /srv/haproxy/haproxy.cfg
+     balance roundrobin
+-    server s1 127.0.0.1:9001
+-    server s2 127.0.0.1:9002
++    cookie SRV insert indirect nocache
++    server s1 127.0.0.1:9001 cookie s1
++    server s2 127.0.0.1:9002 cookie s2
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg
+haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+for i in 1 2 3; do curl -s -c /tmp/jar -b /tmp/jar localhost:8080/; echo; done
+
+# insert 는 HAProxy 가 Set-Cookie 를 붙이고, indirect 는 앱에 그 쿠키를 넘기지 않으며, nocache 는 중간 캐시가 이 응답을 남과 나눠 쓰지 않게 한다''',
+    2: '''curl -s -b 'SRV=s1' localhost:8080/   # 503. 쿠키가 죽은 서버를 가리킨다
+
+# redispatch 는 쿠키가 가리킨 서버에 연결하지 못하면 다른 서버로 보내도 좋다는 뜻이다
+```edit /srv/haproxy/haproxy.cfg
+     cookie SRV insert indirect nocache
++    option redispatch
++    retries 2
+     server s1 127.0.0.1:9001 cookie s1
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg
+haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+curl -s -b 'SRV=s1' localhost:8080/   # B
+
+# redispatch 는 마지막 재시도 때 고정을 풀고 다른 서버로 보낸다. 헬스체크를 켜면 DOWN 된 서버의 쿠키는 처음부터 무시된다. 둘을 함께 쓰는 것이 보통이다''',
+    3: '''# 이 backend 의 서버가 2초 동안 답하지 않으면 끊고 504 를 돌려준다
+```edit /srv/haproxy/haproxy.cfg
+ backend report
++    timeout server 2s
+     server r1 127.0.0.1:9003
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg
+haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+time curl -s -o /dev/null -w '%{http_code}\\n' localhost:8081/
+
+# timeout server 는 서버가 응답을 보내다 멈춘 시간에도 걸린다. 너무 짧게 잡으면 원래 오래 걸리는 정상 요청(보고서·내보내기)까지 끊기니 경로별로 backend 를 나눠 정한다''',
+    4: '''# 서버에는 한 번에 요청 하나만 보내고, 나머지는 HAProxy 의 줄에서 2초까지만 기다리게 한다
+```edit /srv/haproxy/haproxy.cfg
+ backend report
+-    server r1 127.0.0.1:9003
++    timeout queue 2s
++    server r1 127.0.0.1:9003 maxconn 1
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg
+haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+(curl -s -o /dev/null -w '%{http_code}\\n' localhost:8081/ &); curl -s -o /dev/null -w '%{http_code}\\n' localhost:8081/; sleep 5
+
+# 대기열에서 시간이 다 된 요청은 503 을 받는다. maxconn 은 서버를 보호하고, 대기열은 잠깐 몰리는 요청을 버리지 않고 흡수한다''',
+    5: '''# source 는 손님 주소로 서버를 고른다. TCP 에는 쿠키가 없으니 주소를 쓴다
+```edit /srv/haproxy/haproxy.cfg
+     mode tcp
+-    balance roundrobin
++    balance source
+     server s1 127.0.0.1:9001
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg
+haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+for i in 1 2 3 4; do curl -s localhost:5433/; done; echo
+
+# 서버 수가 바뀌면 해시 결과가 바뀌어 손님이 다른 서버로 옮겨 간다(hash-type consistent 로 줄일 수 있다). 같은 NAT 뒤 손님들이 한 서버에 몰릴 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

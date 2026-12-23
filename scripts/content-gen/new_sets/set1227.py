@@ -310,5 +310,107 @@ b.fill('쿠키 하나의 값으로 나누기',
        '`req.cook(ab)` 는 쿠키 헤더에서 이름이 정확히 `ab` 인 쿠키의 값만 꺼냅니다. `req.hdr(ab)` 는 `ab` 라는 이름의 헤더를 찾으니 쿠키가 아니고, '
        '`hdr_sub(cookie)` 처럼 헤더 전체에서 글자를 찾으면 `xab=green` 같은 다른 쿠키에도 걸립니다. `path` 는 요청 경로입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 첫 줄(열 이름)을 빼고 쉼표를 빈칸으로 바꾸면 map 파일이 된다
+tail -n +2 /srv/lab/domains.csv | tr , ' ' > /srv/haproxy/hosts.map
+cat /srv/haproxy/hosts.map
+
+# Host 에서 콜론 앞만 떼고(field) 소문자로 바꾼(lower) 이름을 map 에서 찾는다. 없으면 be_web 이다
+```edit /srv/haproxy/haproxy.cfg
+-    acl host_a hdr(host) -i docs.example.com
+-    use_backend be_api if host_a
+-    acl host_b hdr(host) -i api.example.com
+-    use_backend be_shop if host_b
++    use_backend %[req.hdr(host),field(1,:),lower,map(/srv/haproxy/hosts.map,be_web)]
+     default_backend be_web
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+while read d b; do echo "$d $b $(curl -s -H "Host: $d:8080" localhost:8080/)"; done < /srv/haproxy/hosts.map    # 도메인, 적은 백엔드, 실제로 답한 백엔드
+
+# 도메인이 늘어도 설정은 그대로이고 map 파일 한 줄만 더한다. map 은 해시로 찾아 수천 줄이어도 빠르다
+# Host 에 포트가 붙는 일은 흔하다(비표준 포트, 일부 클라이언트). 대소문자도 정규화한 뒤 찾는다''',
+    2: EX + '''cat /srv/lab/ticket.txt; cat /srv/haproxy/hosts.map
+
+# 지금 도는 HAProxy 에 바로 반영한다. 없던 도메인은 add, 있던 도메인은 set 이다
+echo "add map /srv/haproxy/hosts.map partner-api.example.com be_shop" | nc -U /run/haproxy.sock
+echo "set map /srv/haproxy/hosts.map api.example.com be_docs" | nc -U /run/haproxy.sock
+echo 'show map /srv/haproxy/hosts.map' | nc -U /run/haproxy.sock
+
+# 다음에 다시 읽어도 남게 파일도 똑같이 고친다
+echo "partner-api.example.com be_shop" >> /srv/haproxy/hosts.map
+sed -i 's/^api.example.com .*/api.example.com be_docs/' /srv/haproxy/hosts.map
+cat /srv/haproxy/hosts.map
+
+curl -s -H 'Host: partner-api.example.com' localhost:8080/
+curl -s -H 'Host: api.example.com' localhost:8080/
+
+# 소켓으로만 바꾸면 다음 다시 읽기 때 파일 내용으로 돌아가고, 파일만 고치면 다시 읽기 전까지 반영되지 않는다. 늘 둘 다 한다
+# 같은 키를 add map 으로 또 넣으면 옛 줄이 먼저 찾아져 '바꿨는데 안 바뀐' 것처럼 보인다(del map 으로 지울 수 있다)''',
+    3: '''# 쿠키와 헤더에서 이름을 정확히 꺼내(req.cook, req.hdr) 값이 같은지(-m str) 본다.
+# use_backend 는 위에서부터 처음 맞는 줄을 쓴다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
++    acl is_beta req.cook(beta) -m str yes
++    acl is_v2 req.hdr(x-api-version) -m str 2
++    use_backend beta if is_beta
++    use_backend v2 if is_v2
+     default_backend stable
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+curl -s -H 'Cookie: lang=ko; beta=yes' localhost:8080/    # beta
+curl -s -H 'Cookie: notbeta=yes' localhost:8080/          # stable
+curl -s -H 'X-Api-Version: 2' localhost:8080/            # v2
+
+# hdr_sub(cookie) beta=yes 는 notbeta=yes 에도, hdr_beg 은 쿠키 순서에 따라 빗나간다. 쿠키는 req.cook 으로 이름을 정확히 꺼낸다
+# 헤더·쿠키로 나누는 카나리는 손님이 직접 고를 수 있으니 내부 사용자·시험용으로 쓰고, 무작위 비율은 weight 로 나눈다''',
+    4: '''# 손님이 보낸 X-User-Role 은 지우고, X-Request-ID 는 새로 만든 값으로 덮는다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
++    http-request del-header X-User-Role
++    http-request set-header X-Request-ID %[uuid]
+     default_backend app
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+curl -s -H 'X-User-Role: admin' -H 'X-Request-ID: fake' localhost:8080/headers
+
+# set-header 는 같은 이름의 헤더를 모두 지우고 하나를 넣는다. add-header 는 그대로 두고 하나를 더한다
+# 손님이 보낸 요청 ID 를 이어 쓰고 싶다면 형식·길이를 검사한 뒤 쓴다. unique-id-format 으로 로그와 같은 ID 를 쓸 수도 있다''',
+    5: '''# Location 헤더에서 내부 주소와 포트만 바깥 주소로 바꾼다. ( ) 로 잡은 경로를 \\1 로 다시 붙인다.
+# 버전을 알려 주는 헤더 두 개는 지운다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
++    http-response replace-header Location ^http://127\\.0\\.0\\.1:[0-9]+(.*)$ https://www.example.com\\1
++    http-response del-header Server
++    http-response del-header X-Powered-By
+     default_backend app
+```
+
+grep http-response /srv/haproxy/haproxy.cfg
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+for i in 1 2; do curl -s -D - -o /dev/null 'localhost:8080/login?t=1' | grep -i '^location'; done
+curl -s -D - -o /dev/null localhost:8080/partner | grep -i '^location'
+
+# 근본 해결은 앱이 X-Forwarded-Host·X-Forwarded-Proto 를 보고 바른 주소를 만드는 것이다. 프록시에서 고치는 것은 앱을 바로 못 고칠 때의 다리다
+# 버전 헤더를 지워도 공격이 막히지는 않지만, 알려진 취약 버전을 찾아다니는 자동 스캐너의 표적이 되는 것을 줄인다''',
+    6: '''# nbsrv(app) 은 app 에서 쓸 수 있는 서버 수다. 0 일 때만 안내 페이지를 돌려준다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
++    http-request return status 503 content-type "text/html; charset=utf-8" file /srv/lab/maint.html hdr Retry-After 120 if { nbsrv(app) eq 0 }
+     default_backend app
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+echo 'disable server app/s1; disable server app/s2' | nc -U /run/haproxy.sock; curl -si localhost:8080/; echo 'enable server app/s1; enable server app/s2' | nc -U /run/haproxy.sock    # 둘 다 뺐다가 다시 넣는다
+curl -si localhost:8080/
+
+# errorfile 503 파일 도 비슷하지만 그 파일에 상태 줄·헤더까지 직접 적어야 하고, 모든 503(대기열 시간 초과 등)에 나온다
+# Retry-After 는 검색 로봇과 클라이언트에게 언제 다시 오라고 알린다. 점검 중 503 은 검색 순위에도 덜 해롭다''',
+})
+
 if __name__ == '__main__':
     preview(b)

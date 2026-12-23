@@ -245,5 +245,75 @@ b.fill('설정을 다시 읽지 않고 로그 파일만 다시 열기',
        'HUP 은 설정을 다시 읽고 worker 를 새로 띄우는 reload, QUIT 은 처리 중인 요청을 마치고 끝내는 우아한 종료, TERM 은 빠른 종료라 gw 가 꺼집니다. '
        'logrotate 에서는 postrotate 에 이 신호를 넣거나, 파일을 옮기지 않고 비우는 copytruncate 를 씁니다(그 사이 줄을 잃을 수 있음).')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# app.log.1 이 (deleted) 로 나온다. 지운 파일을 nginx 가 아직 붙잡고 있다
+docker exec gw sh -c 'ls -l /proc/[0-9]*/fd 2>/dev/null' | grep deleted
+
+# 1. 로그 파일을 새로 열게 한다
+docker exec gw nginx -s reopen
+sleep 1; docker exec cli curl -s -o /dev/null http://gw/after; docker exec gw tail -1 /var/log/nginx/app.log
+
+# 2. 이름을 바꾼 뒤 압축하기 전에 로그를 새로 열게 한다. sleep 1 은 worker 가 옮겨 갈 시간이다
+```edit /srv/lab/rotate-gw-log.sh
+-docker exec gw sh -c 'cd /var/log/nginx && mv app.log app.log.1 && gzip -f app.log.1'
++docker exec gw sh -c 'cd /var/log/nginx && mv app.log app.log.1 && nginx -s reopen && sleep 1 && gzip -f app.log.1'
+```
+
+# mv 는 이름만 바꾸므로 nginx 는 같은 파일(app.log.1)에 계속 쓴다. gzip 이 그 파일을 지우면 nginx 는 지운 파일에 써서 공간이 돌아오지 않는다
+# reopen(USR1)은 master 가 로그를 새로 열고 worker 에 알린다. 옮긴 뒤·압축하기 전에 보내야 압축본에 줄이 빠지지 않는다''',
+    3: EX + '''# 1초 넘게 걸린 줄만 본다. up= 이 거의 모두 172.19.0.4 다
+docker exec gw grep 'urt=[1-9]' /var/log/nginx/timing.log
+
+# 그 주소가 어느 컨테이너인지 찾는다
+docker network inspect lab | grep -E 'Name|IPv4'
+
+# b3 만 손님을 받지 않게 한다. down 은 서버를 끄지 않고 요청만 보내지 않는다
+```edit /srv/gw/conf.d/default.conf
+-    server b3:80;
++    server b3:80 down;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; for i in $(seq 8); do docker exec cli curl -s -o /dev/null -w '%{time_total}\\n' http://gw/item/$i; done
+
+# 고르게 돌려 받는 upstream 에서는 느린 서버 하나가 요청 n 개 중 1/n 만 느리게 만든다. 평균만 보면 묻히니 서버 주소별로 나눠 본다
+# down 은 그 서버를 고르지 않게 한다(줄을 지우는 것과 달리 hash 계열에서 다른 서버의 몫을 흔들지 않는다). 조사가 끝나면 표시를 지우고 다시 읽는다''',
+    4: '''# 요청을 몰아 보내 502 를 내고, 바로 이유를 본다
+docker exec cli sh -c 'for i in $(seq 300); do curl -s -o /dev/null http://gw/q/$i; done'
+docker logs gw 2>&1 | grep -m1 'Address not available'     # connect() ... failed (99: Address not available)
+docker exec gw netstat -tn | awk 'NR > 2 {print $6}' | sort | uniq -c     # TIME_WAIT 가 출발 포트 범위만큼
+
+# keepalive 를 적어야 뒤 서버와 맺은 연결을 다시 쓴다. 요청마다 포트를 새로 쓰지 않는다
+```edit /srv/gw/conf.d/default.conf
+-upstream api { server api:80; }
++upstream api {
++    server api:80;
++    keepalive 16;
++}
+ 
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 65; docker exec cli sh -c 'for i in $(seq 300); do curl -s -o /dev/null -w "%{http_code}\\n" http://gw/q/$i; done' | sort | uniq -c    # 앞서 쌓인 TIME_WAIT(60초)가 빠지길 기다렸다가 본다
+
+# proxy_http_version 1.1 이어도 upstream 에 keepalive 가 없으면 nginx 는 응답마다 뒤 서버 연결을 먼저 닫는다. 먼저 닫는 쪽(gw)에 TIME_WAIT 가 60초 남아 출발 포트를 잡아 둔다
+# 포트 범위가 200개면 1분에 200개 남짓에서 막힌다. keepalive 로 연결을 다시 쓰면 포트 몇 개로 충분하다''',
+    5: EX + '''# shutting down 이라고 적힌 worker 의 번호를 본다
+docker exec gw ps -o pid,args
+
+# 옛 worker 가 5초 안에 끝나게 하는 줄을 설정 맨 위에 더하고 다시 읽힌다
+docker exec gw sed -i '1i worker_shutdown_timeout 5s;' /etc/nginx/nginx.conf
+docker exec gw nginx -t && docker exec gw nginx -s reload
+
+# 이미 남아 있던 옛 worker 에는 이 설정이 없으니 직접 끝낸다
+docker exec gw kill 22 29
+docker exec gw ps -o pid,args
+
+# worker_shutdown_timeout 은 main 문맥 지시어라 conf.d(http 블록 안)에 적으면 'not allowed here' 다. 그 설정으로 뜬 worker 가 옛 worker 가 될 때 적용된다
+# 그래서 이미 남은 옛 worker 는 TERM(빠른 종료)으로 직접 끝낸다. master 에 TERM 을 보내면 gw 전체가 꺼진다'''
+})
+
 if __name__ == '__main__':
     preview(b)

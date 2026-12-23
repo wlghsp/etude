@@ -372,7 +372,7 @@ b.nt('-D 가 0 으로 끝나도 믿지 않는 다시 읽기 스크립트',
           FRESH + LIVE + 'f=/var/tmp/.lab_t5; rm -f $f; curl -s -m 6 -o /dev/null -w "%{http_code}" localhost:8080/slow > $f & sleep 0.3; '
           f'sed -i "s/^    default_backend app\\$/    http-response set-header X-Conf v2\\n    default_backend app/" {C}; /srv/lab/reload.sh >/dev/null 2>&1; rc=$?; wait; '
           'new=$(cat /run/haproxy.pid); [ $rc -eq 0 ] && [ "$new" != "$old" ] && live "$new" && [ "$(cat $f)" = 200 ] && '
-          'curl -s -m 2 -D - -o /dev/null localhost:8080/ | tr -d "\\r" | grep -qx "x-conf: v2" && ' + ONE +
+          'curl -s -m 2 -D - -o /dev/null localhost:8080/ | tr -d "\\r" | grep -qx "x-conf: v2" || exit 1; ' + ONE +
           '[ "$(ps -eo stat=,comm= | awk \'$2=="haproxy" && $1!~/^Z/\' | wc -l)" = 1 ]')])
 
 # ---------- 6 두 번째 defaults
@@ -439,6 +439,161 @@ b.fill('이름 없는 defaults 가 둘일 때 물려받는 값',
        '`listen db` 는 바로 위의 두 번째 defaults 를 물려받아 mode tcp, timeout server 1h 입니다. defaults 는 앞의 defaults 에 덧붙는 것이 아니라 **새로 시작**하므로 '
        '첫 defaults 의 timeout connect·client 는 db 에 오지 않습니다. 그래서 `haproxy -c` 가 db 에 "missing timeouts" 경고를 내고, 손님 쪽 시간 제한이 없는 연결이 끝없이 남을 수 있습니다. '
        '두 번째 defaults 에도 필요한 시간 제한을 모두 다시 적어야 합니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 포트가 붙어도 맞게 콜론 앞만 떼어 비교하고, /api/ 는 읽기(GET)와 쓰기로 나눈다.
+# 위에서부터 처음 맞는 줄을 쓰므로 admin 을 맨 위에 둔다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
+-    use_backend admin if { hdr(host) -i admin.shop }
++    acl is_admin req.hdr(host),field(1,:) -i admin.shop
++    acl is_api path_beg /api/
++    use_backend admin if is_admin
++    use_backend api_read if is_api METH_GET
++    use_backend api_write if is_api
+     default_backend web
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1; for m in GET POST DELETE; do curl -s -D - -o /dev/null -X $m -H 'Host: shop' localhost:8080/api/items | grep -i x-server; done
+curl -s -I -H 'Host: shop' localhost:8080/api/items | grep -i x-server    # HEAD 는 -I (-X HEAD 는 본문을 기다려 멈춘다)
+curl -s -D - -o /dev/null -H 'Host: Admin.Shop:8080' localhost:8080/api/items | grep -i x-server    # a1
+
+# hdr(host) 는 'admin.shop:8080' 전체와 비교하므로 포트가 붙으면 안 맞는다. field(1,:) 로 콜론 앞만 떼거나 hdr_dom 을 쓴다
+# METH_GET 은 GET 과 HEAD 를 함께 뜻한다. use_backend 는 위에서부터 처음 맞는 줄을 쓰므로 admin 줄을 api 줄보다 먼저 둔다''',
+    2: '''# 막는 규칙 둘을 먼저, 옛 도메인을 돌려보내는 규칙을 나중에 적는다. prefix 는 경로와 ? 뒤를 그대로 붙여 준다.
+# is_admin 은 두 줄 가운데 하나만 맞아도 참이다. path_beg /admin 하나로 쓰면 /administrator 까지 막힌다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
++    acl office src 127.0.1.0/24
++    http-request deny if { path_beg /. }
++    acl is_admin path /admin
++    acl is_admin path_beg /admin/
++    http-request deny if is_admin !office
++    http-request redirect prefix https://www.shop.test code 301 if { req.hdr(host),field(1,:) -i old-shop.test }
+     default_backend shop
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1; curl -s -o /dev/null -w '%{http_code} %{redirect_url}\\n' -H 'Host: old-shop.test:8080' 'localhost:8080/item/7?color=red'
+curl -s -o /dev/null -w '%{http_code}\\n' -H 'Host: old-shop.test' localhost:8080/.env    # 403
+
+# redirect prefix 는 앞부분만 바꾸고 원래 경로와 질의 문자열을 그대로 붙인다(location 은 주소 전체를 바꿔 경로를 잃는다)
+# 막는 규칙을 돌려보내기보다 먼저 적어야 옛 도메인으로 온 /.env 도 403 이 된다. deny 는 따로 정하지 않으면 403 을 준다''',
+    3: '''# 연결은 1초, 손님은 3초만 기다린다
+```edit /srv/haproxy/haproxy.cfg
+     mode http
+-    timeout connect 5s
+-    timeout client 30s
++    timeout connect 1s
++    timeout client 3s
+     timeout server 1s
+```
+
+# 보고서는 원래 오래 걸린다. 이 backend 만 서버를 5초까지 기다린다
+```edit /srv/haproxy/haproxy.cfg
+ backend report
++    timeout server 5s
+     server r1 127.0.0.1:9103
+```
+
+# 연결이 안 되는 서버는 포기하고 다른 서버로 보낸다
+```edit /srv/haproxy/haproxy.cfg
+ backend app
++    option redispatch
+     server dead 127.0.0.1:9109
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1; for u in /report /api/slow / / /; do curl -s -o /dev/null -w "$u %{http_code} %{time_total}\\n" localhost:8080$u; done
+
+# 손님 쪽 시간 제한(client)은 요청을 다 받은 뒤 서버를 기다리는 동안에는 걸리지 않아, 3초로 줄여도 2초 보고서는 끝난다
+# 연결이 안 맺히면 retries 만큼 같은 서버로 다시 시도한다. connect 를 줄이고 option redispatch 를 켜야 다른 서버로 넘어간다''',
+    4: '''# 여기 두면 정적 파일까지 셋씩만 받는다. 지운다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
+-    maxconn 3
+     use_backend api if { path_beg /api }
+```
+
+# 견디지 못하는 것은 API 서버다. 그 서버 줄에 둔다
+```edit /srv/haproxy/haproxy.cfg
+ backend api
+-    server a1 127.0.0.1:9101
++    server a1 127.0.0.1:9101 maxconn 3
+ 
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1; curl -s 127.0.0.1:9101/_reset >/dev/null; for i in $(seq 12); do curl -s -o /dev/null -w '%{http_code}\\n' localhost:8080/api/order & done; sleep 0.2; curl -s -o /dev/null -w 'static %{time_total}\\n' localhost:8080/static/a.css; wait; curl -s 127.0.0.1:9101/_max    # 3
+
+# frontend maxconn 을 넘친 연결은 accept 되지 않아 정적 파일 요청도 같이 기다린다
+# server 의 maxconn 을 넘친 요청은 HAProxy 의 줄(queue)에서 timeout queue(없으면 timeout connect)까지 기다리다 자리가 나면 간다''',
+    6: '''# 구역은 바로 위에 있는 defaults 를 물려받는다. 웹용 defaults 에 이름을 붙이고
+```edit /srv/haproxy/haproxy.cfg
+-defaults
++defaults web
+     mode http
+```
+
+# API 가 그 이름의 defaults 를 물려받게 한다
+```edit /srv/haproxy/haproxy.cfg
+ # ---- 지난주 붙인 API (mode 가 맞지 않는다는 오류가 나서 mode http 를 적었다)
+-backend api
++backend api from web
+     mode http
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 2; for i in 1 2 3 4; do curl -s localhost:8080/api/items; done    # 모두 a1
+curl -s -o /dev/null -w '%{http_code} %{time_total}\\n' localhost:8080/api/hang    # 504 2.0
+
+# 구역은 위에 있는 가장 가까운 defaults(여기서는 DB 용 tcp)를 물려받아 httpchk·default-server check·timeout server 2s 가 빠졌다
+# 첫 defaults 에 이름(web)을 붙이고 'backend api from web' 으로 골라 물려받게 했다(2.4 부터). backend api 를 DB 쪽 defaults 위로 옮겨도 된다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/reload.sh', runs=['/srv/lab/reload.sh; echo rc=$?', 'ps -eo pid,stat,args | grep [h]aproxy', "cp /srv/haproxy/haproxy.cfg /root/good.cfg; sed -i '/^global$/a\\    chroot /var/empty/nothere' /srv/haproxy/haproxy.cfg; /srv/lab/reload.sh; echo rc=$?; curl -s localhost:8080/; cp /root/good.cfg /srv/haproxy/haproxy.cfg    # rc=1 이고 8080 은 계속 답한다"], desc=[('`/srv/lab/reload.sh` 를 다시 써서', '그때의 스크립트는 `haproxy -D -f 설정 -p pid파일 -sf 옛PID` 한 줄이었습니다. 새로 쓰던 `/srv/lab/reload.sh` 를 마저 채워서')], code=r'''
+#!/bin/sh
+# 설정을 다시 읽힌다: 검사 → 새 프로세스를 옛것 옆에 띄움 → 살아 있으면 그때만 옛 프로세스를 물러나게 함
+C=/srv/haproxy/haproxy.cfg
+
+# 그 번호가 지금 살아 있는 HAProxy 면 참이다 (Z 는 이미 끝난 프로세스)
+alive() {
+    [ "$(cat "/proc/$1/comm" 2>/dev/null)" = haproxy ] && ! grep -q '^State:.*Z' "/proc/$1/status"
+}
+
+#[ 설정 검사(haproxy -c -q -f)가 실패하면 여기서 1 로 끝낸다
+#> 검사에 걸리면 아무것도 건드리지 않고 끝낸다
+haproxy -c -q -f $C || exit 1
+#]
+
+old=$(cat /run/haproxy.pid)
+rm -f /run/haproxy.new.pid
+#[ 새 프로세스를 띄운다. 옛것을 건드리지 않게 -sf 없이, 번호는 /run/haproxy.new.pid 에 따로 적게 한다
+#> -sf 를 주면 새 프로세스가 죽어도 옛 프로세스는 이미 물러난다. 옛것을 둔 채 옆에 띄운다
+haproxy -D -f $C -p /run/haproxy.new.pid
+#]
+sleep 1
+new=$(cat /run/haproxy.new.pid 2>/dev/null)
+
+if alive "$new"; then
+    #[ 새 pid 파일을 /run/haproxy.pid 자리로 옮기고, 옛 프로세스에 -sf 가 보내는 것과 같은 신호(USR1)를 보낸다
+    #> 새 프로세스가 살아 있다. 이제 옛 프로세스에 "받던 요청만 마치고 끝내라"(USR1)고 한다
+    mv /run/haproxy.new.pid /run/haproxy.pid
+    kill -USR1 $old
+    #]
+    echo "새 프로세스 $new 로 바뀌었다"
+    exit 0
+fi
+echo "새 프로세스가 뜨지 못했다. 옛 프로세스가 그대로 답한다" >&2
+exit 1
+'''),
+})
 
 if __name__ == '__main__':
     preview(b)

@@ -312,5 +312,111 @@ b.fill('서버가 왜 DOWN·UP 을 오갔는지 로그에 남기기',
        '`option log-health-checks` 는 헬스체크 결과가 바뀔 때(실패 시작, DOWN, UP 등) 이유와 함께 로그를 남깁니다. '
        '`httplog` 는 요청 로그 형식, `dontlognull` 은 데이터 없이 끝난 연결을 로그에서 빼는 것, `logasap` 은 응답이 끝나기 전에 로그를 먼저 쓰는 것입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 오류 줄만 본다. 백엔드 이름은 "pay/p1", "pay/<NOSRV>" 처럼 / 앞에, 종료 상태는 "- -" 바로 뒤에 있다
+grep -v ' 200 ' /var/log/haproxy.log
+
+# 백엔드마다 종료 상태의 앞 두 글자를 적는다
+cat > /tmp/causes.txt <<'EOF'
+pay sH
+report sQ
+search SC
+EOF
+
+# SC: 서버가 연결을 거절(포트에 아무도 없음) / sQ: 서버 동시 연결 상한(maxconn)에 걸려 줄에서 기다리다 timeout queue / sH: 응답 헤더를 기다리다 timeout server(504)
+# 손님에게는 같은 503 이라도 SC 는 서버를 살리고, sQ 는 서버 상한·대기 시간을 본다. 원인마다 손볼 곳이 다르다''',
+    2: '''# sQ 는 줄(Q)에서 기다리다 시간이 다 됐다는 뜻이다
+grep ' sQ-- ' /var/log/haproxy.log | head -3
+
+# 줄에서 1초만 기다리게 해 놓아 뒤에 선 요청이 503 을 받는다. 더 기다리게 한다
+```edit /srv/haproxy/haproxy.cfg
+     timeout server 10s
+-    timeout queue 1s
++    timeout queue 5s
+ 
+```
+
+# 서버가 한 번에 견디는 수까지 올린다. 줄이 그만큼 빨리 준다
+```edit /srv/haproxy/haproxy.cfg
+     option httpchk GET /health
+-    server s1 127.0.0.1:9101 maxconn 1 check inter 1s
++    server s1 127.0.0.1:9101 maxconn 4 check inter 1s
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+for i in $(seq 20); do curl -s -o /dev/null -w '%{http_code}\\n' localhost:8080/work & done; sleep 4
+
+# maxconn 을 아예 지우면 몰린 요청이 한꺼번에 서버로 가 500 이 난다. 서버가 견디는 수만큼만 열고 나머지는 HAProxy 줄에서 기다리게 한다
+# timeout queue 를 정하지 않으면 timeout connect 값(여기서는 1초)을 쓴다. 줄 길이 × 처리 시간 ÷ 상한으로 기다릴 시간을 어림한다''',
+    3: '''# 살아 있는 backup 을 모두 쓰게 한다. 기본은 첫 backup 하나만 쓴다
+```edit /srv/haproxy/haproxy.cfg
+     balance roundrobin
++    option allbackups
+     option httpchk GET /health
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1; for i in 1 2 3 4; do curl -s localhost:8080/; done    # b1 b2 b1 b2
+
+# backup 이 여럿인데 allbackups 가 없으면 첫 backup 만 받는다. backup 들을 주 서버와 같은 크기로 두지 않았다면 이 상황에서 하나가 먼저 무너진다
+# backup 서버에도 check 를 켜 둬야 죽은 backup 으로 보내지 않는다''',
+    4: '''# 설정 검사는 문법만 본다. 띄워 보면 이유가 나온다
+haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid    # cannot bind socket [192.0.2.10:8080], cannot bind UNIX socket [/run/haproxy/admin.sock]
+
+# 이 장비에 없는 주소에서는 받을 수 없다. 모든 주소(*)에서 받게 한다
+```edit /srv/haproxy/haproxy.cfg
+ frontend web
+-    bind 192.0.2.10:8080
++    bind *:8080
+     default_backend app
+```
+
+# 소켓을 만들 폴더가 없다는 오류도 있었다. 만들고 다시 띄운다
+mkdir -p /run/haproxy
+haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid; sleep 0.5; ps -eo pid,stat,comm | grep haproxy    # Cannot chroot: 종료 코드는 0 인데 떠 있지 않다
+
+# chroot 에 적힌 폴더도 없다. 만들고 다시 띄운다
+mkdir -p /var/lib/haproxy-jail
+haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid; sleep 0.5
+curl -s localhost:8080/
+echo 'show info' | nc -U /run/haproxy/admin.sock | head -3
+
+# 192.0.2.10 은 옛 장비 주소라 새 장비에 없다(Cannot assign requested address). 소켓 폴더(/run 은 재부팅 때 비워진다)와 chroot 폴더는 HAProxy 가 만들지 않는다
+# 패키지 서비스는 이 폴더들을 만들어 둔다. 손으로 띄우거나 경로를 바꿨다면 시작 스크립트(systemd 의 RuntimeDirectory 등)에서 만들어 둔다''',
+    5: '''ps -eo pid,etimes,args | grep [h]aproxy    # 3개
+
+# 다시 읽은 뒤 옛 프로세스가 5초 안에 끝나게 한다. 이 설정으로 뜬 프로세스부터 적용된다
+```edit /srv/haproxy/haproxy.cfg
+ global
++    hard-stop-after 5s
+     stats socket /run/haproxy.sock mode 600 level admin
+```
+
+# 이미 쌓인 옛 프로세스에는 이 설정이 없다. 새 프로세스를 띄우면서 지금 떠 있는 것을 모두 바로 끝낸다
+# -sf 는 연결이 끝나길 기다리고, -st 는 기다리지 않는다. pgrep -x haproxy 는 떠 있는 HAProxy 의 번호를 모두 뽑는다
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -st $(pgrep -x haproxy)
+sleep 1; ps -eo pid,etimes,args | grep [h]aproxy    # 1개
+
+# -st 가 보내는 TERM 은 그 프로세스의 남은 연결을 바로 끊는다. -sf 가 보내는 USR1 은 연결이 끝나기를 기다린다
+# 오래 붙는 연결(웹소켓·TCP)이 있는 곳에서 hard-stop-after 가 없으면 다시 읽을 때마다 프로세스가 하나씩 남는다''',
+    6: '''haproxy -c -f /srv/haproxy/haproxy.cfg    # could not resolve address 'app2.internal'
+
+# 이름을 푸는 방법을 순서대로 적는다. 마지막의 none 은 "못 풀면 주소 없이 뜬다" 는 뜻이다
+```edit /srv/haproxy/haproxy.cfg
+     server s1 127.0.0.1:9101 check inter 1s
+-    server s2 app2.internal:9102 check inter 1s
++    server s2 app2.internal:9102 check inter 1s init-addr last,libc,none
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid; sleep 1
+echo 'show stat' | nc -U /run/haproxy.sock | cut -d, -f2,18    # s2 MAINT (resolution)
+curl -s localhost:8080/
+
+# none 은 주소 없이 s2 를 점검(MAINT) 상태로 두고 뜬다. 뜬 뒤에 이름이 등록돼도 libc 로는 다시 풀지 않으니 resolvers 구역(DNS 서버)을 함께 두거나 다시 읽는다
+# 이름이 하나라도 안 풀리면 HAProxy 전체가 안 뜨는 것이 기본이다. 장비를 다시 켤 때 DNS 장애가 겹치면 모든 서비스가 멈춘다''',
+})
+
 if __name__ == '__main__':
     preview(b)

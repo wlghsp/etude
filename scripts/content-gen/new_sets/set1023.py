@@ -120,5 +120,51 @@ b.fill('실행 중인 HAProxy 를 끊지 않고 바꾸기',
        ['-sf', '-st', '-c', '-q'], [0],
        '`-sf` 는 옛 프로세스가 받던 연결을 마저 처리한 뒤 끝나게 합니다(soft finish). `-st` 는 옛 프로세스를 바로 끝내 연결이 끊길 수 있습니다. `-c` 는 설정 검사, `-q` 는 조용히 실행입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 8443 에서 TLS 로 받는다. crt 에 인증서와 키를 합친 파일을 적으면 HAProxy 가 암호를 풀고,
+# 뒤 서버(app)에는 보통 HTTP 로 넘긴다
+```edit /srv/haproxy/haproxy.cfg
+     server a1 127.0.0.1:9001
++
++frontend https
++    bind *:8443 ssl crt /srv/tls/site.pem
++    default_backend app
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg
+haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid
+curl -sk https://localhost:8443/
+
+# 뒤 서버는 TLS 를 몰라도 된다. 클라이언트 IP 는 option forwardfor 로, 원래 HTTPS 였다는 사실은 X-Forwarded-Proto 머리말로 넘긴다''',
+    3: '''# 8080 으로 온 요청은 서버로 보내지 않고, 같은 주소의 https 로 가라는 301 만 돌려준다
+```edit /srv/haproxy/haproxy.cfg
+     server a1 127.0.0.1:9001
++
++frontend http
++    bind *:8080
++    http-request redirect scheme https code 301
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg
+haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\\n' http://localhost:8080/cart
+
+# redirect scheme 은 Host 머리말(포트 포함)을 그대로 쓴다. 그래서 여기 주소는 https://localhost:8080/cart 로 나와 실제로 열리지 않는다. 실무처럼 80 에서 받아 443 으로 보내면 포트가 빠져 맞는 주소가 된다''',
+    4: '''# 브라우저가 받은 응답에 헤더 한 줄을 더한다. HTTPS 로 준 응답에만 효력이 있어 8443 쪽에 적는다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8443 ssl crt /srv/tls/site.pem
++    http-response set-header Strict-Transport-Security "max-age=31536000"
+     default_backend app
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg
+haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+curl -skI https://localhost:8443/ | grep -i strict
+
+# HSTS 를 받은 브라우저는 max-age 동안 그 이름을 http 로 열지 않는다. 처음엔 짧게(예: 300) 시험하고 늘린다. includeSubDomains 는 하위 이름까지 묶으니 조심한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -282,5 +282,142 @@ b.fill('인증 응답의 헤더를 원래 요청으로 옮겨 담기',
        '`$http_x_user` 는 **손님이 보낸** 요청 헤더라 꾸민 값이 그대로 들어오고, `$sent_http_x_user` 는 nginx 가 손님에게 보내는 응답 헤더, '
        '`$remote_user` 는 Basic 인증에서 손님이 적은 이름이라 auth 서비스의 결과가 아닙니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 앱 버전 헤더를 보고 보낼 묶음 이름을 정하는 표를 만든다. 1. 과 2. 로 시작하면 legacy, 3 이상이면 api 다
+```edit /srv/gw/conf.d/default.conf
+ 
++map $http_x_app_version $app_pool {
++    default                 web;
++    "~^[12]\\."             legacy;
++    "~^([3-9]|[1-9][0-9]+)\\." api;
++}
++
+ server {
+```
+
+# 표가 고른 이름으로 보낸다
+```edit /srv/gw/conf.d/default.conf
+     location / {
+-        proxy_pass http://web;
++        proxy_pass http://$app_pool;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; for v in 2.7.1 3.0.0 10.0.2; do docker exec cli curl -s -H "X-App-Version: $v" 'http://gw/v1/items?id=3'; done
+
+# ~^[1-2] 처럼 끝을 막지 않으면 10.0.2 도 '1' 로 시작해 legacy 로 간다. 주 버전 뒤의 점까지 맞춘다
+# 변수 proxy_pass 에 경로를 붙이지 않았으므로 원래 경로·쿼리가 그대로 간다. 값이 upstream 이름이 아니면 resolver 가 있어야 한다''',
+    2: '''# uid 를 해시해 10% 는 canary, 나머지는 stable 로 나눈다. uid 가 같으면 늘 같은 쪽이다.
+# uid 가 비어 있으면 나누지 않고 stable 로 보내는 표를 하나 더 둔다
+```edit /srv/gw/conf.d/default.conf
+ upstream canary { server canary:80; }
++
++split_clients "${cookie_uid}" $split_pool {
++    10%  canary;
++    *    stable;
++}
++map $cookie_uid $release_pool {
++    ""       stable;
++    default  $split_pool;
++}
+ 
+```
+
+# 표가 고른 이름으로 보낸다
+```edit /srv/gw/conf.d/default.conf
+     location / {
+-        proxy_pass http://stable;
++        proxy_pass http://$release_pool;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s http://gw/                     # stable (쿠키 없음)
+docker exec cli sh -c 'for i in $(seq 200); do curl -s -b uid=u$i http://gw/; done' | cut -d' ' -f1 | sort | uniq -c
+
+# 쿠키가 없으면 ${cookie_uid} 는 빈 문자열이고, 빈 문자열의 해시는 0 이라 첫 칸(10% canary)에 떨어진다. 로그인 전 손님이 모두 카나리로 간다
+# 그래서 빈 값을 map 으로 먼저 걸러 stable 로 보낸다. 비율의 첫 칸을 stable 90% 로 바꿔 순서를 뒤집는 것도 한 방법이다''',
+    3: '''# 주문은 원래대로 prod 가 답하고, 같은 요청을 /_shadow 로 한 번 더 보낸다.
+# /_shadow 는 안에서만 쓰는 주소(internal)이고, 원래 경로($request_uri)를 붙여 shadow 로 넘긴다
+```edit /srv/gw/conf.d/default.conf
+     }
++    location /orders/ {
++        mirror /_shadow;
++        proxy_pass http://prod;
++    }
++    location = /_shadow {
++        internal;
++        proxy_set_header X-Shadow 1;
++        proxy_pass http://shadow$request_uri;
++    }
+ }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s -d item=7 http://gw/orders/1001; sleep 0.5; tail -1 /srv/shadow/req.log   # POST /orders/1001 x-shadow=1 body=item=7
+
+# mirror 하위 요청의 URI 는 /_shadow 다. proxy_pass http://shadow; 로 두면 shadow 는 /_shadow 만 받는다. $request_uri 로 원래 경로·쿼리를 붙인다
+# 본문은 mirror_request_body(기본 on)로 함께 간다. 그림자 서버가 느리면 같은 연결의 다음 요청이 늦어질 수 있으니 그림자 쪽 시간 제한을 짧게 둔다''',
+    4: '''# /admin/ 요청마다 /_auth 에 먼저 물어 200 일 때만 들인다. 확인 서버가 준 이름을 꺼내 X-User 로 덮는다.
+# /_auth 는 본문 없이 확인 서버에 묻는다
+```edit /srv/gw/conf.d/default.conf
+     location /admin/ {
++        auth_request /_auth;
++        auth_request_set $auth_user $upstream_http_x_user;
++        proxy_set_header X-User $auth_user;
+         proxy_pass http://admin;
+     }
++    location = /_auth {
++        internal;
++        proxy_pass http://auth/check;
++        proxy_pass_request_body off;
++        proxy_set_header Content-Length "";
++    }
+ }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s -o /dev/null -w '%{http_code}\\n' http://gw/admin/users                    # 401
+docker exec cli curl -s -H "Authorization: Bearer $(head -1 /srv/lab/tokens.txt | cut -d' ' -f2)" -H 'X-User: root' http://gw/admin/users   # user=alice
+
+# proxy_set_header X-User 로 덮어써야 손님이 꾸민 X-User 가 사라진다(덮지 않으면 원래 요청 헤더가 그대로 간다)
+# 인증 하위 요청은 원래 요청의 헤더(Authorization)를 함께 가져간다. 본문은 필요 없으니 proxy_pass_request_body off 와 빈 Content-Length 로 뺀다''',
+    5: '''# 뒤 서버가 압축하지 않은 글자로 답하게 하고, 내부 주소를 바깥 주소로 모두(once off) 바꾼다. 자바스크립트도 바꾸게 더한다
+```edit /srv/gw/conf.d/default.conf
+         proxy_pass http://legacy;
++        proxy_set_header Accept-Encoding "";
++        sub_filter 'http://legacy.internal:8080' 'https://shop.example.com';
++        sub_filter_once off;
++        sub_filter_types application/javascript;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s --compressed -H 'Accept-Encoding: gzip' http://gw/index.html | grep -c legacy.internal    # 0
+docker exec cli curl -s http://gw/static/app.js
+
+# 손님의 Accept-Encoding: gzip 이 뒤 서버로 넘어가 gzip 응답이 오면 sub_filter 는 바꾸지 못한다. 뒤로는 압축하지 말라고(빈 값) 보낸다
+# sub_filter_once 기본 on 은 응답마다 첫 하나만 바꾼다. text/html 밖(자바스크립트)은 sub_filter_types 에 더한다''',
+    6: '''# JSON 도 압축하고, 앞단을 거친 요청에도 압축한다. 1024 바이트보다 작으면 하지 않는다
+```edit /srv/gw/conf.d/default.conf
+     gzip on;
++    gzip_types application/json;
++    gzip_proxied any;
++    gzip_min_length 1024;
++    gzip_vary on;
+     location / {
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' -H 'Via: 1.1 front-lb' http://gw/data/big.json | grep -i -e content-encoding -e vary
+docker exec cli curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip' http://gw/data/small.json | grep -ic content-encoding   # 0
+
+# gzip_proxied 기본 off 는 Via 가 붙은(프록시를 거친) 요청에는 압축하지 않는다. 앞단 로드밸런서 뒤에 있으면 모든 요청이 여기에 걸린다
+# gzip_types 에 text/html 은 늘 들어 있고 JSON 은 직접 더해야 한다. gzip_min_length 는 응답의 Content-Length 를 보고 정한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

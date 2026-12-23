@@ -432,5 +432,96 @@ b.fill('30일 안에 만료되는 인증서 골라내기',
        '`-checkend 초` 는 지금부터 그 초가 지난 뒤에도 인증서가 유효하면 0, 그 전에 만료되면 1 로 끝나 스크립트에서 바로 쓸 수 있습니다. '
        '`-enddate`·`-dates` 는 만료 시각을 글자로 보여 줄 뿐 종료 코드로 알려 주지 않고, `-days` 는 새 인증서를 만들 때 유효 기간을 정하는 옵션입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# ready 는 DB 까지 보고, live 는 그 서버만 본다. 모두가 같이 쓰는 DB 때문에 서버를 빼지 않게 한다
+```edit /srv/haproxy/haproxy.cfg
+ backend app
+-    option httpchk GET /health/ready
++    option httpchk GET /health/live
+     default-server check inter 500ms fall 2 rise 2
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 2; curl -s -o /dev/null -w '%{http_code}\\n' localhost:8080/    # DB 가 내려가 있어도 200
+/srv/lab/svc break s2; sleep 2; for i in 1 2 3 4; do curl -s localhost:8080/; done; /srv/lab/svc fix s2
+
+# /health/ready 는 DB 연결까지 본다. 모든 서버가 같은 DB 를 쓰므로 DB 가 내려가면 서버가 모두 DOWN 이 되어 DB 와 상관없는 화면까지 503 이 된다
+# 로드밸런서 헬스체크는 그 서버 자신의 상태(/health/live)만 보게 하고, DB 장애는 앱이 해당 화면에서 오류로 알리게 한다(ready 는 배포 순서·k8s 준비 신호에 쓴다)''',
+    2: '''# 1초 안에 답이 없으면(response-timeout) 다른 서버로(redispatch) 다시 보낸다.
+# 결제가 두 번 가지 않게 GET 이 아니면 다시 보내지 않는다
+```edit /srv/haproxy/haproxy.cfg
+ backend app
++    timeout server 1s
++    option redispatch
++    retry-on response-timeout conn-failure
++    http-request disable-l7-retry unless METH_GET
+     option httpchk GET /health/live
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1; for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w '%{http_code} %{time_total}\\n' localhost:8080/; done
+for i in 1 2 3; do curl -s -m 5 -o /dev/null -w '%{http_code}\\n' -X POST -d x=1 localhost:8080/pay/50$i; done    # 멈춘 서버로 간 결제는 다시 보내지 않아 504 다
+grep -h 'POST /pay/50' /var/tmp/.lab_seen.* | sort | uniq -c    # 모두 1
+
+# retry-on response-timeout 은 서버가 timeout server 안에 답하지 않으면 요청을 다시 보내고, option redispatch 가 있어야 다른 서버로 간다(없으면 같은 서버에 다시 보낸다)
+# 이 재시도는 POST 에도 일어난다. 서버가 이미 받아 처리했을 수 있는 요청은 disable-l7-retry 로 빼고, 연결 실패(conn-failure)처럼 서버에 닿지 않은 경우만 다시 보낸다''',
+    3: '''# 도메인마다 어느 인증서가 있고 언제 끝나는지 본다. www 는 옛 파일이 남아 있고, api 는 인증서가 없다
+cd /srv/haproxy/certs
+for f in *.pem; do echo "== $f"; openssl x509 -in $f -noout -subject -enddate; done
+
+# 1. 만료된 옛 인증서를 폴더 밖으로 옮긴다. HAProxy 는 이 폴더의 파일을 모두 읽는다
+mkdir -p /srv/haproxy/certs-old && mv www-old.pem /srv/haproxy/certs-old/
+
+# 2. api 의 키를 만들고, 그 키로 인증서 요청서(csr)를 만든다
+openssl ecparam -name prime256v1 -genkey -noout -out /root/api.key
+openssl req -new -key /root/api.key -subj /CN=api.shop.test -out /root/api.csr
+
+# 3. 사내 CA 로 서명한다. 요즘 클라이언트는 CN 이 아니라 subjectAltName 의 이름을 본다
+echo 'subjectAltName=DNS:api.shop.test' > /root/api.ext
+openssl x509 -req -in /root/api.csr -CA /srv/lab/ca/ca.crt -CAkey /srv/lab/ca/ca.key -CAcreateserial -days 365 -extfile /root/api.ext -out /root/api.crt
+
+# 4. HAProxy 는 인증서와 키를 한 파일로 받는다
+cat /root/api.crt /root/api.key > /srv/haproxy/certs/api.pem
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1; for n in shop.test www.shop.test api.shop.test; do curl -s -o /dev/null -w "$n %{http_code}\\n" --cacert /srv/lab/ca/ca.crt --resolve $n:8443:127.0.0.1 https://$n:8443/; done
+
+# 같은 이름(www.shop.test)의 인증서가 폴더에 둘이면 먼저 읽은 것(www-old.pem 이 www.pem 보다 앞)이 쓰이고, 만료 여부는 보지 않는다. 옛 인증서는 폴더 밖으로 옮긴다
+# 이름에 맞는 인증서가 없으면 기본 인증서(처음 읽은 00-shop.pem)가 나가 이름 불일치가 된다. 새 이름은 SAN 에 넣어 발급한다''',
+    4: '''# 전체가 받을 수 있는 연결 수를 늘린다
+```edit /srv/haproxy/haproxy.cfg
+ global
+-    maxconn 30
++    maxconn 100
+     stats socket /run/haproxy.sock mode 600 level admin
+```
+
+# 업로드가 쓸 수 있는 몫을 40 으로 묶는다. 나머지는 쇼핑몰 몫으로 남는다
+```edit /srv/haproxy/haproxy.cfg
+ frontend upload
++    maxconn 40
+     bind *:8081
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+python3 /srv/lab/uploader.py 120 10 & sleep 1; curl -s -m 3 -o /dev/null -w 'shop %{http_code} %{time_total}\\n' localhost:8080/; wait    # 업로드가 몰려도 쇼핑몰은 바로 답한다
+
+# global maxconn 30 을 느린 업로드가 다 쓰면 HAProxy 는 8080 의 새 연결도 받지 않는다(커널 줄에서 기다린다)
+# frontend upload 에 maxconn 40 을 두면 업로드는 40 까지만 받고 나머지는 기다리게 하므로, 전체 100 가운데 60 은 쇼핑몰 몫으로 남는다''',
+    5: '''# 서버가 먼저 끊은 연결을 다시 쓰다가 실패한다. 서버 쪽 연결은 응답마다 닫고 새로 맺게 한다
+```edit /srv/haproxy/haproxy.cfg
+ backend api
++    option http-server-close
+     server api1 127.0.0.1:9201
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1; python3 /srv/lab/client.py 0 3 0.2 3    # 모두 200
+
+# 손님 연결은 keep-alive 로 두고 서버 쪽 연결만 응답마다 닫으면, 서버가 버린 연결을 다시 쓸 일이 없다(http-server-close)
+# 다른 방법: retry-on empty-response conn-failure 로 응답 없이 끊긴 요청을 다시 보낸다. 본질은 '서버의 keep-alive 가 프록시가 연결을 다시 쓰는 시간보다 짧은 것' 이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

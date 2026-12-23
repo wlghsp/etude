@@ -187,5 +187,108 @@ b.fill('WebSocket 과 보통 요청이 함께 오는 location 의 Connection 헤
        ['close', 'keep-alive', 'websocket', 'upgrade'], [0],
        'nginx 문서의 WebSocket 예시 그대로입니다. Upgrade 가 없으면 `close` 를 넘겨 평소처럼 응답 뒤 연결을 닫게 합니다. `upgrade` 를 늘 넘기면 보통 요청도 업그레이드를 요청하는 셈이 되고, `keep-alive` 는 upstream `keepalive` 와 함께 쓸 때 `""` 로 비우는 경우와 헷갈리기 쉽습니다. `websocket` 은 Upgrade 헤더에 들어갈 값이지 Connection 값이 아닙니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 속도를 넘어도 5개까지는 바로 통과시키고, 그보다 많으면 429 로 거절한다
+```edit /srv/gw/conf.d/default.conf
+     location /login {
+-        limit_req zone=login;
++        limit_req zone=login burst=5 nodelay;
++        limit_req_status 429;
+         proxy_pass http://app1;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 6; docker exec cli sh -c 'for i in $(seq 10); do curl -s -o /dev/null -w "%{http_code} " http://gw/login; done; echo'
+
+# burst 는 속도를 넘은 요청을 몇 개까지 받아 둘지, nodelay 는 받아 둔 요청을 속도에 맞춰 늦추지 않고 바로 보내게 한다(nodelay 가 없으면 연타가 1초씩 늦어진다).
+# 거절 코드의 기본값은 503 이라 장애와 헷갈린다. limit_req_status 429 로 "너무 많이 보냈다"를 분명히 알린다''',
+    2: '''# 손님 주소마다 연결 수를 셀 자리(perip)를 만든다
+```edit /srv/gw/conf.d/default.conf
++limit_conn_zone $binary_remote_addr zone=perip:10m;
+ server {
+```
+
+# 다운로드만 한 주소에 2개까지로 묶는다
+```edit /srv/gw/conf.d/default.conf
+     location /download/ {
++        limit_conn perip 2;
+         proxy_pass http://files;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli sh -c 'for i in 1 2 3 4; do curl -s -o /dev/null -w "%{http_code}\\n" http://gw/download/$i & done; wait'
+
+# limit_conn 은 주소마다 "지금 처리 중인" 요청 수를 센다(limit_req 는 초당 요청 수). 넘으면 바로 거절하고 기본 코드는 503 이다(limit_conn_status 로 바꿀 수 있다)''',
+    3: '''# 200 응답을 1분 동안 저장한다. 기간을 정하지 않으면 저장하지 않는다
+```edit /srv/gw/conf.d/default.conf
+     proxy_cache app;
++    proxy_cache_valid 200 1m;
+     add_header X-Cache-Status $upstream_cache_status always;
+```
+
+# 장바구니는 사람마다 다르다. 저장하지 않는다
+```edit /srv/gw/conf.d/default.conf
+     location /cart/ {
++        proxy_cache off;
+         proxy_pass http://app1;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; for i in 1 2; do docker exec cli curl -s -D - http://gw/products/1 | grep -E 'X-Cache|conn='; done
+
+# 백엔드가 캐시 기간을 알려 주지 않으면 proxy_cache 만으로는 아무것도 저장하지 않는다. proxy_cache_valid 로 코드별 기간을 정해야 한다.
+# server 단계의 proxy_cache 는 모든 location 에 물려 받으므로, 사용자별 응답은 proxy_cache off 로 따로 끈다''',
+    4: '''# WebSocket 은 "연결을 바꾸자"(Upgrade)는 헤더로 시작한다. nginx 는 이 헤더를 저절로 넘기지 않으니 직접 넘긴다.
+# 대화가 뜸해도 끊기지 않게 /ws/ 만 1시간 기다린다
+```edit /srv/gw/conf.d/default.conf
+         proxy_pass http://chat;
++        proxy_http_version 1.1;
++        proxy_set_header Upgrade $http_upgrade;
++        proxy_set_header Connection "upgrade";
++        proxy_read_timeout 1h;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s --max-time 8 ws://gw/ws/room1; echo
+
+# Upgrade·Connection 은 홉 간 헤더라 nginx 가 백엔드에 넘기지 않는다. HTTP/1.1 과 두 헤더를 직접 넘겨야 101 이 오간다($http_upgrade 라 보통 요청에는 Upgrade 가 붙지 않는다).
+# 연결된 뒤에는 메시지 사이 조용한 시간이 proxy_read_timeout 에 걸리므로 /ws/ 만 길게 잡는다''',
+    5: '''# 502 를 한 번 내고 로그에서 이유를 읽는다
+docker exec cli curl -s -o /dev/null http://gw/login
+docker logs gw 2>&1 | grep 'too big header'
+
+# 응답 헤더를 담는 버퍼를 16k 로 늘린다. proxy_buffers 도 함께 늘려야 설정 검사를 통과한다
+```edit /srv/gw/conf.d/default.conf
+         proxy_pass http://app1;
++        proxy_buffer_size 16k;
++        proxy_buffers 8 16k;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s -o /dev/null -w '%{http_code} %{size_header}\\n' http://gw/login
+
+# 응답 헤더는 proxy_buffer_size(기본 4k 또는 8k, 메모리 페이지 하나) 안에 다 들어가야 한다. 넘으면 502 와 "upstream sent too big header" 가 남는다.
+# proxy_buffer_size 만 16k 로 올리면 proxy_busy_buffers_size(기본 두 배) 가 proxy_buffers 전체보다 커져 nginx -t 가 실패하므로 proxy_buffers 도 함께 키운다.
+# proxy_buffering off 로는 풀리지 않는다: 버퍼링을 꺼도 헤더는 proxy_buffer_size 버퍼로 읽으므로 같은 502 가 난다''',
+    6: '''# lb(10.89.0.10)가 보낸 요청이면 손님 주소를 X-Forwarded-For 에서 읽는다
+```edit /srv/gw/conf.d/default.conf
+ server {
++    set_real_ip_from 10.89.0.10;
++    real_ip_header X-Forwarded-For;
+     listen 80;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; for a in 200 201; do docker exec cli curl -s -o /dev/null -w "$a %{http_code}\\n" --interface 10.89.0.$a http://lb/admin/; done
+docker exec cli curl -s -o /dev/null -w 'fake %{http_code}\\n' --interface 10.89.0.201 -H 'X-Forwarded-For: 10.89.0.200' http://lb/admin/
+
+# set_real_ip_from 에는 lb 주소만 적는다. 대역 전체(10.89.0.0/24)를 믿으면 손님이 gw 에 직접 꾸민 헤더를 보낼 때 속는다.
+# real_ip_recursive 를 켜지 않으면 X-Forwarded-For 의 마지막 값(lb 가 붙인 실제 주소)을 쓰므로 손님이 앞에 꾸며 넣은 값은 무시된다'''
+})
+
 if __name__ == '__main__':
     preview(b)

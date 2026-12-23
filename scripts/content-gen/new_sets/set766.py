@@ -147,5 +147,154 @@ b.order('운영 중인 nginx 설정을 안전하게 바꾸는 순서',
         [3, 5, 1, 2, 0, 4],
         '사본은 고치기 전에 떠야 원본이 되고, 고친 뒤에 `nginx -t` 로 그 설정을 검사합니다. 통과한 설정만 `reload` 로 반영하고, 반영된 설정에 실제 요청을 보내 응답을 확인한 뒤, 그 요청으로 생긴 로그까지 보고 마칩니다. 검사에 실패하면 reload 하지 않고 사본으로 되돌리거나 다시 고칩니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 파일을 직접 내주던 자리(root)를, 요청을 app1 으로 넘기는 줄로 바꾼다
+```edit /srv/gw/conf.d/default.conf
+     location / {
+-        root /usr/share/nginx/html;
+-        index index.html;
++        proxy_pass http://app1;
+     }
+```
+
+docker exec gw nginx -t
+docker exec gw nginx -s reload
+docker exec cli curl -s http://gw/
+
+# proxy_pass 는 요청을 뒤쪽 서버로 넘기고 응답을 되돌려 준다. nginx -t 로 문법을 검사한 뒤 nginx -s reload 로 무중단 반영한다''',
+    2: '''# 주소 끝에 / 를 붙이면 맞은 앞부분(/api/)이 / 로 바뀌어 넘어간다
+```edit /srv/gw/conf.d/default.conf
+     location /api/ {
+-        proxy_pass http://app1;
++        proxy_pass http://app1/;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s "http://gw/api/orders/10?page=2"
+
+# location 이 /api/ 인데 proxy_pass 에 경로(여기서는 /)가 있으면 일치한 부분(/api/)이 그 경로로 바뀐다. 경로가 없으면 원래 요청 경로가 그대로 간다''',
+    3: '''# 넘길 때 원래 Host 를 그대로 보내고, 손님 주소를 X-Forwarded-For 에 붙인다
+```edit /srv/gw/conf.d/default.conf
+         proxy_pass http://app1;
++        proxy_set_header Host $host;
++        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s -H "Host: shop.example.com" -H "X-Forwarded-For: 198.51.100.7" http://gw/
+
+# 기본값은 Host 를 proxy_pass 의 주소(app1)로 바꾸고 X-Forwarded-For 는 만들지 않는다. $proxy_add_x_forwarded_for 는 들어온 값 뒤에 클라이언트 주소를 붙인다''',
+    4: '''# 서버 두 대를 묶어 pool 이라는 이름을 붙인다
+```edit /srv/gw/conf.d/default.conf
++upstream pool {
++    server app1;
++    server app2;
++}
+ server {
+```
+
+# 요청을 그 묶음으로 넘긴다
+```edit /srv/gw/conf.d/default.conf
+     location / {
+-        proxy_pass http://app1;
++        proxy_pass http://pool;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli sh -c 'for i in $(seq 12); do curl -s http://gw/; done' | sort | uniq -c    # 두 서버가 모두 보인다
+
+# upstream 에 server 를 둘 이상 적으면 기본은 라운드 로빈이다. 연결 거부·타임아웃 같은 오류가 나면 기본 설정(proxy_next_upstream error timeout)으로 다음 서버에 다시 시도한다''',
+    5: '''# 받을 수 있는 본문 크기를 1m(기본값)에서 8m 로 올린다
+```edit /srv/gw/conf.d/default.conf
+     location / {
++        client_max_body_size 8m;
+         proxy_pass http://app1;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli sh -c 'head -c 6000000 /dev/zero > /tmp/p.bin; curl -s -o /dev/null -w "%{http_code}\\n" --data-binary @/tmp/p.bin http://gw/upload'
+
+# client_max_body_size 는 Content-Length 가 한도를 넘으면 본문을 읽지 않고 413 을 돌려준다. 기본값은 1m, 0 은 검사 안 함(무제한)이라 쓰지 않는다''',
+    6: '''# 두 경로를 한 번씩 불러 오류를 내고, 로그에서 이유를 읽는다
+docker exec cli curl -s -o /dev/null http://gw/orders/1; docker exec cli curl -s -o /dev/null http://gw/reports/1
+docker logs gw 2>&1 | grep error
+# connect() failed (111: Connection refused) ... upstream: "http://172.x.x.x:8081/1"   -> 주문: 포트 오류
+# upstream timed out (110: Operation timed out) while reading response header from upstream  -> 리포트: 읽기 대기 시간 부족
+
+# 주문: 연결을 거부당했다. app1 은 80 에서 듣는다
+```edit /srv/gw/conf.d/default.conf
+     location /orders/ {
+-        proxy_pass http://app1:8081/;
++        proxy_pass http://app1:80/;
+     }
+```
+
+# 리포트: 연결은 됐지만 1초 안에 답이 오지 않았다. 더 기다린다
+```edit /srv/gw/conf.d/default.conf
+         proxy_pass http://slow:8080/;
+-        proxy_read_timeout 1s;
++        proxy_read_timeout 10s;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s http://gw/orders/1
+docker exec cli curl -s http://gw/reports/1
+
+# 502 Bad Gateway: 백엔드에 연결하지 못했다(거부). 504 Gateway Timeout: 연결은 됐지만 proxy_read_timeout(기본 60초) 안에 응답이 오지 않았다''',
+    7: '''# 검사하면 첫 오류의 파일과 줄 번호가 나온다. 하나 고치고 다시 검사하기를 되풀이한다
+docker exec gw nginx -t
+
+# 1. 줄 끝에 ; 가 빠졌다
+```edit /srv/gw/conf.d/blog.conf
+-    server_name blog.example.com
++    server_name blog.example.com;
+```
+
+docker exec gw nginx -t
+
+# 2. proxy_passs 라는 지시어는 없다(unknown directive)
+```edit /srv/gw/conf.d/blog.conf
+-        proxy_passs http://blog-web;
++        proxy_pass http://blog-web;
+```
+
+docker exec gw nginx -t
+
+# 3. blog-web 이라는 이름의 컨테이너가 없다(host not found). docker ps 로 보면 blog 다
+```edit /srv/gw/conf.d/blog.conf
+-        proxy_pass http://blog-web;
++        proxy_pass http://blog;
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s -H "Host: blog.example.com" http://gw/
+
+# 오류는 ; 빠짐 → 없는 지시어 proxy_passs → 없는 호스트 이름 순서로 하나씩 나온다. reload 는 새 설정을 검사해 통과해야만 적용하므로, 먼저 -t 로 확인하면 안전하다''',
+    8: '''# 빌드 파일(/assets/)은 정말 없으면 404 로 답한다
+# 그 밖의 주소는 파일, 폴더 순서로 찾고 둘 다 없으면 index.html 을 준다
+```edit /srv/gw/conf.d/default.conf
+     }
++    location /assets/ {
++        try_files $uri =404;
++    }
+     location / {
+-        index index.html;
++        try_files $uri $uri/ /index.html;
+     }
+```
+
+docker exec gw nginx -t && docker exec gw nginx -s reload
+sleep 1; docker exec cli curl -s -o /dev/null -w '%{http_code}\\n' http://gw/dashboard/orders
+docker exec cli curl -s -o /dev/null -w '%{http_code}\\n' http://gw/assets/nope.js
+
+# try_files 의 마지막 항목은 내부 리다이렉트 대상(/index.html)이다. /assets/ 는 별도 location 에서 =404 로 끝내 HTML 이 섞여 나가지 않게 한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

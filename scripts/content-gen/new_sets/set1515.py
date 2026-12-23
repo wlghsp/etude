@@ -121,5 +121,69 @@ b.fill('정규식보다 먼저 고르게 하기',
        'location {0} / {\n    return 302 /home.html;\n}\nlocation {1} /static/ {\n    root /srv/static-root;\n}', ['=', '^~', '~', '~*', '!~', '=='], [0, 1],
        '`=` 는 주소가 정확히 같을 때만 맞고 가장 먼저 쓰입니다. `^~` 는 가장 긴 접두사로 뽑히면 정규식을 건너뜁니다. `~` 는 대소문자를 가리는 정규식, `~*` 는 가리지 않는 정규식입니다. `!~` 와 `==` 는 location 에 쓰는 기호가 아닙니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# root 에 적은 폴더에서 파일을 찾아 준다. /healthz 하나만 파일 없이 ok 로 답한다
+```edit /srv/web/conf.d/default.conf
+     listen 80;
+-    location / {
++    root /srv/html/site;
++    index index.html;
++
++    location = /healthz {
+         default_type text/plain;
+-        return 200 "준비 중\\n";
++        return 200 "ok\\n";
+     }
+```
+
+docker exec web nginx -t && docker exec web nginx -s reload
+sleep 1; docker exec cli curl -si http://web/about.html
+docker exec cli curl -si http://web/healthz
+
+# root 뒤에 요청 경로가 그대로 붙는다: /about.html → /srv/html/site/about.html. / 처럼 폴더를 물으면 index 에 적은 파일을 찾는다
+# location = /healthz 의 = 는 "정확히 이 주소일 때만" 이다''',
+    3: '''# admin 사이트를 하나 더 만들고, 모르는 이름은 default_server 가 받아 404 로 답하게 한다
+```edit /srv/web/conf.d/default.conf
+ }
++server {
++    listen 80;
++    server_name admin.example.com;
++    root /srv/html/admin;
++}
++server {
++    listen 80 default_server;
++    return 404;
++}
+```
+
+docker exec web nginx -t && docker exec web nginx -s reload
+sleep 1; for h in shop.example.com admin.example.com other.example.com; do echo "$h: $(docker exec cli curl -s -H "Host: $h" http://web/ | head -1)"; done
+
+# default_server 를 정하지 않으면 그 포트에서 맨 처음 읽은 server 가 모르는 이름의 요청을 모두 받는다''',
+    5: '''# 404 가 나면 본문을 /404.html 의 내용으로 바꾼다. 코드는 404 그대로다
+```edit /srv/web/conf.d/default.conf
+     index index.html;
++    error_page 404 /404.html;
+ }
+```
+
+docker exec web nginx -t && docker exec web nginx -s reload
+sleep 1; docker exec cli curl -si http://web/no-such-page
+
+# error_page 404 /404.html 은 안에서 /404.html 을 찾아 본문으로 쓰고 코드는 404 로 둔다. error_page 404 =200 /404.html 처럼 쓰면 코드가 200 으로 바뀐다''',
+    6: EX + '''# 404 줄에서 경로(7번째 칸)와 직전 페이지(11번째 칸)만 남겨 같은 것끼리 센다
+docker logs web 2>/dev/null | grep ' 404 ' | cut -d' ' -f7,11 | sort | uniq -c | sort -rn
+
+# 경로별로 더해 가장 많은 것을 첫 줄에, 그 경로에서 가장 많은 페이지를 둘째 줄에 적는다
+cat > /tmp/broken.txt <<'EOF'
+/css/old-80.css
+http://shop.example.com/cart.html
+EOF
+
+# 가장 많이 불린 경로가 아니라 404 만 골라 세야 한다. 직전 페이지(Referer)를 보면 어느 페이지의 링크를 고쳐야 하는지 바로 안다'''
+})
+
 if __name__ == '__main__':
     preview(b)

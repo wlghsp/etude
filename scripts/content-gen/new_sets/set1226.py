@@ -221,5 +221,99 @@ b.fill('헬스체크는 통과하는데 실제 요청이 실패하는 서버 빼
        '`observe layer7` 은 손님 요청의 HTTP 응답(5xx 등)을 지켜보고, `error-limit` 번 연속 실패하면 `on-error` 동작(mark-down 은 DOWN 처리)을 합니다. '
        '`layer4` 는 연결 성공 여부만 봅니다. DOWN 이 된 뒤에는 헬스체크가 다시 성공해야 돌아오므로, /health 가 실제 기능을 반영하게 고치는 것도 함께 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 상태, 점검 결과, 점검이 받은 코드를 본다
+echo 'show stat' | nc -U /run/haproxy.sock | cut -d, -f1,2,18,37,38    # L7STS 404
+
+# 점검 요청에는 Host 헤더가 없어 앱이 404 로 답한다. 손님 요청처럼 Host 를 붙여 보내게 한다
+```edit /srv/haproxy/haproxy.cfg
+     balance roundrobin
+-    option httpchk GET /health
++    option httpchk
++    http-check send meth GET uri /health ver HTTP/1.1 hdr Host app.example.com
+     server a 127.0.0.1:9101 check inter 1s
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 3; echo 'show stat' | nc -U /run/haproxy.sock | cut -d, -f1,2,18,37,38    # UP L7OK 200
+curl -H 'Host: app.example.com' localhost:8080/
+
+# 점검 요청과 손님 요청이 다르면(Host·경로·인증) 이런 일이 난다. 점검 결과 칸(L7STS)과 코드(404)가 먼저 볼 곳이다
+# 옛 방식 'option httpchk GET /health HTTP/1.1\\r\\nHost:\\ app.example.com' 도 되지만 2.4 는 경고를 낸다''',
+    2: '''curl -s --interface 127.0.0.2 localhost:8080/api/admin/users    # 403
+
+# 규칙은 위에서부터 보고 처음 맞는 줄에서 끝난다. deny 가 먼저라 사무실도 막혔으니 "사무실이 아니면"(!from_office)을 붙인다.
+# /api/admin/ 은 /api/ 에도 맞으니 admin 줄을 api 줄보다 위로 올린다.
+# allow 줄은 이제 할 일이 없어 지운다
+```edit /srv/haproxy/haproxy.cfg
+     acl from_office   src 127.0.0.2
+-    http-request deny deny_status 403 if is_admin_api
+-    http-request allow if is_admin_api from_office
++    http-request deny deny_status 403 if is_admin_api !from_office
++    use_backend admin if is_admin_api
+     use_backend api   if is_api
+-    use_backend admin if is_admin_api
+     default_backend web
+```
+
+grep -E 'http-request|use_backend' /srv/haproxy/haproxy.cfg
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+curl -s --interface 127.0.0.2 localhost:8080/api/admin/users    # admin
+curl -s localhost:8080/api/admin/users                          # 403
+curl -s localhost:8080/api/orders                               # api
+
+# 'deny ... if 관리 !사무실' 처럼 조건 하나로 쓰면 순서에 덜 민감하다. 좁은 조건(/api/admin/)을 넓은 조건(/api/)보다 위에 둔다
+# haproxy -c 는 순서 실수를 잡지 못한다. 규칙을 바꾸면 경우마다 요청을 보내 본다''',
+    3: '''curl -sk -D - -o /dev/null -H 'Host: www.example.com' https://127.0.0.1:8443/    # 301, location: https://www.example.com/
+
+# 앞단이 https 로 받았다고 알려 준 요청(X-Forwarded-Proto: https)은 돌려보내지 않는다
+```edit /srv/haproxy/haproxy.cfg
+     bind 127.0.0.1:8080
+-    http-request redirect scheme https code 301 unless { ssl_fc }
++    http-request redirect scheme https code 301 unless { ssl_fc } || { req.hdr(x-forwarded-proto) -i https }
+     default_backend app
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+curl -sk -H 'Host: www.example.com' https://127.0.0.1:8443/    # a1
+curl -s -D - -o /dev/null -H 'Host: www.example.com' http://127.0.0.1:8080/x    # 301 https://www.example.com/x
+
+# 앞단에서 TLS 를 끝내면 뒤에서는 ssl_fc 가 늘 거짓이다. 앞단이 알려 주는 헤더(X-Forwarded-Proto)를 함께 본다
+# 이 헤더는 손님도 꾸밀 수 있으니 8080 은 앞단에서만 닿게 둔다(여기서는 127.0.0.1 에만 열었다)''',
+    4: '''curl -s -o /dev/null -w '%{http_code}\\n' localhost:8080/    # 502: 평문 HTTP 를 TLS 포트에 보냈다
+haproxy -c -f /srv/haproxy/haproxy.cfg    # verify is enabled by default but no CA file specified
+
+# 뒤 서버의 인증서를 어느 CA 로 확인할지 적는다
+```edit /srv/haproxy/haproxy.cfg
+ backend app
+-    server s1 127.0.0.1:9443 ssl check inter 1s
++    server s1 127.0.0.1:9443 ssl verify required ca-file /srv/lab/ca.pem check inter 1s
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 2; curl -s localhost:8080/    # secure
+
+# 'verify none' 은 누가 서버인 척해도 붙는다. 내부망이라도 CA 로 검사하고, 이름까지 보려면 verifyhost 나 sni 를 더한다
+# ssl 을 붙이면 헬스체크도 TLS 로 한다(show stat 의 점검 결과가 L6OK)''',
+    5: '''# 24000 글자짜리 쿠키로 400 을 만들고, HAProxy 가 왜 거절했는지 물어본다
+curl -s -o /dev/null -w '%{http_code}\\n' -H "Cookie: big=$(head -c 24000 /dev/zero | tr '\\0' x)" localhost:8080/
+echo 'show errors' | nc -U /run/haproxy.sock | head -8    # invalid request, len 16320, error at position 16320
+
+# 요청 헤더를 담는 버퍼의 기본값은 16384 바이트다. 큰 쿠키가 들어가게 두 배로 늘린다
+```edit /srv/haproxy/haproxy.cfg
+ global
++    tune.bufsize 32768
+     stats socket /run/haproxy.sock mode 600 level admin
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1; curl -s -o /dev/null -w '%{http_code}\\n' -H "Cookie: big=$(head -c 24000 /dev/zero | tr '\\0' x)" localhost:8080/    # 200
+
+# bufsize 는 연결마다 버퍼 두 개씩 쓰므로 두 배로 키우면 연결당 메모리도 두 배가 된다. 근본 해결은 쓰지 않는 쿠키를 줄이는 것이다
+# 손님에게는 400 만 보이고 서버 로그에는 아무것도 없다. 이럴 때 show errors 가 HAProxy 가 거절한 요청을 보여 준다''',
+})
+
 if __name__ == '__main__':
     preview(b)
