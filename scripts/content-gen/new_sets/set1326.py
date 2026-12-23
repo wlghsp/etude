@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1326: 알고리즘 단원 210(동적 계획법 기초) 이론. 퀴즈만 8개. 실습은 1760.
 # 겹침: 1174 의 캐시 재귀, 1303(계속 올라간 가장 긴 기록)·1315(예약 점수 합)는 한 문제씩 맛보기. 여기서 상태·점화식·순서·복원을 처음부터 가르친다.
 b = SetBuilder(1326, '동적 계획법 기초: 작은 답을 적어 두고 큰 답을 만들기',

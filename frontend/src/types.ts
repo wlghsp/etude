@@ -16,9 +16,11 @@ export interface Quest {
   check_labels: string[] | null
   // 실습 문제에서 학습 순서상 처음 나오는 명령과 한 줄 뜻 (docs/specs/spec_first_seen_terms.md)
   first_seen?: Array<{ term: string; text: string }>
-  // 코드 편집기 문제면 예시 입력·예시 출력·처음 코드 (docs/specs/spec_code_editor_quests.md). 아니면 null
-  editor?: { stdin: string; expected: string; starter: string } | null
+  // 함수 문제면 입출력 예와 처음 코드 (docs/specs/spec_code_editor_quests.md). 아니면 null
+  editor?: { examples: CodeExample[]; starter: string } | null
 }
+
+export interface CodeExample { input: Array<[string, string]>; output: string; why: string }
 
 export interface QuestSet {
   id: number

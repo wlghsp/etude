@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1330: 알고리즘 단원 214(펜윅 트리) 이론. 퀴즈만 8개. 실습은 1764.
 b = SetBuilder(1330, '펜윅 트리: 값이 바뀌어도 앞부분 합을 빠르게',
                '값이 자주 바뀌는 배열에서 앞부분 합을 O(log n) 에 구하는 펜윅 트리(BIT)를 익힙니다. 누적 합으로 안 되는 이유, 칸마다 맡은 구간, 가장 낮은 1 비트로 움직이기, 구간 합과 구간 더하기, k 번째 찾기, 뒤집힌 쌍 세기, 할 수 없는 일까지 퀴즈로 봅니다.',

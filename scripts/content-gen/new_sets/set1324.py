@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1324: 알고리즘 단원 208(최단 경로) 이론. 퀴즈만 8개. 실습은 1758.
 # 겹침: 1180(0-1 BFS 에서 앞·뒤 어디에 넣나)·1163(낡은 항목 건너뛰기)은 이미 묻는다. 1162(BFS 최소 홉)·1163(다익스트라 실습)·1168·1196·1306·1314 는 문제 풀이, 여기는 언제 어느 알고리즘인지와 왜 맞는지(음수·모든 쌍·0-1·상태 넓히기·A*)를 다룬다.
 b = SetBuilder(1324, '최단 경로: BFS·다익스트라·벨만-포드·플로이드, 언제 무엇을 쓸까',

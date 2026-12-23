@@ -1,8 +1,8 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab, quest
+from algo_fn import fn
 # 세트 1304: 알고리즘 단원 134(투 포인터와 윈도우) 응용 — display 108(같은 값의 1194 뒤, id 순). 객관식 2 + 빈칸 1 + 순서 1 + 코드 편집기 실습 3 (퀴즈 먼저).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 편집기에서 코드를 처음부터 쓰고(뼈대만), 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1158 퀴즈는 고정 창 합 밀기·양 끝에서 합 T 찾기·안쪽 while 이 O(N)·조건 넘으면 당기기·정렬 전제·deque maxlen·조건 지키는 최장 구간 순서,
 #   1159·1172·1178·1186·1194 실습은 고정 창 합 최대·처리율 제한·모든 노드 덮는 최단 구간·차이 D 이하 쌍·이동 평균·두 목록 예산 쌍 수·합 B 이하 묶음 수·
 #   합 S 이상 최단·K 명 이하 최장·두 로그 시각 짝짓기·자정 넘는 창·오류율 경보·대역 차집합·흔들림 D 이하 최장·VM 두 개씩 싣기·무차별 로그인·끼어든 줄·두 점검 창.
@@ -22,159 +22,12 @@ from algo_lab import Lab, quest
 # 큰 입력 실측(etude-linux·python 3.10·--cpus=1, 한도 3초)은 각 Lab 주석.
 
 # 실측(20만 대, 답 30157대): 바른 풀이 0.27초, 목표마다 왼쪽으로 한 칸씩 되짚어 비용을 더하는 풀이는 timeout 30
-ALLOC = Lab('match_alloc', r'''
-import random
-def solve(inp):
-    ls = [l for l in inp.split('\n') if l.strip()]
-    if not ls:
-        return '0 0'
-    B = int(ls[0])
-    xs = sorted(int(l.split()[1]) for l in ls[1:])
-    best, l, s = (0, 0), 0, 0
-    for r, x in enumerate(xs):
-        s += x
-        while x * (r - l + 1) - s > B:
-            s -= xs[l]; l += 1
-        if r - l + 1 > best[0]:
-            best = (r - l + 1, x)
-    return f'{best[0]} {best[1]}'
-def ok(c):
-    ls = [l for l in c.split('\n') if l.strip()]
-    if ls:
-        assert 0 <= int(ls[0]) <= 10 ** 12
-        for l in ls[1:]:
-            n, v = l.split(); assert 1 <= int(v) <= 100000
-    return c
-def gen(r, n, hi, B):
-    return f'{B}\n' + ''.join(f'node{i} {r.randint(1, hi)}\n' for i in range(n))
-def cases():
-    r = random.Random(13041)
-    cs = ['', '5\n', '0\nweb1 7\n', '0\na 3\nb 3\nc 2\n', '10\na 1\nb 100\n', '3\na 5\nb 2\nc 4\nd 9\n',
-          '4\na 1\nb 3\nc 3\nd 5\ne 5\n', '1000000000000\na 1\nb 100000\nc 50\n', '2\na 6\nb 6\nc 4\nd 1\ne 1\nf 1\n']
-    cs += [gen(r, 12, 20, 7), gen(r, 60, 50, 40), gen(r, 3000, 100000, 2000000)]
-    return [ok(c) for c in cs]
-def big():
-    return gen(random.Random(13042), 200000, 100000, 225000000)
-''', '6\nweb1 4\nweb2 8\ndb1 8\ncache1 2\nbatch1 5\n', big_limit=3)
 
-# 실측(12만 줄, M=3000, 찾는 구간 15개): 바른 풀이 0.27초, 창마다 Counter 를 새로 세는 풀이 24초, 창마다 정렬해 비교하는 풀이 timeout 30.
-#   개수를 고쳐 가며 Counter 끼리 == 로 비교하는 풀이는 0.28초로 통과한다(첫 어긋난 키에서 바로 끝나서). 개수를 고쳐 가는 것이 핵심이라 인정
-BUNDLE = Lab('deploy_bundle', r'''
-import random, collections
-def solve(inp):
-    ls = [l for l in inp.split('\n') if l.strip()]
-    if not ls:
-        return 'NONE'
-    pat = ls[0].split()
-    rows = [l.split() for l in ls[1:]]
-    m = len(pat)
-    diff = collections.Counter(pat)
-    bad = len(diff)
-    def add(e, d):
-        nonlocal bad
-        old = diff[e]; diff[e] = old - d
-        bad += (diff[e] != 0) - (old != 0)
-    out = []
-    for i, (t, e) in enumerate(rows):
-        add(e, 1)
-        if i >= m:
-            add(rows[i - m][1], -1)
-        if i >= m - 1 and bad == 0:
-            out.append(rows[i - m + 1][0])
-    return '\n'.join(out) if out else 'NONE'
-def ok(c):
-    ls = [l for l in c.split('\n') if l.strip()]
-    if ls:
-        assert ls[0].split()
-        ts = [int(l.split()[0]) for l in ls[1:]]
-        assert all(len(l.split()) == 2 for l in ls[1:]) and ts == sorted(ts)
-    return c
-def gen(r, n, pat, pool, plants, near):
-    ev = [r.choice(pool) for _ in range(n)]
-    m = len(pat)
-    starts = sorted(r.sample(range(0, n - m, m + 1), plants + near))
-    r.shuffle(starts)
-    for k, s in enumerate(starts):
-        p = pat[:]; r.shuffle(p)
-        if k >= plants:
-            j = r.randrange(m); p[j] = r.choice([x for x in pool if x != p[j]])
-        ev[s:s + m] = p
-    t = 1700000000
-    out = []
-    for e in ev:
-        t += r.choice([0, 1, 1, 2, 5])
-        out.append(f'{t} {e}\n')
-    return ' '.join(pat) + '\n' + ''.join(out)
-def cases():
-    r = random.Random(13043)
-    cs = ['', 'pull\n', 'pull\n10 pull\n', 'pull restart\n10 pull\n', 'a b\n1 a\n2 b\n3 a\n4 b\n',
-          'restart restart\n1 restart\n2 restart\n3 restart\n', 'a b c\n1 c\n2 b\n3 b\n4 a\n5 c\n',
-          'a a b\n1 a\n2 b\n3 b\n4 a\n5 a\n6 b\n', 'x y\n5 y\n5 x\n5 y\n7 z\n']
-    pool = ['pull', 'migrate', 'restart', 'check', 'notify', 'warm']
-    cs.append(gen(r, 60, ['pull', 'migrate', 'restart', 'restart'], pool, 3, 2))
-    pool2 = [f'ev{i}' for i in range(30)]
-    cs.append(gen(r, 4000, [r.choice(pool2[:12]) for _ in range(25)], pool2, 6, 6))
-    return [ok(c) for c in cs]
-def big():
-    r = random.Random(13044)
-    pool = [f'e{i:04d}' for i in range(3000)]
-    pat = [r.choice(pool[:1500]) for _ in range(3000)]
-    return gen(r, 120000, pat, pool, 15, 15)
-''', 'pull restart restart\n100 pull\n101 restart\n103 restart\n104 pull\n107 restart\n108 check\n110 restart\n111 restart\n112 pull\n', big_limit=3)
-
-# 실측(20만 줄, 테넌트 2만 종, K=8000, 답 315561): 바른 풀이 0.27초, 왼쪽 끝마다 오른쪽으로 넓히며 종류를 세는 풀이 timeout 30,
-#   오른쪽 끝마다 왼쪽으로 되짚는 풀이 timeout 30, K 이하 창은 투 포인터로 잡고 그 안에서 정확히 K 인 시작점을 매번 다시 세는 풀이 timeout 30.
-#   '정확히 K' 를 창 하나로 바로 세려는 풀이(len==K 일 때 right-left+1 더하기)는 숨은 입력 13개 중 6개에서 틀린다
-MIXED = Lab('mixed_tenants', r'''
-import random
-def solve(inp):
-    ls = [l for l in inp.split('\n') if l.strip()]
-    if not ls:
-        return '0'
-    K = int(ls[0])
-    xs = [l.split()[1] for l in ls[1:]]
-    def at_most(k):
-        cnt, kinds, l, tot = {}, 0, 0, 0
-        for r, x in enumerate(xs):
-            if cnt.get(x, 0) == 0:
-                kinds += 1
-            cnt[x] = cnt.get(x, 0) + 1
-            while kinds > k:
-                cnt[xs[l]] -= 1
-                if cnt[xs[l]] == 0:
-                    kinds -= 1
-                l += 1
-            tot += r - l + 1
-        return tot
-    return str(at_most(K) - at_most(K - 1))
-def ok(c):
-    ls = [l for l in c.split('\n') if l.strip()]
-    if ls:
-        assert int(ls[0]) >= 1
-        ts = [int(l.split()[0]) for l in ls[1:]]
-        assert all(len(l.split()) == 2 for l in ls[1:]) and ts == sorted(ts)
-    return c
-def gen(r, n, K, names):
-    t, out = 1700000000, [f'{K}']
-    for _ in range(n):
-        t += r.choice([0, 0, 1, 2])
-        out.append(f'{t} {r.choice(names)}')
-    return '\n'.join(out) + '\n'
-def cases():
-    r = random.Random(13045)
-    cs = ['', '2\n', '1\n5 acme\n', '2\n5 acme\n6 acme\n', '1\n1 acme\n2 acme\n3 acme\n', '3\n1 acme\n2 bolt\n3 acme\n',
-          '2\n1 a\n2 b\n3 c\n4 d\n', '2\n1 x\n1 y\n1 x\n1 y\n2 x\n', '3\n1 a\n2 b\n3 a\n4 c\n5 c\n6 b\n7 d\n8 a\n']
-    cs += [gen(r, 30, 2, ['a', 'b', 'c']), gen(r, 40, 1, ['a', 'b']), gen(r, 3000, 40, [f't{i}' for i in range(60)]),
-           gen(r, 3000, 7, [f't{i}' for i in range(9)])]
-    return [ok(c) for c in cs]
-def big():
-    return gen(random.Random(13046), 200000, 8000, [f'tn-{i:05d}' for i in range(20000)])
-''', '2\n100 acme\n101 bolt\n101 acme\n103 cora\n104 cora\n', big_limit=3)
 
 b = SetBuilder(1304, '투 포인터와 윈도우 응용: 할당을 올려 맞추기, 순서 없는 배포 이벤트 묶음, 테넌트가 정확히 K 곳 섞인 구간',
                '음수가 섞일 때 투 포인터가 깨지는 이유, 안쪽 while 을 if 로 바꾸면 생기는 일, 정렬된 목록에서 같은 값을 두 개까지만 제자리에 남기기, 세 값의 합을 양 끝에서 좁히는 순서를 퀴즈로 짚고, '
-               '편집기에 파이썬 코드를 써서 예산 안에서 같은 할당으로 맞출 수 있는 최대 노드 수, 종류별 개수가 정확히 맞는 연속 배포 이벤트 구간, '
-               '서로 다른 테넌트가 정확히 K 곳 섞인 연속 로그 구간의 수를 구합니다. 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
+               '파이썬 solution 함수를 써서 예산 안에서 같은 할당으로 맞출 수 있는 최대 노드 수, 종류별 개수가 정확히 맞는 연속 배포 이벤트 구간, '
+               '서로 다른 테넌트가 정확히 K 곳 섞인 연속 로그 구간의 수를 구합니다.',
                'linux', '알고리즘', 134, 108, '🪟',
                [{"title": "Python 문서: collections.Counter", "url": "https://docs.python.org/3/library/collections.html#collections.Counter"},
                 {"title": "Python 문서: Sorting HOW TO", "url": "https://docs.python.org/3/howto/sorting.html"}], 1304)
@@ -222,59 +75,269 @@ b.order('합이 T 에 가장 가까운 세 작업',
         '기록을 옮기기보다 먼저 해야 `i` 마다 첫 조합(`j = i + 1`, `k = N - 1`)도 봅니다. 셋을 모두 고르는 방법은 약 N³/6, 45억 번입니다.')
 
 
-def lab(L, title, desc, hint, sol):
-    quest(b, chk, L, title, desc, hint, sol)
+fn(b, 'match_alloc', '메모리 할당을 올려 같은 크기로 맞추기', 'budget, mem',
+    r'''
+노드마다 할당한 메모리(GiB)가 `mem` 에 들어 있습니다. 할당을 **올리기만** 해서 노드 몇 대를 모두 **같은 할당**으로 맞추려고 합니다. 올린 양의 합은 `budget` 이하여야 합니다.
 
+같은 할당으로 맞출 수 있는 **가장 많은 대수**를 반환하세요.
+''', r'''
+0 ≤ `budget` ≤ 10¹²
+0 ≤ `mem` 의 길이 ≤ 200,000
+1 ≤ `mem` 의 값 ≤ 100,000
+''',
+    [(6, [4, 8, 8, 2, 5]),
+     (0, [3, 1, 3])],
+    ['- 2, 4, 5 를 모두 5 로: 3 + 1 = 4 → 됨\n- 4, 5, 8, 8 을 모두 8 로: 4 + 3 = 7 → 예산을 넘음\n\n4대는 안 되고 **3** 대가 가장 많습니다.',
+     '올릴 수 없으니 이미 같은 3 이 둘, 답은 **2** 입니다.'],
+    '목표값은 고른 노드 중 가장 큰 할당이면 충분합니다. 할당을 정렬하고 오른쪽 끝 값을 목표로 두면, 구간을 맞추는 양은 `오른쪽 끝 값 × 길이 − 구간의 합` 입니다. 예산을 넘으면 왼쪽 끝만 당기면 됩니다. 목표마다 왼쪽으로 되짚어 더하면 20만 대에서 시간이 모자랍니다.',
+    r'''
+def solution(budget, mem):
+    mem = sorted(mem)
+    best = left = total = 0             # total: mem[left..right] 의 합
+    for right, x in enumerate(mem):
+        total += x
+        while x * (right - left + 1) - total > budget:      # 모두 x 로 올리는 데 드는 양
+            total -= mem[left]
+            left += 1
+        best = max(best, right - left + 1)
+    return best
+''', r'''
+오른쪽 끝(목표)이 커지면 같은 왼쪽 끝의 비용도 커지기만 해서 왼쪽 끝은 되돌아가지 않는다. 정렬 O(N log N) + 훑기 O(N)
+같은 대수는 처음 나온 오른쪽 끝(가장 작은 목표)만 남도록 '더 클 때만' 고친다
+''',
+    gen=r'''
+def ok(c):
+    ls = [l for l in c.split('\n') if l.strip()]
+    if ls:
+        assert 0 <= int(ls[0]) <= 10 ** 12
+        for l in ls[1:]:
+            n, v = l.split(); assert 1 <= int(v) <= 100000
+    return c
+def gen(r, n, hi, B):
+    return f'{B}\n' + ''.join(f'node{i} {r.randint(1, hi)}\n' for i in range(n))
+def cases():
+    r = random.Random(13041)
+    cs = ['', '5\n', '0\nweb1 7\n', '0\na 3\nb 3\nc 2\n', '10\na 1\nb 100\n', '3\na 5\nb 2\nc 4\nd 9\n',
+          '4\na 1\nb 3\nc 3\nd 5\ne 5\n', '1000000000000\na 1\nb 100000\nc 50\n', '2\na 6\nb 6\nc 4\nd 1\ne 1\nf 1\n']
+    cs += [gen(r, 12, 20, 7), gen(r, 60, 50, 40), gen(r, 3000, 100000, 2000000)]
+    return [ok(c) for c in cs]
+def big():
+    return gen(random.Random(13042), 200000, 100000, 225000000)
+''',
+    read='(int(t[0]), I(t[2::2])) if t else None', show='str(r)',
+    brute=r'''
+def solve(inp):
+    ls = [l for l in inp.split('\n') if l.strip()]
+    if not ls:
+        return '0 0'
+    B = int(ls[0])
+    xs = sorted(int(l.split()[1]) for l in ls[1:])
+    best, l, s = (0, 0), 0, 0
+    for r, x in enumerate(xs):
+        s += x
+        while x * (r - l + 1) - s > B:
+            s -= xs[l]; l += 1
+        if r - l + 1 > best[0]:
+            best = (r - l + 1, x)
+    return f'{best[0]} {best[1]}'
+_s = solve
+def solve(x): return _s(x).split()[0]
+''')
 
-lab(ALLOC, '메모리 할당을 올려 같은 크기로 맞추기',
-    '`match_alloc.py` 의 입력 첫 줄은 추가로 줄 수 있는 메모리 예산 B(GiB, 0 이상 10^12 이하)이고, 다음 줄부터 `노드이름 할당GiB`(할당은 1 이상 100000 이하 정수)입니다. '
-    '할당은 **올리기만** 할 수 있습니다. 노드 몇 대를 골라 모두 **같은 할당**(목표값)으로 맞추되, 올린 양의 합이 B 이하여야 합니다.\n\n'
-    '- 같은 할당으로 맞출 수 있는 **가장 많은 대수**와 그때의 **목표값**을 `대수 목표값` 으로 출력하세요. 이미 목표값인 노드는 올리지 않아도 됩니다.\n'
-    '- 대수가 같은 목표값이 여럿이면 **가장 작은 목표값**을 고릅니다. 노드가 없으면 `0 0` 입니다.\n\n'
-    '예시 입력의 답은 `3 5` 입니다(2·4·5 를 5 로 맞추면 3+1=4, 5·8·8 을 8 로 맞추면 3 이라 둘 다 3대이고, 4대는 4·5·8·8 도 7 이 들어 안 됩니다. 목표값이 작은 5).',
-    '목표값은 고른 노드 중 가장 큰 할당이면 충분합니다. 할당을 정렬하고 오른쪽 끝 값을 목표로 두면, 창 `[l, r]` 을 맞추는 비용은 `xs[r] × 길이 − 창의 합` 입니다. '
-    '오른쪽 끝을 한 칸 늘릴 때 이 비용은 줄지 않으니, 예산을 넘으면 왼쪽 끝만 당기면 됩니다(합은 더하고 빼며 들고 다니기). 목표마다 왼쪽으로 되짚어 더하면 20만 대에서 시간이 모자랍니다.',
-    "cat > /root/algo/match_alloc.py <<'EOF'\nimport sys\n\nlines = [l for l in sys.stdin.read().split('\\n') if l.strip()]\nif not lines:\n    print('0 0')\n    sys.exit()\n"
-    "budget = int(lines[0])\nxs = sorted(int(l.split()[1]) for l in lines[1:])\n"
-    "best_n, best_t = 0, 0\nleft = total = 0\nfor right, x in enumerate(xs):\n    total += x\n"
-    "    while x * (right - left + 1) - total > budget:\n        total -= xs[left]\n        left += 1\n"
-    "    if right - left + 1 > best_n:\n        best_n, best_t = right - left + 1, x\nprint(best_n, best_t)\nEOF\n"
-    "python3 /root/algo/match_alloc.py < /root/algo/match_alloc_example.txt\n\n"
-    "# 오른쪽 끝(목표)이 커지면 같은 왼쪽 끝의 비용도 커지기만 해서 왼쪽 끝은 되돌아가지 않는다. 정렬 O(N log N) + 훑기 O(N)\n"
-    "# 같은 대수는 처음 나온 오른쪽 끝(가장 작은 목표)만 남도록 '더 클 때만' 고친다")
+fn(b, 'deploy_bundle', '배포 이벤트 묶음이 연속으로 찍힌 곳', 'bundle, events',
+    r'''
+배포 한 번에 찍히는 이벤트 이름이 `bundle` 에 들어 있습니다(같은 이름이 여러 번 있을 수 있음). `events` 는 이벤트 로그입니다.
 
-lab(BUNDLE, '배포 이벤트 묶음이 연속으로 찍힌 곳',
-    '`deploy_bundle.py` 의 입력 첫 줄은 배포 한 번에 찍혀야 하는 이벤트 이름들(이하 **묶음**, 공백으로 구분, 같은 이름이 여러 번 나올 수 있음)입니다. 다음 줄부터 이벤트 로그 `시각 이벤트`(시각은 정수 초, 줄 순서대로 같거나 커짐)입니다.\n\n'
-    '- 묶음의 이벤트 수를 M 이라 할 때, 로그에서 **연속된 M 줄**의 이벤트가 묶음과 **종류별 개수까지 똑같으면**(순서는 상관없음) 그 구간을 찾은 것입니다.\n'
-    '- 찾은 구간마다 **구간 맨 앞 로그의 시각**을 시작 순서대로 한 줄씩 출력하세요. 구간끼리 겹쳐도 각각 셉니다. 하나도 없으면 `NONE` 입니다.\n\n'
-    '예시 입력의 답은 `100 101 103 110` 을 한 줄씩 쓴 것입니다(M=3 이라 100·101·103 에서 시작하는 구간은 순서만 다르고 pull 1개·restart 2개로 맞습니다. 108 의 check 가 든 구간은 맞지 않고, 110 에서 다시 맞습니다).',
-    '창 길이는 M 으로 정해져 있으니 한 칸 밀 때 들어오는 이벤트 하나와 나가는 이벤트 하나만 바뀝니다. "필요한 개수 − 창 안 개수"를 종류마다 들고, 그 값이 0 이 아닌 종류가 몇 개인지를 함께 고쳐 가면 '
-    '그 수가 0 인 때가 찾은 때입니다. 창마다 개수를 새로 세면 M 이 수천일 때 시간이 모자랍니다.',
-    "cat > /root/algo/deploy_bundle.py <<'EOF'\nimport sys\nfrom collections import Counter\n\nlines = [l for l in sys.stdin.read().split('\\n') if l.strip()]\nif not lines:\n    print('NONE')\n    sys.exit()\n"
-    "need = lines[0].split()\nrows = [l.split() for l in lines[1:]]\nm = len(need)\ndiff = Counter(need)   # 필요한 개수 - 창 안 개수\nbad = len(diff)       # diff 가 0 이 아닌 종류 수\n\n"
-    "def change(e, d):\n    global bad\n    if diff[e] != 0:\n        bad -= 1\n    diff[e] -= d\n    if diff[e] != 0:\n        bad += 1\n\n"
-    "found = []\nfor i, (t, e) in enumerate(rows):\n    change(e, 1)\n    if i >= m:\n        change(rows[i - m][1], -1)\n    if i >= m - 1 and bad == 0:\n        found.append(rows[i - m + 1][0])\n"
-    "print('\\n'.join(found) if found else 'NONE')\nEOF\n"
-    "python3 /root/algo/deploy_bundle.py < /root/algo/deploy_bundle_example.txt\n\n"
-    "# 한 칸 밀 때 종류 둘만 바뀌어 O(1). 전체 O(N + M)\n"
-    "# 창마다 Counter 를 새로 만들면 O(N·M) 이다. 어긋난 종류 수를 들고 다니면 비교도 따로 할 필요가 없다")
+로그에서 **연속된 `bundle` 길이만큼의 구간**이 `bundle` 과 종류별 개수까지 똑같으면(순서는 상관없음) 배포로 봅니다. 그런 구간의 **시작 인덱스**(0부터)를 작은 순서로 모두 반환하세요. 구간끼리 겹쳐도 각각 셉니다.
+''', r'''
+1 ≤ `bundle` 의 길이 ≤ 3,000
+0 ≤ `events` 의 길이 ≤ 200,000
+''',
+    [(['pull', 'restart', 'restart'], ['pull', 'restart', 'restart', 'pull', 'restart', 'check', 'restart', 'restart', 'pull']),
+     (['a'], ['b', 'a', 'a'])],
+    ['세 개씩 봅니다. pull 1개와 restart 2개면 맞습니다.\n\n- 0~2, 1~3, 2~4: 순서만 다르고 개수가 같음 → 0, 1, 2\n- 3~5, 4~6, 5~7: check 가 끼어 있음\n- 6~8: 맞음 → 6',
+     '길이가 1 이라 a 가 있는 자리 1, 2 입니다.'],
+    '창 길이는 M 으로 정해져 있으니 한 칸 밀 때 들어오는 이벤트 하나와 나가는 이벤트 하나만 바뀝니다. "필요한 개수 − 창 안 개수"를 종류마다 들고, 그 값이 0 이 아닌 종류가 몇 개인지를 함께 고쳐 가면 그 수가 0 인 때가 찾은 때입니다. 창마다 개수를 새로 세면 M 이 수천일 때 시간이 모자랍니다.',
+    r'''
+from collections import Counter
 
-lab(MIXED, '테넌트가 정확히 K 곳 섞인 구간 수',
-    '`mixed_tenants.py` 의 입력 첫 줄은 K(1 이상 정수)이고, 다음 줄부터 공유 캐시 노드의 요청 로그 `시각 테넌트`(시각은 정수 초, 줄 순서대로 같거나 커짐)입니다. '
-    '격리 점검에서 여러 테넌트의 요청이 섞여 들어온 정도를 보려고, **서로 다른 테넌트가 정확히 K 곳**인 연속 구간을 셉니다.\n\n'
-    '- 연속된 로그 줄 하나 이상을 구간이라 합니다. 시작 줄이나 끝 줄이 다르면 다른 구간입니다.\n'
-    '- 구간 안의 서로 다른 테넌트가 **정확히 K 곳**인 구간의 **수**를 출력하세요. 로그 줄이 없거나 그런 구간이 없으면 `0` 입니다.\n\n'
-    '예시 입력의 답은 `5` 입니다(테넌트가 차례로 acme, bolt, acme, cora, cora 라 두 곳이 섞인 구간은 acme·bolt, bolt·acme, acme·bolt·acme, acme·cora, acme·cora·cora 다섯 개입니다).',
-    '"정확히 K 곳" 은 왼쪽 끝을 당길지가 한 방향으로 정해지지 않아 바로 세기 어렵습니다. "K 곳 이하" 는 투 포인터로 셀 수 있으니(오른쪽 끝마다 그 끝에서 끝나는 구간 `오른쪽 − 왼쪽 + 1` 개를 더함), '
-    '"K 곳 이하인 구간 수 − K−1 곳 이하인 구간 수" 로 구하세요. 왼쪽 끝마다 오른쪽으로 넓히며 세면 2만 종·20만 줄에서 시간이 모자랍니다.',
-    "cat > /root/algo/mixed_tenants.py <<'EOF'\nimport sys\n\nlines = [l for l in sys.stdin.read().split('\\n') if l.strip()]\nif not lines:\n    print(0)\n    sys.exit()\n"
-    "k = int(lines[0])\nxs = [l.split()[1] for l in lines[1:]]\n\n"
-    "def at_most(limit):\n    count = {}\n    left = total = 0\n    for right, x in enumerate(xs):\n        count[x] = count.get(x, 0) + 1\n"
-    "        while len(count) > limit:\n            count[xs[left]] -= 1\n            if count[xs[left]] == 0:\n                del count[xs[left]]\n            left += 1\n"
-    "        total += right - left + 1\n    return total\n\nprint(at_most(k) - at_most(k - 1))\nEOF\n"
-    "python3 /root/algo/mixed_tenants.py < /root/algo/mixed_tenants_example.txt\n\n"
-    "# 'K 곳 이하' 는 왼쪽 끝을 당기면 종류가 줄기만 해서 투 포인터가 맞다. 오른쪽 끝 하나에 그 끝에서 끝나는 구간이 right-left+1 개\n"
-    "# 개수가 0 이 된 테넌트는 지워야 len(count) 가 서로 다른 테넌트 수가 된다. 두 번 훑어 O(N)")
+def solution(bundle, events):
+    diff = Counter(bundle)              # 필요한 개수 - 창 안의 개수
+    wrong = len(diff)                   # 개수가 맞지 않는 종류의 수
+
+    def change(name, d):
+        nonlocal wrong
+        wrong -= diff[name] != 0
+        diff[name] += d
+        wrong += diff[name] != 0
+
+    m = len(bundle)
+    answer = []
+    for i, name in enumerate(events):
+        change(name, -1)                # 창에 들어온다
+        if i >= m:
+            change(events[i - m], +1)   # 창에서 나간다
+        if i >= m - 1 and wrong == 0:
+            answer.append(i - m + 1)
+    return answer
+''', r'''
+한 칸 밀 때 종류 둘만 바뀌어 O(1). 전체 O(N + M)
+창마다 Counter 를 새로 만들면 O(N·M) 이다. 어긋난 종류 수를 들고 다니면 비교도 따로 할 필요가 없다
+''',
+    gen=r'''
+import random, collections
+def ok(c):
+    ls = [l for l in c.split('\n') if l.strip()]
+    if ls:
+        assert ls[0].split()
+        ts = [int(l.split()[0]) for l in ls[1:]]
+        assert all(len(l.split()) == 2 for l in ls[1:]) and ts == sorted(ts)
+    return c
+def gen(r, n, pat, pool, plants, near):
+    ev = [r.choice(pool) for _ in range(n)]
+    m = len(pat)
+    starts = sorted(r.sample(range(0, n - m, m + 1), plants + near))
+    r.shuffle(starts)
+    for k, s in enumerate(starts):
+        p = pat[:]; r.shuffle(p)
+        if k >= plants:
+            j = r.randrange(m); p[j] = r.choice([x for x in pool if x != p[j]])
+        ev[s:s + m] = p
+    t = 1700000000
+    out = []
+    for e in ev:
+        t += r.choice([0, 1, 1, 2, 5])
+        out.append(f'{t} {e}\n')
+    return ' '.join(pat) + '\n' + ''.join(out)
+def cases():
+    r = random.Random(13043)
+    cs = ['', 'pull\n', 'pull\n10 pull\n', 'pull restart\n10 pull\n', 'a b\n1 a\n2 b\n3 a\n4 b\n',
+          'restart restart\n1 restart\n2 restart\n3 restart\n', 'a b c\n1 c\n2 b\n3 b\n4 a\n5 c\n',
+          'a a b\n1 a\n2 b\n3 b\n4 a\n5 a\n6 b\n', 'x y\n5 y\n5 x\n5 y\n7 z\n']
+    pool = ['pull', 'migrate', 'restart', 'check', 'notify', 'warm']
+    cs.append(gen(r, 60, ['pull', 'migrate', 'restart', 'restart'], pool, 3, 2))
+    pool2 = [f'ev{i}' for i in range(30)]
+    cs.append(gen(r, 4000, [r.choice(pool2[:12]) for _ in range(25)], pool2, 6, 6))
+    return [ok(c) for c in cs]
+def big():
+    r = random.Random(13044)
+    pool = [f'e{i:04d}' for i in range(3000)]
+    pat = [r.choice(pool[:1500]) for _ in range(3000)]
+    return gen(r, 120000, pat, pool, 15, 15)
+''',
+    read='(lambda P: (P[0], [p[1] for p in P[1:]]) if P else None)([x.split() for x in L if x.strip()])', show='"\\n".join(map(str, r))',
+    brute=r'''
+import random, collections
+def solve(inp):
+    ls = [l for l in inp.split('\n') if l.strip()]
+    if not ls:
+        return 'NONE'
+    pat = ls[0].split()
+    rows = [l.split() for l in ls[1:]]
+    m = len(pat)
+    diff = collections.Counter(pat)
+    bad = len(diff)
+    def add(e, d):
+        nonlocal bad
+        old = diff[e]; diff[e] = old - d
+        bad += (diff[e] != 0) - (old != 0)
+    out = []
+    for i, (t, e) in enumerate(rows):
+        add(e, 1)
+        if i >= m:
+            add(rows[i - m][1], -1)
+        if i >= m - 1 and bad == 0:
+            out.append(rows[i - m + 1][0])
+    return '\n'.join(out) if out else 'NONE'
+_s = solve
+def solve(x):
+    P = [y for y in x.split('\n') if y.strip()]
+    y = _s('\n'.join(P[:1] + [f'{i} {p.split()[1]}' for i, p in enumerate(P[1:])]) + '\n').strip()
+    return '' if y == 'NONE' else y
+''')
+
+fn(b, 'mixed_tenants', '테넌트가 정확히 K 곳 섞인 구간 수', 'k, tenants',
+    r'''
+공유 서버의 요청 로그에서 테넌트가 얼마나 섞였는지 봅니다. `tenants` 는 요청을 보낸 테넌트를 차례로 적은 목록입니다.
+
+연속한 구간 중 **서로 다른 테넌트가 정확히 `k` 곳**인 구간의 수를 반환하세요. 시작이나 끝 위치가 다르면 다른 구간입니다.
+''', r'''
+1 ≤ `k`
+0 ≤ `tenants` 의 길이 ≤ 200,000
+''',
+    [(2, ['acme', 'bolt', 'acme', 'cora', 'cora']),
+     (1, ['a', 'a', 'a'])],
+    ['인덱스로 봅니다.\n\n- acme 와 bolt: 0~1, 1~2, 0~2\n- acme 와 cora: 2~3, 2~4\n\n모두 **5** 개입니다.',
+     '길이 1 이 셋, 길이 2 가 둘, 길이 3 이 하나라 **6** 개입니다.'],
+    '"정확히 K 곳" 은 왼쪽 끝을 당길지가 한 방향으로 정해지지 않아 바로 세기 어렵습니다. "K 곳 이하" 는 투 포인터로 셀 수 있으니(오른쪽 끝마다 그 끝에서 끝나는 구간 `오른쪽 − 왼쪽 + 1` 개를 더함), "K 곳 이하인 구간 수 − K−1 곳 이하인 구간 수" 로 구하세요. 왼쪽 끝마다 오른쪽으로 넓히며 세면 2만 종·20만 줄에서 시간이 모자랍니다.',
+    r'''
+def at_most(limit, tenants):            # 서로 다른 테넌트가 limit 곳 이하인 구간의 수
+    count = {}
+    left = total = 0
+    for right, x in enumerate(tenants):
+        count[x] = count.get(x, 0) + 1
+        while len(count) > limit:
+            y = tenants[left]
+            count[y] -= 1
+            if count[y] == 0:
+                del count[y]
+            left += 1
+        total += right - left + 1       # right 에서 끝나는 구간들
+    return total
+
+def solution(k, tenants):
+    return at_most(k, tenants) - at_most(k - 1, tenants)
+''', r'''
+'K 곳 이하' 는 왼쪽 끝을 당기면 종류가 줄기만 해서 투 포인터가 맞다. 오른쪽 끝 하나에 그 끝에서 끝나는 구간이 right-left+1 개
+개수가 0 이 된 테넌트는 지워야 len(count) 가 서로 다른 테넌트 수가 된다. 두 번 훑어 O(N)
+''',
+    gen=r'''
+def ok(c):
+    ls = [l for l in c.split('\n') if l.strip()]
+    if ls:
+        assert int(ls[0]) >= 1
+        ts = [int(l.split()[0]) for l in ls[1:]]
+        assert all(len(l.split()) == 2 for l in ls[1:]) and ts == sorted(ts)
+    return c
+def gen(r, n, K, names):
+    t, out = 1700000000, [f'{K}']
+    for _ in range(n):
+        t += r.choice([0, 0, 1, 2])
+        out.append(f'{t} {r.choice(names)}')
+    return '\n'.join(out) + '\n'
+def cases():
+    r = random.Random(13045)
+    cs = ['', '2\n', '1\n5 acme\n', '2\n5 acme\n6 acme\n', '1\n1 acme\n2 acme\n3 acme\n', '3\n1 acme\n2 bolt\n3 acme\n',
+          '2\n1 a\n2 b\n3 c\n4 d\n', '2\n1 x\n1 y\n1 x\n1 y\n2 x\n', '3\n1 a\n2 b\n3 a\n4 c\n5 c\n6 b\n7 d\n8 a\n']
+    cs += [gen(r, 30, 2, ['a', 'b', 'c']), gen(r, 40, 1, ['a', 'b']), gen(r, 3000, 40, [f't{i}' for i in range(60)]),
+           gen(r, 3000, 7, [f't{i}' for i in range(9)])]
+    return [ok(c) for c in cs]
+def big():
+    return gen(random.Random(13046), 200000, 8000, [f'tn-{i:05d}' for i in range(20000)])
+''',
+    read='(int(t[0]), t[2::2]) if t else None', show='str(r)',
+    brute=r'''
+def solve(inp):
+    ls = [l for l in inp.split('\n') if l.strip()]
+    if not ls:
+        return '0'
+    K = int(ls[0])
+    xs = [l.split()[1] for l in ls[1:]]
+    def at_most(k):
+        cnt, kinds, l, tot = {}, 0, 0, 0
+        for r, x in enumerate(xs):
+            if cnt.get(x, 0) == 0:
+                kinds += 1
+            cnt[x] = cnt.get(x, 0) + 1
+            while kinds > k:
+                cnt[xs[l]] -= 1
+                if cnt[xs[l]] == 0:
+                    kinds -= 1
+                l += 1
+            tot += r - l + 1
+        return tot
+    return str(at_most(K) - at_most(K - 1))
+''')
 
 if __name__ == '__main__':
     preview(b)

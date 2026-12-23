@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1322: 알고리즘 단원 206(트리와 이진 탐색 트리) 이론. 퀴즈만 8개. 실습은 1756.
 # 겹침: DB 분야의 B+Tree 인덱스 세트는 인덱스를 "쓰는" 쪽, 여기는 이진 탐색 트리가 기울고 균형을 잡는 원리와 B 트리의 모양만 다룬다.
 b = SetBuilder(1322, '트리와 이진 탐색 트리: 순회, 찾기, 기울어짐과 균형',

@@ -3,9 +3,9 @@ function text(useCase: string | null | undefined): string | null {
     return useCase && useCase.trim() ? useCase : null
 }
 
-/** 세트를 열어 첫 문제를 볼 때. 닫았으면 보이지 않는다 */
-export function learnLineAtStart(useCase: string | null | undefined, questIndex: number, dismissed: boolean): string | null {
-    return questIndex === 0 && !dismissed ? text(useCase) : null
+/** 세트를 고르는 곳(홈의 다음 세트, 세트 길의 카드). 문구가 없으면 세트 설명의 첫 문장 */
+export function learnLineAtPick(useCase: string | null | undefined, description: string): string {
+    return text(useCase) ?? description.split(/(?<=[.。])\s/)[0]!
 }
 
 /** 세트 완료 화면. 모든 문제를 끝냈을 때만 */

@@ -43,8 +43,20 @@ export async function gradeQuest(
   })
 }
 
-// 코드 편집기 문제: 편집기 글을 실습 환경에 저장하고, run 이면 예시 입력으로 돌린다 (docs/specs/spec_code_editor_quests.md)
-export interface CodeRunResult { saved: true; stdout?: string; stderr?: string; exitCode?: number | null; timedOut?: boolean; ms?: number }
+// 함수 문제: 편집기 글을 실습 환경에 저장하고, run 이면 예시로 돌린다 (docs/specs/spec_code_editor_quests.md)
+export interface CodeTest {
+  group: string // 예시 | 숨은 | 큰 입력
+  ok: boolean
+  why?: 'wrong' | 'error' | 'timeout' | 'missing' | 'type' | 'skipped'
+  ms?: number
+  limit?: number
+  rep?: string // 내가 반환한 값
+  out?: string // print 로 찍은 글
+  err?: string
+  input?: Array<[string, string]> // 처음 틀린 숨은 테스트에만 온다
+  want?: string
+}
+export interface CodeRunResult { saved: true; tests?: CodeTest[] }
 export async function saveCode(containerId: string, questId: number, sessionId: string, code: string, run: boolean): Promise<CodeRunResult> {
   const r = await fetch(`${BASE}/code`, {
     method: 'POST',

@@ -4,11 +4,11 @@ import { db } from '../db.js'
 import type { Quest, QuestSet } from '../types.js'
 import { visibleSet } from './visibility.js'
 import { firstSeenFor } from './first-seen.js'
-import { parseCodeEditor } from './code-run.js'
+import { parseCodeEditor, runTests, type CodeTest } from './code-run.js'
 
 function publicEditor(raw: unknown) {
   const e = parseCodeEditor(raw)
-  return e ? { stdin: e.stdin, expected: e.expected, starter: e.starter } : null
+  return e ? { examples: e.examples, starter: e.starter } : null
 }
 
 export async function execCheck(container: Docker.Container, cmd: string[], timeoutMs = 15000): Promise<boolean> {
@@ -117,14 +117,14 @@ export async function getQuests(questSetId: number): Promise<Quest[]> {
     ...r,
     has_hint: Boolean(hint?.trim()),
     has_solution: Boolean(solution?.trim()),
-    setup_cmd: r.setup_cmd ? JSON.parse(r.setup_cmd) : null,
+    setup_cmd: r.setup_cmd && !publicEditor(code_editor) ? JSON.parse(r.setup_cmd) : null, // 함수 문제의 파일 경로는 화면에 필요 없다
     docs: parseDocs(docs), // 공식 문서 링크 (https 만)
     template: r.template ?? null, // 빈칸 채우기의 명령 줄 틀 ({0}, {1} … 이 빈칸)
     choices: r.choices ? (typeof r.choices === 'string' ? JSON.parse(r.choices) : r.choices) : null,
     // 조건의 이름만 내보낸다. 채점 명령(cmd)은 학습자에게 보내지 않는다.
     check_labels: parseChecks(checks)?.map((c) => c.label) ?? null,
     first_seen: firstSeen.get(r.id) ?? [],
-    editor: publicEditor(code_editor), // 코드 편집기 문제 (docs/specs/spec_code_editor_quests.md). 파일 경로는 빼고 보낸다
+    editor: publicEditor(code_editor), // 코드 편집기 문제 (docs/specs/spec_code_editor_quests.md). 파일 경로와 실행 명령은 빼고 보낸다
   })) as Quest[]
 }
 
@@ -179,6 +179,7 @@ export interface GradeCheck { label: string; passed: boolean }
 export interface GradeResult {
   passed: boolean
   checks: GradeCheck[] | null // 조건별 결과. 조건 목록이 없는 문제는 null
+  tests?: CodeTest[] // 함수 문제(코드 편집기)의 테스트별 결과. 결과를 읽지 못했으면 빈 목록
 }
 
 interface QuestCheck { label: string; cmd: string[] }
@@ -200,7 +201,7 @@ export async function gradeQuest(
   docker: Docker
 ): Promise<GradeResult> {
   const [rows] = await db.query<any[]>(
-    'SELECT grade_cmd, checks FROM quest WHERE id = ?',
+    'SELECT grade_cmd, checks, code_editor FROM quest WHERE id = ?',
     [questId]
   )
   if (!rows.length) return { passed: false, checks: null }
@@ -213,6 +214,13 @@ export async function gradeQuest(
   if (!checks) {
     const cmd: string[] = JSON.parse(rows[0].grade_cmd)
     return { passed: await execCheck(container, resolveCmd(cmd)), checks: null }
+  }
+
+  // 함수 문제는 조건 하나가 모든 테스트를 돌리고 테스트별 결과를 찍는다 (docs/specs/spec_code_editor_quests.md)
+  if (parseCodeEditor(rows[0].code_editor)) {
+    const tests = await runTests(docker, containerId, resolveCmd(checks[0]!.cmd)) ?? []
+    const passed = tests.length > 0 && tests.every((t) => t.ok)
+    return { passed, checks: checks.map((c) => ({ label: c.label, passed })), tests }
   }
 
   const results: GradeCheck[] = []

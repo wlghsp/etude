@@ -27,6 +27,6 @@ export interface Quest {
   check_labels: string[] | null
   // 실습 문제에서 학습 순서상 처음 나오는 명령과 한 줄 뜻 (docs/specs/spec_first_seen_terms.md)
   first_seen: Array<{ term: string; text: string }>
-  // 코드 편집기 문제의 공개 값 (docs/specs/spec_code_editor_quests.md). 파일 경로는 보내지 않는다. 편집기 문제가 아니면 null
-  editor: { stdin: string; expected: string; starter: string } | null
+  // 함수 문제의 공개 값 (docs/specs/spec_code_editor_quests.md). 파일 경로와 실행 명령은 보내지 않는다. 편집기 문제가 아니면 null
+  editor: { examples: Array<{ input: Array<[string, string]>; output: string; why: string }>; starter: string } | null
 }

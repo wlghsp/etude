@@ -1,8 +1,8 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab, quest
+from algo_fn import fn
 # 세트 1176: 알고리즘 단원 132(정렬과 Top-K) 심화 — 1154·1155·1166 뒤. 객관식 2 + 빈칸 1 + 순서 1 + 코드 편집기 실습 3 (퀴즈 먼저, 실습 뒤).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 실습은 algo_lab.Lab 이 숨은 입력·큰 입력으로 채점한다.
+# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1154 는 튜플 키·숫자 문자열 정렬·nlargest·10억 줄 Top-100(힙)·안정 정렬 두 번(서비스·시각, 둘 다 오름차순)·힙 Top-K 순서,
 #   1155 는 slowest·merge_logs(k 개 병합)·rank·top_per_team·sort_versions, 1166 은 running_median·natural_sort·topk_frequent·rank_change,
 #   1151 percentile 은 펼친 값 목록에서 백분위 여러 개.
@@ -12,105 +12,12 @@ from algo_lab import Lab, quest
 # 큰 입력 실측(2026-12-15, 이 컨테이너 python 3.13, 한도 3초)은 각 Lab 주석.
 
 # 큰 입력 없음(정렬 규칙을 맞히는 문제). 예시만 맞추는 풀이·방향을 통째로 뒤집는 풀이는 숨은 입력에서 실패.
-INC = Lab('incident_sort', r'''
-import random
-def solve(inp):
-    rows = [l.rstrip() for l in inp.split('\n') if l.strip()]
-    rows.sort(key=lambda l: l.split()[2], reverse=True)
-    rows.sort(key=lambda l: (-int(l.split()[0]), l.split()[1]))
-    return '\n'.join(rows)
-def gen(r, n, svcs, stamps):
-    msgs = ['latency', 'error_rate', 'disk full', 'restart loop', 'cert expiring', 'oom killed']
-    return ''.join(f'{r.randint(1, 4)} {r.choice(svcs)} {r.choice(stamps)} {r.choice(msgs)} #{i}\n' for i in range(n))
-def cases():
-    r = random.Random(11761)
-    cs = ['', '2 web 2026-12-14T09:00:00 latency\n',
-          '1 a 2026-12-14T09:00:00 x\n1 b 2026-12-14T10:00:00 y\n',
-          '3 pay 2026-12-14T09:00:00 alpha\n3 pay 2026-12-14T09:00:00 beta\n3 pay 2026-12-14T09:00:00 gamma\n',
-          '3 pay 2026-12-14T09:00:00 zeta\n3 pay 2026-12-14T09:00:00 eta\n2 api 2026-12-13T23:59:59 late\n2 api 2026-12-14T00:00:00 early\n',
-          '4 db 2026-12-01T00:00:00 a\n10 db 2026-12-01T00:00:00 b\n4 api 2026-12-02T00:00:00 c\n']
-    st = [f'2026-12-{d:02d}T{h:02d}:{m:02d}:00' for d in (13, 14) for h in (0, 9, 23) for m in (0, 30)]
-    cs += [gen(r, 30, ['api', 'pay', 'web', 'db'], st[:4]), gen(r, 400, ['api', 'pay', 'web', 'db', 'auth', 'cdn', 'mail'], st)]
-    return cs
-''', '2 web 2026-12-14T09:00:00 latency\n3 pay 2026-12-14T08:30:00 error_rate\n2 api 2026-12-14T10:15:00 restart\n'
-     '3 pay 2026-12-14T11:00:00 disk full\n2 web 2026-12-14T09:00:00 latency again\n1 db 2026-12-14T12:00:00 slow query\n2 api 2026-12-13T23:45:00 error_rate\n')
 
-# 실측: 바른 풀이 큰 입력 약 0.15초(20만 줄), (값, 개수) 를 값 목록으로 펼치는 풀이는 메모리 512MiB 에서 MemoryError(ulimit -v 524288, 1초 안에 실패)
-HIST = Lab('hist_percentile', r'''
-import random
-def solve(inp):
-    ls = [x for x in inp.split('\n') if x.strip()]
-    ps = [int(p) for p in ls[0].split()]
-    c = {}
-    for x in ls[1:]:
-        v, n = x.split()
-        c[int(v)] = c.get(int(v), 0) + int(n)
-    keys = sorted(c)
-    total = sum(c.values())
-    out = []
-    for p in ps:
-        if total == 0:
-            out.append(f'p{p} -'); continue
-        need = (p * total + 99) // 100
-        acc = 0
-        for k in keys:
-            acc += c[k]
-            if acc >= need: break
-        out.append(f'p{p} {k}')
-    return '\n'.join(out)
-def gen(r, n, vals, hi):
-    return ''.join(f'{r.randint(1, vals)} {r.randint(0, hi)}\n' for _ in range(n))
-def cases():
-    r = random.Random(11763)
-    cs = ['50 95\n', '50 99\n120 0\n80 0\n', '1 50 100\n700 1\n', '50\n100 1\n200 1\n', '50\n100 2\n200 2\n',
-          '95 99\n10 90\n20 5\n30 4\n40 1\n', '25 75\n5 1\n5 1\n3 2\n9 4\n', '1 100\n300 3\n100 0\n200 0\n50 0\n']
-    cs += ['50 90 95 99\n' + gen(r, 40, 30, 5), '1 50 95 99 100\n' + gen(r, 3000, 2000, 10 ** 6)]
-    return cs
-def big():
-    r = random.Random(11764)
-    rows = []
-    for _ in range(200000):
-        v = int(r.lognormvariate(5, 1)) + 1
-        rows.append(f'{v} {r.randint(0, 100000)}\n')
-    return '50 90 95 99 100\n' + ''.join(rows)
-''', '50 95 99\n120 30\n80 50\n300 4\n120 10\n95 0\n200 4\n1500 2\n', big_limit=3)
-
-# 실측: 바른 풀이 큰 입력 약 0.25초(20만 줄·7만 명), 사용자마다 전체 줄을 다시 훑는 풀이는 timeout 40 에서도 끝나지 않음
-LATEST = Lab('latest_top', r'''
-import random, heapq
-def solve(inp):
-    ls = [x for x in inp.split('\n') if x.strip()]
-    k = int(ls[0])
-    best = {}
-    for x in ls[1:]:
-        t, u, s = x.split()
-        t = int(t)
-        if u not in best or t >= best[u][0]:
-            best[u] = (t, int(s))
-    top = heapq.nsmallest(k, best.items(), key=lambda it: (-it[1][1], it[0]))
-    return '\n'.join(f'{u} {v[1]}' for u, v in top)
-def gen(r, n, users, k, span):
-    names = [f'u{i:05d}' for i in range(users)]
-    base = 1765700000
-    return f'{k}\n' + ''.join(f'{base + r.randint(0, span)} {r.choice(names)} {r.randint(0, 10 ** 6)}\n' for _ in range(n))
-def cases():
-    r = random.Random(11765)
-    cs = ['3\n', '1\n100 kim 5\n', '5\n100 kim 5\n200 lee 7\n',
-          '2\n100 kim 90\n200 kim 10\n150 lee 50\n',
-          '2\n300 kim 10\n300 kim 70\n300 lee 70\n',
-          '1\n500 a 9\n100 a 1\n300 b 9\n',
-          '3\n10 c 5\n10 b 5\n10 a 5\n10 d 5\n']
-    cs += [gen(r, 40, 8, 3, 20), gen(r, 5000, 600, 15, 3000)]
-    return cs
-def big():
-    return gen(random.Random(11766), 200000, 70000, 20, 86400)
-''', '3\n1700000300 kim 80\n1700000100 lee 95\n1700000200 kim 60\n1700000500 park 70\n1700000400 lee 50\n1700000500 park 90\n1700000050 choi 85\n',
-    big_limit=3)
 
 b = SetBuilder(1176, '정렬과 Top-K 심화: 방향이 섞인 정렬, 순위 하나만 찾기, 메모리 밖 정렬, 분포의 백분위',
                '정렬과 Top-K 를 한 단계 깊게 다룹니다. 뒤집을 수 없는 문자열 키가 섞인 정렬, 순위 하나만 필요할 때의 퀵셀렉트, 힙이 오히려 손해인 경우, '
-               '메모리에 다 못 올리는 데이터를 나눠 정렬하고 합치는 흐름을 퀴즈로 익히고, 편집기에 파이썬 코드를 써서 장애 목록을 섞인 방향으로 정렬하고, '
-               '(지연, 요청 수) 분포에서 정확한 백분위를, 사용자별 최신 점수만 남긴 Top-K 를 구해 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
+               '메모리에 다 못 올리는 데이터를 나눠 정렬하고 합치는 흐름을 퀴즈로 익히고, 파이썬 solution 함수를 써서 장애 목록을 섞인 방향으로 정렬하고, '
+               '(지연, 요청 수) 분포에서 정확한 백분위를, 사용자별 최신 점수만 남긴 Top-K 를 구합니다.',
                'linux', '알고리즘', 132, 67, '🗂️',
                [{"title": "Python 문서: Sorting HOW TO", "url": "https://docs.python.org/3/howto/sorting.html"},
                 {"title": "Python 문서: functools.cmp_to_key", "url": "https://docs.python.org/3/library/functools.html#functools.cmp_to_key"}], 1176)
@@ -151,59 +58,196 @@ b.order('메모리보다 큰 로그 정렬하기',
         '2GB 씩 자르면 런 25개라 병합 중 메모리에는 런마다 한 줄(과 읽기 버퍼)만 있습니다. 파이썬에서는 `heapq.merge(*파일들)` 이 병합 부분을, 셸에서는 `sort -S 메모리 -T 임시폴더` 가 이 전체를 해 줍니다.')
 
 
-def lab(L, title, desc, hint, sol):
-    quest(b, chk, L, title, desc, hint, sol)
+fn(b, 'incident_sort', '심각도·서비스·시각 방향이 섞인 장애 목록', 'incidents',
+    r'''
+장애 목록 `incidents` 에 `[심각도, 서비스, 시각, 내용]` 이 들어 있습니다. 시각은 `2026-12-14T09:00:00` 모양의 문자열입니다. 다음 순서로 정렬해 반환하세요.
 
+1. **심각도가 큰 것부터**
+2. 같으면 **서비스 이름순**
+3. 같으면 **시각이 늦은 것부터**
+4. 셋이 모두 같으면 원래 순서 그대로
+''', r'''
+1 ≤ `incidents` 의 길이 ≤ 400
+''',
+    [([[2, 'web', '2026-12-14T09:00:00', 'latency'], [3, 'pay', '2026-12-14T08:30:00', 'error_rate'], [3, 'pay', '2026-12-14T11:00:00', 'disk full'], [2, 'api', '2026-12-13T23:45:00', 'restart']],),
+     ([[1, 'db', '2026-12-14T09:00:00', 'b'], [1, 'db', '2026-12-14T09:00:00', 'a']],)],
+    ['- 심각도 3: 둘 다 pay 라 늦은 시각부터 → 2026-12-14T11:00:00 의 disk full, 2026-12-14T08:30:00 의 error_rate\n- 심각도 2: 서비스 이름순 → api(2026-12-13T23:45:00, restart), web(2026-12-14T09:00:00, latency)',
+     '심각도 1, 서비스 db, 시각 2026-12-14T09:00:00 이 모두 같아 원래 순서 b, a 를 지킵니다. 내용의 글자로 정렬하지 않습니다.'],
+    '시각 문자열에는 `-` 를 붙여 뒤집을 수 없습니다. 파이썬 정렬은 안정 정렬이라 **덜 중요한 기준부터** 정렬하면 됩니다: 먼저 시각으로 `reverse=True` 정렬, 그다음 `(-심각도, 서비스)` 키로 정렬하세요. `reverse=True` 도 같은 키끼리는 원래 순서를 지킵니다. 키 하나에 모두 넣고 `reverse=True` 를 주면 서비스까지 뒤집힙니다.',
+    r'''
+def solution(incidents):
+    # 정렬은 같은 값끼리 원래 순서를 지키므로, 덜 중요한 기준부터 정렬한다
+    rows = sorted(incidents, key=lambda x: x[2], reverse=True)
+    rows.sort(key=lambda x: (-x[0], x[1]))
+    return rows
+''', r'''
+안정 정렬이라 두 번째 정렬에서 키가 같은 줄은 첫 정렬(시각 내림차순) 순서를 그대로 지킨다. 셋이 모두 같으면 입력 순서가 남는다
+시각을 epoch 정수로 바꿔 -epoch 를 키에 넣어도 되고, functools.cmp_to_key 로 비교 함수를 써도 된다(비교마다 함수가 불려 더 느리다)
+''',
+    gen=r'''
+def gen(r, n, svcs, stamps):
+    msgs = ['latency', 'error_rate', 'disk full', 'restart loop', 'cert expiring', 'oom killed']
+    return ''.join(f'{r.randint(1, 4)} {r.choice(svcs)} {r.choice(stamps)} {r.choice(msgs)} #{i}\n' for i in range(n))
+def cases():
+    r = random.Random(11761)
+    cs = ['', '2 web 2026-12-14T09:00:00 latency\n',
+          '1 a 2026-12-14T09:00:00 x\n1 b 2026-12-14T10:00:00 y\n',
+          '3 pay 2026-12-14T09:00:00 alpha\n3 pay 2026-12-14T09:00:00 beta\n3 pay 2026-12-14T09:00:00 gamma\n',
+          '3 pay 2026-12-14T09:00:00 zeta\n3 pay 2026-12-14T09:00:00 eta\n2 api 2026-12-13T23:59:59 late\n2 api 2026-12-14T00:00:00 early\n',
+          '4 db 2026-12-01T00:00:00 a\n10 db 2026-12-01T00:00:00 b\n4 api 2026-12-02T00:00:00 c\n']
+    st = [f'2026-12-{d:02d}T{h:02d}:{m:02d}:00' for d in (13, 14) for h in (0, 9, 23) for m in (0, 30)]
+    cs += [gen(r, 30, ['api', 'pay', 'web', 'db'], st[:4]), gen(r, 400, ['api', 'pay', 'web', 'db', 'auth', 'cdn', 'mail'], st)]
+    return cs
+''',
+    read='([[int(x.split(" ", 3)[0]), *(x.rstrip().split(" ", 3) + [""])[1:4]] for x in L if x.strip()],)', show='"\\n".join(" ".join(map(str, x)) for x in r)', big=False,
+    brute=r'''
+def solve(inp):
+    rows = [l.rstrip() for l in inp.split('\n') if l.strip()]
+    rows.sort(key=lambda l: l.split()[2], reverse=True)
+    rows.sort(key=lambda l: (-int(l.split()[0]), l.split()[1]))
+    return '\n'.join(rows)
+''')
 
-lab(INC, '심각도·서비스·시각 방향이 섞인 장애 목록',
-    '`incident_sort.py` 의 입력은 줄마다 장애 하나 `심각도 서비스 시각 내용` 입니다. 심각도는 정수, 시각은 `2026-12-14T09:00:00` 꼴, 내용에는 공백이 있을 수 있습니다. '
-    '줄을 그대로 다음 순서로 정렬해 출력하세요.\n\n'
-    '- **심각도 큰 것부터**\n'
-    '- 같으면 **서비스 이름순**(문자열 오름차순)\n'
-    '- 같으면 **시각이 늦은 것부터**\n'
-    '- 셋이 모두 같으면 **입력에 나온 순서** 그대로\n\n'
-    '예시 입력의 답은 `3 pay …11:00:00`, `3 pay …08:30:00`, `2 api 2026-12-14…`, `2 api 2026-12-13…`, `2 web … latency`, `2 web … latency again`, `1 db …` 순서입니다(web 두 줄은 셋이 모두 같아 입력 순서).',
-    '시각 문자열에는 `-` 를 붙여 뒤집을 수 없습니다. 파이썬 정렬은 안정 정렬이라 **덜 중요한 기준부터** 정렬하면 됩니다: 먼저 시각으로 `reverse=True` 정렬, 그다음 `(-심각도, 서비스)` 키로 정렬하세요. '
-    '`reverse=True` 도 같은 키끼리는 원래 순서를 지킵니다. 키 하나에 모두 넣고 `reverse=True` 를 주면 서비스까지 뒤집힙니다.',
-    "cat > /root/algo/incident_sort.py <<'EOF'\nimport sys\n\nrows = [l.rstrip() for l in sys.stdin.read().split('\\n') if l.strip()]\n\n"
-    "def parts(l):\n    sev, svc, at = l.split()[:3]\n    return int(sev), svc, at\n\n"
-    "rows.sort(key=lambda l: parts(l)[2], reverse=True)          # 가장 덜 중요한 기준: 시각 내림차순\n"
-    "rows.sort(key=lambda l: (-parts(l)[0], parts(l)[1]))        # 심각도 내림차순, 서비스 오름차순\n"
-    "print('\\n'.join(rows))\nEOF\n"
-    "python3 /root/algo/incident_sort.py < /root/algo/incident_sort_example.txt\n\n"
-    "# 안정 정렬이라 두 번째 정렬에서 키가 같은 줄은 첫 정렬(시각 내림차순) 순서를 그대로 지킨다. 셋이 모두 같으면 입력 순서가 남는다\n"
-    "# 시각을 epoch 정수로 바꿔 -epoch 를 키에 넣어도 되고, functools.cmp_to_key 로 비교 함수를 써도 된다(비교마다 함수가 불려 더 느리다)")
+fn(b, 'hist_percentile', '요청 수가 묶인 지연 분포의 백분위', 'percents, counts',
+    r'''
+서버들이 지연 시간을 모아 `[지연(ms), 요청 수]` 로 보냈습니다. `counts` 에 순서 없이 들어 있고, 같은 지연이 여러 번 나오기도 합니다.
 
-lab(HIST, '요청 수가 묶인 지연 분포의 백분위',
-    '`hist_percentile.py` 의 입력 첫 줄은 구할 백분위들(정수 1~100, 공백으로 구분), 다음 줄부터 서버들이 모아 보낸 `지연ms 요청수` 입니다. '
-    '같은 지연이 여러 줄에 나올 수 있고(서버마다 따로 보냄) 순서는 섞여 있으며, 요청 수는 0 일 수도 있습니다.\n\n'
-    '전체 요청 수를 T 라 할 때 백분위 p 의 값은 지연을 작은 것부터 늘어놓았을 때 **`ceil(p × T / 100)` 번째 요청의 지연**입니다. 백분위마다 `p50 80` 꼴로 한 줄씩, 첫 줄 순서대로 출력하세요. '
-    'T 가 0 이면 값 자리에 `-` 를 씁니다. 요청 수는 한 줄에 10만까지라 T 는 수백억이 될 수 있습니다.\n\n'
-    '예시 입력의 답은 `p50 80`, `p95 300`, `p99 1500` 입니다(T=100. 80ms 가 50건이라 50번째가 80, 300ms 까지 누적 98건, 99번째는 1500).',
-    '요청 하나하나를 리스트로 펼치면 수백억 개라 메모리가 모자랍니다. 같은 지연끼리 요청 수를 더한 뒤 **지연만 정렬**하고, 앞에서부터 요청 수를 누적해 처음으로 `ceil(p×T/100)` 이상이 되는 지연을 찾으세요. '
-    '올림은 정수로 `(p * T + 99) // 100` 입니다.',
-    "cat > /root/algo/hist_percentile.py <<'EOF'\nimport sys\nfrom collections import Counter\n\nlines = [x for x in sys.stdin.read().split('\\n') if x.strip()]\n"
-    "ps = [int(p) for p in lines[0].split()]\ncount = Counter()\nfor x in lines[1:]:\n    v, n = x.split()\n    count[int(v)] += int(n)\n"
-    "lat = sorted(count)\ntotal = sum(count.values())\n"
-    "for p in ps:\n    if total == 0:\n        print(f'p{p} -')\n        continue\n    need = (p * total + 99) // 100\n    acc = 0\n"
-    "    for v in lat:\n        acc += count[v]\n        if acc >= need:\n            break\n    print(f'p{p} {v}')\nEOF\n"
-    "python3 /root/algo/hist_percentile.py < /root/algo/hist_percentile_example.txt\n\n"
-    "# 정렬하는 것은 서로 다른 지연 값(줄 수 이하)뿐이라 요청이 수백억 건이어도 O(줄 수 log 줄 수)\n"
-    "# 모니터링 도구의 히스토그램 버킷도 같은 방식이다. 다만 버킷 경계만 알면 그 안의 값은 모르므로 정확한 값 대신 버킷 경계(또는 보간)를 답으로 쓴다")
+요청이 모두 T 개일 때 백분위 p 의 값은, 지연을 작은 것부터 늘어놓았을 때 **`ceil(p × T / 100)` 번째 요청의 지연**입니다. `percents` 의 백분위마다 값을 구해 차례로 반환하세요. 요청이 하나도 없으면 모두 `-1` 입니다.
+''', r'''
+1 ≤ `percents` 의 길이 ≤ 5, 1 ≤ 백분위 ≤ 100
+0 ≤ `counts` 의 길이 ≤ 200,000
+0 ≤ 요청 수 ≤ 1,000,000
+''',
+    [([50, 95, 99], [[120, 30], [80, 50], [300, 4], [120, 10], [200, 4], [1500, 2]]),
+     ([50], [[10, 0]])],
+    ['요청은 모두 100개입니다. 작은 지연부터 쌓아 봅니다.\n\n- 80ms: 50개 → 50번째까지\n- 120ms: 30 + 10 = 40개 → 90번째까지\n- 200ms: 4개 → 94번째까지\n- 300ms: 4개 → 98번째까지\n- 1500ms: 2개 → 100번째까지\n\n50번째는 80, 95번째는 300, 99번째는 1500 입니다.',
+     '요청이 0개라 -1 입니다.'],
+    '요청 하나하나를 리스트로 펼치면 수백억 개라 메모리가 모자랍니다. 같은 지연끼리 요청 수를 더한 뒤 **지연만 정렬**하고, 앞에서부터 요청 수를 쌓아 처음으로 `ceil(p × T / 100)` 이상이 되는 지연을 찾으세요. 올림은 정수로 `(p * T + 99) // 100` 입니다.',
+    r'''
+from collections import Counter
 
-lab(LATEST, '사용자별 최신 점수로 위 K 명',
-    '`latest_top.py` 의 입력 첫 줄은 K, 다음 줄부터 `시각 사용자 점수` 입니다(시각은 정수 초). 기록은 여러 서버에서 늦게 도착해 **시각순이 아닙니다**.\n\n'
-    '사용자의 현재 점수는 **시각이 가장 늦은 기록**의 점수이고, 시각까지 같으면 **입력에서 나중 줄**의 점수입니다. 현재 점수가 높은 사용자 K 명을 `사용자 점수` 로 높은 것부터 출력하세요. '
-    '점수가 같으면 사용자 이름순이고, 사용자가 K 명보다 적으면 있는 만큼만 출력합니다.\n\n'
-    '예시 입력(K=3)의 답은 `park 90`, `choi 85`, `kim 80` 입니다(lee 의 최신 점수는 50, park 은 같은 시각 두 줄 중 나중 줄의 90).',
-    '한 번 훑으며 사전에 사용자마다 `(가장 늦은 시각, 점수)` 를 두고, 새 기록의 시각이 **같거나** 늦으면 바꾸세요(`>=` 가 "나중 줄"). 그다음 `heapq.nsmallest(K, 항목들, key=(-점수, 이름))` 으로 뽑습니다. '
-    '사용자마다 전체 기록을 다시 훑으면 20만 줄 × 7만 명입니다. 가장 높았던 점수가 아니라 가장 늦은 기록의 점수입니다.',
-    "cat > /root/algo/latest_top.py <<'EOF'\nimport sys, heapq\n\nlines = [x for x in sys.stdin.read().split('\\n') if x.strip()]\nk = int(lines[0])\nlatest = {}\n"
-    "for x in lines[1:]:\n    t, user, score = x.split()\n    t = int(t)\n    if user not in latest or t >= latest[user][0]:\n        latest[user] = (t, int(score))\n"
-    "top = heapq.nsmallest(k, latest.items(), key=lambda it: (-it[1][1], it[0]))\nfor user, (t, score) in top:\n    print(user, score)\nEOF\n"
-    "python3 /root/algo/latest_top.py < /root/algo/latest_top_example.txt\n\n"
-    "# 한 번 훑기 O(N) + 뽑기 O(사용자 수 log K). >= 라서 같은 시각이면 나중 줄이 이긴다(> 면 먼저 줄이 남는다)\n"
-    "# 시각순으로 안정 정렬한 뒤 차례로 덮어써도 같은 결과지만 O(N log N) 이다. 실무에서는 버전 번호나 (시각, 순번) 으로 '나중' 을 정한다")
+def solution(percents, counts):
+    count = Counter()
+    for ms, n in counts:
+        count[ms] += n
+    total = sum(count.values())
+    answer = []
+    for p in percents:
+        need = (p * total + 99) // 100  # p × T / 100 을 올림
+        value, seen = -1, 0
+        for ms in sorted(count):
+            seen += count[ms]
+            if total and seen >= need:
+                value = ms
+                break
+        answer.append(value)
+    return answer
+''', r'''
+정렬하는 것은 서로 다른 지연 값(줄 수 이하)뿐이라 요청이 수백억 건이어도 O(줄 수 log 줄 수)
+모니터링 도구의 히스토그램 버킷도 같은 방식이다. 다만 버킷 경계만 알면 그 안의 값은 모르므로 정확한 값 대신 버킷 경계(또는 보간)를 답으로 쓴다
+''',
+    gen=r'''
+def gen(r, n, vals, hi):
+    return ''.join(f'{r.randint(1, vals)} {r.randint(0, hi)}\n' for _ in range(n))
+def cases():
+    r = random.Random(11763)
+    cs = ['50 95\n', '50 99\n120 0\n80 0\n', '1 50 100\n700 1\n', '50\n100 1\n200 1\n', '50\n100 2\n200 2\n',
+          '95 99\n10 90\n20 5\n30 4\n40 1\n', '25 75\n5 1\n5 1\n3 2\n9 4\n', '1 100\n300 3\n100 0\n200 0\n50 0\n']
+    cs += ['50 90 95 99\n' + gen(r, 40, 30, 5), '1 50 95 99 100\n' + gen(r, 3000, 2000, 10 ** 6)]
+    return cs
+def big():
+    r = random.Random(11764)
+    rows = []
+    for _ in range(200000):
+        v = int(r.lognormvariate(5, 1)) + 1
+        rows.append(f'{v} {r.randint(0, 100000)}\n')
+    return '50 90 95 99 100\n' + ''.join(rows)
+''',
+    read='(I(L[0].split()), [I(x.split()) for x in L[1:] if x.strip()])', show='"\\n".join(f"p{p} " + (str(v) if v >= 0 else "-") for p, v in zip(a[0], r))',
+    brute=r'''
+def solve(inp):
+    ls = [x for x in inp.split('\n') if x.strip()]
+    ps = [int(p) for p in ls[0].split()]
+    c = {}
+    for x in ls[1:]:
+        v, n = x.split()
+        c[int(v)] = c.get(int(v), 0) + int(n)
+    keys = sorted(c)
+    total = sum(c.values())
+    out = []
+    for p in ps:
+        if total == 0:
+            out.append(f'p{p} -'); continue
+        need = (p * total + 99) // 100
+        acc = 0
+        for k in keys:
+            acc += c[k]
+            if acc >= need: break
+        out.append(f'p{p} {k}')
+    return '\n'.join(out)
+''')
+
+fn(b, 'latest_top', '사용자별 최신 점수로 위 K 명', 'k, records',
+    r'''
+점수 기록 `records` 에 `[시각, 사용자, 점수]` 가 들어 있습니다. 여러 서버에서 늦게 도착해 **시각순이 아닙니다**.
+
+사용자의 현재 점수는 **시각이 가장 늦은 기록**의 점수입니다. 시각까지 같으면 목록에서 뒤에 있는 기록을 씁니다. 현재 점수가 높은 사용자 `k` 명을 `[사용자, 점수]` 로 묶어 높은 것부터 반환하세요. 점수가 같으면 이름순이고, 사용자가 `k` 명보다 적으면 있는 만큼만 담습니다.
+''', r'''
+1 ≤ `k`
+0 ≤ `records` 의 길이 ≤ 200,000
+''',
+    [(2, [[300, 'kim', 80], [100, 'lee', 95], [200, 'kim', 60], [500, 'park', 70], [400, 'lee', 50], [500, 'park', 90]]),
+     (5, [[1, 'a', 3]])],
+    ['- kim: 200 보다 300 이 늦음 → 80\n- lee: 400 의 50. 예전의 95 가 아닙니다\n- park: 둘 다 500 이라 뒤에 있는 90\n\n높은 순서로 park 90, kim 80 입니다.',
+     '한 명뿐이라 a, 3 하나만 담습니다.'],
+    '한 번 훑으며 딕셔너리에 사용자마다 `(가장 늦은 시각, 점수)` 를 두고, 새 기록의 시각이 **같거나** 늦으면 바꾸세요. 그다음 `heapq.nsmallest(k, 항목들, key=(-점수, 이름))` 으로 뽑습니다. 사용자마다 전체 기록을 다시 훑으면 20만 × 7만 번입니다.',
+    r'''
+import heapq
+
+def solution(k, records):
+    latest = {}                         # 사용자 -> (시각, 점수)
+    for t, user, score in records:
+        if user not in latest or t >= latest[user][0]:
+            latest[user] = (t, score)
+    now = [[user, score] for user, (_, score) in latest.items()]
+    return heapq.nsmallest(k, now, key=lambda x: (-x[1], x[0]))
+''', r'''
+한 번 훑기 O(N) + 뽑기 O(사용자 수 log K). >= 라서 같은 시각이면 나중 줄이 이긴다(> 면 먼저 줄이 남는다)
+시각순으로 안정 정렬한 뒤 차례로 덮어써도 같은 결과지만 O(N log N) 이다. 실무에서는 버전 번호나 (시각, 순번) 으로 '나중' 을 정한다
+''',
+    gen=r'''
+import random, heapq
+def gen(r, n, users, k, span):
+    names = [f'u{i:05d}' for i in range(users)]
+    base = 1765700000
+    return f'{k}\n' + ''.join(f'{base + r.randint(0, span)} {r.choice(names)} {r.randint(0, 10 ** 6)}\n' for _ in range(n))
+def cases():
+    r = random.Random(11765)
+    cs = ['3\n', '1\n100 kim 5\n', '5\n100 kim 5\n200 lee 7\n',
+          '2\n100 kim 90\n200 kim 10\n150 lee 50\n',
+          '2\n300 kim 10\n300 kim 70\n300 lee 70\n',
+          '1\n500 a 9\n100 a 1\n300 b 9\n',
+          '3\n10 c 5\n10 b 5\n10 a 5\n10 d 5\n']
+    cs += [gen(r, 40, 8, 3, 20), gen(r, 5000, 600, 15, 3000)]
+    return cs
+def big():
+    return gen(random.Random(11766), 200000, 70000, 20, 86400)
+''',
+    read='(int(t[0]), [[int(x.split()[0]), x.split()[1], int(x.split()[2])] for x in L[1:] if x.strip()])', show='"\\n".join(" ".join(map(str, x)) for x in r)',
+    brute=r'''
+import random, heapq
+def solve(inp):
+    ls = [x for x in inp.split('\n') if x.strip()]
+    k = int(ls[0])
+    best = {}
+    for x in ls[1:]:
+        t, u, s = x.split()
+        t = int(t)
+        if u not in best or t >= best[u][0]:
+            best[u] = (t, int(s))
+    top = heapq.nsmallest(k, best.items(), key=lambda it: (-it[1][1], it[0]))
+    return '\n'.join(f'{u} {v[1]}' for u, v in top)
+''')
 
 if __name__ == '__main__':
     preview(b)

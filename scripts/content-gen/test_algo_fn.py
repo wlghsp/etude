@@ -1,0 +1,83 @@
+# 함수 문제 하네스(new_sets/algo_fn.py)의 동작 점검. root 와 setpriv 가 필요해 실습 이미지에서 돌린다:
+#   docker run --rm --cpus=1 -v "$PWD":/w:ro -w /w etude-linux python3 -B scripts/content-gen/test_algo_fn.py
+import ast, base64, gzip, json, os, re, subprocess, sys, unittest
+D = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [D, os.path.join(D, 'new_sets')]
+from gen_pilot_sets import SetBuilder
+import algo_fn
+
+B = SetBuilder(1, 't', 'd', 'linux', 'c', 1, 1, 'x', [], 1)
+algo_fn.fn(B, 'half', '절반', 'nums, k', '절반을 반환하세요.', '없음', [([4, 2], 1), ([], 0)], ['a', 'b'], '힌트',
+           'def solution(nums, k):\n    return [x / 2 + k for x in nums]', '설명',
+           gen="def cases(): return ['1 2 3', '9']\ndef big(): return '5 ' * 1000", read='(I(t), 1)', brute='')
+Q = B.Q[0]
+
+
+def play(code, mode='grade'):
+    f = Q['editor']['file']
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    if code is None:
+        if os.path.exists(f): os.remove(f)
+    else:
+        with open(f, 'w') as h: h.write(code)
+    cmd = Q['checks'][0]['cmd'] if mode == 'grade' else Q['editor']['run']
+    r = subprocess.run(['sh', '-c', cmd], capture_output=True, text=True, timeout=30)
+    return json.loads(r.stdout.strip().split('\n')[-1])['tests']
+
+
+class Harness(unittest.TestCase):
+    def test_right_answer(self):
+        t = play('def solution(nums, k):\n    return tuple(x * 0.5 + k for x in nums)')   # 튜플, 실수 계산 순서 차이
+        self.assertEqual([x['group'] for x in t], ['예시', '예시', '숨은', '숨은', '큰 입력'])
+        self.assertTrue(all(x['ok'] for x in t), t)
+
+    def test_starter_and_nothing_fail(self):
+        self.assertFalse(all(x['ok'] for x in play(Q['editor']['starter'])))
+        self.assertEqual(play(None)[0]['why'], 'missing')
+
+    def test_example_only_answer_fails_and_shows_one_case(self):
+        t = play('def solution(nums, k):\n    return [3.0, 2.0] if nums else []')
+        self.assertEqual([x['ok'] for x in t], [True, True, False, False, False])
+        self.assertEqual((t[2]['input'], t[2]['want']), ([['nums', '[1, 2, 3]'], ['k', '1']], '[1.5, 2.0, 2.5]'))
+        self.assertNotIn('input', t[3])
+
+    def test_run_uses_examples_only_and_keeps_print(self):
+        t = play('def solution(nums, k):\n    print("보기", k)\n    return []', 'run')
+        self.assertEqual([x['ok'] for x in t], [False, True])
+        self.assertEqual((t[0]['rep'], t[0]['out']), ('[]', '보기 1\n'))
+
+    def test_error_points_at_learner_code(self):
+        t = play('def solution(nums, k):\n    return nums[99]', 'run')
+        self.assertEqual(t[0]['why'], 'error')
+        self.assertIn('line 2', t[0]['err'])
+        self.assertIn('IndexError', t[0]['err'])
+        self.assertNotIn('drv.py', t[0]['err'])
+
+    def test_timeout_stops_the_rest(self):
+        t = play('def solution(nums, k):\n    while True: pass')
+        self.assertEqual([x.get('why') for x in t], ['timeout'] + ['skipped'] * 4)
+
+    def test_kind_of_value(self):
+        self.assertEqual(play('def solution(nums, k):\n    return {1, 2}', 'run')[0]['why'], 'type')
+        self.assertFalse(algo_fn_same(1, True) or algo_fn_same(1.0, True))
+        self.assertTrue(algo_fn_same([1.0000000001], [1]))
+
+    def test_learner_runs_as_nobody(self):
+        t = play('import os\ndef solution(nums, k):\n    print(os.getuid())\n    return []', 'run')
+        self.assertEqual(t[0]['out'].strip(), '65534')
+
+    def test_run_command_does_not_hold_the_answer(self):
+        harness = gzip.decompress(base64.b64decode(Q['editor']['run'].split('echo ')[1].split(' ')[0])).decode()
+        cfg = json.loads(ast.literal_eval(re.search(r'^CFG = json.loads\((.*)\)$', harness, re.M).group(1)))
+        self.assertEqual(set(cfg), {'file', 'params', 'driver', 'examples', 'limit'})
+
+
+def algo_fn_same(a, b):
+    ns = {}
+    src = algo_fn.HARNESS
+    exec(src[src.index('def same('):src.index('def limits(')], ns)
+    return ns['same'](a, b)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -3,20 +3,28 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parseCodeEditor, runnerCmd, type CodeEditor } from './code-run.js'
+import { PassThrough } from 'node:stream'
+import { CodeBusyError, CodeRunError, parseCodeEditor, parseTests, saveAndRun, saveCmd } from './code-run.js'
 
-const ok = { file: '/root/algo/busiest_window.py', stdin: '1 1\n7\n', expected: '1 7', starter: 'import sys\n' }
+const ok = {
+    file: '/root/algo/swapped_logs.py', run: 'echo hi', starter: 'def solution(logs):\n',
+    examples: [{ input: [['logs', '[2, 1]']] as Array<[string, string]>, output: '1', why: '2 가 먼저' }],
+}
 
 describe('parseCodeEditor', () => {
     it('네 값이 모두 있으면 읽는다 (문자열·객체 모두)', () => {
         expect(parseCodeEditor(JSON.stringify(ok))).toEqual(ok)
         expect(parseCodeEditor(ok)).toEqual(ok)
     })
-    it('없거나 모양이 틀리면 null', () => {
+    it('없거나 모양이 틀리면 null (옛 표준 입력 방식 포함)', () => {
         expect(parseCodeEditor(null)).toBeNull()
         expect(parseCodeEditor('not json')).toBeNull()
-        expect(parseCodeEditor({ ...ok, stdin: 3 })).toBeNull()
+        expect(parseCodeEditor({ file: ok.file, stdin: '1', expected: '1', starter: '' })).toBeNull()
         expect(parseCodeEditor({ ...ok, starter: undefined })).toBeNull()
+        expect(parseCodeEditor({ ...ok, examples: [{ input: [['a']], output: '1', why: '' }] })).toBeNull()
+    })
+    it('다른 모양의 편집기 문제(kind)는 함수 문제로 보지 않는다', () => {
+        expect(parseCodeEditor({ ...ok, kind: 'file' })).toBeNull()
     })
     it('파일 경로는 /root/algo/<이름>.py 만', () => {
         for (const file of ['/etc/passwd', '/root/algo/../x.py', '/root/algo/a b.py', '/root/algo/x.sh', 'relative.py']) {
@@ -25,72 +33,77 @@ describe('parseCodeEditor', () => {
     })
 })
 
-// 컨테이너 안에서 도는 파이썬을 이 머신의 python3 로 직접 돌려 본다 (경로만 임시 폴더로)
-function runLocal(code: string, stdin: string, run: boolean) {
-    const dir = mkdtempSync(join(tmpdir(), 'code-run-'))
-    const file = join(dir, 'sub', 'sol.py')
-    const e: CodeEditor = { file, stdin, expected: '', starter: '' }
-    const [cmd, ...args] = runnerCmd(e, code, run)
-    const out = execFileSync(cmd, args, { encoding: 'utf8', timeout: 20000 })
-    return { r: JSON.parse(out.trim().split('\n').pop()!), file }
-}
-
-describe('RUNNER (컨테이너 안 실행 스크립트)', () => {
-    it('저장만: 폴더를 만들고 코드를 그대로 쓴다 (한글 포함)', () => {
-        const code = "print('안녕')\n"
-        const { r, file } = runLocal(code, '', false)
-        expect(r).toEqual({ saved: true })
+describe('saveCmd', () => {
+    it('폴더를 만들고 코드를 그대로 쓴다 (한글·따옴표 포함)', () => {
+        const file = join(mkdtempSync(join(tmpdir(), 'code-run-')), 'sub', 'sol.py')
+        const code = `def solution(a):\n    return '안녕 "$HOME"'\n`
+        const [cmd, ...args] = saveCmd({ file }, code)
+        expect(execFileSync(cmd!, args, { encoding: 'utf8' }).trim()).toBe('saved')
         expect(readFileSync(file, 'utf8')).toBe(code)
     })
-    it('실행: 예시 입력을 표준 입력으로 주고 출력·종료 코드를 돌려준다', () => {
-        const { r } = runLocal('import sys\nprint(sum(int(x) for x in sys.stdin.read().split()))\n', '1 2\n3\n', true)
-        expect(r.stdout).toBe('6\n')
-        expect(r.exitCode).toBe(0)
-        expect(r.timedOut).toBe(false)
+})
+
+describe('parseTests', () => {
+    it('마지막 줄의 JSON 을 읽는다', () => {
+        expect(parseTests('noise\n{"tests": [{"group": "예시", "ok": true}]}\n')).toEqual([{ group: '예시', ok: true }])
     })
-    it('예외는 stderr 와 0 이 아닌 종료 코드로', () => {
-        const { r } = runLocal('raise ValueError("bad")\n', '', true)
-        expect(r.exitCode).not.toBe(0)
-        expect(r.stderr).toContain('ValueError: bad')
-    })
-    it('5초를 넘으면 멈추고 timedOut', () => {
-        const { r } = runLocal('import time\nprint("a", flush=True)\ntime.sleep(30)\n', '', true)
-        expect(r.timedOut).toBe(true)
-        expect(r.exitCode).toBeNull()
-    }, 15000)
-    it('출력은 20,000자까지만', () => {
-        const { r } = runLocal('print("x" * 100000)\n', '', true)
-        expect(r.stdout.length).toBe(20000)
+    it('읽을 수 없거나 비면 null (통과로 치지 않게)', () => {
+        for (const t of ['', 'x', '{}', '{"tests": []}', '{"tests": [{"ok": 1}]}']) expect(parseTests(t)).toBeNull()
     })
 })
 
-// 컨테이너마다 하나만: 앞 실행이 끝나기 전 두 번째 요청은 CodeBusyError, 끝나면 다시 된다
+describe('parseTests 가 화면으로 보내는 것', () => {
+    it('아는 필드만, 맞는 모양일 때만 남기고 긴 글은 자른다', () => {
+        const t = { group: '숨은', ok: false, why: 'hack', ms: 'x', err: 'e'.repeat(9000), rep: { a: 1 }, input: [['n', 3]], secret: 1 }
+        const [r] = parseTests(JSON.stringify({ tests: [t] }))!
+        expect(r).toEqual({ group: '숨은', ok: false, err: 'e'.repeat(4000) })
+    })
+})
+
 describe('saveAndRun', () => {
-    it('같은 컨테이너의 동시 실행은 거절하고, 끝나면 다시 받는다', async () => {
-        const { PassThrough } = await import('node:stream')
-        const { saveAndRun, CodeBusyError } = await import('./code-run.js')
-        let stream: InstanceType<typeof PassThrough> | null = null
+    // 실행할 때마다 스트림을 하나씩 내준다. finish(글) 이 그 실행을 끝낸다
+    function fakeDocker() {
+        const cmds: string[][] = []
+        let stream: PassThrough | null = null
         const docker = {
-            getContainer: () => ({ exec: async () => ({ start: async () => (stream = new PassThrough()) }) }),
+            getContainer: () => ({ exec: async (o: { Cmd: string[] }) => { cmds.push(o.Cmd); return { start: async () => (stream = new PassThrough()) } } }),
             modem: { demuxStream: (s: any, out: any) => s.on('data', (c: Buffer) => out.write(c)) },
         } as any
-        const first = saveAndRun(docker, 'c1', ok, 'print(1)', false)
-        await new Promise((r) => setTimeout(r, 10))
-        await expect(saveAndRun(docker, 'c1', ok, 'print(1)', false)).rejects.toBeInstanceOf(CodeBusyError)
-        stream!.end('{"saved": true}\n')
-        await expect(first).resolves.toEqual({ saved: true })
-        const again = saveAndRun(docker, 'c1', ok, 'x', true)
-        await new Promise((r) => setTimeout(r, 10))
-        stream!.end('{"saved": true, "stdout": "1\\n", "stderr": "", "exitCode": 0, "timedOut": false, "ms": 3}\n')
-        await expect(again).resolves.toMatchObject({ saved: true, stdout: '1\n', exitCode: 0, timedOut: false })
+        const finish = async (text: string) => { await new Promise((r) => setTimeout(r, 10)); stream!.end(text) }
+        return { docker, cmds, finish }
+    }
+    it('저장하고, run 이면 예시 명령을 돌려 테스트 결과를 돌려준다', async () => {
+        const { docker, cmds, finish } = fakeDocker()
+        const p = saveAndRun(docker, 'c1', ok, 'x', true)
+        await finish('saved\n')
+        await finish('{"tests": [{"group": "예시", "ok": false, "why": "wrong"}]}\n')
+        await expect(p).resolves.toEqual({ saved: true, tests: [{ group: '예시', ok: false, why: 'wrong' }] })
+        expect(cmds[1]).toEqual(['sh', '-c', 'echo hi'])
     })
-})
-
-describe('RUNNER 시간 초과 정리', () => {
-    it('자식 프로세스가 출력 파이프를 쥐고 있어도 5초 남짓에 끝난다', () => {
-        const t0 = Date.now()
-        const { r } = runLocal('import subprocess, time\nsubprocess.Popen(["sleep", "60"])\ntime.sleep(60)\n', '', true)
-        expect(r.timedOut).toBe(true)
-        expect(Date.now() - t0).toBeLessThan(9000)
-    }, 20000)
+    it('같은 컨테이너의 동시 실행은 거절하고, 끝나면 다시 받는다', async () => {
+        const { docker, finish } = fakeDocker()
+        const first = saveAndRun(docker, 'c1', ok, 'x', false)
+        await expect(saveAndRun(docker, 'c1', ok, 'x', false)).rejects.toBeInstanceOf(CodeBusyError)
+        await finish('saved\n')
+        await expect(first).resolves.toEqual({ saved: true })
+        const again = saveAndRun(docker, 'c1', ok, 'x', false)
+        await finish('saved\n')
+        await expect(again).resolves.toEqual({ saved: true })
+    })
+    it('출력이 1MB 를 넘으면 끊고 오류', async () => {
+        const { docker, finish } = fakeDocker()
+        const p = saveAndRun(docker, 'c1', ok, 'x', true)
+        const checked = expect(p).rejects.toBeInstanceOf(CodeRunError)
+        await finish('saved\n')
+        await finish('x'.repeat(1024 * 1024 + 1) + '\n{"tests": [{"group": "예시", "ok": true}]}\n')
+        await checked
+    })
+    it('저장이 안 되면 실행하지 않고 오류', async () => {
+        const { docker, cmds, finish } = fakeDocker()
+        const p = saveAndRun(docker, 'c1', ok, 'x', true)
+        const checked = expect(p).rejects.toBeInstanceOf(CodeRunError)
+        await finish('')
+        await checked
+        expect(cmds.length).toBe(1)
+    })
 })

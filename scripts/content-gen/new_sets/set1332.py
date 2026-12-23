@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1332: 알고리즘 단원 216(희소 표·최소 공통 조상·제곱근 분할) 이론. 퀴즈만 8개. 실습은 1766.
 b = SetBuilder(1332, '희소 표, 최소 공통 조상, 제곱근 분할: 미리 적어 두고 건너뛰기',
                '질문이 아주 많을 때 쓰는 세 가지 준비법을 익힙니다. 길이가 2의 거듭제곱인 구간을 모두 적어 두는 희소 표, 2의 거듭제곱 걸음으로 조상을 찾는 더블링과 최소 공통 조상, √n 칸씩 묶는 제곱근 분할과 질문 순서를 바꾸는 모스 알고리즘을 퀴즈로 봅니다.',

@@ -1,4 +1,5 @@
 import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); from gen_pilot_sets import *
+from algo_fn import fn
 # 세트 1154: 알고리즘 단원 132(정렬과 Top-K) 첫 세트. 객관식 5 + 빈칸 2 + 순서 1 + 실습 2.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 실습 두 개는 python3 를 짧게 써서 가장 느린 요청 N 개를 뽑고, 여러 키로 정렬한다.
@@ -6,56 +7,10 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 # 겹침: 리눅스 세트의 sort -k·-n·-r 는 셸 정렬이다. 여기서는 정렬 키·안정 정렬·힙을 다루고 풀이에 셸 방법을 함께 적는다.
 #   같은 단원 1155(코드 실습)는 숨은 입력으로 채점하는 프로그램이고, 이 세트는 키 고르기와 한 번 쓰는 정렬을 다룬다.
 
-SLOW_GEN = r'''import random
-r = random.Random()
-paths = ['/api/orders', '/api/users', '/api/search', '/api/cart', '/login', '/health', '/api/items', '/api/pay']
-lines, rows = [], []
-for i in range(5000):
-    p = r.choice(paths)
-    ms = r.randint(3, 900) if r.random() < 0.97 else r.randint(900, 9000)
-    lines.append(f'2026-12-09T10:{i // 100 % 60:02d}:{i % 60:02d} GET {p} 200 {ms}ms')
-    rows.append((ms, p))
-top = sorted(set(rows), key=lambda t: (-t[0], t[1]))
-ms_vals = sorted({ms for ms, p in rows}, reverse=True)
-# 동점이 섞이도록 상위 근처에 같은 시간을 하나 넣는다
-k = r.randint(1, 3)
-lines.append(f'2026-12-09T11:00:00 GET /api/aaa 200 {ms_vals[k]}ms')
-rows.append((ms_vals[k], '/api/aaa'))
-r.shuffle(lines)
-open('/root/algo/access.log', 'w').write('\n'.join(lines) + '\n')
-top = sorted(rows, key=lambda t: (-t[0], t[1]))[:5]
-open('/var/tmp/.lab_top5', 'w').write(''.join(f'{ms} {p}\n' for ms, p in top))
-'''
-SLOW_SETUP = (f"rm -f /root/algo/access.log /tmp/top5.txt /var/tmp/.lab_top5 && mkdir -p /root/algo && "
-              f"echo {base64.b64encode(SLOW_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
-
-RANK_GEN = r'''import random
-r = random.Random()
-teams = ['infra', 'data', 'platform', 'security', 'app']
-names = r.sample(['kim', 'lee', 'park', 'choi', 'jung', 'kang', 'cho', 'yoon', 'jang', 'lim', 'han', 'oh', 'seo', 'shin', 'kwon', 'hwang', 'ahn', 'song', 'ryu', 'hong'], 20)
-rows = []
-for n in names:
-    rows.append((n, r.choice(teams), r.randint(40, 100)))
-# 같은 팀 같은 점수를 하나 이상 만든다
-a, b = r.sample(range(20), 2)
-rows[b] = (rows[b][0], rows[a][1], rows[a][2])
-r.shuffle(rows)
-open('/root/algo/scores.csv', 'w').write('name,team,score\n' + ''.join(f'{n},{t},{s}\n' for n, t, s in rows))
-out = sorted(rows, key=lambda x: (x[1], -x[2], x[0]))
-open('/var/tmp/.lab_ranked', 'w').write('name,team,score\n' + ''.join(f'{n},{t},{s}\n' for n, t, s in out))
-'''
-RANK_SETUP = (f"rm -f /root/algo/scores.csv /tmp/ranked.csv /var/tmp/.lab_ranked && mkdir -p /root/algo && "
-              f"echo {base64.b64encode(RANK_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
-
-
-def same(f, h):
-    """빈 줄과 줄 끝 공백을 빼고 기대값과 같은지"""
-    return f'[ -s {h} ] && [ "$(sed "s/[ \\t]*$//" {f} 2>/dev/null | grep .)" = "$(grep . {h})" ]'
-
 
 b = SetBuilder(1154, '정렬과 Top-K: 무엇으로 정렬할지 정하고, 다 정렬하지 않고 위 N 개만 뽑기',
                '정렬 키를 여러 개 두는 법, 숫자를 글자로 정렬할 때의 함정, 안정 정렬, 다 정렬하지 않고 힙으로 위 N 개만 뽑는 법과 그 비용을 익힙니다. '
-               '터미널에서는 접속 로그에서 가장 느린 요청 5개를 뽑고, 점수표를 팀·점수·이름 순으로 정렬합니다.',
+               '실습에서는 접속 로그에서 가장 느렸던 경로를 뽑고, 점수표를 팀·점수·이름 순으로 정렬합니다.',
                'linux', '알고리즘', 132, 50, '🏆',
                [{"title": "Python 문서: Sorting HOW TO", "url": "https://docs.python.org/3/howto/sorting.html"},
                 {"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"}], 1154)
@@ -119,27 +74,88 @@ b.choice('가장 큰 값 하나만',
          ['`max(latencies)` 로 한 번 훑는다 (O(n))', '`sorted(latencies)[-1]` 로 정렬해 맨 끝을 본다', '`heapq.nlargest(1000, latencies)[0]` 를 쓴다', '값마다 나머지 전체와 비교해 가장 큰 것을 찾는다'], 0,
          '`max` 는 한 번 훑어 O(n) 입니다. 정렬은 O(n log n) 이라 더 느리고, 1000개를 뽑을 이유도 없으며, 값마다 전체와 비교하면 O(n²) 입니다. 위 1개는 max, 위 k 개는 힙, 전체 순서가 필요할 때만 정렬합니다.')
 
-b.nt('가장 느린 요청 5개 뽑기',
-     '`/root/algo/access.log` 의 줄 모양은 `2026-12-09T10:03:21 GET /api/orders 200 734ms` 입니다(마지막 칸이 응답 시간).\n\n'
-     '응답 시간이 **가장 긴 요청 5개**를 `시간(ms 숫자만) 경로` 로, 긴 것부터 `/tmp/top5.txt` 에 적으세요. 시간이 같으면 **경로 문자열순**입니다. 예: `8812 /api/search`',
-     '줄마다 마지막 칸에서 `ms` 를 떼고 정수로 바꿔 `(시간, 경로)` 를 모으세요. 정렬 키는 `(-시간, 경로)` 입니다. '
-     '`heapq.nsmallest(5, rows, key=lambda t: (-t[0], t[1]))` 로 바로 뽑아도 됩니다. 셸이라면 awk 로 `시간 경로` 두 칸을 만든 뒤 `sort -k1,1nr -k2,2` 처럼 칸과 방향을 따로 줍니다.',
-     "python3 - <<'EOF' > /tmp/top5.txt\nimport heapq\nrows = []\nfor line in open('/root/algo/access.log'):\n    f = line.split()\n    if len(f) < 5:\n        continue\n"
-     "    rows.append((int(f[-1].rstrip('ms')), f[2]))\nfor ms, path in heapq.nsmallest(5, rows, key=lambda t: (-t[0], t[1])):\n    print(ms, path)\nEOF\ncat /tmp/top5.txt\n\n"
-     "# 셸: awk '{sub(/ms$/, \"\", $5); print $5, $3}' /root/algo/access.log | sort -k1,1nr -k2,2 | head -5\n"
-     "# 숫자 칸은 -n 으로, 방향은 칸마다 r 을 따로 붙인다. 동점 규칙을 안 정하면 돌릴 때마다 결과가 달라 보일 수 있다",
-     SLOW_SETUP,
-     [chk('가장 느린 요청 5개가 규칙대로 있다', same('/tmp/top5.txt', '/var/tmp/.lab_top5'))])
+fn(b, 'slow_paths', '가장 느렸던 경로 K 개', 'requests, k',
+    r'''
+요청 기록 `requests` 에 `[경로, 응답 시간]` 이 있습니다. 경로마다 **가장 오래 걸린 시간**을 구한 뒤, 그 시간이 긴 경로부터 `k` 개를 `[경로, 시간]` 으로 반환하세요.
 
-b.nt('점수표를 팀·점수·이름 순으로',
-     '`/root/algo/scores.csv` 는 `name,team,score` 머리글이 있는 CSV 입니다. 머리글은 그대로 첫 줄에 두고, 나머지 줄을 **팀 이름순**, 같은 팀 안에서는 **점수가 높은 것부터**, 점수도 같으면 **이름순**으로 정렬해 `/tmp/ranked.csv` 에 쓰세요.',
-     '`csv` 모듈이나 `split(",")` 으로 읽고, 점수는 `int` 로 바꿔 키 `(팀, -점수, 이름)` 으로 정렬하세요. 점수를 문자열로 두면 "100" 이 "40" 보다 앞에 오지 않습니다.',
-     "python3 - <<'EOF'\nimport csv\nwith open('/root/algo/scores.csv') as f:\n    rows = list(csv.DictReader(f))\nrows.sort(key=lambda r: (r['team'], -int(r['score']), r['name']))\n"
-     "with open('/tmp/ranked.csv', 'w') as f:\n    f.write('name,team,score\\n')\n    for r in rows:\n        f.write(f\"{r['name']},{r['team']},{r['score']}\\n\")\nEOF\ncat /tmp/ranked.csv\n\n"
-     "# 셸: (head -1 scores.csv; tail -n +2 scores.csv | sort -t, -k2,2 -k3,3nr -k1,1) — 구분자 -t, 와 칸마다 방향\n"
-     "# 키를 튜플로 한 번에 주면 방향이 섞여도(점수만 내림차순) 숫자에 - 를 붙여 해결된다",
-     RANK_SETUP,
-     [chk('머리글 아래 세 기준대로 정렬돼 있다', same('/tmp/ranked.csv', '/var/tmp/.lab_ranked'))])
+시간이 같으면 경로 이름순이고, 경로가 `k` 개보다 적으면 있는 만큼만 담습니다.
+''', r'''
+1 ≤ `requests` 의 길이 ≤ 100,000
+1 ≤ `k` ≤ 100
+''',
+    [([['/cart', 120], ['/pay', 900], ['/cart', 450], ['/login', 30], ['/pay', 80]], 2),
+     ([['/b', 5], ['/a', 5]], 3)],
+    ['- /cart: 120 과 450 중 450\n- /pay: 900 과 80 중 900\n- /login: 30\n\n긴 것부터 두 개는 `["/pay", 900]`, `["/cart", 450]` 입니다.',
+     '시간이 `5` 로 같아 이름순으로 `/a`, `/b` 입니다. 경로가 둘뿐이라 둘만 담습니다.'],
+    '먼저 딕셔너리에 경로마다 최댓값을 모으고, 그다음 정렬하세요. 정렬 키는 `(-시간, 경로)` 입니다. 시간에만 `-` 를 붙여 방향을 뒤집습니다.',
+    r'''
+def solution(requests, k):
+    worst = {}
+    for path, ms in requests:
+        worst[path] = max(worst.get(path, 0), ms)
+    rows = sorted(worst.items(), key=lambda x: (-x[1], x[0]))
+    return [list(row) for row in rows[:k]]
+''', r'''
+동점 규칙을 정하지 않으면 돌릴 때마다 순서가 달라 보일 수 있다
+경로가 아주 많고 k 가 작으면 `heapq.nsmallest(k, …, key=…)` 가 다 정렬하는 것보다 싸다
+''',
+    gen=r'''
+def make(r, n, p, top, k):
+    return json.dumps([[[f'/{r.choice(["api", "img", "v1"])}/{r.randint(1, p)}', r.randint(1, top)] for _ in range(n)], k])
+def cases():
+    r = random.Random(1)
+    return ['[[["/a", 1]], 1]'] + [make(r, r.randint(5, 200), r.randint(2, 30), r.choice([6, 40, 9000]), r.randint(1, 8)) for _ in range(9)]
+def big(): return make(random.Random(2), 100000, 1500, 9000, 100)
+''',
+    read='json.loads(s)', show='json.dumps(r)',
+    brute=r'''
+import json
+def solve(x):
+    rq, k = json.loads(x)
+    left, out = {p for p, _ in rq}, []
+    while left and len(out) < k:
+        rows = [(m, p) for p, m in rq if p in left]
+        m = max(rows)[0]
+        p = min(p for t, p in rows if t == m)
+        out.append([p, m]); left.discard(p)
+    return json.dumps(out)
+''')
+
+fn(b, 'score_sheet', '점수표를 팀·점수·이름 순으로', 'rows',
+    r'''
+점수표 `rows` 에 `[이름, 팀, 점수]` 가 있습니다. **팀 이름순**, 같은 팀이면 **점수가 높은 것부터**, 점수도 같으면 **이름순**으로 정렬해 반환하세요.
+''', r'''
+0 ≤ `rows` 의 길이 ≤ 100,000
+이름은 서로 다름
+''',
+    [([['kim', 'web', 70], ['lee', 'db', 95], ['park', 'web', 100], ['choi', 'db', 95]],),
+     ([['b', 'x', 9], ['a', 'x', 10]],)],
+    ['- 팀 이름순이라 db 가 먼저\n- db 의 둘은 95 점으로 같아 이름순으로 choi, lee\n- web 은 점수가 높은 park(100), kim(70)',
+     '같은 x 팀에서 10 이 9 보다 크니 a, b 순서입니다.'],
+    '기준이 셋이니 키를 튜플로 주면 앞 값부터 차례로 견줍니다. 점수만 내림차순이니 점수에만 `-` 를 붙이세요.',
+    r'''
+def solution(rows):
+    return sorted(rows, key=lambda x: (x[1], -x[2], x[0]))
+''', r'''
+키 하나에 기준을 모두 담으면 정렬 한 번으로 끝난다. O(N log N)
+숫자가 아닌 기준을 거꾸로 하려면 `-` 를 못 붙이니, 안정 정렬을 이용해 덜 중요한 기준부터 여러 번 정렬한다
+''',
+    gen=r'''
+def make(r, n, top):
+    return json.dumps([[f'n{i}', r.choice(['infra', 'data', 'app', 'net']), r.randint(0, top)] for i in r.sample(range(3 * n), n)])
+def cases():
+    r = random.Random(1)
+    return ['[]'] + [make(r, r.randint(1, 60), r.choice([3, 12, 100])) for _ in range(9)]
+def big(): return make(random.Random(2), 100000, 100)
+''',
+    read='[json.loads(s)]', show='json.dumps(r)',
+    brute=r'''
+import json
+def solve(x):
+    rows = json.loads(x)
+    rows.sort(key=lambda x: x[0]); rows.sort(key=lambda x: x[2], reverse=True); rows.sort(key=lambda x: x[1])
+    return json.dumps(rows)
+''')
 
 if __name__ == '__main__':
     preview(b)

@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1329: 알고리즘 단원 213(문자열 검색) 이론. 퀴즈만 8개. 실습은 1763.
 b = SetBuilder(1329, '문자열 검색: KMP, Z, 라빈-카프, 매내처, 아호-코라식, 접미사 배열',
                '긴 글에서 패턴을 찾는 방법들을 원리부터 익힙니다. 단순 검색이 느려지는 때, 실패 함수로 되돌아가지 않는 KMP, 되풀이되는 단위 찾기, 구르는 해시와 충돌, 회문을 한 번에 구하는 매내처, 키워드 수만 개를 한 번에 찾는 아호-코라식, 접미사 배열을 퀴즈로 봅니다.',

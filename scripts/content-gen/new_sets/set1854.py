@@ -1,6 +1,6 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
 from capture_kit import setup, check, same_lines
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1854: 가상화 단원 48. 마이그레이션(1018) 뒤. 호스트가 죽었을 때: 쿼럼·펜싱·배치·여유 용량, 그리고 중첩 가상화.
 # 까닭: 2026-12-22 점검에서 라이브 마이그레이션(계획된 이동)은 많은데 호스트가 갑자기 죽었을 때의 자동 복구는 한 문제도 없었다. 펜싱·중첩 가상화는 풀이 주석에 낱말로만 나왔다.
 # 겹침: 1280:3 은 새 VM 을 어느 호스트에 둘지, 602 는 오버커밋 비율. OpenStack·k8s 의 어피니티 세트와는 도구가 다르다(여기는 개념과 배치표).

@@ -173,13 +173,16 @@ export const questRoutes: FastifyPluginAsync = async (app) => {
         const run = await checkRun(req.user.userId, session.questSetId, sessionId)
         if (!run.ok) return reply.code(403).send(runRejection(run))
 
-        const { passed, checks } = await gradeQuest(containerId, questId, docker)
+        const { passed, checks, tests } = await gradeQuest(containerId, questId, docker)
 
         try {
-            const aids = await aidFlags(req.user.userId, questId, sessionId) // 힌트·풀이 사용은 서버 기록으로 (docs/specs/spec_anti_cheat.md)
-            await recordAttempt(req.user.userId, questId, session.questSetId, sessionId, passed, elapsedSec, aids.hintUsed, aids.solutionUsed)
+            // 함수 문제는 푼 뒤에도 고쳐서 다시 낼 수 있다. 그 시도는 기록하지 않는다 (처음에 맞힌 기록이 깎이지 않게)
+            if (!(tests && await passedInSession(req.user.userId, questId, sessionId))) {
+                const aids = await aidFlags(req.user.userId, questId, sessionId) // 힌트·풀이 사용은 서버 기록으로 (docs/specs/spec_anti_cheat.md)
+                await recordAttempt(req.user.userId, questId, session.questSetId, sessionId, passed, elapsedSec, aids.hintUsed, aids.solutionUsed)
+            }
         } catch (e) { console.error('[grade] recordAttempt error:', e) }
 
-        return checks ? { passed, checks } : { passed }
+        return { passed, ...(checks ? { checks } : {}), ...(tests ? { tests } : {}) }
     })
 }

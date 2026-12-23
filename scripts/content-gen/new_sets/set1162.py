@@ -1,4 +1,5 @@
 import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); from gen_pilot_sets import *
+from algo_fn import fn
 # 세트 1162: 알고리즘 단원 136(그래프) 첫 세트. 객관식 5 + 빈칸 2 + 순서 1 + 실습 2.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 실습 두 개:
@@ -8,87 +9,10 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 # 겹침: 734(리눅스)가 tsort 로 시작 순서를 만든다(셸 도구). 992(네트워크)가 라우팅 프로토콜 개념(링크 상태·거리 벡터)을 다룬다.
 #   여기서는 tsort 명령은 묻지 않고 진입 차수로 순서를 만드는 원리(칸 알고리즘)와 방문 집합·BFS 를 다룬다. 같은 단원 1163 은 코드 실습이다.
 
-IMPACT_GEN = r'''import random
-r = random.Random()
-words = ['auth', 'user', 'order', 'pay', 'cart', 'search', 'mail', 'push', 'cdn', 'log', 'metric', 'queue', 'cache', 'db', 'file', 'img', 'geo', 'promo', 'review', 'stock']
-names = []
-for w in words:
-    for s in ('api', 'svc', 'worker', 'batch'):
-        names.append(f'{w}-{s}')
-r.shuffle(names)
-names = names[:70]
-deps = {n: set() for n in names}
-for i, n in enumerate(names):
-    if i == 0:
-        continue
-    for d in r.sample(names[:i], min(i, r.randint(0, 3))):
-        deps[n].add(d)
-# 순환 하나(서로 기대는 두 서비스)를 넣는다: 방문 표시 없이 따라가면 끝나지 않는다
-a, b = r.sample(names[20:], 2)
-deps[a].add(b); deps[b].add(a)
-lines = [f'{n}: ' + ' '.join(sorted(deps[n])) for n in names]
-r.shuffle(lines)
-open('/root/algo/deps.txt', 'w').write('\n'.join(l.rstrip() for l in lines) + '\n')
-rev = {n: [] for n in names}
-for n in names:
-    for d in deps[n]:
-        rev[d].append(n)
-def hit(x):
-    seen, st = {x}, [x]
-    while st:
-        for m in rev[st.pop()]:
-            if m not in seen:
-                seen.add(m); st.append(m)
-    seen.discard(x)
-    return seen
-cand = [n for n in names if 8 <= len(hit(n)) <= 30]
-x = r.choice(cand) if cand else max(names, key=lambda n: len(hit(n)))
-open('/root/algo/target.txt', 'w').write(x + '\n')
-open('/var/tmp/.lab_impact', 'w').write(''.join(f'{m}\n' for m in sorted(hit(x))))
-'''
-IMPACT_SETUP = (f"rm -f /root/algo/deps.txt /root/algo/target.txt /tmp/impact.txt /var/tmp/.lab_impact && mkdir -p /root/algo && "
-                f"echo {base64.b64encode(IMPACT_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
-
-HOPS_GEN = r'''import random, collections
-r = random.Random()
-hosts = ['bastion'] + [f'host-{i:03d}' for i in range(1, 200)]
-edges = set()
-for i in range(1, len(hosts)):
-    j = r.randrange(max(0, i - 6), i)
-    edges.add(tuple(sorted((hosts[i], hosts[j]))))
-for _ in range(40):
-    a, b = r.sample(hosts, 2)
-    edges.add(tuple(sorted((a, b))))
-el = [f'{a} {b}' if r.random() < 0.5 else f'{b} {a}' for a, b in edges]
-r.shuffle(el)
-open('/root/algo/links.txt', 'w').write('\n'.join(el) + '\n')
-g = collections.defaultdict(list)
-for a, b in edges:
-    g[a].append(b); g[b].append(a)
-dist = {'bastion': 0}
-q = collections.deque(['bastion'])
-while q:
-    u = q.popleft()
-    for v in g[u]:
-        if v not in dist:
-            dist[v] = dist[u] + 1; q.append(v)
-far = max(dist.values())
-t = r.choice([h for h, d in dist.items() if d >= max(4, far - 3)])
-open('/root/algo/hops_target.txt', 'w').write(t + '\n')
-open('/var/tmp/.lab_hops', 'w').write(f'{dist[t]}\n')
-'''
-HOPS_SETUP = (f"rm -f /root/algo/links.txt /root/algo/hops_target.txt /tmp/hops.txt /var/tmp/.lab_hops && mkdir -p /root/algo && "
-              f"echo {base64.b64encode(HOPS_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
-
-
-def same(f, h):
-    """빈 줄과 줄 끝 공백을 빼고 기대값과 같은지"""
-    return f'[ -s {h} ] && [ "$(sed "s/[ \\t]*$//" {f} 2>/dev/null | grep .)" = "$(grep . {h})" ]'
-
 
 b = SetBuilder(1162, '그래프: 의존 관계와 네트워크를 따라가기, 영향 범위와 최소 홉',
                '서비스 의존, 호스트 연결처럼 "무엇이 무엇과 이어져 있나"를 그래프로 보고 따라가는 법을 익힙니다. 인접 리스트, 방문 집합, 너비 우선 탐색(BFS)으로 최소 단계 구하기, '
-               '진입 차수로 시작 순서 정하기와 순환 찾기, 가중치가 있을 때의 차이를 다루고, 터미널에서 어떤 서비스가 죽을 때 영향을 받는 서비스 전부와 bastion 에서 대상 호스트까지의 최소 홉을 구합니다.',
+               '진입 차수로 시작 순서 정하기와 순환 찾기, 가중치가 있을 때의 차이를 다루고, 실습에서 어떤 서비스가 죽을 때 영향을 받는 서비스 전부와 bastion 에서 가장 먼 호스트를 구합니다.',
                'linux', '알고리즘', 136, 130, '🕸️',
                [{"title": "Python 문서: collections.deque", "url": "https://docs.python.org/3/library/collections.html#collections.deque"},
                 {"title": "Python 문서: graphlib", "url": "https://docs.python.org/3/library/graphlib.html"}], 1162)
@@ -153,29 +77,122 @@ b.order('진입 차수로 시작 순서 만들기',
         '진입 차수를 세고 → 0 인 것을 큐에 넣고 → 하나 꺼내 순서에 붙이며 기다리던 쪽을 풀어 주고 → 큐가 빌 때까지 되풀이한 뒤 → 다 못 뺐으면 순환입니다. 전체 O(N + E) 입니다. '
         '`tsort` 명령과 `graphlib.TopologicalSorter` 가 하는 일이 이것입니다.')
 
-b.nt('죽은 서비스의 영향 범위',
-     '`/root/algo/deps.txt` 의 줄 모양은 `order-api: auth-svc cache-svc` 이고, 콜론 앞 서비스가 뒤의 서비스들에 **기댄다**는 뜻입니다(기대는 것이 없으면 콜론 뒤가 비어 있음). 서로 기대는 순환도 있을 수 있습니다.\n\n'
-     '`/root/algo/target.txt` 의 서비스가 죽었을 때 **직접이든 건너서든 영향을 받는 서비스 전부**(죽은 서비스 자신은 빼고)를 이름순으로 한 줄에 하나씩 `/tmp/impact.txt` 에 적으세요.',
-     '"누가 X 에 기대나"를 알아야 하니 화살표를 거꾸로 한 사전(`의존 대상 → 기대는 서비스 목록`)을 만들고, X 에서 시작해 스택이나 큐로 따라가세요. 방문 집합이 없으면 순환에서 멈추지 않습니다. '
-     '`grep -w X` 한 번으로는 직접 기대는 서비스만 나옵니다.',
-     "python3 - <<'EOF' > /tmp/impact.txt\nfrom collections import defaultdict\nrev = defaultdict(list)\nfor line in open('/root/algo/deps.txt'):\n    svc, _, rest = line.partition(':')\n    for d in rest.split():\n        rev[d].append(svc.strip())\n"
-     "x = open('/root/algo/target.txt').read().strip()\nseen, stack = {x}, [x]\nwhile stack:\n    for m in rev[stack.pop()]:\n        if m not in seen:\n            seen.add(m)\n            stack.append(m)\nseen.discard(x)\nprint('\\n'.join(sorted(seen)))\nEOF\ncat /tmp/impact.txt\n\n"
-     "# 의존 목록은 '내가 기대는 것' 방향이라, 영향 범위는 화살표를 뒤집어 따라간다\n"
-     "# 스택이면 DFS, 큐면 BFS 이고 '전부 찾기'에는 어느 쪽이든 같다. 방문 집합이 순환을 막는다",
-     IMPACT_SETUP,
-     [chk('영향을 받는 서비스 목록이 맞다', same('/tmp/impact.txt', '/var/tmp/.lab_impact'))])
+fn(b, 'impact', '죽은 서비스의 영향 범위', 'deps, target',
+    r'''
+서비스가 **기대는** 서비스들이 `deps` 에 있습니다. 예를 들어 `"order": ["auth", "db"]` 는 order 가 auth 와 db 에 기댄다는 뜻입니다. 서로 기대는 순환도 있을 수 있습니다.
 
-b.nt('bastion 에서 최소 몇 홉',
-     '`/root/algo/links.txt` 는 호스트 사이 연결 목록입니다. 줄 모양은 `host-012 host-047` 이고 **양방향**입니다. 대상 호스트 이름은 `/root/algo/hops_target.txt` 에 있습니다.\n\n'
-     '`bastion` 에서 대상까지 **가장 적게 건너는 연결 수**를 `/tmp/hops.txt` 에 적으세요(숫자만).',
-     '양쪽 방향으로 인접 리스트를 만들고, `bastion` 을 거리 0 으로 큐에 넣어 BFS 하세요. 처음 방문할 때 `거리[이웃] = 거리[지금] + 1` 로 정하고, 이미 거리가 있는 곳은 다시 넣지 않습니다. '
-     '스택(DFS)으로 처음 찾은 길이는 최소가 아닐 수 있습니다.',
-     "python3 - <<'EOF' > /tmp/hops.txt\nfrom collections import defaultdict, deque\ng = defaultdict(list)\nfor line in open('/root/algo/links.txt'):\n    a, b = line.split()\n    g[a].append(b)\n    g[b].append(a)\n"
-     "t = open('/root/algo/hops_target.txt').read().strip()\ndist = {'bastion': 0}\nq = deque(['bastion'])\nwhile q:\n    u = q.popleft()\n    for v in g[u]:\n        if v not in dist:\n            dist[v] = dist[u] + 1\n            q.append(v)\nprint(dist[t])\nEOF\ncat /tmp/hops.txt\n\n"
-     "# 큐에서 꺼내는 순서가 거리 순서라, 처음 정한 거리가 최소다. 전체 O(호스트 + 연결)\n"
-     "# 대상에 닿은 순간 멈춰도 된다. traceroute 가 보여 주는 실제 경로는 라우팅 정책이 정하므로 이 최소와 다를 수 있다",
-     HOPS_SETUP,
-     [chk('최소 홉 수가 맞다', same('/tmp/hops.txt', '/var/tmp/.lab_hops'))])
+`target` 이 죽었을 때 직접이든 건너서든 **영향을 받는 서비스**를 이름순으로 반환하세요. `target` 자신은 뺍니다.
+''', r'''
+1 ≤ 서비스 수 ≤ 20,000, 기대는 관계 ≤ 60,000
+모든 서비스가 `deps` 의 키로 있음
+''',
+    [({'db': [], 'auth': ['db'], 'order': ['auth'], 'web': ['order', 'cdn'], 'cdn': []}, 'auth'),
+     ({'a': ['b'], 'b': ['a'], 'c': []}, 'a')],
+    ['- auth 에 기대는 것: order\n- order 에 기대는 것: web\n\ndb 는 auth 가 기대는 쪽이라 괜찮습니다. 답은 order, web 입니다.',
+     'b 가 a 에 기댑니다. a 도 b 에 기대지만 자신은 뺍니다. 답은 b 하나입니다.'],
+    '`deps` 는 "내가 기대는 것" 방향이니, 먼저 "나에게 기대는 것" 으로 뒤집은 딕셔너리를 만드세요. `target` 에서 시작해 스택이나 큐로 따라가고, 이미 본 서비스는 다시 넣지 않아야 순환에서 멈춥니다.',
+    r'''
+def solution(deps, target):
+    users = {name: [] for name in deps}        # 거꾸로: 나에게 기대는 서비스
+    for name, needs in deps.items():
+        for x in needs:
+            users[x].append(name)
+    seen, stack = {target}, [target]
+    while stack:
+        for name in users[stack.pop()]:
+            if name not in seen:               # 방문 표시가 순환을 막는다
+                seen.add(name)
+                stack.append(name)
+    return sorted(seen - {target})
+''', r'''
+서비스와 관계를 한 번씩만 본다: O(V + E)
+스택(DFS)이든 큐(BFS)든 "전부 찾기" 의 답은 같다
+''',
+    gen=r'''
+def make(r, n, m):
+    d = {f's{i}': [] for i in r.sample(range(n), n)}
+    k = list(d)
+    for _ in range(m):
+        a, b = r.choice(k), r.choice(k)
+        if a != b and b not in d[a]: d[a].append(b)
+    return json.dumps([d, r.choice(k)])
+def cases():
+    r = random.Random(1)
+    return ['[{"a": []}, "a"]'] + [make(r, n, int(n * r.choice([.7, 1, 1.5]))) for n in [r.randint(2, 40) for _ in range(12)]]
+def big(): return make(random.Random(2), 20000, 40000)
+''',
+    read='json.loads(s)', show='json.dumps(r)',
+    brute=r'''
+import json
+def solve(x):
+    d, t = json.loads(x); hit = {t}; more = True
+    while more:
+        new = {n for n, v in d.items() if n not in hit and any(y in hit for y in v)}
+        hit |= new; more = bool(new)
+    hit.discard(t)
+    return json.dumps(sorted(hit))
+''')
+
+fn(b, 'far_hosts', 'bastion 에서 가장 먼 호스트', 'links',
+    r'''
+호스트 사이의 연결이 `links` 에 `[a, b]` 로 있고 **양쪽으로** 갈 수 있습니다. 관리자는 늘 `"bastion"` 에서 출발합니다.
+
+호스트마다 bastion 에서 가장 적게 건너가는 연결 수를 잴 때, 그 수가 **가장 큰 호스트들**을 이름순으로 반환하세요. bastion 에서 갈 수 없는 호스트는 뺍니다.
+''', r'''
+1 ≤ `links` 의 길이 ≤ 100,000
+bastion 에 이어진 연결이 하나 이상 있음
+''',
+    [([['bastion', 'a'], ['a', 'b'], ['bastion', 'c'], ['b', 'd'], ['c', 'd'], ['c', 'e']],),
+     ([['a', 'bastion'], ['x', 'y']],)],
+    ['- 1번 건너기: a, c\n- 2번 건너기: b, d, e (d 는 c 를 거쳐 2번)\n\n가장 먼 것은 b, d, e 입니다.',
+     'x 와 y 에는 갈 수 없으니 남는 것은 a 뿐입니다.'],
+    'bastion 에서 한 번 건너 닿는 호스트들, 거기서 한 번 더 건너 **처음** 닿는 호스트들… 이렇게 겹겹이 넓혀 가면(너비 우선 탐색) 마지막 겹이 가장 먼 호스트입니다. 이미 본 호스트를 다시 넣지 않도록 집합에 적어 두세요.',
+    r'''
+from collections import defaultdict
+
+def solution(links):
+    near = defaultdict(list)
+    for a, b in links:
+        near[a].append(b)
+        near[b].append(a)
+    seen, now = {'bastion'}, ['bastion']
+    while True:
+        after = []                             # 한 번 더 건너서 처음 닿는 호스트
+        for x in now:
+            for y in near[x]:
+                if y not in seen:
+                    seen.add(y)
+                    after.append(y)
+        if not after:
+            return sorted(now)
+        now = after
+''', r'''
+호스트와 연결을 한 번씩 본다: O(V + E)
+스택(DFS)으로 처음 찾은 길이는 가장 짧다는 보장이 없다
+''',
+    gen=r'''
+def make(r, n, m):
+    h = ['bastion'] + [f'h{i}' for i in range(n)]
+    e = [r.sample([h[r.randint(max(0, i - 6), i - 1)], h[i]], 2) for i in range(1, n) if r.random() < .97 or i == 1] + [r.sample(h, 2) for _ in range(m)]
+    r.shuffle(e)
+    return json.dumps(e)
+def cases():
+    r = random.Random(1)
+    return ['[["bastion", "a"]]'] + [make(r, r.randint(2, 60), r.randint(0, 6)) for _ in range(12)]
+def big(): return make(random.Random(3), 50000, 40000)
+''',
+    read='[json.loads(s)]', show='json.dumps(r)',
+    brute=r'''
+import json
+def solve(x):
+    E = json.loads(x); d = {'bastion': 0}; go = True
+    while go:
+        go = False
+        for a, b in E + [[b, a] for a, b in E]:
+            if a in d and d.get(b, 10**9) > d[a] + 1: d[b] = d[a] + 1; go = True
+    m = max(d.values())
+    return json.dumps(sorted(k for k, v in d.items() if v == m))
+''')
 
 if __name__ == '__main__':
     preview(b)

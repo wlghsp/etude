@@ -1,14 +1,13 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import first, steps
-# 세트 1337: 알고리즘 단원 130 의 맨 앞. O() 표기의 뜻과 입력 읽기를 처음 가르친다.
+from algo_fn import fn, steps
+# 세트 1337: 알고리즘 단원 130 의 맨 앞. O() 표기의 뜻과 solution 함수 쓰기를 처음 가르친다.
 # 까닭: 1150 은 첫 문제부터 O(n log n) 을 쓰고 1170 부터는 빈 편집기에서 시작하는데, 두 가지를 가르치는 곳이 없었다.
-# 겹침: 1150 은 속도 어림과 재 보기, 여기는 표기의 뜻과 세 가지 입력 모양(수 여러 개·줄마다 기록·표).
-b = SetBuilder(1337, '알고리즘 첫걸음: n 과 O() 의 뜻, 입력 읽는 법',
-               '알고리즘을 처음 배우는 분을 위한 세트입니다. n 이 무엇인지, O(n) 이라는 표기가 무엇을 말하고 무엇을 버리는지, 겹친 반복과 이어진 반복이 어떻게 다른지 봅니다. 이어서 이 분야의 코드 문제에 늘 나오는 세 가지 입력을 읽어 봅니다. 읽는 코드는 대부분 써 두었으니 몇 줄만 채우면 됩니다.',
+# 겹침: 1150 은 속도 어림과 재 보기, 여기는 표기의 뜻과 세 가지 자료 모양(목록·기록·표).
+b = SetBuilder(1337, '알고리즘 첫걸음: n 과 O() 의 뜻, 목록과 표 훑기',
+               '알고리즘을 처음 배우는 분을 위한 세트입니다. n 이 무엇인지, O(n) 이라는 표기가 무엇을 말하고 무엇을 버리는지, 겹친 반복과 이어진 반복이 어떻게 다른지 봅니다. 이어서 이 분야의 코드 문제에 늘 나오는 세 가지 자료(목록, 기록, 표)를 훑어 봅니다. solution 함수를 대부분 써 두었으니 몇 줄만 채우면 됩니다.',
                'linux', '알고리즘', 130, 130, '🐣',
-               [{"title": "Python 문서: 입력과 출력", "url": "https://docs.python.org/3/tutorial/inputoutput.html"},
-                {"title": "Wikipedia: Big O notation", "url": "https://en.wikipedia.org/wiki/Big_O_notation"}], 1337)
-b.use_case = '"이 스크립트는 O(n²) 이라 느리다" 는 말을 알아듣고, 표준 입력으로 받은 로그나 숫자를 파이썬으로 바로 읽어 처리할 수 있어요.'
+               [{"title": "Wikipedia: Big O notation", "url": "https://en.wikipedia.org/wiki/Big_O_notation"}], 1337)
+b.use_case = '"이 스크립트는 O(n²) 이라 느리다" 는 말을 알아듣고, 로그나 숫자 목록을 훑어 답을 내는 함수를 직접 쓸 수 있어요.'
 
 b.choice('n 은 무엇일까',
          '알고리즘 이야기에는 늘 **n** 이 나옵니다. n 은 "처리할 데이터의 개수" 입니다. 아래 코드는 줄마다 한 번씩 비교합니다.\n\n```python\nerrors = 0\nfor line in lines:\n    if "ERROR" in line:\n        errors += 1\n```\n\n로그가 1만 줄에서 3만 줄로 늘면 비교 횟수는 어떻게 되나요?',
@@ -34,106 +33,126 @@ b.choice('메모리도 센다',
          '100GB 로그에서 오류 줄 수를 셉니다. 두 방법에 대한 설명으로 맞는 것은 무엇인가요?\n\n```python\n# 가\nlines = f.readlines()\nprint(sum("ERROR" in x for x in lines))\n\n# 나\nprint(sum("ERROR" in x for x in f))\n```',
          '가는 모든 줄을 목록에 담은 뒤에 셉니다.',
          ['시간은 둘 다 O(n), 메모리는 나만 O(1)', '가는 O(n) 시간, 나는 O(1) 시간', '메모리는 둘 다 O(n) 이다', '나는 줄마다 파일을 처음부터 다시 읽는다'], 0,
-         '둘 다 n 줄을 한 번씩 봅니다. 다른 것은 **메모리**입니다. 가는 줄을 모두 들고 있어 n 에 비례하고, 나는 한 줄씩 보고 버려 줄 수와 거의 상관없습니다. 시간의 O() 와 구분해 "공간 복잡도" 라 부릅니다. 이 분야의 문제들은 입력이 메모리에 들어가는 크기라 한꺼번에 읽어도 됩니다.')
-b.fill('입력을 한 번에 읽기',
-       '코드 문제의 입력은 키보드 대신 **표준 입력**으로 들어옵니다. 첫 수가 개수이고 뒤에 수들이 이어질 때 읽는 코드입니다.\n\n```\n3\n10 20 30\n```\n\n빈칸을 채우세요.',
-       '읽은 것은 글자입니다. `split()` 은 빈칸과 줄바꿈에서 잘라 `["3", "10", "20", "30"]` 을 만듭니다. 수로 쓰려면 바꿔야 합니다.',
-       'import sys\ndata = sys.stdin.read().{0}\nn = {1}\nnums = list(map(int, data[1:]))',
-       ['split()', 'int(data[0])', 'strip()', 'data[0]', 'len(data)'], [0, 1],
-       '`split()` 은 빈칸이든 줄바꿈이든 상관없이 잘라 주어 줄이 어떻게 나뉘어 있어도 읽힙니다. `data[0]` 만 쓰면 글자 `"3"` 이라 계산할 수 없습니다. `map(int, …)` 는 나머지를 하나씩 수로 바꿉니다. 입력이 비면 `data` 가 빈 목록이라 `data[0]` 에서 오류가 나므로, 문제의 처음 코드에는 `if not data: return` 이 들어 있습니다.')
+         '둘 다 n 줄을 한 번씩 봅니다. 다른 것은 **메모리**입니다. 가는 줄을 모두 들고 있어 n 에 비례하고, 나는 한 줄씩 보고 버려 줄 수와 거의 상관없습니다. 시간의 O() 와 구분해 "공간 복잡도" 라 부릅니다. 이 분야의 문제들은 입력이 메모리에 들어가는 크기라 리스트로 통째로 받습니다.')
+b.fill('solution 함수 채우기',
+       '코드 문제에서는 `solution` 함수 하나만 씁니다. 자료는 **인자**로 들어오고, 답은 화면에 찍지 않고 함수가 **돌려줍니다(반환)**. 수가 든 리스트 `nums` 에서 10보다 큰 수가 몇 개인지 반환하도록 빈칸을 채우세요.',
+       '`nums` 에는 이미 수가 들어 있어 따로 읽거나 바꿀 것이 없습니다. 마지막 줄은 센 값을 함수를 부른 쪽에 돌려줍니다.',
+       'def solution(nums):\n    count = 0\n    for x in {0}:\n        if x > 10:\n            count += 1\n    {1} count',
+       ['nums', 'return', 'print', 'input()', 'count'], [0, 1],
+       '채점은 함수가 돌려준 값을 답과 견줍니다. `print` 로 찍기만 하면 함수는 `None` 을 돌려주니 틀립니다. 대신 `print` 는 중간값을 확인할 때 마음껏 써도 됩니다. `return` 은 만나는 즉시 함수를 끝내므로 `for` 안에 들여 쓰면 첫 바퀴에서 끝나 버립니다.')
 steps(b, '문제를 받았을 때',
       '코드 문제를 풀 때의 순서대로 놓으세요. 문제를 제대로 읽었는지부터 확인한 다음에 방법을 정한다고 합시다.',
       '코드를 쓰기 전에 할 일과 쓴 뒤에 할 일을 먼저 나눠 보세요.',
-      ['입력 예시를 손으로 풀어 출력 예시와 같은지 본다', '입력 크기에 맞는 방법을 정한다', '정한 방법으로 코드를 쓴다', '예시 입력으로 실행해 답을 견준다', '예시가 맞으면 빈 입력이나 하나뿐인 입력도 확인한다'],
-      '예시를 손으로 풀면 문제를 잘못 읽은 것을 먼저 알아챕니다. 크기 어림은 헛수고를 줄입니다. n 이 1,000이면 O(n²) 도 100만 번이라 괜찮지만 10만이면 100억 번이라 다른 방법이 필요합니다. 숨은 입력에서 틀리는 까닭은 대개 마지막 단계의 **경계**입니다.')
+      ['입출력 예를 손으로 풀어 답이 같은지 본다', '입력 크기에 맞는 방법을 정한다', '정한 방법으로 코드를 쓴다', '입출력 예로 실행해 답을 견준다', '예가 맞으면 빈 목록이나 하나뿐인 목록도 확인한다'],
+      '예시를 손으로 풀면 문제를 잘못 읽은 것을 먼저 알아챕니다. 크기 어림은 헛수고를 줄입니다. n 이 1,000이면 O(n²) 도 100만 번이라 괜찮지만 10만이면 100억 번이라 다른 방법이 필요합니다. 숨은 테스트에서 틀리는 까닭은 대개 마지막 단계의 **경계**입니다.')
 
-first(b, chk, 'read_numbers', '수 여러 개 읽기: 합과 가장 큰 값',
-      '서버 n 대의 메모리 사용량(MB)이 주어집니다. **합**과 **가장 큰 값**을 빈칸 하나로 띄워 출력하세요.\n\n입력 첫 줄은 개수 n, 둘째 줄은 사용량 n 개입니다. 읽는 부분은 써 두었습니다. 값을 하나씩 보며 두 변수를 고치는 부분만 채우면 됩니다.\n\n입력 크기: 1 ≤ n ≤ 1,000, 값은 0 이상 100,000 이하',
-      '`total` 에는 값을 더하고, 지금 값이 `biggest` 보다 크면 `biggest` 를 그 값으로 바꾸세요. 편집기의 실행 단추로 예시를 먼저 돌려 볼 수 있습니다.',
-      '''
-import sys
+fn(b, 'read_numbers', '목록 훑기: 합과 가장 큰 값', 'usage',
+    r'''
+서버들의 메모리 사용량(MB)이 리스트 `usage` 에 들어 있습니다. **합**과 **가장 큰 값**을 `[합, 가장 큰 값]` 으로 반환하세요.
 
-def main():
-    data = sys.stdin.read().split()   # 빈칸과 줄바꿈에서 잘라 글자 목록으로
-    if not data:                      # 입력이 비었으면 끝
-        return
-    n = int(data[0])
-    nums = list(map(int, data[1:1 + n]))
+대부분 써 두었습니다. 반복문 안에서 두 변수를 고치는 부분만 채우면 됩니다.
+''', r'''
+1 ≤ `usage` 의 길이 ≤ 1,000
+0 ≤ 사용량 ≤ 100,000
+''',
+    [([512, 2048, 1024, 256],),
+     ([70],)],
+    ['512 + 2048 + 1024 + 256 = `3840` 이고, 가장 큰 값은 `2048` 입니다.',
+     '하나뿐이면 합도 가장 큰 값도 `70` 입니다.'],
+    '`total` 에는 값을 더하고, 지금 값이 `biggest` 보다 크면 `biggest` 를 그 값으로 바꾸세요. 편집기의 "코드 실행" 으로 예시를 먼저 돌려 볼 수 있습니다.',
+    r'''
+def solution(usage):
     total = 0
-    biggest = nums[0]
-    for x in nums:
+    biggest = usage[0]
+    for x in usage:
         #< x 를 total 에 더하고, 더 크면 biggest 를 바꾸기 | pass
         total += x
         if x > biggest:
             biggest = x
         #>
-    print(total, biggest)
-
-main()
+    return [total, biggest]
+''', r'''
+한 번 훑으므로 O(n)
+파이썬에는 sum(nums) 와 max(nums) 가 있다. 안에서는 똑같이 한 번 훑는다
 ''',
-      '한 번 훑으므로 O(n)\n파이썬에는 sum(nums) 와 max(nums) 가 있다. 안에서는 똑같이 한 번 훑는다',
-      '4\n512 2048 1024 256\n',
-      '''
+    gen=r'''
 def cases():
     r = random.Random(1)
-    return ['1\\n0\\n', '2\\n5 5\\n', '3\\n9 1 2\\n'] + ['%d\\n%s\\n' % (n, ' '.join(str(r.randint(0, 100000)) for _ in range(n))) for n in (7, 50, 1000)]
+    return ['1\n0\n', '2\n5 5\n', '3\n9 1 2\n'] + ['%d\n%s\n' % (n, ' '.join(str(r.randint(0, 100000)) for _ in range(n))) for n in (7, 50, 1000)]
 ''',
-      '''
+    read='(I(t[1:]),)', show='" ".join(map(str, r))', big=False,
+    brute=r'''
 import sys
 d = list(map(int, sys.stdin.read().split()))
 if d: print(sum(d[1:]), max(d[1:]))
-''', why='512 + 2048 + 1024 + 256 = 3840 이고 가장 큰 값은 2048 입니다')
+''')
 
-first(b, chk, 'read_lines', '줄마다 기록 읽기: 한도를 넘은 서버',
-      '줄마다 `이름 사용률` 이 적혀 있습니다. 줄 수는 따로 알려 주지 않습니다. 사용률이 **80 이상**인 서버의 이름을 나온 순서대로 한 줄에 하나씩 출력하고, 마지막 줄에 그런 서버의 수를 출력하세요.\n\n이번에는 줄이 기록 하나를 뜻하므로 줄 단위로 읽습니다.\n\n입력 크기: 1,000줄 이하. 이름에는 빈칸이 없고 사용률은 0 이상 100 이하의 정수',
-      '`line.split()` 은 `["web1", "91"]` 처럼 두 칸짜리 목록을 줍니다. `name, used = line.split()` 으로 나눠 받을 수 있습니다. `used` 는 글자이니 `int(used)` 로 바꿔 견주세요.',
-      '''
-import sys
+fn(b, 'read_lines', '기록 훑기: 한도를 넘은 서버', 'servers',
+    r'''
+`servers` 의 각 원소는 `[이름, 사용률]` 입니다. 사용률이 **80 이상**인 서버의 이름을 나온 순서대로 리스트에 담아 반환하세요.
 
-def main():
-    lines = sys.stdin.read().splitlines()   # 줄 목록
-    if not lines:
-        return
-    count = 0
-    for line in lines:
-        #< 줄을 이름과 사용률로 나누고, 80 이상이면 이름을 출력하고 count 를 1 늘리기 | pass
-        name, used = line.split()
-        if int(used) >= 80:
-            print(name)
-            count += 1
-        #>
-    print(count)
-
-main()
+기록 하나에 값이 두 개 들어 있는 목록을 다루는 연습입니다.
+''', r'''
+0 ≤ `servers` 의 길이 ≤ 1,000
+0 ≤ 사용률 ≤ 100 (정수)
 ''',
-      '글자끼리 견주면 "9" 가 "80" 보다 크다. 수로 바꾼 뒤 견줘야 한다',
-      'web1 91\nweb2 45\ndb1 80\ncache1 9\n',
-      '''
+    [([['web1', 91], ['web2', 45], ['db1', 80], ['cache1', 9]],),
+     ([['web1', 79]],)],
+    ['91 인 `web1` 과 80 인 `db1` 이 80 이상입니다.',
+     '79 는 80 보다 작으니 담을 이름이 없어 빈 리스트입니다.'],
+    '`for name, used in servers` 는 원소 하나를 이름과 사용률로 나눠 받습니다. `used` 를 80 과 견줘, 맞으면 `answer.append(name)` 으로 담으세요. 80 도 들어가니 `>=` 입니다.',
+    r'''
+def solution(servers):
+    answer = []
+    for name, used in servers:
+        #< 사용률이 80 이상이면 이름을 answer 에 담기 | pass
+        if used >= 80:
+            answer.append(name)
+        #>
+    return answer
+''', r'''
+한 번 훑으므로 O(n)
+원소가 [이름, 사용률] 이면 for 문에서 바로 두 변수로 나눠 받을 수 있다
+''',
+    gen=r'''
 def cases():
     r = random.Random(2)
-    return ['a 80\\n', 'a 79\\n', 'a 9\\nb 100\\nc 8\\n'] + [''.join('s%d %d\\n' % (i, r.randint(0, 100)) for i in range(n)) for n in (10, 100, 1000)]
+    return ['a 80\n', 'a 79\n', 'a 9\nb 100\nc 8\n'] + [''.join('s%d %d\n' % (i, r.randint(0, 100)) for i in range(n)) for n in (10, 100, 1000)]
 ''',
-      '''
-import sys
-t = sys.stdin.read().split()
-if t:
-    hot = [a for a, b in zip(t[::2], t[1::2]) if float(b) > 79.5]
-    print(*hot, len(hot), sep='\\n')
-''', why='91 과 80 이 80 이상입니다. 9 는 아닙니다')
+    read='([[p[0], int(p[1])] for p in map(str.split, L)],)', show='"\\n".join(map(str, r))', big=False,
+    brute=r'''
+import sys, io, contextlib
+def solve(x):
+    import sys
+    sys.stdin, out = io.StringIO(x), io.StringIO()
+    with contextlib.redirect_stdout(out):
+        import sys
+        t = sys.stdin.read().split()
+        if t:
+            hot = [a for a, b in zip(t[::2], t[1::2]) if float(b) > 79.5]
+            print(*hot, len(hot), sep='\n')
+    return out.getvalue()
+_s = solve
+def solve(x): return '\n'.join(_s(x).strip().split('\n')[:-1])
+''')
 
-first(b, chk, 'read_table', '표 읽기: 서버마다, 시간마다 합',
-      '서버 r 대의 시간대별 요청 수가 표로 주어집니다. 가로 한 줄이 서버 하나, 세로 한 칸이 시간대 하나입니다. 첫 줄에 **서버마다 합** r 개, 둘째 줄에 **시간대마다 합** c 개를 빈칸으로 띄워 출력하세요.\n\n입력 첫 줄은 `r c`, 다음 r 줄은 수 c 개씩입니다. 표는 `grid[줄][칸]` 으로 읽어 두었습니다.\n\n입력 크기: 1 ≤ r, c ≤ 100, 값은 0 이상 1,000 이하',
-      '바깥 반복은 줄 i, 안쪽 반복은 칸 j 입니다. 값 하나 `grid[i][j]` 는 서버 i 의 합에도, 시간대 j 의 합에도 들어갑니다.',
-      '''
-import sys
+fn(b, 'read_table', '표 훑기: 서버마다, 시간마다 합', 'grid',
+    r'''
+서버마다 시간대별 요청 수가 표 `grid` 에 들어 있습니다. `grid[i][j]` 는 서버 i 의 시간대 j 요청 수입니다.
 
-def main():
-    data = sys.stdin.read().split()
-    if not data:
-        return
-    r, c = int(data[0]), int(data[1])
-    nums = list(map(int, data[2:]))
-    grid = [nums[i * c:(i + 1) * c] for i in range(r)]   # c 개씩 잘라 r 줄로
+**서버마다 합**과 **시간대마다 합**을 `[서버마다 합, 시간대마다 합]` 으로 반환하세요.
+''', r'''
+1 ≤ 서버 수, 시간대 수 ≤ 100
+0 ≤ 요청 수 ≤ 1,000
+''',
+    [([[10, 20, 30], [1, 2, 3]],),
+     ([[5], [7]],)],
+    ['- 서버마다: 10 + 20 + 30 = `60`, 1 + 2 + 3 = `6`\n- 시간대마다: 10 + 1 = `11`, 20 + 2 = `22`, 30 + 3 = `33`',
+     '시간대가 하나뿐이라 서버마다 합은 `5`, `7` 그대로이고, 시간대 합은 `12` 입니다.'],
+    '바깥 반복은 줄 i, 안쪽 반복은 칸 j 입니다. 값 하나 `grid[i][j]` 는 서버 i 의 합에도, 시간대 j 의 합에도 들어갑니다.',
+    r'''
+def solution(grid):
+    r, c = len(grid), len(grid[0])
     row_sum = [0] * r
     col_sum = [0] * c
     #< 모든 칸을 돌며 grid[i][j] 를 row_sum[i] 와 col_sum[j] 에 더하기
@@ -142,26 +161,24 @@ def main():
             row_sum[i] += grid[i][j]
             col_sum[j] += grid[i][j]
     #>
-    print(*row_sum)
-    print(*col_sum)
-
-main()
+    return [row_sum, col_sum]
+''', r'''
+칸이 r x c 개이고 칸마다 한 번 보므로 O(r x c). 겹친 반복이지만 데이터 개수만큼만 일한다
 ''',
-      '칸이 r x c 개이고 칸마다 한 번 보므로 O(r x c). 겹친 반복이지만 데이터 개수만큼만 일한다\nprint(*목록) 은 값을 빈칸으로 띄워 한 줄에 찍는다',
-      '2 3\n10 20 30\n1 2 3\n',
-      '''
+    gen=r'''
 def cases():
     r = random.Random(3)
-    def g(a, b): return '%d %d\\n' % (a, b) + ''.join(' '.join(str(r.randint(0, 1000)) for _ in range(b)) + '\\n' for _ in range(a))
-    return ['1 1\\n0\\n', g(1, 5), g(5, 1), g(3, 4), g(100, 100)]
+    def g(a, b): return '%d %d\n' % (a, b) + ''.join(' '.join(str(r.randint(0, 1000)) for _ in range(b)) + '\n' for _ in range(a))
+    return ['1 1\n0\n', g(1, 5), g(5, 1), g(3, 4), g(100, 100)]
 ''',
-      '''
+    read='(lambda c, v: ([v[i:i + c] for i in range(0, len(v), c)],))(int(t[1]), I(t[2:]))', show='"\\n".join(" ".join(map(str, x)) for x in r)', big=False,
+    brute=r'''
 import sys
 l = [list(map(int, x.split())) for x in sys.stdin.read().splitlines()]
 if l:
     print(*[sum(x) for x in l[1:]])
     print(*[sum(x) for x in zip(*l[1:])])
-''', why='첫 서버는 60, 둘째 서버는 6 입니다. 시간대마다 더하면 11, 22, 33 입니다')
+''')
 
 if __name__ == '__main__':
     preview(b)

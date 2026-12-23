@@ -1,8 +1,8 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab, quest
+from algo_fn import fn
 # 세트 1309: 알고리즘 단원 131(해시와 집합) 코드 실습 4 — display_order 48(1191 심화·1301 과 같은 값, id 순으로 그 뒤). 코드 편집기 실습만 4개(쉬움→보통), 퀴즈 없음. 심화 아님.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가, 6묶음 1308~1315). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 빈 뼈대에서 처음부터 쓰고, 채점은 algo_lab.Lab 이 숨은 입력·큰 입력(3초)으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 실습만 있는 세트라 emit 은 --rewrite 로 만든다(1166 과 같음).
 # 겹침 대조: 1152(대조·세기·묶기 퀴즈, '같은 파일 찾기' 는 파일 체크섬 하나), 1153(설정 비교·첫 중복·합 쌍·같은 패키지 묶기·경로별 최다 IP),
 #   1169(LRU·요청 응답 짝·합 K 구간·중복 없는 구간), 1175(일관된 해싱·두 단계 조인·최근 N 개 고유 수), 1183(세션 나누기·표기 정규화 키·도메인 뒤쪽부터 찾기·멱등 키),
@@ -20,29 +20,50 @@ from algo_lab import Lab, quest
 # 큰 입력 실측(2026-12-15, etude-linux·docker --cpus=1·python 3.10, 한도 3초, 느린 풀이는 timeout 30)은 각 Lab 주석.
 
 
-def sol(name, code, notes):
-    return (f"cat > /root/algo/{name}.py <<'EOF'\n{code.strip()}\nEOF\n"
-            f"python3 /root/algo/{name}.py < /root/algo/{name}_example.txt\n\n" + notes)
+b = SetBuilder(1309, '해시로 풀기 4: 끊김 없는 시퀀스 번호, 예산과 딱 맞는 지연 조합, 팀 합치기, 내용이 같은 디렉터리',
+               '파이썬 solution 함수를 써서 사전과 집합을 한 단계 더 씁니다. 받은 시퀀스 번호에서 끊김 없이 이어진 가장 긴 범위를 집합 조회로 찾고, '
+               '네 단계 지연 후보에서 합이 예산과 딱 맞는 조합 수를 두 단계씩 나눠 세고, 팀이 합쳐질 때 태그 집합을 싸게 합치고, '
+               '백업 카탈로그에서 내용이 같은 디렉터리를 아래부터 번호를 매겨 찾습니다.',
+               'linux', '알고리즘', 131, 48, '🔑',
+               [{"title": "Python 문서: 집합 형 set", "url": "https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset"},
+                {"title": "Python 위키: TimeComplexity", "url": "https://wiki.python.org/moin/TimeComplexity"}], 1309)
+b.use_case = '빠진 메시지 범위 점검, 지연 예산에 맞는 구성 조합 세기, 조직 개편 때 권한·태그 합치기, 백업의 중복 디렉터리 찾기를 수십만 건에서도 몇 초 안에 할 수 있어요.'
+b.advanced = False
 
 
-# 실측: 바른 풀이 큰 입력 0.35초(정렬 풀이 0.41초도 통과), 번호마다 다음 번호를 세어 가는 풀이 timeout 30(스트림 2개·번호 약 33만, 가장 긴 범위 61000 은 전체가 아님)
-RUNS = Lab('seq_runs', r'''
-import random
-def solve(inp):
-    st = {}
-    for x in inp.split('\n'):
-        f = x.split()
-        if len(f) == 2: st.setdefault(f[0], set()).add(int(f[1]))
-    out = []
-    for s in sorted(st):
-        v, best = st[s], None
-        for x in v:
-            if x - 1 in v: continue
-            y = x
-            while y + 1 in v: y += 1
-            if best is None or y - x > best[1] - best[0] or (y - x == best[1] - best[0] and x < best[0]): best = (x, y)
-        out.append(f'{s} {best[0]} {best[1]} {best[1] - best[0] + 1}')
-    return '\n'.join(out)
+fn(b, 'seq_runs', '끊김 없이 받은 시퀀스 번호 범위', 'numbers',
+    r'''
+복제 스트림이 받은 메시지의 번호가 `numbers` 에 들어 있습니다. 순서가 섞여 있고 같은 번호가 다시 오기도 합니다.
+
+받은 번호 중 **하나도 빠짐없이 1씩 이어진 가장 긴 범위**를 찾아 `[시작, 끝]` 을 반환하세요. 길이가 같으면 시작 번호가 작은 것입니다.
+''', r'''
+1 ≤ `numbers` 의 길이 ≤ 400,000
+0 ≤ `numbers` 의 값 ≤ 10¹²
+''',
+    [([7, 3, 5, 4, 9, 8, 4, 10],),
+     ([42, 40],)],
+    ['3~5 는 길이 3, 7~10 은 길이 4 입니다. 4 는 두 번 왔지만 한 번으로 셉니다.',
+     '둘 다 길이가 1 이라 작은 40 입니다.'],
+    '번호를 집합에 넣고, 번호마다 "다음 번호가 집합에 있는 동안" 세면 범위 길이가 5만일 때 그 안의 번호마다 수만 번씩 셉니다. **바로 앞 번호(x − 1)가 집합에 없는 번호**만 범위의 시작이니, 그런 번호에서만 세기 시작하세요.',
+    r'''
+def solution(numbers):
+    got = set(numbers)
+    best = None
+    for start in got:
+        if start - 1 in got:
+            continue                    # 범위의 시작이 아니다
+        end = start
+        while end + 1 in got:
+            end += 1
+        if best is None or (start - end, start) < best:     # 길수록, 작을수록 앞선다
+            best = (start - end, start)
+    length, start = best
+    return [start, start - length]
+''', r'''
+범위의 시작(앞 번호가 없는 번호)에서만 세면 번호마다 한 번씩만 지나간다. 집합 조회가 O(1) 이라 전체 O(N)
+번호를 정렬한 뒤 이어지는 곳을 세어도 O(N log N) 으로 충분하다
+''',
+    gen=r'''
 def gen(r, streams, nruns, maxlen, top, dup=0.1):
     out = []
     for s in streams:
@@ -76,22 +97,58 @@ def big():
     out += [r.choice(out) for _ in range(20000)]
     r.shuffle(out)
     return ''.join(out)
-''', 'orders 7\norders 3\nbilling 100\norders 5\norders 4\nbilling 101\norders 9\nbilling 103\norders 8\norders 4\nbilling 102\norders 10\naudit 42\n', big_limit=3)
-
-# 실측: 바른 풀이 큰 입력 0.19~0.26초, 세 겹 반복 + 마지막 단계 사전 풀이 timeout 30(단계마다 후보 800, 답 90347092)
-SLO = Lab('slo_combo', r'''
-import random
+''',
+    read='(lambda P: ([int(p[1]) for p in P if p[0] == P[0][0]],) if P else None)([p for p in map(str.split, L) if len(p) == 2])', show='" ".join(map(str, r))',
+    brute=r'''
 def solve(inp):
-    ls = [x.split() for x in inp.split('\n') if x.strip()]
-    if not ls: return ''
-    B = int(ls[0][0]); st = [[int(v) for v in f[1:]] for f in ls[1:5]]
-    ab = {}
-    for x in st[0]:
-        for y in st[1]: ab[x + y] = ab.get(x + y, 0) + 1
-    total = 0
-    for x in st[2]:
-        for y in st[3]: total += ab.get(B - x - y, 0)
-    return str(total)
+    st = {}
+    for x in inp.split('\n'):
+        f = x.split()
+        if len(f) == 2: st.setdefault(f[0], set()).add(int(f[1]))
+    out = []
+    for s in sorted(st):
+        v, best = st[s], None
+        for x in v:
+            if x - 1 in v: continue
+            y = x
+            while y + 1 in v: y += 1
+            if best is None or y - x > best[1] - best[0] or (y - x == best[1] - best[0] and x < best[0]): best = (x, y)
+        out.append(f'{s} {best[0]} {best[1]} {best[1] - best[0] + 1}')
+    return '\n'.join(out)
+def _first(x):
+    P = [p for p in map(str.split, x.split('\n')) if len(p) == 2]
+    return '\n'.join(' '.join(p) for p in P if p[0] == P[0][0]) + '\n'
+_s = solve
+def solve(x): return ' '.join(_s(_first(x)).split()[1:3])
+''')
+
+fn(b, 'slo_combo', '네 단계 지연을 하나씩 골라 예산과 딱 맞추기', 'budget, stages',
+    r'''
+요청이 네 단계를 거칩니다. `stages` 에는 단계마다 고를 수 있는 지연(ms) 후보 목록이 들어 있습니다. 같은 값이 여러 번 있으면 서로 다른 후보입니다.
+
+네 단계에서 후보를 **하나씩** 골라 지연의 합이 **정확히 `budget`** 이 되는 조합의 수를 반환하세요.
+''', r'''
+`stages` 의 길이는 4
+0 ≤ 단계마다 후보 수 ≤ 800
+1 ≤ 지연
+''',
+    [(20, [[2, 3, 5], [4, 6], [5, 7, 9], [3, 4]]),
+     (4, [[1, 1], [1], [1], [1]])],
+    ['2+6+9+3, 3+6+7+4, 3+4+9+4, 5+4+7+4, 5+6+5+4 로 **5** 가지입니다.',
+     '첫 단계의 1 이 두 개라 서로 다른 조합으로 **2** 가지입니다.'],
+    '단계마다 후보가 800 개면 네 겹 반복은 4×10¹¹ 번, 마지막 단계만 사전으로 찾는 세 겹 반복도 5×10⁸ 번입니다. 네 단계를 **앞 두 단계와 뒤 두 단계로 나눠**, 앞 두 단계의 합마다 몇 가지 조합이 나오는지 사전에 세어 두고, 뒤 두 단계의 합 s 마다 사전에서 `budget - s` 를 찾아 더하세요. 두 겹 반복 두 번이면 됩니다.',
+    r'''
+from collections import Counter
+
+def solution(budget, stages):
+    a, b, c, d = stages
+    front = Counter(x + y for x in a for y in b)        # 앞 두 단계의 합 -> 조합 수
+    return sum(front[budget - x - y] for x in c for y in d)
+''', r'''
+앞 두 단계의 합을 사전에 세고 뒤 두 단계의 합으로 나머지를 찾는다(반으로 나눠 만나기). O(N²) 두 번
+두 수의 합 찾기(한 쪽을 사전에 넣고 짝을 찾기)를 '쌍의 합' 으로 한 단계 넓힌 것이다. 단계가 여섯이면 셋·셋으로 나눈다
+''',
+    gen=r'''
 def gen(r, n, hi, names=('dns', 'tls', 'app', 'db')):
     st = [[r.randint(1, hi) for _ in range(r.randint(max(1, n // 2), n))] for _ in names]
     B = sum(r.choice(v) for v in st)
@@ -114,28 +171,63 @@ def big():
     r = random.Random(13094)
     st = [[r.randint(1, 3000) for _ in range(800)] for _ in range(4)]
     return '6100\n' + ''.join(nm + ''.join(f' {v}' for v in vals) + '\n' for nm, vals in zip(('dns', 'tls', 'app', 'db'), st))
-''', '20\ndns 2 3 5\ntls 4 6\napp 5 7 9\ndb 3 4\n', big_limit=3)
-
-# 실측: 바른 풀이 큰 입력 0.27초, 늘 B 를 A 의 집합에 붓는 풀이·a | b 로 새 집합을 만드는 풀이 모두 timeout 30(태그 15만 팀에 새 팀 8만 번 합치기)
-MERGE = Lab('team_merge', r'''
-import random
+''',
+    read='(lambda P: (int(P[0][0]), [I(p[1:]) for p in P[1:5]]) if P else None)([x.split() for x in L if x.strip()])', show='str(r)',
+    brute=r'''
 def solve(inp):
-    teams, out = {}, []
-    for x in inp.split('\n'):
-        f = x.split()
-        if not f: continue
-        if f[0] == 'TAG': teams.setdefault(f[1], set()).add(f[2])
-        elif f[0] == 'MERGE':
-            a, b = f[1], f[2]
-            if a == b or b not in teams: continue
-            sb, sa = teams.pop(b), teams.get(a, set())
-            if len(sa) < len(sb): sa, sb = sb, sa
-            sa |= sb; teams[a] = sa
-        elif f[0] == 'COUNT':
-            out.append(f'{f[1]} {len(teams[f[1]])}' if f[1] in teams else f'{f[1]} none')
-        elif f[0] == 'HAS':
-            out.append('yes' if f[1] in teams and f[2] in teams[f[1]] else 'no')
-    return '\n'.join(out)
+    ls = [x.split() for x in inp.split('\n') if x.strip()]
+    if not ls: return ''
+    B = int(ls[0][0]); st = [[int(v) for v in f[1:]] for f in ls[1:5]]
+    ab = {}
+    for x in st[0]:
+        for y in st[1]: ab[x + y] = ab.get(x + y, 0) + 1
+    total = 0
+    for x in st[2]:
+        for y in st[3]: total += ab.get(B - x - y, 0)
+    return str(total)
+''')
+
+fn(b, 'team_merge', '조직 개편으로 팀이 합쳐질 때 기술 태그', 'commands',
+    r'''
+팀마다 기술 태그를 관리합니다. `commands` 의 명령을 차례로 처리하세요.
+
+- `["TAG", 팀, 태그]`: 팀에 태그를 붙입니다. 팀이 없으면 새로 만듭니다.
+- `["MERGE", a, b]`: b 팀의 태그를 모두 a 팀으로 옮기고 b 팀은 없앱니다. a 가 없으면 새로 만듭니다. b 가 없거나 a 와 b 가 같으면 무시합니다.
+- `["COUNT", 팀]`: 팀의 서로 다른 태그 수를 답합니다. 없는 팀이면 0 입니다.
+- `["HAS", 팀, 태그]`: 그 팀에 태그가 있으면 `True`, 아니면 `False` 를 답합니다.
+
+나온 답을 차례로 담아 반환하세요.
+''', r'''
+0 ≤ `commands` 의 길이 ≤ 320,000
+''',
+    [([['TAG', 'pay', 'java'], ['TAG', 'pay', 'kafka'], ['TAG', 'search', 'java'], ['TAG', 'search', 'elastic'], ['MERGE', 'platform', 'pay'], ['COUNT', 'pay'], ['MERGE', 'platform', 'search'], ['COUNT', 'platform'], ['HAS', 'platform', 'elastic'], ['HAS', 'search', 'java']],),
+     ([['TAG', 'a', 'x'], ['MERGE', 'a', 'a'], ['COUNT', 'a']],)],
+    ['- pay 는 platform 으로 옮겨져 없어짐 → 0\n- platform 은 java, kafka 에 java, elastic 이 더해짐. java 는 한 번만 셈 → 3\n- elastic 이 있음 → True\n- search 는 없어진 팀 → False',
+     '같은 팀끼리 합치는 것은 무시하니 1 입니다.'],
+    '새로 생긴 작은 팀에 이미 15만 태그를 가진 팀을 거듭 합치는 개편이 8만 번 있습니다. 늘 `b` 의 태그를 `a` 의 집합에 넣으면 그때마다 15만 개를 옮깁니다. 두 집합 중 **작은 쪽을 큰 쪽에 넣고**, 큰 집합을 `a` 라는 이름에 붙이세요. 집합은 이름이 아니라 그 안의 태그가 중요하니 어느 집합 객체를 남겨도 됩니다.',
+    r'''
+def solution(commands):
+    teams = {}                          # 팀 -> 태그 집합
+    answer = []
+    for op, team, *arg in commands:
+        if op == 'TAG':
+            teams.setdefault(team, set()).add(arg[0])
+        elif op == 'COUNT':
+            answer.append(len(teams.get(team, ())))
+        elif op == 'HAS':
+            answer.append(arg[0] in teams.get(team, ()))
+        elif arg[0] != team and arg[0] in teams:
+            big, small = teams.get(team, set()), teams.pop(arg[0])
+            if len(big) < len(small):
+                big, small = small, big
+            big |= small                # 언제나 작은 쪽을 큰 쪽에 넣는다
+            teams[team] = big
+    return answer
+''', r'''
+작은 집합을 큰 집합에 넣으면 태그 하나가 옮겨질 때마다 그 태그가 든 집합 크기가 두 배 이상이 되므로, 태그마다 많아야 log N 번 옮겨진다
+늘 B 를 A 에 붓거나 a | b 로 새 집합을 만들면 큰 집합을 합칠 때마다 통째로 복사한다
+''',
+    gen=r'''
 def gen(r, nteams, nops, ntags):
     names = [f't{i}' for i in range(nteams)]
     tags = [f'g{i}' for i in range(ntags)]
@@ -174,29 +266,70 @@ def big():
         prev = cur
     ops += [f'COUNT {prev}', 'COUNT core']
     return ''.join(x + '\n' for x in ops)
-''', 'TAG pay java\nTAG pay kafka\nTAG search java\nTAG search elastic\nTAG infra k8s\nMERGE platform pay\nCOUNT platform\nCOUNT pay\nMERGE platform search\nCOUNT platform\nHAS platform elastic\nMERGE platform ghost\nTAG platform k8s\nMERGE infra platform\nCOUNT infra\nHAS platform java\n', big_limit=3)
-
-# 실측: 바른 풀이 큰 입력 0.36초, 중첩 튜플을 키로 쓰는 풀이 24초에 RecursionError, 내용을 문자열로 이어 붙이는 풀이는 --memory=1g 에서 0.8초에 메모리 초과(깊이 3만 사슬 두 개 + 무작위 400 묶음, 답 30306 줄)
-DIRS = Lab('dup_dirs', r'''
-import random
+''',
+    read='([p for p in map(str.split, L) if p],)', show='"\\n".join(map(str, r))',
+    brute=r'''
 def solve(inp):
-    kind, name, ck, order, ch = {}, {}, {}, [], {}
+    teams, out = {}, []
     for x in inp.split('\n'):
         f = x.split()
         if not f: continue
-        i = int(f[1]); kind[i] = f[0]; name[i] = f[3]
-        if f[0] == 'F': ck[i] = f[4]
-        order.append(i); ch.setdefault(int(f[2]), []).append(i)
-    ids, sig = {}, {}
-    for i in reversed(order):
-        if kind[i] == 'F': continue
-        key = tuple(sorted((name[c], kind[c], ck[c] if kind[c] == 'F' else sig[c]) for c in ch.get(i, [])))
-        sig[i] = ids.setdefault(key, len(ids))
+        if f[0] == 'TAG': teams.setdefault(f[1], set()).add(f[2])
+        elif f[0] == 'MERGE':
+            a, b = f[1], f[2]
+            if a == b or b not in teams: continue
+            sb, sa = teams.pop(b), teams.get(a, set())
+            if len(sa) < len(sb): sa, sb = sb, sa
+            sa |= sb; teams[a] = sa
+        elif f[0] == 'COUNT':
+            out.append(f'{f[1]} {len(teams[f[1]])}' if f[1] in teams else f'{f[1]} none')
+        elif f[0] == 'HAS':
+            out.append('yes' if f[1] in teams and f[2] in teams[f[1]] else 'no')
+    return '\n'.join(out)
+_s = solve
+def solve(x): return '\n'.join({'yes': 'True', 'no': 'False'}.get(y) or y.split()[1].replace('none', '0') for y in _s(x).split('\n') if y)
+''')
+
+fn(b, 'dup_dirs', '백업 카탈로그에서 내용이 같은 디렉터리', 'entries',
+    r'''
+백업 카탈로그 `entries` 에 `[번호, 부모 번호, 이름, 체크섬]` 이 들어 있습니다. 체크섬이 `None` 이면 디렉터리, 아니면 파일입니다. 부모 번호 0 은 맨 위이고, 부모는 늘 자식보다 먼저 나옵니다.
+
+두 디렉터리가 **같다**는 것은 바로 아래 항목의 이름이 모두 같고, 같은 이름끼리 파일이면 체크섬이 같고 디렉터리면 그 둘도 같다는 뜻입니다. 디렉터리 자신의 이름은 따지지 않습니다.
+
+**비어 있지 않은** 디렉터리 중 서로 같은 것이 둘 이상인 묶음마다 번호를 작은 순으로 담아, 묶음의 첫 번호 순으로 반환하세요.
+''', r'''
+0 ≤ `entries` 의 길이 ≤ 200,000
+번호는 겹치지 않고, 한 디렉터리 안에서 이름도 겹치지 않습니다
+디렉터리가 30,000 단계까지 깊어질 수 있습니다
+''',
+    [([[1, 0, 'mon', None], [2, 1, 'app', 'a1'], [3, 1, 'db', '9c'], [4, 0, 'tue', None], [5, 4, 'app', 'a1'], [6, 4, 'db', '9c'], [7, 0, 'wed', None], [8, 7, 'app', 'a1']],),
+     ([[1, 0, 'kim', None], [2, 1, 'conf', None], [3, 2, 'x', '7'], [4, 0, 'lee', None], [5, 4, 'conf', None], [6, 5, 'x', '7'], [7, 0, 'e1', None], [8, 0, 'e2', None]],)],
+    ['1(mon)과 4(tue)는 app 과 db 의 체크섬이 모두 같습니다. 7(wed)에는 db 가 없어 다릅니다.',
+     '- 1(kim)과 4(lee)는 같은 conf 를 가짐\n- 그 conf 인 2 와 5 도 서로 같음\n- 7 과 8 은 비어 있어 뺌'],
+    '디렉터리 내용 전체를 문자열이나 중첩 튜플로 만들어 키로 쓰면, 3만 단계 깊이의 디렉터리에서 키 하나가 수만 칸이라 만들고 해시하는 데만 깊이² 이 듭니다. **아래 디렉터리부터** 처리하면서(입력의 역순), 디렉터리마다 `(이름, 종류, 체크섬 또는 하위 디렉터리의 번호)` 를 이름순으로 모은 튜플을 키로 사전에 넣어 "내용 번호" 를 매기세요. 하위 디렉터리는 내용 대신 그 번호 하나로 들어가니 키 크기가 바로 아래 항목 수로 묶입니다.',
+    r'''
+def solution(entries):
+    inside = {}                         # 디렉터리 번호 -> 바로 아래 항목들
+    for num, parent, name, checksum in entries:
+        inside.setdefault(parent, []).append((name, num, checksum))
+    kind_of = {}                        # 내용 -> 내용 번호
+    same = {}                           # 디렉터리 -> 자기 내용 번호
+    for num, _, _, checksum in reversed(entries):       # 아래 디렉터리부터
+        if checksum is None:
+            # 하위 디렉터리는 내용 전체 대신 내용 번호 하나로 적는다
+            key = tuple(sorted((name, c is None, str(same[n]) if c is None else c)
+                               for name, n, c in inside.get(num, [])))
+            same[num] = kind_of.setdefault(key, len(kind_of))
     groups = {}
-    for i in order:
-        if kind[i] == 'D' and ch.get(i): groups.setdefault(sig[i], []).append(i)
-    res = sorted(sorted(g) for g in groups.values() if len(g) > 1)
-    return '\n'.join(' '.join(map(str, g)) for g in res) if res else 'none'
+    for num in sorted(same):
+        if num in inside:               # 비어 있지 않다
+            groups.setdefault(same[num], []).append(num)
+    return sorted(g for g in groups.values() if len(g) > 1)
+''', r'''
+자식이 먼저 번호를 받도록 역순으로 돌고, 하위 디렉터리를 '내용 번호' 하나로 바꿔 키에 넣는다(머클 트리와 같은 생각)
+키 크기가 바로 아래 항목 수라 전체 O(N log N). 같은 번호를 받은 디렉터리끼리 내용이 같다
+''',
+    gen=r'''
 class T:
     def __init__(s): s.lines, s.n = [], 0
     def d(s, parent, nm):
@@ -268,156 +401,28 @@ def big():
         else:
             rand_tree(r, t, top, 4, 6, [f'{i:04x}' for i in range(40)])
     return t.text()
-''', 'D 1 0 backup\nD 2 1 mon\nF 3 2 app.conf a1f3\nF 4 2 db.conf 9c2e\nD 5 1 tue\nF 6 5 app.conf a1f3\nF 7 5 db.conf 9c2e\n'
-     'D 8 0 home\nD 9 8 kim\nD 10 9 conf\nF 11 10 app.conf a1f3\nF 12 10 db.conf 9c2e\nF 13 9 notes.txt 77b0\n'
-     'D 14 8 lee\nD 15 14 conf\nF 16 15 app.conf a1f3\nF 17 15 db.conf 9c2e\nF 18 14 notes.txt 77b0\nD 19 0 tmp\nD 20 19 x\nF 21 0 readme 0d0a\n', big_limit=3)
-
-b = SetBuilder(1309, '해시로 풀기 4: 끊김 없는 시퀀스 번호, 예산과 딱 맞는 지연 조합, 팀 합치기, 내용이 같은 디렉터리',
-               '편집기에 파이썬 코드를 써서 사전과 집합을 한 단계 더 씁니다. 받은 시퀀스 번호에서 끊김 없이 이어진 가장 긴 범위를 집합 조회로 찾고, '
-               '네 단계 지연 후보에서 합이 예산과 딱 맞는 조합 수를 두 단계씩 나눠 세고, 팀이 합쳐질 때 태그 집합을 싸게 합치고, '
-               '백업 카탈로그에서 내용이 같은 디렉터리를 아래부터 번호를 매겨 찾습니다. 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
-               'linux', '알고리즘', 131, 48, '🔑',
-               [{"title": "Python 문서: 집합 형 set", "url": "https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset"},
-                {"title": "Python 위키: TimeComplexity", "url": "https://wiki.python.org/moin/TimeComplexity"}], 1309)
-b.use_case = '빠진 메시지 범위 점검, 지연 예산에 맞는 구성 조합 세기, 조직 개편 때 권한·태그 합치기, 백업의 중복 디렉터리 찾기를 수십만 건에서도 몇 초 안에 할 수 있어요.'
-b.advanced = False
-
-
-def lab(L, title, desc, hint, sol):
-    quest(b, chk, L, title, desc, hint, sol)
-
-
-lab(RUNS, '끊김 없이 받은 시퀀스 번호 범위',
-    '`seq_runs.py` 의 입력은 줄마다 `스트림 번호` 입니다. 복제 스트림이 받은 메시지의 시퀀스 번호(0 이상 10¹² 이하 정수)로, 순서가 섞여 있고 같은 번호가 다시 올 수 있습니다(빈 줄은 무시).\n\n'
-    '스트림마다 받은 번호 중 **하나도 빠짐없이 1씩 이어진** 가장 긴 범위를 찾으세요. 길이가 같으면 시작 번호가 작은 범위를 고릅니다.\n\n'
-    '스트림 이름순(문자열 사전순)으로 `스트림 시작 끝 길이` 를 한 줄씩 출력하세요.\n\n'
-    '예시 입력의 답은 `audit 42 42 1`, `billing 100 103 4`, `orders 7 10 4` 입니다(orders 는 3~5 와 7~10 으로 나뉘어 7~10 이 더 길고, 4 는 두 번 왔지만 한 번으로 셉니다).',
-    '번호를 스트림별 집합에 넣고, 번호마다 "다음 번호가 집합에 있는 동안" 세면 범위 길이가 5만일 때 그 안의 번호마다 수만 번씩 셉니다. '
-    '**바로 앞 번호(x − 1)가 집합에 없는 번호**만 범위의 시작이니, 그런 번호에서만 세기 시작하세요. 그러면 번호마다 한 번씩만 지나갑니다.',
-    sol('seq_runs', r'''
-import sys
-
-got = {}
-for line in sys.stdin.read().split('\n'):
-    f = line.split()
-    if len(f) == 2:
-        got.setdefault(f[0], set()).add(int(f[1]))
-for stream in sorted(got):
-    nums, best = got[stream], None
-    for start in nums:
-        if start - 1 in nums:
-            continue
-        end = start
-        while end + 1 in nums:
-            end += 1
-        if best is None or (end - start, -start) > (best[1] - best[0], -best[0]):
-            best = (start, end)
-    print(stream, best[0], best[1], best[1] - best[0] + 1)
-''', "# 범위의 시작(앞 번호가 없는 번호)에서만 세면 번호마다 한 번씩만 지나간다. 집합 조회가 O(1) 이라 전체 O(N)\n"
-    "# 번호를 정렬한 뒤 이어지는 곳을 세어도 O(N log N) 으로 충분하다"))
-
-lab(SLO, '네 단계 지연을 하나씩 골라 예산과 딱 맞추기',
-    '`slo_combo.py` 의 입력 첫 줄은 지연 예산 B(ms, 1 이상 정수)이고, 다음 네 줄은 요청이 거치는 단계(dns, tls, app, db)마다 `단계 후보지연…` 입니다. '
-    '후보 지연은 리전·인스턴스 유형에 따라 고를 수 있는 값들로 1 이상의 정수이고, 같은 값이 여러 번 있으면 서로 다른 후보입니다. 후보가 하나도 없는 단계도 있습니다(빈 줄은 무시).\n\n'
-    '네 단계에서 후보를 **하나씩** 골라 지연 합이 **정확히 B** 가 되는 조합의 수를 출력하세요. 입력이 비어 있으면 아무것도 출력하지 않습니다.\n\n'
-    '예시 입력의 답은 `5` 입니다(2+6+9+3, 3+6+7+4, 3+4+9+4, 5+4+7+4, 5+6+5+4 처럼 합이 20 인 조합이 다섯입니다).',
-    '단계마다 후보가 800 개면 네 겹 반복은 4×10¹¹ 번, 마지막 단계만 사전으로 찾는 세 겹 반복도 5×10⁸ 번입니다. '
-    '네 단계를 **앞 두 단계와 뒤 두 단계로 나눠**, 앞 두 단계의 합마다 몇 가지 조합이 나오는지 사전에 세어 두고, 뒤 두 단계의 합 s 마다 사전에서 B − s 를 찾아 더하세요. 두 겹 반복 두 번이면 됩니다.',
-    sol('slo_combo', r'''
-import sys
-
-rows = [line.split() for line in sys.stdin.read().split('\n') if line.strip()]
-if rows:
-    budget = int(rows[0][0])
-    dns, tls, app, db = ([int(v) for v in f[1:]] for f in rows[1:5])
-    front = {}
-    for x in dns:
-        for y in tls:
-            front[x + y] = front.get(x + y, 0) + 1
-    total = 0
-    for x in app:
-        for y in db:
-            total += front.get(budget - x - y, 0)
-    print(total)
-''', "# 앞 두 단계의 합을 사전에 세고 뒤 두 단계의 합으로 나머지를 찾는다(반으로 나눠 만나기). O(N²) 두 번\n"
-    "# 두 수의 합 찾기(한 쪽을 사전에 넣고 짝을 찾기)를 '쌍의 합' 으로 한 단계 넓힌 것이다. 단계가 여섯이면 셋·셋으로 나눈다"))
-
-lab(MERGE, '조직 개편으로 팀이 합쳐질 때 기술 태그',
-    '`team_merge.py` 의 입력은 줄마다 명령 하나입니다(빈 줄은 무시).\n\n'
-    '- `TAG 팀 태그`: 팀에 태그를 붙입니다(팀이 없으면 새로 만듦, 이미 있는 태그면 그대로).\n'
-    '- `MERGE A B`: B 팀의 태그를 모두 A 팀으로 옮기고 B 팀은 없어집니다. B 가 없거나 A 와 B 가 같으면 무시하고, A 가 없으면 A 를 새로 만들어 옮깁니다.\n'
-    '- `COUNT 팀`: `팀 태그수` 를, 없는 팀이면 `팀 none` 을 출력합니다.\n'
-    '- `HAS 팀 태그`: 그 팀에 태그가 있으면 `yes`, 없거나 팀이 없으면 `no` 를 출력합니다.\n\n'
-    '예시 입력의 답은 `platform 2`, `pay none`, `platform 3`, `yes`, `infra 4`, `no` 입니다(java 는 pay 와 search 둘 다 있었지만 한 번만 세고, 마지막 MERGE 뒤에는 platform 팀이 없습니다).',
-    '새로 생긴 작은 팀에 이미 15만 태그를 가진 팀을 거듭 합치는 개편이 8만 번 있습니다. 늘 B 의 태그를 A 의 집합에 넣으면 그때마다 15만 개를 옮깁니다. '
-    '두 집합 중 **작은 쪽을 큰 쪽에 넣고**, 큰 집합을 A 라는 이름에 붙이세요. 집합은 이름이 아니라 그 안의 태그가 중요하니 어느 집합 객체를 남겨도 됩니다.',
-    sol('team_merge', r'''
-import sys
-
-teams, out = {}, []
-for line in sys.stdin.read().split('\n'):
-    f = line.split()
-    if not f:
-        continue
-    if f[0] == 'TAG':
-        teams.setdefault(f[1], set()).add(f[2])
-    elif f[0] == 'MERGE':
-        a, b = f[1], f[2]
-        if a == b or b not in teams:
-            continue
-        moving, keep = teams.pop(b), teams.get(a, set())
-        if len(keep) < len(moving):
-            keep, moving = moving, keep
-        keep |= moving
-        teams[a] = keep
-    elif f[0] == 'COUNT':
-        out.append(f'{f[1]} {len(teams[f[1]])}' if f[1] in teams else f'{f[1]} none')
-    elif f[0] == 'HAS':
-        out.append('yes' if f[1] in teams and f[2] in teams[f[1]] else 'no')
-print('\n'.join(out))
-''', "# 작은 집합을 큰 집합에 넣으면 태그 하나가 옮겨질 때마다 그 태그가 든 집합 크기가 두 배 이상이 되므로, 태그마다 많아야 log N 번 옮겨진다\n"
-    "# 늘 B 를 A 에 붓거나 a | b 로 새 집합을 만들면 큰 집합을 합칠 때마다 통째로 복사한다"))
-
-lab(DIRS, '백업 카탈로그에서 내용이 같은 디렉터리',
-    '`dup_dirs.py` 의 입력은 백업 카탈로그로, 줄마다 `D 번호 부모번호 이름` 또는 `F 번호 부모번호 이름 체크섬` 입니다(D 는 디렉터리, F 는 파일, 빈 줄은 무시). '
-    '부모번호 0 은 맨 위이고, 부모 디렉터리 줄은 늘 자식 줄보다 먼저 나옵니다. 번호는 겹치지 않고, 한 디렉터리 안에서 이름은 겹치지 않습니다.\n\n'
-    '두 디렉터리가 **같다**는 것은 바로 아래 항목의 이름 목록이 같고, 같은 이름끼리 둘 다 파일이면 체크섬이 같고, 둘 다 디렉터리면 그 둘도 같다는 뜻입니다(끝까지 이 규칙). '
-    '디렉터리 자기 이름은 따지지 않고, 같은 이름이라도 하나는 파일·하나는 디렉터리면 다릅니다. 빈 디렉터리끼리는 같지만 출력에서는 **비어 있지 않은** 디렉터리만 다룹니다.\n\n'
-    '서로 같은 비어 있지 않은 디렉터리가 둘 이상인 묶음마다 번호를 작은 순으로 빈칸으로 이어 한 줄씩, 묶음은 가장 작은 번호 순으로 출력하세요. 그런 묶음이 없으면 `none` 을 출력합니다.\n\n'
-    '예시 입력의 답은 `2 5 10 15`, `9 14` 입니다(mon·tue·두 conf 는 app.conf 와 db.conf 의 체크섬이 같고, kim 과 lee 는 같은 conf 와 같은 notes.txt 를 가졌습니다. 20 은 비어 있어 빼고, tmp 하나뿐인 19 는 짝이 없습니다).',
-    '디렉터리 내용 전체를 문자열이나 중첩 튜플로 만들어 키로 쓰면, 3만 단계 깊이의 디렉터리에서 키 하나가 수만 칸이라 만들고 해시하는 데만 깊이² 이 듭니다. '
-    '**아래 디렉터리부터** 처리하면서(입력의 역순), 디렉터리마다 `(이름, 종류, 체크섬 또는 하위 디렉터리의 번호)` 를 이름순으로 모은 튜플을 키로 사전에 넣어 "내용 번호" 를 매기세요. '
-    '하위 디렉터리는 내용 대신 그 번호 하나로 들어가니 키 크기가 바로 아래 항목 수로 묶입니다.',
-    sol('dup_dirs', r'''
-import sys
-
-kind, name, checksum, order, children = {}, {}, {}, [], {}
-for line in sys.stdin.read().split('\n'):
-    f = line.split()
-    if not f:
-        continue
-    i = int(f[1])
-    kind[i], name[i] = f[0], f[3]
-    if f[0] == 'F':
-        checksum[i] = f[4]
-    order.append(i)
-    children.setdefault(int(f[2]), []).append(i)
-
-content_id, of_dir = {}, {}
-for i in reversed(order):
-    if kind[i] != 'D':
-        continue
-    key = tuple(sorted((name[c], kind[c], checksum[c] if kind[c] == 'F' else of_dir[c]) for c in children.get(i, [])))
-    of_dir[i] = content_id.setdefault(key, len(content_id))
-
-groups = {}
-for i in order:
-    if kind[i] == 'D' and children.get(i):
-        groups.setdefault(of_dir[i], []).append(i)
-found = sorted(sorted(g) for g in groups.values() if len(g) > 1)
-print('\n'.join(' '.join(map(str, g)) for g in found) if found else 'none')
-''', "# 자식이 먼저 번호를 받도록 역순으로 돌고, 하위 디렉터리를 '내용 번호' 하나로 바꿔 키에 넣는다(머클 트리와 같은 생각)\n"
-    "# 키 크기가 바로 아래 항목 수라 전체 O(N log N). 같은 번호를 받은 디렉터리끼리 내용이 같다"))
+''',
+    read='([[int(p[1]), int(p[2]), p[3], p[4] if p[0] == "F" else None] for p in map(str.split, L) if p],)', show='"\\n".join(" ".join(map(str, g)) for g in r) or "none"',
+    brute=r'''
+def solve(inp):
+    kind, name, ck, order, ch = {}, {}, {}, [], {}
+    for x in inp.split('\n'):
+        f = x.split()
+        if not f: continue
+        i = int(f[1]); kind[i] = f[0]; name[i] = f[3]
+        if f[0] == 'F': ck[i] = f[4]
+        order.append(i); ch.setdefault(int(f[2]), []).append(i)
+    ids, sig = {}, {}
+    for i in reversed(order):
+        if kind[i] == 'F': continue
+        key = tuple(sorted((name[c], kind[c], ck[c] if kind[c] == 'F' else sig[c]) for c in ch.get(i, [])))
+        sig[i] = ids.setdefault(key, len(ids))
+    groups = {}
+    for i in order:
+        if kind[i] == 'D' and ch.get(i): groups.setdefault(sig[i], []).append(i)
+    res = sorted(sorted(g) for g in groups.values() if len(g) > 1)
+    return '\n'.join(' '.join(map(str, g)) for g in res) if res else 'none'
+''')
 
 if __name__ == '__main__':
     preview(b)

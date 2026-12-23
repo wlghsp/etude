@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1333: 알고리즘 단원 217(수학과 정수론) 이론. 퀴즈만 8개. 실습은 1767.
 b = SetBuilder(1333, '수학과 정수론: 나머지, 소수, 조합, 행렬로 아주 큰 수 다루기',
                '알고리즘에 자주 나오는 수학을 필요한 만큼 익힙니다. 유클리드 호제법, 에라토스테네스의 체, 빠른 거듭제곱, 나머지 세계의 나눗셈인 역원, 소인수분해, 조합의 수, 행렬 거듭제곱을 퀴즈로 봅니다. 암호와 해시, 주기 계산의 바탕이기도 합니다.',

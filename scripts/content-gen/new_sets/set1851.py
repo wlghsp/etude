@@ -1,6 +1,6 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
 from capture_kit import setup, check, same_lines
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1851: 스토리지 단원 21, Ceph 묶음 뒤·백업 앞. 오브젝트 스토리지(S3 호환) 운영.
 # 까닭: 2026-12-22 점검에서 376:3(정의 한 문제)·1262(ETag)·596(RGW 이름) 말고는 오브젝트 스토리지를 쓰는 법이 없었다.
 # 겹침: 1262:4 는 ETag 로 받은 파일 검증, 알고리즘 1311:3 은 접두어 목록 코딩. 버전 관리·수명 주기·미완료 업로드·서명된 URL·공개 정책은 처음이다.

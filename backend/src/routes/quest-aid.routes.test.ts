@@ -141,6 +141,25 @@ describe('채점 기록의 힌트·풀이 사용은 서버 기록을 따른다',
         expect(recordAttempt).toHaveBeenCalledWith(7, 5, 3, 's1', true, 40, false, true)
     })
 
+    it('함수 문제: 이미 통과한 뒤 다시 낸 것은 기록하지 않고 결과만 준다', async () => {
+        vi.mocked(getSession).mockReturnValue({ userId: 7, questSetId: 3 } as any)
+        vi.mocked(getQuestContext).mockResolvedValue({ questSetId: 3, sandboxType: 'linux' } as any)
+        const tests = [{ group: '예시', ok: false, why: 'wrong' }]
+        const grade = async () => (await app()).inject({ method: 'POST', url: '/grade', headers, payload: { containerId: 'c1', questId: 5, sessionId: 's1', elapsedSec: 40 } })
+
+        vi.mocked(gradeQuest).mockResolvedValue({ passed: false, tests } as any)
+        await grade()
+        expect(recordAttempt).toHaveBeenCalledTimes(1)
+
+        vi.mocked(passedInSession).mockResolvedValue(true)
+        expect((await grade()).json()).toEqual({ passed: false, tests })
+        expect(recordAttempt).toHaveBeenCalledTimes(1)
+
+        vi.mocked(gradeQuest).mockResolvedValue({ passed: false } as any) // 다른 실습은 전과 같이 남긴다
+        await grade()
+        expect(recordAttempt).toHaveBeenCalledTimes(2)
+    })
+
     it('순서·빈칸 정답 보기는 정답을 주면서 힌트 사용으로 기록한다', async () => {
         vi.mocked(getChoiceQuest).mockResolvedValue({ questId: 6, questSetId: 3, kind: 'order', choiceCount: 3, answerIndex: null, answerSpec: [2, 0, 1], explanation: '해설' } as any)
 

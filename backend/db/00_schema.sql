@@ -52,7 +52,7 @@ CREATE TABLE quest (
   docs         JSON NULL,
   -- 조건별 채점(docs/specs/spec_grade_checks.md): [{label, cmd}]. 없으면 grade_cmd 하나로 채점한다.
   checks       JSON NULL,
-  -- 코드 편집기 문제(docs/specs/spec_code_editor_quests.md): {file, stdin, expected, starter}. 있으면 터미널 대신 편집기로 푼다. file 은 서버 전용
+  -- 함수 문제(docs/specs/spec_code_editor_quests.md): {file, run, starter, examples}. 있으면 터미널 대신 편집기로 푼다. file·run 은 서버 전용
   code_editor  JSON NULL,
   FOREIGN KEY (quest_set_id) REFERENCES quest_set(id)
 );

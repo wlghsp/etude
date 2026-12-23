@@ -16,7 +16,7 @@ import { Review } from './pages/Review'
 import { Admin } from './pages/Admin'
 import type { Quest } from './types'
 import { fetchQuests, fetchQuestSets, fetchResume, completeSet, startSet, type CompletionXp } from './api/quest'
-import { learnLineAtStart, learnLineMap } from './useCase'
+import { learnLineMap } from './useCase'
 import { fetchMe, fetchPasswordStatus, keepPasswordNudge, token } from './api/auth'
 import { useSessionKeepAlive } from './useSessionKeepAlive'
 import { Login } from './pages/Login'
@@ -81,9 +81,8 @@ function App() {
   // 이번에 세트에 들어와서 푼 기록 (세트 완료 화면에서 보여 준다). 세트가 바뀌면 비운다.
   const [records, setRecords] = useState<Record<number, QuestRecord>>({})
   const [resumeNotice, setResumeNotice] = useState<string | null>(null) // 이어 풀기로 들어왔을 때의 안내
-  // 이 세트를 배우면 현장에서 어디에 쓰나 한 줄 (docs/specs/spec_set_use_case.md). 어느 세트의 값인지 함께 둬서, 다른 세트를 열면 저절로 비고 닫았던 띠도 다시 보인다
+  // 이 세트를 배우면 현장에서 어디에 쓰나 한 줄 (docs/specs/spec_set_use_case.md). 완료 화면에서 보인다. 어느 세트의 값인지 함께 둬서 다른 세트를 열면 저절로 빈다
   const [useCaseOf, setUseCaseOf] = useState<{ setId: number; text: string | null } | null>(null)
-  const [useCaseClosedFor, setUseCaseClosedFor] = useState<number | null>(null)
   const [tourOpen, setTourOpen] = useState(false) // 문제 화면 둘러보기 (처음 한 번 자동, 그 뒤로는 ? 버튼으로만)
   // 문제를 연속으로 한 번에 맞힌 횟수 (틀렸다가 맞히면 끊긴다)
   const [combo, setCombo] = useState(0)
@@ -121,13 +120,14 @@ function App() {
   const [maximized, setMaximized] = useState<null | 'task' | 'terminal'>(null)
   // 휴대폰 폭(md 미만)에서는 문제와 터미널을 탭으로 바꿔 가며 한쪽만 크게 본다 (docs/specs/spec_mobile_quest_layout.md). 문제가 바뀌면 문제 쪽부터 보인다
   const [mobilePane, setMobilePane] = useState<'task' | 'terminal'>('task')
+  const [codeGrading, setCodeGrading] = useState(false) // 함수 문제를 채점하는 중인지
   const paneScope = `${selectedSetId}|${questIndex}`
   const [paneScopeSeen, setPaneScopeSeen] = useState(paneScope)
-  if (paneScope !== paneScopeSeen) { setPaneScopeSeen(paneScope); setMobilePane('task') }
+  if (paneScope !== paneScopeSeen) { setPaneScopeSeen(paneScope); setMobilePane('task'); setCodeGrading(false) }
   // 터미널 쪽의 채점하기: 값을 올리면 문제 패널이 채점을 시작한다
   const [gradeRequest, setGradeRequest] = useState(0)
-  // 코드 편집기 문제 (docs/specs/spec_code_editor_quests.md): 오른쪽 칸의 코드|터미널 탭과 편집기 글 (문제별, 브라우저에 남긴다)
-  const [rightTab, setRightTab] = useState<'code' | 'terminal'>('code')
+  // 함수 문제 (docs/specs/spec_code_editor_quests.md): 편집기 글(문제별, 브라우저에 남긴다), 채점 결과가 그려질 칸
+  const [codeResultEl, setCodeResultEl] = useState<HTMLDivElement | null>(null)
   const [codeState, setCodeState] = useState<{ questId: number; code: string } | null>(null)
   const panesRef = useRef<HTMLElement>(null)
   useEffect(() => { try { localStorage.setItem('etude.split', String(Math.round(splitPct))) } catch { /* 기억하지 못해도 화면은 그대로다 */ } }, [splitPct])
@@ -275,7 +275,6 @@ function App() {
   useSessionKeepAlive(!!user, signOut)
   
   const useCase = useCaseOf && useCaseOf.setId === selectedSetId ? useCaseOf.text : null
-  const useCaseClosed = useCaseClosedFor !== null && useCaseClosedFor === selectedSetId
 
   useEffect(() => {
     // 세트를 새로 열면 새 세션이 정해질 때까지 세션을 비운다. 그 사이 이전 세션의 늦은 채점 응답이 반영되지 않게 한다 (gradeOrigin.ts)
@@ -302,7 +301,6 @@ function App() {
         const resumedCount = Object.keys(resumedRecords).length
         const resumed = resume?.sessionId != null && resumedCount > 0
         const firstUnsolved = data.findIndex((_, i) => !resumedRecords[i])
-        setUseCaseClosedFor(null) // 세트를 열 때마다 닫았던 띠를 다시 보인다
         setQuests(data)
         setQuestIndex(resumed && firstUnsolved >= 0 ? firstUnsolved : 0)
         setCompletedIndices(resumed ? new Set(Object.keys(resumedRecords).map(Number)) : new Set())
@@ -331,7 +329,9 @@ function App() {
     setQuestIndex(i)
   }
 
-  function handleExpire() { setExpired(true); setSummaryOpen(true) }
+  // 결과 화면은 문제 칸에 그린다. 코드 칸만 보고 있었어도 결과가 보이게 한다
+  function openSummary() { setSummaryOpen(true); setMobilePane('task'); setMaximized(null) }
+  function handleExpire() { setExpired(true); openSummary() }
 
   // replace: 결과 화면에서 다음 세트로 넘어갈 때는 지금 세트의 방문 기록을 바꿔 끼운다 (뒤로 가면 처음 들어온 화면으로 돌아가게)
   function handleSetSelect(id: number, sandboxType: string, replace = false) {
@@ -441,7 +441,6 @@ function App() {
   const preparing = showTerminal && conn?.key !== termKey
   const codeQuest = showTerminal && quest?.editor ? quest : null
   const code = codeQuest ? (codeState?.questId === codeQuest.id ? codeState.code : loadDraft(user.id, codeQuest.id, codeQuest.editor!.starter)) : ''
-  const showCode = codeQuest !== null && rightTab === 'code'
 
   return (
     <div className="dark h-dvh flex flex-col bg-surface overflow-hidden relative">
@@ -506,22 +505,10 @@ function App() {
             : `flex flex-col overflow-hidden border border-outline-variant bg-surface w-full md:w-[var(--task-w)] ${maximized === 'task' ? 'flex-1' : 'flex-1 min-h-0 md:flex-initial md:h-auto'} ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'terminal' ? 'md:hidden' : ''} ${mobilePane === 'terminal' ? 'max-md:hidden' : ''}`}
           style={!showTerminal ? undefined : { '--task-w': maximized === 'task' ? '100%' : `calc(${splitPct}% - 6px)` } as CSSProperties}
         >
-          {showTerminal && (
-            <div className="max-md:hidden h-9 border-b border-outline-variant flex items-center justify-between px-4 bg-surface shrink-0">
-              <span className="font-sans text-label-caps text-on-surface flex items-center gap-2"><span className="material-symbols-outlined text-[16px]">assignment</span> 문제</span>
-              <PaneToggle active={maximized === 'task'} onClick={() => setMaximized(maximized === 'task' ? null : 'task')} />
-            </div>
-          )}
           {resumeNotice && !summaryOpen && (
             <div className="mx-6 mt-4 flex items-center justify-between gap-2 rounded-lg border border-accent/40 bg-accent/10 px-4 py-3 font-sans text-body-md text-on-surface" role="status">
               <span className="flex items-center gap-2"><span className="material-symbols-outlined text-[20px]">history</span>{resumeNotice}</span>
               <button onClick={() => setResumeNotice(null)} className="shrink-0 text-on-surface-variant hover:text-on-surface" aria-label="안내 닫기"><span className="material-symbols-outlined text-[18px]">close</span></button>
-            </div>
-          )}
-          {!summaryOpen && learnLineAtStart(useCase, questIndex, useCaseClosed) && (
-            <div className="mx-6 mt-4 flex items-start justify-between gap-2 rounded-lg border border-gold/40 bg-gold/10 px-4 py-3 font-sans text-body-md text-on-surface" role="note">
-              <span><b className="text-gold">💡 이걸 배우면</b> {useCase}</span>
-              <button onClick={() => setUseCaseClosedFor(selectedSetId)} className="shrink-0 text-on-surface-variant hover:text-on-surface" aria-label="안내 닫기"><span className="material-symbols-outlined text-[18px]">close</span></button>
             </div>
           )}
           {summaryOpen && expired && (
@@ -561,7 +548,10 @@ function App() {
               onNext={() => goToQuest(questIndex + 1)}
               onJump={goToQuest}
               getCode={codeQuest ? () => code : undefined}
-              onFinish={() => setSummaryOpen(true)}
+              resultSlot={codeQuest ? codeResultEl : null}
+              onGrading={setCodeGrading}
+              paneControl={showTerminal ? <PaneToggle active={maximized === 'task'} onClick={() => setMaximized(maximized === 'task' ? null : 'task')} /> : null}
+              onFinish={openSummary}
               run={run}
               onExpire={handleExpire}
               combo={combo}
@@ -569,6 +559,8 @@ function App() {
               onComplete={(i, record, origin) => {
                 // 응답을 기다리는 사이 다른 세트를 열거나 세트를 나갔다 다시 열어 세션이 바뀌었으면 늦게 온 결과를 반영하지 않는다
                 if (!isSameGradeOrigin(origin, currentOrigin.current)) return
+                // 이미 푼 함수 문제를 다시 제출해 통과한 것은 새 기록이 아니다 (시간·콤보를 덮어쓰지 않게)
+                if (codeQuest && completedIndices.has(i)) return
                 setCompletedIndices(prev => new Set(prev).add(i))
                 setRecords(prev => ({ ...prev, [i]: record }))
                 setCombo(c => (record.attempts === 1 ? c + 1 : 0))
@@ -582,20 +574,9 @@ function App() {
           <section data-tour="terminal" className={`relative flex flex-1 min-w-0 min-h-0 flex-col overflow-hidden border border-outline-variant bg-surface-container-lowest ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'task' ? 'md:hidden' : ''} ${mobilePane === 'task' ? 'max-md:hidden' : ''}`}>
             <div className="h-9 border-b border-outline-variant flex items-center px-4 bg-surface justify-between shrink-0">
               <div className="flex items-center gap-4">
-                {codeQuest ? (
-                  <div role="tablist" aria-label="코드와 터미널 전환" className="flex items-center gap-1">
-                    {(['code', 'terminal'] as const).map((t) => (
-                      <button key={t} role="tab" aria-selected={rightTab === t} onClick={() => setRightTab(t)}
-                        className={`flex items-center gap-1.5 rounded-md px-2 py-0.5 font-sans text-label-caps ${rightTab === t ? 'bg-info/15 text-info' : 'text-on-surface-variant hover:text-on-surface'}`}>
-                        <span className="material-symbols-outlined text-[16px]">{t === 'code' ? 'code' : 'terminal'}</span>{t === 'code' ? '코드' : '터미널'}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
                 <span className="font-sans text-label-caps text-on-surface flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[16px]">terminal</span> 터미널
+                  <span className="material-symbols-outlined text-[16px]">{codeQuest ? 'code' : 'terminal'}</span> {codeQuest ? '파이썬 3' : '터미널'}
                 </span>
-                )}
               </div>
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1">
@@ -612,30 +593,36 @@ function App() {
                     className="border border-outline-variant bg-surface px-2 py-0.5 font-sans text-label-caps text-on-surface hover:bg-surface-container-high disabled:opacity-30"
                   >A+</button>
                 </div>
-                <span className={`w-2 h-2 rounded-full ${TERMINAL_STATUS_VIEW[terminalStatus].dot}`}></span>
-                <span className="font-sans text-label-caps text-on-surface-variant">{TERMINAL_STATUS_VIEW[terminalStatus].label}</span>
+                {!codeQuest && <>
+                  <span className={`w-2 h-2 rounded-full ${TERMINAL_STATUS_VIEW[terminalStatus].dot}`}></span>
+                  <span className="font-sans text-label-caps text-on-surface-variant">{TERMINAL_STATUS_VIEW[terminalStatus].label}</span>
+                </>}
                 <PaneToggle active={maximized === 'terminal'} onClick={() => setMaximized(maximized === 'terminal' ? null : 'terminal')} />
               </div>
             </div>
             {codeQuest && (
-              <div className={showCode ? 'flex-1 min-h-0' : 'hidden'}>
+              <div className="min-h-0 flex-1">
                 <CodePane
                   key={codeQuest.id}
                   questId={codeQuest.id}
-                  expected={codeQuest.editor!.expected}
+                  examples={codeQuest.editor!.examples}
                   code={code}
                   onCodeChange={(c) => { setCodeState({ questId: codeQuest.id, code: c }); saveDraft(user.id, codeQuest.id, c) }}
                   onResetCode={() => { clearDraft(user.id, codeQuest.id); setCodeState({ questId: codeQuest.id, code: codeQuest.editor!.starter }) }}
                   containerId={containerId}
+                  lost={terminalStatus === 'ended'}
+                  onReconnect={() => setResetKey(k => k + 1)}
                   sessionId={sessionId}
-                  graded={completedIndices.has(questIndex)}
-                  onGrade={() => { setMobilePane('task'); if (!completedIndices.has(questIndex)) setGradeRequest((n) => n + 1) }}
+                  onGrade={() => setGradeRequest((n) => n + 1)}
+                  grading={codeGrading}
+                  closed={summaryOpen}
+                  resultRef={setCodeResultEl}
                   fontSize={Math.max(14, termFont.fontSize)}
                 />
               </div>
             )}
-            {/* 코드 편집기 문제에서도 터미널은 연결해 둔다 (실습 환경이 터미널 연결에 묶여 있다). 코드 탭일 때는 숨기기만 한다 */}
-            <div className={showCode ? 'hidden' : 'contents'}>
+            {/* 함수 문제에서도 터미널은 숨긴 채 연결해 둔다 (실행 환경이 터미널 연결에 묶여 있다) */}
+            <div className={codeQuest ? 'hidden' : 'contents'}>
             {quest
               ? <Terminal
                   key={termKey}
@@ -656,7 +643,7 @@ function App() {
               : null
             }
             {/* 휴대폰 터미널 쪽: 채점하면 문제 쪽으로 돌아가 결과를 본다 (docker-persistent 세트의 객관식 문제처럼 터미널로 채점하지 않는 문제에서는 없다) */}
-            {quest?.kind === 'terminal' && !showCode && (
+            {quest?.kind === 'terminal' && (
               <div className="md:hidden shrink-0 border-t border-outline-variant bg-surface p-2">
                 <button
                   data-mobile-grade
@@ -670,7 +657,7 @@ function App() {
               </div>
             )}
             </div>
-            {preparing && !showCode && (
+            {preparing && !codeQuest && (
               <div className="absolute inset-0 flex items-center justify-center bg-surface/90 z-50">
                 <LoadingScreen message="실습 환경을 준비하고 있어요" sub={[waitHint(sandboxType)]} />
               </div>

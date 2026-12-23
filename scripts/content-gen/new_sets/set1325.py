@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1325: 알고리즘 단원 209(고급 그래프) 이론. 퀴즈만 8개. 실습은 1759.
 # 겹침: 1180(순환에 든 서비스)·1196(두 편으로 나누기)·1314(서로 돌아오는 묶음, 장비를 끌 때 섬 수)는 실습. 여기는 강한 연결·단절선·오일러 경로·매칭·유량·2-SAT 의 뜻과 원리.
 b = SetBuilder(1325, '고급 그래프: 강한 연결, 끊기면 나뉘는 회선, 한붓그리기, 매칭과 최대 유량',

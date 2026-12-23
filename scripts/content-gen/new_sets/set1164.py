@@ -1,4 +1,5 @@
 import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); from gen_pilot_sets import *
+from algo_fn import fn
 # 세트 1164: 알고리즘 단원 137(구간과 탐욕) 첫 세트. 객관식 5 + 빈칸 2 + 순서 1 + 실습 2.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 실습 두 개:
@@ -8,81 +9,10 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 # 겹침: 722(DB)가 SQL 로 같은 방의 겹치는 예약 쌍을 찾는다(쌍 찾기, 맞닿음 제외). 여기서는 겹침을 합치기, 동시 개수 최대(스위프),
 #   탐욕 선택(끝나는 시각순)과 탐욕이 틀리는 경우를 다룬다. 같은 단원 1165 는 코드 실습이다.
 
-MERGE_GEN = r'''import random
-r = random.Random()
-teams = ['infra', 'db', 'net', 'storage', 'security', 'app']
-def hm(m):
-    return f'{m // 60:02d}:{m % 60:02d}' if m < 1440 else '24:00'
-def merge(rows, touch=True, use_max=True):
-    out = []
-    for s, e, _ in sorted(rows):
-        if out and (s <= out[-1][1] if touch else s < out[-1][1]):
-            out[-1][1] = max(out[-1][1], e) if use_max else e
-        else:
-            out.append([s, e])
-    return out
-# 맞닿는 것과 품는 것을 넣고, "맞닿음을 따로 둠(<)"과 "끝을 덮어씀(max 없음)" 두 실수가 모두 답을 바꿀 때까지 다시 만든다
-for _ in range(200):
-    rows = []
-    for _ in range(40):
-        s = r.randint(0, 1440 - 30)
-        rows.append((s, min(1440, s + r.choice([15, 30, 30, 45, 60, 90, 120])), r.choice(teams)))
-    s, e, _ = rows[0]
-    rows.append((e, min(1440, e + 30), 'net'))
-    s, e, _ = rows[1]
-    if e - s >= 30:
-        rows.append((s + 5, e - 5, 'app'))
-    good = merge(rows)
-    if good != merge(rows, touch=False) and good != merge(rows, use_max=False):
-        break
-r.shuffle(rows)
-open('/root/algo/maint.txt', 'w').write(''.join(f'{t} {hm(s)} {hm(e)}\n' for s, e, t in rows))
-open('/var/tmp/.lab_merged', 'w').write(''.join(f'{hm(s)} {hm(e)}\n' for s, e in good))
-'''
-MERGE_SETUP = (f"rm -f /root/algo/maint.txt /tmp/merged.txt /var/tmp/.lab_merged && mkdir -p /root/algo && "
-               f"echo {base64.b64encode(MERGE_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
-
-SESS_GEN = r'''import random
-r = random.Random()
-def hms(t):
-    return f'{t // 3600:02d}:{t % 3600 // 60:02d}:{t % 60:02d}'
-def peak(rows, out_first):
-    ev = sorted([(s, 1 if out_first else 0) for s, e in rows] + [(e, 0 if out_first else 1) for s, e in rows])
-    cur = best = 0
-    at = None
-    for t, k in ev:
-        cur += 1 if k == (1 if out_first else 0) else -1
-        if cur > best:
-            best, at = cur, t
-    return at, best
-# 로그아웃과 같은 초에 로그인하는 세션을 여럿 넣고, 같은 초를 겹친다고 잘못 세면 답이 달라지는 데이터가 나올 때까지 다시 만든다
-for _ in range(50):
-    rows = []
-    for i in range(3000):
-        s = r.randint(8 * 3600, 19 * 3600)
-        rows.append((s, s + r.randint(60, 3 * 3600)))
-    for _ in range(600):
-        s, e = r.choice(rows)
-        rows.append((e, e + r.randint(60, 1800)))
-    good = peak(rows, True)
-    if good != peak(rows, False):
-        break
-r.shuffle(rows)
-open('/root/algo/sessions.txt', 'w').write(''.join(f'user{r.randint(1, 900):03d} {hms(s)} {hms(e)}\n' for s, e in rows))
-open('/var/tmp/.lab_peak_sess', 'w').write(f'{hms(good[0])} {good[1]}\n')
-'''
-SESS_SETUP = (f"rm -f /root/algo/sessions.txt /tmp/peak_sessions.txt /var/tmp/.lab_peak_sess && mkdir -p /root/algo && "
-              f"echo {base64.b64encode(SESS_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
-
-
-def same(f, h):
-    """빈 줄과 줄 끝 공백을 빼고 기대값과 같은지"""
-    return f'[ -s {h} ] && [ "$(sed "s/[ \\t]*$//" {f} 2>/dev/null | grep .)" = "$(grep . {h})" ]'
-
 
 b = SetBuilder(1164, '구간과 탐욕: 겹치는 시간 합치기, 동시에 몇 개, 그때그때 최선으로 고르기',
                '시작과 끝이 있는 구간을 시작순으로 정렬해 합치는 법, 시작·끝을 사건으로 펼쳐 시간순으로 훑는 스위프, 끝나는 시각이 이른 것부터 고르는 탐욕 선택과 '
-               '탐욕이 틀리는 경우를 익힙니다. 터미널에서는 여러 팀의 점검 시간대를 합치고, 세션 로그에서 동시 접속이 가장 많던 순간을 찾습니다.',
+               '탐욕이 틀리는 경우를 익힙니다. 실습에서는 여러 팀의 점검 시간을 합쳐 모두 몇 분인지 구하고, 세션 로그에서 동시 접속이 가장 많던 순간을 찾습니다.',
                'linux', '알고리즘', 137, 150, '⏱️',
                [{"title": "Python 문서: Sorting HOW TO", "url": "https://docs.python.org/3/howto/sorting.html"}], 1164)
 b.use_case = '점검 시간 합치기, 회의실·라이선스가 동시에 몇 개 필요한지, 한정된 시간에 작업을 가장 많이 넣기를 정확한 규칙으로 계산할 수 있어요.'
@@ -145,29 +75,115 @@ b.order('겹치는 구간 합치기',
         '정렬 → 첫 구간을 쥠 → 나머지를 하나씩 보며 늘이거나 내보내고 새로 쥠 → 끝나면 쥐고 있던 것을 내보냅니다. 마지막 단계를 빼먹으면 맨 끝 구간이 사라집니다. '
         '"이하"로 비교하면 10:00 에 끝나고 10:00 에 시작하는 맞닿은 구간도 합쳐집니다(미만이면 따로 둡니다).')
 
-b.nt('여러 팀의 점검 시간대 합치기',
-     '`/root/algo/maint.txt` 의 줄 모양은 `db 09:30 10:15` 로, 팀과 점검 시작·끝(같은 날, `24:00` 은 자정)입니다. 겹치거나 품거나 **맞닿은(10:00 에 끝나고 10:00 에 시작)** 시간대는 하나로 합칩니다.\n\n'
-     '합친 시간대를 시작순으로 `시작 끝` 꼴(예: `09:30 11:00`)로 한 줄씩 `/tmp/merged.txt` 에 적으세요.',
-     '시각을 분으로 바꿔 `(시작, 끝)` 을 모으고, 시작순으로 정렬한 뒤 "시작이 지금 끝 **이하**면 끝을 `max` 로 늘이고, 아니면 내보내기" 를 하세요. 출력할 때 다시 `HH:MM` 으로 바꿉니다(1440 분은 `24:00`). '
-     '`HH:MM` 문자열은 자릿수가 같아 문자열 정렬도 시간 순서지만, 끝을 비교·`max` 할 때도 같은 꼴인지 주의하세요.',
-     "python3 - <<'EOF' > /tmp/merged.txt\ndef m(s):\n    h, mi = s.split(':')\n    return int(h) * 60 + int(mi)\n\niv = []\nfor line in open('/root/algo/maint.txt'):\n    _, s, e = line.split()\n    iv.append((m(s), m(e)))\niv.sort()\nout = []\n"
-     "for s, e in iv:\n    if out and s <= out[-1][1]:\n        out[-1][1] = max(out[-1][1], e)\n    else:\n        out.append([s, e])\nfor s, e in out:\n    print(f'{s // 60:02d}:{s % 60:02d} {e // 60:02d}:{e % 60:02d}')\nEOF\ncat /tmp/merged.txt\n\n"
-     "# out[-1] 이 '지금 쥔 구간'이라 마지막 구간을 따로 내보낼 필요가 없는 꼴이다\n"
-     "# 1440 분은 24 시 00 분으로 그대로 찍힌다. 다른 구간 안에 든 구간은 max 덕분에 끝을 당기지 않는다",
-     MERGE_SETUP,
-     [chk('합친 시간대가 규칙대로 있다', same('/tmp/merged.txt', '/var/tmp/.lab_merged'))])
+fn(b, 'maint_minutes', '여러 팀의 점검 시간은 모두 몇 분', 'windows',
+    r'''
+여러 팀이 하루 안에 잡은 점검 시간이 `windows` 에 `[시작, 끝]` 으로 있습니다. 시각은 `"09:30"` 꼴이고 자정은 `"24:00"` 입니다.
 
-b.nt('동시 접속이 가장 많던 순간',
-     '`/root/algo/sessions.txt` 의 줄 모양은 `user042 09:12:30 10:40:05` 로, 사용자·로그인·로그아웃 시각(같은 날)입니다. 세션은 **로그아웃 시각에는 이미 나간 것**으로 칩니다(같은 초에 나가고 들어오면 겹치지 않음).\n\n'
-     '동시 접속 수가 가장 많았던 값과 그 값에 **처음 다다른 시각**을 `시각 수` 꼴(예: `14:03:11 187`)로 `/tmp/peak_sessions.txt` 에 적으세요.',
-     '세션마다 `(로그인, +1)`, `(로그아웃, -1)` 사건을 만들어 정렬하고, 차례로 더하며 최댓값이 **커질 때만** 시각을 기록하세요. 튜플 정렬은 같은 시각에서 -1 을 먼저 놓아 규칙과 맞습니다. '
-     '시각마다 모든 세션을 확인하면 3천 세션 × 수만 초로 느리고, 같은 초 처리도 어긋나기 쉽습니다.',
-     "python3 - <<'EOF' > /tmp/peak_sessions.txt\ndef sec(s):\n    h, m, x = map(int, s.split(':'))\n    return h * 3600 + m * 60 + x\n\nev = []\nfor line in open('/root/algo/sessions.txt'):\n    _, a, b = line.split()\n    ev.append((sec(a), 1))\n    ev.append((sec(b), -1))\nev.sort()\n"
-     "cur = best = 0\nat = None\nfor t, d in ev:\n    cur += d\n    if cur > best:\n        best, at = cur, t\nprint(f'{at // 3600:02d}:{at % 3600 // 60:02d}:{at % 60:02d} {best}')\nEOF\ncat /tmp/peak_sessions.txt\n\n"
-     "# 스위프: 구간을 사건으로 펼쳐 시간순으로 한 번 훑는다. O(N log N)\n"
-     "# 라이선스 동시 사용 수, 회의실 수, 동시 연결 상한 점검이 모두 이 모양이다",
-     SESS_SETUP,
-     [chk('가장 많은 동시 접속 수와 처음 다다른 시각이 맞다', same('/tmp/peak_sessions.txt', '/var/tmp/.lab_peak_sess'))])
+**한 팀이라도 점검 중인 시간**이 모두 몇 분인지 반환하세요. 겹친 시간은 한 번만 셉니다.
+''', r'''
+0 ≤ `windows` 의 길이 ≤ 100,000
+시작은 끝보다 앞섬
+''',
+    [([['09:30', '10:15'], ['13:00', '14:00'], ['10:00', '11:00'], ['13:10', '13:20']],),
+     ([['23:00', '24:00'], ['22:30', '23:00']],)],
+    ['- 09:30~10:15 와 10:00~11:00 은 겹쳐 09:30~11:00, 90분\n- 13:10~13:20 은 13:00~14:00 안에 들어 60분\n\n90 + 60 = **150** 분입니다.',
+     '맞닿아 있어 22:30~24:00, **90** 분입니다.'],
+    '시각을 분으로 바꿔 시작순으로 정렬하세요. "여기까지는 이미 셌다" 는 끝을 하나 들고 가며, 새 점검에서 그 뒤로 튀어나온 만큼만 더하면 됩니다. 다른 점검 안에 쏙 든 것은 더할 것이 없습니다.',
+    r'''
+def minute(text):
+    h, m = text.split(':')
+    return int(h) * 60 + int(m)
+
+def solution(windows):
+    total = covered = 0                        # covered: 여기까지는 이미 셌다
+    for start, end in sorted([minute(a), minute(b)] for a, b in windows):
+        if end > covered:
+            total += end - max(start, covered)
+            covered = end
+    return total
+''', r'''
+정렬 O(N log N), 훑기 O(N)
+겹치는 것을 합쳐 목록으로 만든 뒤 길이를 더해도 같다. 끝을 늘일 때 `max` 를 빼먹으면 안에 든 짧은 점검이 끝을 당겨 버린다
+''',
+    gen=r'''
+def hm(m): return f'{m // 60:02d}:{m % 60:02d}'
+def make(r, n, w):
+    out = []
+    for _ in range(n):
+        s = r.randint(0, 1439); out.append([hm(s), hm(min(1440, s + r.randint(1, w)))])
+        if r.random() < .2 and out[-1][1] < '24:00': e = out[-1][1]; m = int(e[:2]) * 60 + int(e[3:]); out.append([e, hm(min(1440, m + 20))])
+    return json.dumps(out)
+def cases():
+    r = random.Random(1)
+    return ['[]', '[["00:00", "24:00"]]'] + [make(r, r.randint(1, 30), r.choice([10, 60, 300])) for _ in range(12)]
+def big(): return make(random.Random(2), 80000, 3)
+''',
+    read='[json.loads(s)]', show='str(r)',
+    brute=r'''
+import json
+def solve(x):
+    f = lambda t: int(t[:2]) * 60 + int(t[3:])
+    s = set()
+    for a, b in json.loads(x): s.update(range(f(a), f(b)))
+    return str(len(s))
+''')
+
+fn(b, 'peak_sessions', '동시 접속이 가장 많던 순간', 'sessions',
+    r'''
+접속 기록 `sessions` 에 `[로그인, 로그아웃]` 시각(초)이 순서 없이 있습니다. **로그아웃 시각에는 이미 나간 것**으로 칩니다.
+
+동시 접속이 가장 많았던 수와, 그 수에 **처음 다다른 시각**을 `[시각, 접속 수]` 로 반환하세요.
+''', r'''
+1 ≤ `sessions` 의 길이 ≤ 60,000
+로그인은 로그아웃보다 앞섬
+''',
+    [([[10, 50], [20, 40], [40, 70], [45, 60]],),
+     ([[1, 5], [5, 9]],)],
+    ['- 10초 1명, 20초 2명\n- 40초에 한 명이 나가고 한 명이 들어와 그대로 2명\n- 45초에 3명\n\n3명에 처음 다다른 때는 45초라 `[45, 3]` 입니다.',
+     '5초에 나가고 들어오니 겹치지 않습니다. `1` 명에 처음 다다른 때는 `1` 초입니다.'],
+    '세션마다 `(로그인, +1)` 과 `(로그아웃, -1)` 두 사건을 만들어 시각순으로 정렬하고 차례로 더하세요. 튜플로 정렬하면 같은 시각에서 -1 이 먼저 와 "로그아웃 시각에는 이미 나간 것" 과 맞습니다. 가장 큰 수가 **커질 때만** 시각을 적습니다.',
+    r'''
+def solution(sessions):
+    events = []
+    for start, end in sessions:
+        events.append((start, 1))
+        events.append((end, -1))
+    events.sort()                              # 같은 시각이면 -1(나가기)이 먼저
+    now = best = 0
+    at = None
+    for t, change in events:
+        now += change
+        if now > best:
+            best, at = now, t
+    return [at, best]
+''', r'''
+구간을 사건으로 펼쳐 한 번 훑는 방법을 스위프라 한다. O(N log N)
+라이선스의 동시 사용 수, 필요한 회의실 수도 같은 모양이다
+''',
+    gen=r'''
+def make(r, n, w, l):
+    rows = []
+    for _ in range(n):
+        if rows and r.random() < .3: s = r.choice(rows)[1]
+        else: s = r.randint(0, w)
+        rows.append([s, s + r.randint(1, l)])
+    r.shuffle(rows)
+    return json.dumps(rows)
+def cases():
+    r = random.Random(1)
+    return ['[[3, 4]]'] + [make(r, r.randint(2, 40), r.choice([10, 60, 400]), r.choice([5, 60])) for _ in range(14)]
+def big(): return make(random.Random(2), 60000, 80000, 9000)
+''',
+    read='[json.loads(s)]', show='str(r)',
+    brute=r'''
+# 큰 입력의 시간도 잰다
+import json
+def solve(x):
+    a = json.loads(x); best = (0, 0)
+    for t in sorted({s for s, _ in a}):
+        best = max(best, (sum(1 for s, e in a if s <= t < e), -t))
+    return str([-best[1], best[0]])
+''')
 
 if __name__ == '__main__':
     preview(b)

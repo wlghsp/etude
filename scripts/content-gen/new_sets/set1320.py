@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1320: 알고리즘 단원 204(재귀와 분할 정복) 이론. 퀴즈만 8개. 실습은 1754.
 # 겹침: 1160(깊은 재귀를 반복문으로)·1174(캐시 재귀)와 달리 문제를 쪼개는 방법, 점화식으로 비용 어림하기, 합치는 단계가 중심이다.
 b = SetBuilder(1320, '재귀와 분할 정복: 작은 같은 문제로 쪼개고 합치기',

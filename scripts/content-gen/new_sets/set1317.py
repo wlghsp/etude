@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1317: 알고리즘 단원 201(정렬 알고리즘과 힙의 원리) 이론. 퀴즈만 8개. 실습은 1751.
 # 겹침: 1154(정렬 키·안정 정렬 쓰기·힙으로 Top-K)·1176 은 정렬을 "쓰는" 쪽, 여기는 삽입·병합·퀵·힙·계수 정렬이 "어떻게 도는지" 와 하한이다.
 b = SetBuilder(1317, '정렬 알고리즘과 힙의 원리: 삽입·병합·퀵·힙·계수 정렬은 어떻게 다른가',

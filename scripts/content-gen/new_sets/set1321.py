@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1321: 알고리즘 단원 205(완전 탐색과 백트래킹) 이론. 퀴즈만 8개. 실습은 1755.
 b = SetBuilder(1321, '완전 탐색과 백트래킹: 모두 해 보되, 안 될 길은 일찍 접기',
                '모든 경우를 빠짐없이 만드는 법과 그 수를 어림하는 법, 하나 고르고 들어갔다가 되돌리는 백트래킹, 가지치기, 같은 조합을 두 번 만들지 않기, 반씩 나눠 중간에서 만나기를 퀴즈로 익힙니다.',

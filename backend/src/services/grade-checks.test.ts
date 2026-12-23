@@ -3,7 +3,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 vi.mock('../db.js', () => ({ db: { query: vi.fn() } }))
 // 처음 나오는 명령 안내는 따로 테스트한다 (first-seen.test.ts). 여기서는 문제 조회만 본다.
 vi.mock('./first-seen.js', () => ({ firstSeenFor: vi.fn(async () => new Map()) }))
+// 함수 문제의 하네스 실행은 code-run.test.ts 가 본다. 여기서는 그 결과를 어떻게 돌려주는지만 본다.
+vi.mock('./code-run.js', async (original) => ({ ...await original<typeof import('./code-run.js')>(), runTests: vi.fn() }))
 import { db } from '../db.js'
+import { runTests } from './code-run.js'
 import { getQuests, gradeQuest } from './quest.js'
 
 // 명령에 이 글자가 들어 있으면 실패(종료 코드 1), 아니면 성공(0)인 가짜 컨테이너
@@ -73,6 +76,40 @@ describe('gradeQuest', () => {
         const { docker } = fakeDocker()
 
         expect(await gradeQuest('abcdef1234567890', 9, docker)).toEqual({ passed: false, checks: null })
+    })
+})
+
+describe('gradeQuest: 함수 문제', () => {
+    beforeEach(() => vi.clearAllMocks())
+    const row = {
+        grade_cmd: '["sh","-c","grade"]',
+        checks: JSON.stringify([{ label: '모든 테스트를 통과한다', cmd: ['sh', '-c', 'grade'] }]),
+        code_editor: { file: '/root/algo/x.py', run: 'run', starter: 'def solution(): pass', examples: [{ input: [['n', '1']], output: '1', why: '' }] },
+    }
+
+    it('테스트별 결과를 함께 돌려주고, 하나라도 틀리면 통과가 아니다', async () => {
+        vi.mocked(db.query).mockResolvedValueOnce([[row]] as any)
+        const tests = [{ group: '예시', ok: true }, { group: '숨은', ok: false, why: 'wrong' as const }]
+        vi.mocked(runTests).mockResolvedValueOnce(tests)
+
+        const r = await gradeQuest('abcdef1234567890', 5, fakeDocker().docker)
+
+        expect(r).toEqual({ passed: false, checks: [{ label: '모든 테스트를 통과한다', passed: false }], tests })
+        expect(vi.mocked(runTests).mock.calls[0]![2]).toEqual(['sh', '-c', 'grade'])
+    })
+
+    it('모두 맞으면 통과다', async () => {
+        vi.mocked(db.query).mockResolvedValueOnce([[row]] as any)
+        vi.mocked(runTests).mockResolvedValueOnce([{ group: '예시', ok: true }])
+
+        expect((await gradeQuest('abcdef1234567890', 5, fakeDocker().docker)).passed).toBe(true)
+    })
+
+    it('결과를 읽지 못하면 통과가 아니다', async () => {
+        vi.mocked(db.query).mockResolvedValueOnce([[row]] as any)
+        vi.mocked(runTests).mockResolvedValueOnce(null)
+
+        expect(await gradeQuest('abcdef1234567890', 5, fakeDocker().docker)).toMatchObject({ passed: false, tests: [] })
     })
 })
 

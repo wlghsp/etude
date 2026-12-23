@@ -111,6 +111,13 @@ describe('문제 조회와 판정용 조회', () => {
         expect((await getQuests(3))[0]).toMatchObject({ template: null })
     })
 
+    it('함수 문제의 파일 경로(setup_cmd, file, run)는 내보내지 않는다', async () => {
+        const code_editor = JSON.stringify({ file: '/root/algo/a.py', run: 'echo', starter: 's', examples: [] })
+        vi.mocked(db.query).mockResolvedValueOnce([[{ id: 1, title: 't', description: 'd', kind: 'terminal', setup_cmd: '["sh","-c","rm -f /root/algo/a.py"]', choices: null, checks: null, code_editor }]] as any)
+
+        expect(JSON.stringify(await getQuests(3))).not.toContain('/root/algo')
+    })
+
     it('판정용 조회는 answer_spec 을 읽는다', async () => {
         vi.mocked(db.query).mockResolvedValueOnce([[{ id: 1, quest_set_id: 3, kind: 'order', choices: '["a","b","c","d"]', answer_index: null, answer_spec: '[2,0,3,1]', explanation: '해설' }]] as any)
 

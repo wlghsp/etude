@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1327: 알고리즘 단원 211(동적 계획법 심화) 이론. 퀴즈만 8개. 실습은 1761.
 b = SetBuilder(1327, '동적 계획법 심화: 두 글 비교, 구간, 트리, 비트마스크, 자릿수',
                '상태를 다르게 잡는 다섯 가지 모양을 익힙니다. 두 문자열의 최장 공통 부분열과 편집 거리, 이웃끼리 합치는 구간 동적 계획법, 부하 직원과 상사를 함께 못 고르는 트리 동적 계획법, 방문한 곳을 비트로 적는 순회, 큰 수까지 세는 자릿수 동적 계획법을 퀴즈로 봅니다.',

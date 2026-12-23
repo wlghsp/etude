@@ -1,8 +1,8 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab, quest
+from algo_fn import fn
 # 세트 1181: 알고리즘 단원 137(구간과 탐욕) 심화. 객관식 2 + 빈칸 1 + 순서 1 + 코드 실습 3 (퀴즈 먼저, 실습 뒤).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 /root/algo/<이름>.py 를 처음부터 쓰고(뼈대만), 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1164 는 합치기·동시 접속 최대·끝순 탐욕·동전 단위 탐욕 반례(퀴즈), 1165 는 시간대 합치기·필요한 회의실 "수"·작업 최대로 넣기·첫 빈 시간,
 #   1173 은 점검 시각 최소·당번으로 덮기·마감 있는 배포 이익(단위 시간, 힙)·정족수 미달 시간.
 #   여기서는 회의마다 "어느 방"인지 번호까지 배정(쓰는 방 힙 + 빈 방 번호 힙), 구간을 더하고 잘라 내는 명령이 이어질 때 덮인 길이(정렬된 구간 목록을 bisect 로 유지),
@@ -12,108 +12,10 @@ from algo_lab import Lab, quest
 
 # 실측: 바른 풀이 큰 입력 약 0.45초(회의 10만, 방 1만 남짓), 회의마다 방 목록을 앞에서부터 훑어 빈 방을 찾는 풀이는 약 28초.
 #   쓰는 중 힙 하나에서 가장 먼저 빈 방을 주는 풀이는 예시와 숨은 입력에서 틀린다
-ROOM = Lab('room_assign', r'''
-import random, heapq
-def solve(inp):
-    ms = [x.split() for x in inp.split('\n') if x.strip()]
-    order = sorted(range(len(ms)), key=lambda i: (int(ms[i][1]), i))
-    busy, free, used, room = [], [], 0, [0] * len(ms)
-    for i in order:
-        s, e = int(ms[i][1]), int(ms[i][2])
-        while busy and busy[0][0] <= s:
-            heapq.heappush(free, heapq.heappop(busy)[1])
-        if free: r = heapq.heappop(free)
-        else: used += 1; r = used
-        heapq.heappush(busy, (e, r)); room[i] = r
-    return '\n'.join(f'{ms[i][0]} {room[i]}' for i in range(len(ms)))
-def gen(r, n, T, D):
-    out = []
-    for i in range(n):
-        s = r.randint(0, T); out.append(f'm{i:05d} {s} {s + r.randint(1, D)}')
-    return '\n'.join(out) + '\n'
-def cases():
-    r = random.Random(11811)
-    cs = ['', 'a 0 5\n', 'a 0 5\nb 5 9\n', 'a 0 5\nb 4 9\n', 'b 3 9\na 3 4\nc 4 6\n', 'a 0 10\nb 1 2\nc 2 3\nd 3 4\n',
-          'a 0 3\nb 0 2\nc 0 1\nd 1 5\ne 2 5\nf 3 5\n', 'a 0 9\nb 1 4\nc 2 3\nd 3 8\ne 4 9\n']
-    cs += [gen(r, 20, 30, 10), gen(r, 300, 500, 60), gen(r, 3000, 10000, 2000)]
-    return cs
-def big():
-    return gen(random.Random(11812), 100000, 1000000, 200000)
-''', 'm1 9 11\nm2 10 12\nm3 11 13\nm4 9 10\nm5 12 14\nm6 10 11\n', big_limit=3)
 
-# 실측: 바른 풀이 큰 입력 약 0.45초(명령 15만, 덮인 구간 최대 3천 남짓), 명령마다 구간 목록 전체를 훑어 새로 만드는 풀이는 timeout 40
-COVER = Lab('cover_ops', r'''
-import random, bisect
-def solve(inp):
-    S, E, tot, out = [], [], 0, []
-    for x in inp.split('\n'):
-        p = x.split()
-        if not p: continue
-        s, e = int(p[1]), int(p[2])
-        if p[0] == 'add':
-            i = bisect.bisect_left(E, s); j = bisect.bisect_right(S, e)
-            if i < j:
-                s = min(s, S[i]); e = max(e, E[j - 1])
-                tot -= sum(E[k] - S[k] for k in range(i, j))
-            S[i:j] = [s]; E[i:j] = [e]; tot += e - s
-        else:
-            i = bisect.bisect_right(E, s); j = bisect.bisect_left(S, e)
-            if i < j:
-                ns, ne = [], []
-                if S[i] < s: ns.append(S[i]); ne.append(s)
-                if E[j - 1] > e: ns.append(e); ne.append(E[j - 1])
-                tot -= sum(E[k] - S[k] for k in range(i, j))
-                tot += sum(b - a for a, b in zip(ns, ne))
-                S[i:j] = ns; E[i:j] = ne
-        out.append(str(tot))
-    return '\n'.join(out)
-def gen(r, n, T, D, pc):
-    out = []
-    for _ in range(n):
-        s = r.randint(0, T); op = 'cut' if r.random() < pc else 'add'
-        out.append(f'{op} {s} {s + r.randint(1, D)}')
-    return '\n'.join(out) + '\n'
-def cases():
-    r = random.Random(11813)
-    cs = ['', 'add 3 7\n', 'cut 0 10\n', 'add 0 5\nadd 5 10\n', 'add 0 10\ncut 3 4\ncut 4 5\nadd 4 5\n', 'add 0 10\ncut 0 10\nadd 2 3\n',
-          'add 10 20\nadd 0 5\nadd 4 11\ncut 5 10\n', 'add 0 4\nadd 6 9\ncut 3 7\ncut 8 100\nadd 0 1\n', 'add 5 6\nadd 1 2\nadd 3 4\nadd 0 10\n']
-    cs += [gen(r, 30, 50, 10, 0.35), gen(r, 500, 1000, 50, 0.4), gen(r, 5000, 10 ** 6, 5000, 0.4)]
-    return cs
-def big():
-    return gen(random.Random(11814), 150000, 10 ** 9, 300000, 0.3)
-''', 'add 10 20\nadd 30 40\nadd 15 35\ncut 18 22\nadd 20 21\ncut 0 100\nadd 5 6\n', big_limit=3)
-
-# 큰 입력 없음(정렬 한 번이라 느린 풀이가 따로 없다). 숨은 입력의 무작위 경우는 짧은 것부터·여유순·긴 것부터·입력 순서의 답이 모두 바른 답과 다르게 만들었다
-#   (짧은 것부터는 예시에서, 여유순은 숨은 입력 3개에서 틀린다)
-LATE = Lab('min_lateness', r'''
-import random
-def solve(inp):
-    js = sorted((int(d), int(p)) for _, p, d in (x.split() for x in inp.split('\n') if x.strip()))
-    t = worst = 0
-    for d, p in js:
-        t += p; worst = max(worst, t - d)
-    return str(worst)
-def worst_of(js):
-    t = w = 0
-    for p, d in js:
-        t += p; w = max(w, t - d)
-    return w
-def gen(r, n, P, D):
-    while True:
-        js = [(r.randint(1, P), r.randint(1, D)) for _ in range(n)]
-        best = worst_of(sorted(js, key=lambda j: j[1]))
-        wrong = [worst_of(sorted(js, key=k)) for k in (lambda j: j[0], lambda j: j[1] - j[0], lambda j: -j[0])] + [worst_of(js)]
-        if best > 0 and all(w != best for w in wrong):
-            return ''.join(f'job{i:03d} {p} {d}\n' for i, (p, d) in enumerate(js))
-def cases():
-    r = random.Random(11815)
-    cs = ['', 'a 5 10\n', 'a 5 3\n', 'a 1 100\nb 10 10\n', 'a 1 2\nb 5 5\n', 'a 3 5\nb 3 5\nc 3 5\n', 'x 4 4\ny 4 8\nz 4 12\n']
-    cs += [gen(r, 6, 10, 30), gen(r, 8, 20, 60), gen(r, 50, 30, 600), gen(r, 2000, 100, 80000)]
-    return cs
-''', 'hotfix 50 50\nlogs 5 100\nreport 10 60\nbackup 40 90\n')
 
 b = SetBuilder(1181, '구간과 탐욕 심화: 회의실 번호 배정, 더하고 잘라 내는 덮인 길이, 최대 지연 줄이기, 공통 빈 시간',
-               '편집기에 파이썬 코드를 써서 구간·탐욕 프로그램을 한 단계 깊게 씁니다. 회의마다 번호가 가장 작은 빈 방 배정(힙 두 개), 구간을 더하고 잘라 내는 명령마다 덮인 길이(정렬된 구간 목록 유지), '
+               '파이썬 solution 함수를 써서 구간·탐욕 문제를 한 단계 깊게 풉니다. 회의마다 번호가 가장 작은 빈 방 배정(힙 두 개), 구간을 더하고 잘라 내는 명령마다 덮인 길이(정렬된 구간 목록 유지), '
                '여러 작업의 최대 지연을 가장 작게 하는 처리 순서를 구하고, 두 사람의 공통 빈 시간(두 포인터)과 방이 비는 경계를 퀴즈로 다룹니다.',
                'linux', '알고리즘', 137, 167, '⏱️',
                [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},
@@ -157,52 +59,224 @@ b.order('두 사람의 공통 빈 시간',
         '늦게 끝나는 쪽은 상대의 다음 구간과 또 겹칠 수 있어 남겨 둡니다. 전체 O(N + M) 이고, 쌍을 모두 비교하면 O(N·M) 입니다. 세 사람 이상은 결과를 다음 사람과 다시 같은 방법으로 겹칩니다.')
 
 
-def lab(L, title, desc, hint, sol):
-    quest(b, chk, L, title, desc, hint, sol)
+fn(b, 'room_assign', '회의마다 들어갈 방 번호', 'meetings',
+    r'''
+회의 목록 `meetings` 에 `[시작, 끝]` 이 들어 있습니다. 회의를 **시작이 이른 순서**(같으면 목록에서 앞선 것)로 하나씩 방에 넣습니다. 그 시각에 비어 있는 방 가운데 **번호가 가장 작은 방**을 주고, 빈 방이 없으면 새 방을 엽니다. 방 번호는 1부터이고, 끝나는 시각에 비운 방은 바로 쓸 수 있습니다.
 
+`meetings` 의 순서대로 회의마다 받은 방 번호를 반환하세요.
+''', r'''
+1 ≤ `meetings` 의 길이 ≤ 100,000
+시작 < 끝
+''',
+    [([[9, 11], [10, 12], [11, 13], [9, 10], [12, 14], [10, 11]],),
+     ([[5, 6], [1, 9]],)],
+    ['시작이 이른 것부터 넣습니다.\n\n- 9시: 첫째 회의 → 1번 방, 넷째 회의 → 2번 방\n- 10시: 2번 방이 비어 둘째 회의 → 2번 방, 여섯째 회의 → 새로 연 3번 방\n- 11시: 1번과 3번이 비어 셋째 회의 → 1번 방\n- 12시: 2번과 3번이 비어 다섯째 회의 → 2번 방\n\n목록 순서로 적으면 `[1, 2, 1, 2, 2, 3]` 입니다.',
+     '1시에 시작하는 둘째 회의가 먼저 1번 방을 받고, 첫째 회의는 2번 방입니다.'],
+    '쓰는 중인 방은 `(끝 시각, 방 번호)` 힙에, 빈 방 번호는 따로 최소 힙에 두세요. 회의마다 끝 시각이 시작 이하인 방을 쓰는 중 힙에서 **모두** 꺼내 빈 방 힙으로 옮긴 뒤, 빈 방 힙에서 가장 작은 번호를 꺼냅니다. 쓰는 중 힙에서 하나만 꺼내 그 방을 주면 "가장 먼저 빈 방"이지 "번호가 가장 작은 방"이 아닙니다. 방마다 끝 시각을 리스트로 두고 매번 앞에서부터 훑으면 큰 입력(방 1만 개 남짓)에서 느립니다.',
+    r'''
+import heapq
 
-lab(ROOM, '회의마다 들어갈 방 번호',
-    '`room_assign.py` 의 입력은 줄마다 회의 `이름 시작 끝`(정수, 시작 < 끝)입니다. 회의는 `[시작, 끝)` 이라 끝 시각에 비운 방은 같은 시각에 시작하는 회의가 쓸 수 있습니다.\n\n'
-    '회의를 **시작이 이른 순**(같으면 입력에 먼저 나온 순)으로 하나씩 배정하되, 그 시각에 비어 있는 방 중 **번호가 가장 작은 방**을 주고, 빈 방이 없으면 새 방(지금까지 연 방 수 + 1)을 엽니다. 방 번호는 1 부터입니다. '
-    '**입력 순서대로** `이름 방번호` 를 출력하세요.\n\n'
-    '예시 입력의 답은 `m1 1`, `m2 2`, `m3 1`, `m4 2`, `m5 2`, `m6 3` 입니다(12시에 m5 가 시작할 때 방 3 은 11시부터, 방 2 는 12시부터 비어 있어 번호가 작은 방 2).',
-    '쓰는 중인 방은 `(끝 시각, 방 번호)` 힙에, 빈 방 번호는 따로 최소 힙에 두세요. 회의마다 끝 시각이 시작 이하인 방을 쓰는 중 힙에서 **모두** 꺼내 빈 방 힙으로 옮긴 뒤, 빈 방 힙에서 가장 작은 번호를 꺼냅니다. '
-    '쓰는 중 힙에서 하나만 꺼내 그 방을 주면 "가장 먼저 빈 방"이지 "번호가 가장 작은 방"이 아닙니다. 방마다 끝 시각을 리스트로 두고 매번 앞에서부터 훑으면 큰 입력(방 1만 개 남짓)에서 느립니다.',
-    "cat > /root/algo/room_assign.py <<'EOF'\nimport sys, heapq\n\nms = [x.split() for x in sys.stdin.read().split('\\n') if x.strip()]\norder = sorted(range(len(ms)), key=lambda i: (int(ms[i][1]), i))\nbusy = []  # (끝 시각, 방)\nfree = []  # 빈 방 번호\nopened = 0\nroom = [0] * len(ms)\n"
-    "for i in order:\n    s, e = int(ms[i][1]), int(ms[i][2])\n    while busy and busy[0][0] <= s:\n        heapq.heappush(free, heapq.heappop(busy)[1])\n    if free:\n        r = heapq.heappop(free)\n    else:\n        opened += 1\n        r = opened\n    heapq.heappush(busy, (e, r))\n    room[i] = r\n"
-    "for i in range(len(ms)):\n    print(ms[i][0], room[i])\nEOF\n"
-    "python3 /root/algo/room_assign.py < /root/algo/room_assign_example.txt\n\n"
-    "# 회의마다 힙 넣기·꺼내기 O(log N), 방은 쓰는 중 힙과 빈 방 힙 사이를 오갈 뿐이라 전체 O(N log N)\n"
-    "# 마지막 opened 가 1165 의 '필요한 회의실 수'와 같다. 작업을 가장 번호가 작은 빈 워커에 넣는 배치 스케줄러도 같은 구조다")
+def solution(meetings):
+    order = sorted(range(len(meetings)), key=lambda i: meetings[i][0])
+    busy, free = [], []                 # 쓰는 중인 방 (끝 시각, 번호), 빈 방 번호
+    opened = 0
+    answer = [0] * len(meetings)
+    for i in order:
+        start, end = meetings[i]
+        while busy and busy[0][0] <= start:
+            heapq.heappush(free, heapq.heappop(busy)[1])
+        if free:
+            room = heapq.heappop(free)
+        else:
+            opened += 1
+            room = opened
+        heapq.heappush(busy, (end, room))
+        answer[i] = room
+    return answer
+''', r'''
+회의마다 힙 넣기·꺼내기 O(log N), 방은 쓰는 중 힙과 빈 방 힙 사이를 오갈 뿐이라 전체 O(N log N)
+마지막 opened 가 1165 의 '필요한 회의실 수'와 같다. 작업을 가장 번호가 작은 빈 워커에 넣는 배치 스케줄러도 같은 구조다
+''',
+    gen=r'''
+import random, heapq
+def gen(r, n, T, D):
+    out = []
+    for i in range(n):
+        s = r.randint(0, T); out.append(f'm{i:05d} {s} {s + r.randint(1, D)}')
+    return '\n'.join(out) + '\n'
+def cases():
+    r = random.Random(11811)
+    cs = ['', 'a 0 5\n', 'a 0 5\nb 5 9\n', 'a 0 5\nb 4 9\n', 'b 3 9\na 3 4\nc 4 6\n', 'a 0 10\nb 1 2\nc 2 3\nd 3 4\n',
+          'a 0 3\nb 0 2\nc 0 1\nd 1 5\ne 2 5\nf 3 5\n', 'a 0 9\nb 1 4\nc 2 3\nd 3 8\ne 4 9\n']
+    cs += [gen(r, 20, 30, 10), gen(r, 300, 500, 60), gen(r, 3000, 10000, 2000)]
+    return cs
+def big():
+    return gen(random.Random(11812), 100000, 1000000, 200000)
+''',
+    read='([I(x.split()[1:]) for x in L if x.strip()],)', show='"\\n".join(map(str, r))',
+    brute=r'''
+import random, heapq
+def solve(inp):
+    ms = [x.split() for x in inp.split('\n') if x.strip()]
+    order = sorted(range(len(ms)), key=lambda i: (int(ms[i][1]), i))
+    busy, free, used, room = [], [], 0, [0] * len(ms)
+    for i in order:
+        s, e = int(ms[i][1]), int(ms[i][2])
+        while busy and busy[0][0] <= s:
+            heapq.heappush(free, heapq.heappop(busy)[1])
+        if free: r = heapq.heappop(free)
+        else: used += 1; r = used
+        heapq.heappush(busy, (e, r)); room[i] = r
+    return '\n'.join(f'{ms[i][0]} {room[i]}' for i in range(len(ms)))
+_s = solve
+def solve(x): return '\n'.join(y.split()[1] for y in _s(x).split('\n') if y)
+''')
 
-lab(COVER, '더하고 잘라 낼 때마다 덮인 길이',
-    '`cover_ops.py` 의 입력은 줄마다 명령 `add 시작 끝` 또는 `cut 시작 끝`(정수, 시작 < 끝)입니다. 구간은 `[시작, 끝)` 입니다. 처음에는 아무것도 덮여 있지 않습니다.\n\n'
-    '- `add` 는 그 구간을 덮습니다(이미 덮인 곳은 그대로).\n'
-    '- `cut` 은 그 구간에서 덮인 부분을 모두 걷어 냅니다(덮인 구간의 가운데를 자르면 둘로 나뉨).\n\n'
-    '명령마다 그 뒤에 **덮인 전체 길이**를 한 줄씩 출력하세요.\n\n'
-    '예시 입력의 답은 `10 20 30 26 27 0 1` 을 한 줄씩 쓴 것입니다(세 번째 add 로 10~40 이 이어지고, cut 18 22 가 가운데 4 를 걷어 냄).',
-    '서로 겹치지 않는 덮인 구간들을 시작순으로 정렬된 **두 리스트**(시작들, 끝들)로 유지하고, 전체 길이를 변수 하나로 들고 다니세요. 명령마다 `bisect` 로 영향을 받는 구간 범위 `[i, j)` 를 찾아 그 조각만 갈아 끼웁니다(`S[i:j] = [...]`). '
-    '`add` 는 범위를 하나로 합치고, `cut` 은 범위의 왼쪽 끝·오른쪽 끝에 남는 조각만 남깁니다. 명령마다 지금까지의 구간을 모두 다시 합치면 15만 명령에서 시간이 모자랍니다.',
-    "cat > /root/algo/cover_ops.py <<'EOF'\nimport sys, bisect\n\nS, E = [], []  # 서로 겹치지 않는 덮인 구간의 시작들, 끝들 (정렬)\ntotal = 0\nout = []\nfor line in sys.stdin.read().split('\\n'):\n    p = line.split()\n    if not p:\n        continue\n    s, e = int(p[1]), int(p[2])\n"
-    "    if p[0] == 'add':\n        i = bisect.bisect_left(E, s)   # 끝이 s 이상인 첫 구간부터\n        j = bisect.bisect_right(S, e)  # 시작이 e 이하인 구간까지 합친다\n        if i < j:\n            s, e = min(s, S[i]), max(e, E[j - 1])\n            total -= sum(E[k] - S[k] for k in range(i, j))\n        S[i:j], E[i:j] = [s], [e]\n        total += e - s\n"
-    "    else:\n        i = bisect.bisect_right(E, s)  # 끝이 s 보다 큰 첫 구간부터\n        j = bisect.bisect_left(S, e)   # 시작이 e 보다 작은 구간까지 걷어 낸다\n        if i < j:\n            keep = []\n            if S[i] < s:\n                keep.append((S[i], s))\n            if E[j - 1] > e:\n                keep.append((e, E[j - 1]))\n"
-    "            total -= sum(E[k] - S[k] for k in range(i, j))\n            total += sum(b - a for a, b in keep)\n            S[i:j] = [a for a, b in keep]\n            E[i:j] = [b for a, b in keep]\n    out.append(str(total))\nprint('\\n'.join(out))\nEOF\n"
-    "python3 /root/algo/cover_ops.py < /root/algo/cover_ops_example.txt\n\n"
-    "# 구간은 add 마다 많아야 1 개, cut 마다 많아야 2 개 생기고 지울 때 한 번만 지워지므로, 합치고 걷어 내는 일의 총량이 명령 수에 비례한다\n"
-    "# 리스트 조각 바꾸기는 뒤를 밀어 옮기지만(memmove) 덮인 구간 수가 적으면 빠르다. 구간이 수십만 개로 쪼개지는 경우는 정렬된 컨테이너나 구간 트리가 필요하다")
+fn(b, 'cover_ops', '더하고 잘라 낼 때마다 덮인 길이', 'ops',
+    r'''
+처음에는 아무 시간도 덮여 있지 않습니다. `ops` 의 명령을 차례로 처리합니다.
 
-lab(LATE, '마감을 가장 덜 어기는 처리 순서',
-    '`min_lateness.py` 의 입력은 줄마다 작업 `이름 걸리는시간 마감`(양의 정수)입니다. 서버 한 대가 시각 0 부터 작업을 하나씩 **쉬지 않고** 처리하며, 순서는 마음대로 정할 수 있습니다. '
-    '작업의 지연은 `끝난 시각 - 마감` 이고 음수면 0 입니다.\n\n'
-    '순서를 가장 잘 골랐을 때의 **가장 큰 지연**을 출력하세요. 입력이 비었으면 `0` 입니다.\n\n'
-    '예시 입력의 답은 `10` 입니다(hotfix 50 → report 60 → backup 100 이 마감 90 을 10 넘김 → logs 105 는 마감 100 을 5 넘김).',
-    '어떤 기준으로 정렬하고 한 번 훑으면 되는지가 문제입니다. 짧은 것부터, 여유(마감 - 걸리는 시간)가 적은 것부터는 반례가 있습니다. 이웃한 두 작업을 바꿨을 때 둘 중 큰 지연이 줄어드는 쪽이 어느 순서인지 비교해 보세요. '
-    '정렬한 뒤 걸리는 시간을 누적해 `누적 - 마감` 의 최댓값(0 이상)을 구합니다.',
-    "cat > /root/algo/min_lateness.py <<'EOF'\nimport sys\n\njobs = []\nfor line in sys.stdin.read().split('\\n'):\n    p = line.split()\n    if p:\n        jobs.append((int(p[2]), int(p[1])))  # (마감, 걸리는 시간)\n"
-    "jobs.sort()\nt = worst = 0\nfor d, need in jobs:\n    t += need\n    worst = max(worst, t - d)\nprint(worst)\nEOF\n"
-    "python3 /root/algo/min_lateness.py < /root/algo/min_lateness_example.txt\n\n"
-    "# 마감순(EDD): 이웃한 두 작업이 마감 역순이면 바꿔도 가장 큰 지연이 늘지 않는다(교환 논증). 정렬 O(N log N)\n"
-    "# 짧은 것부터(SPT)는 평균 완료 시각을, 마감순은 최대 지연을 줄인다. 무엇을 줄일지에 따라 탐욕 기준이 바뀐다")
+- `["add", 시작, 끝]`: 그 시간대를 덮습니다. 이미 덮인 곳은 그대로입니다.
+- `["cut", 시작, 끝]`: 그 시간대에서 덮인 부분을 모두 걷어 냅니다.
+
+명령을 하나 처리할 때마다 **덮여 있는 전체 길이**를 구해 차례로 반환하세요.
+''', r'''
+1 ≤ `ops` 의 길이 ≤ 150,000
+시작 < 끝 ≤ 1,000,300,000
+''',
+    [([['add', 10, 20], ['add', 30, 40], ['add', 15, 35], ['cut', 18, 22], ['cut', 0, 100]],),
+     ([['cut', 1, 2], ['add', 5, 6]],)],
+    ['- add 10~20 → 길이 10\n- add 30~40 → 10 + 10 = 20\n- add 15~35 → 사이가 메워져 10~40 이 되고 길이 30\n- cut 18~22 → 가운데 4 를 걷어 내 10~18, 22~40 으로 나뉘고 길이 26\n- cut 0~100 → 모두 걷어 내 0',
+     '덮인 것이 없으니 걷어 내도 0, 5~6 을 덮으면 1 입니다.'],
+    '서로 겹치지 않는 덮인 구간들을 시작순으로 정렬된 **두 리스트**(시작들, 끝들)로 유지하고, 전체 길이를 변수 하나로 들고 다니세요. 명령마다 `bisect` 로 영향을 받는 구간 범위 `[i, j)` 를 찾아 그 조각만 갈아 끼웁니다(`S[i:j] = [...]`). `add` 는 범위를 하나로 합치고, `cut` 은 범위의 왼쪽 끝·오른쪽 끝에 남는 조각만 남깁니다. 명령마다 지금까지의 구간을 모두 다시 합치면 15만 명령에서 시간이 모자랍니다.',
+    r'''
+from bisect import bisect_left, bisect_right
+
+def solution(ops):
+    starts, ends = [], []               # 겹치지 않는 덮인 구간들(시작순)
+    total = 0
+    answer = []
+    for op, s, e in ops:
+        if op == 'add':
+            i, j = bisect_left(ends, s), bisect_right(starts, e)    # 닿는 구간 i ~ j-1
+            if i < j:
+                s, e = min(s, starts[i]), max(e, ends[j - 1])
+            keep = [(s, e)]
+        else:
+            i, j = bisect_right(ends, s), bisect_left(starts, e)    # 걷어 낼 구간 i ~ j-1
+            keep = []
+            if i < j and starts[i] < s:
+                keep.append((starts[i], s))
+            if i < j and ends[j - 1] > e:
+                keep.append((e, ends[j - 1]))
+        if i < j or op == 'add':
+            total -= sum(ends[i:j]) - sum(starts[i:j])
+            total += sum(b - a for a, b in keep)
+            starts[i:j] = [a for a, _ in keep]
+            ends[i:j] = [b for _, b in keep]
+        answer.append(total)
+    return answer
+''', r'''
+구간은 add 마다 많아야 1 개, cut 마다 많아야 2 개 생기고 지울 때 한 번만 지워지므로, 합치고 걷어 내는 일의 총량이 명령 수에 비례한다
+리스트 조각 바꾸기는 뒤를 밀어 옮기지만(memmove) 덮인 구간 수가 적으면 빠르다. 구간이 수십만 개로 쪼개지는 경우는 정렬된 컨테이너나 구간 트리가 필요하다
+''',
+    gen=r'''
+import random, bisect
+def gen(r, n, T, D, pc):
+    out = []
+    for _ in range(n):
+        s = r.randint(0, T); op = 'cut' if r.random() < pc else 'add'
+        out.append(f'{op} {s} {s + r.randint(1, D)}')
+    return '\n'.join(out) + '\n'
+def cases():
+    r = random.Random(11813)
+    cs = ['', 'add 3 7\n', 'cut 0 10\n', 'add 0 5\nadd 5 10\n', 'add 0 10\ncut 3 4\ncut 4 5\nadd 4 5\n', 'add 0 10\ncut 0 10\nadd 2 3\n',
+          'add 10 20\nadd 0 5\nadd 4 11\ncut 5 10\n', 'add 0 4\nadd 6 9\ncut 3 7\ncut 8 100\nadd 0 1\n', 'add 5 6\nadd 1 2\nadd 3 4\nadd 0 10\n']
+    cs += [gen(r, 30, 50, 10, 0.35), gen(r, 500, 1000, 50, 0.4), gen(r, 5000, 10 ** 6, 5000, 0.4)]
+    return cs
+def big():
+    return gen(random.Random(11814), 150000, 10 ** 9, 300000, 0.3)
+''',
+    read='([[x.split()[0], *I(x.split()[1:])] for x in L if x.strip()],)', show='"\\n".join(map(str, r))',
+    brute=r'''
+import random, bisect
+def solve(inp):
+    S, E, tot, out = [], [], 0, []
+    for x in inp.split('\n'):
+        p = x.split()
+        if not p: continue
+        s, e = int(p[1]), int(p[2])
+        if p[0] == 'add':
+            i = bisect.bisect_left(E, s); j = bisect.bisect_right(S, e)
+            if i < j:
+                s = min(s, S[i]); e = max(e, E[j - 1])
+                tot -= sum(E[k] - S[k] for k in range(i, j))
+            S[i:j] = [s]; E[i:j] = [e]; tot += e - s
+        else:
+            i = bisect.bisect_right(E, s); j = bisect.bisect_left(S, e)
+            if i < j:
+                ns, ne = [], []
+                if S[i] < s: ns.append(S[i]); ne.append(s)
+                if E[j - 1] > e: ns.append(e); ne.append(E[j - 1])
+                tot -= sum(E[k] - S[k] for k in range(i, j))
+                tot += sum(b - a for a, b in zip(ns, ne))
+                S[i:j] = ns; E[i:j] = ne
+        out.append(str(tot))
+    return '\n'.join(out)
+''')
+
+fn(b, 'min_lateness', '마감을 가장 덜 어기는 처리 순서', 'jobs',
+    r'''
+서버 한 대가 0시부터 작업을 하나씩 쉬지 않고 처리합니다. `jobs` 에는 `[걸리는 시간, 마감]` 이 들어 있고, 처리 순서는 마음대로 정할 수 있습니다. 작업의 지연은 `끝난 시각 - 마감` 이고, 마감 안에 끝나면 0 입니다.
+
+순서를 가장 잘 정했을 때 **가장 큰 지연**이 얼마인지 반환하세요.
+''', r'''
+1 ≤ `jobs` 의 길이 ≤ 2,000
+''',
+    [([[50, 50], [5, 100], [10, 60], [40, 90]],),
+     ([[3, 10], [2, 4]],)],
+    ['마감이 이른 것부터 처리해 봅니다.\n\n- 50 걸리는 작업: 50에 끝, 마감 50 → 지연 0\n- 10 걸리는 작업: 60에 끝, 마감 60 → 지연 0\n- 40 걸리는 작업: 100에 끝, 마감 90 → 지연 10\n- 5 걸리는 작업: 105에 끝, 마감 100 → 지연 5\n\n어떤 순서로 해도 이보다 줄일 수 없어 답은 **10** 입니다.',
+     '마감이 4 인 것을 먼저 하면 2, 5 에 끝나 둘 다 마감 안입니다. 답은 **0** 입니다.'],
+    '어떤 기준으로 정렬하고 한 번 훑으면 되는지가 문제입니다. 짧은 것부터, 여유(마감 - 걸리는 시간)가 적은 것부터는 반례가 있습니다. 이웃한 두 작업을 바꿨을 때 둘 중 큰 지연이 줄어드는 쪽이 어느 순서인지 비교해 보세요. 정렬한 뒤 걸리는 시간을 누적해 `누적 - 마감` 의 최댓값(0 이상)을 구합니다.',
+    r'''
+def solution(jobs):
+    now = worst = 0
+    for took, deadline in sorted(jobs, key=lambda x: x[1]):
+        now += took
+        worst = max(worst, now - deadline)
+    return worst
+''', r'''
+마감순(EDD): 이웃한 두 작업이 마감 역순이면 바꿔도 가장 큰 지연이 늘지 않는다(교환 논증). 정렬 O(N log N)
+짧은 것부터(SPT)는 평균 완료 시각을, 마감순은 최대 지연을 줄인다. 무엇을 줄일지에 따라 탐욕 기준이 바뀐다
+''',
+    gen=r'''
+def worst_of(js):
+    t = w = 0
+    for p, d in js:
+        t += p; w = max(w, t - d)
+    return w
+def gen(r, n, P, D):
+    while True:
+        js = [(r.randint(1, P), r.randint(1, D)) for _ in range(n)]
+        best = worst_of(sorted(js, key=lambda j: j[1]))
+        wrong = [worst_of(sorted(js, key=k)) for k in (lambda j: j[0], lambda j: j[1] - j[0], lambda j: -j[0])] + [worst_of(js)]
+        if best > 0 and all(w != best for w in wrong):
+            return ''.join(f'job{i:03d} {p} {d}\n' for i, (p, d) in enumerate(js))
+def cases():
+    r = random.Random(11815)
+    cs = ['', 'a 5 10\n', 'a 5 3\n', 'a 1 100\nb 10 10\n', 'a 1 2\nb 5 5\n', 'a 3 5\nb 3 5\nc 3 5\n', 'x 4 4\ny 4 8\nz 4 12\n']
+    cs += [gen(r, 6, 10, 30), gen(r, 8, 20, 60), gen(r, 50, 30, 600), gen(r, 2000, 100, 80000)]
+    return cs
+''',
+    read='([I(x.split()[1:]) for x in L if x.strip()],)', show='str(r)', big=False,
+    brute=r'''
+def solve(inp):
+    js = sorted((int(d), int(p)) for _, p, d in (x.split() for x in inp.split('\n') if x.strip()))
+    t = worst = 0
+    for d, p in js:
+        t += p; worst = max(worst, t - d)
+    return str(worst)
+''')
 
 if __name__ == '__main__':
     preview(b)

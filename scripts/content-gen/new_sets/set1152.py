@@ -1,4 +1,5 @@
 import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); from gen_pilot_sets import *
+from algo_fn import fn
 # 세트 1152: 알고리즘 단원 131(해시와 집합) 첫 세트. 객관식 5 + 빈칸 2 + 순서 1 + 실습 2.
 # 근거: 2026-12-09 Jiho "알고리즘 분야 작업 시작하자" → 계획안 "진행", "일단 파이썬으로만". 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 실습 두 개는 python3 를 짧게 써서 파일 두 개를 대조하고(집합 연산), 사용자별로 묶어 센다(딕셔너리 안의 집합).
@@ -6,61 +7,10 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 # 겹침: 새 분야라 기존 세트 없음. 1153(같은 단원 코드 실습)은 숨은 입력으로 채점하는 프로그램을 쓰고, 이 세트는 연산의 뜻과 한 번 쓰는 대조·집계를 다룬다.
 #   리눅스 세트의 sort | uniq -c, comm 은 셸 도구라 여기서는 python3 의 set·dict 로 같은 일을 한다(풀이에 셸 방법도 적는다).
 
-INV_GEN = r'''import random, os
-r = random.Random()
-os.makedirs('/root/algo/inv', exist_ok=True)
-pool = [f'{p}-{i:03d}' for p in ('web', 'api', 'db', 'cache', 'batch') for i in range(1, 400)]
-before = r.sample(pool, 1200)
-keep = r.sample(before, 1200 - r.randint(15, 40))
-added = r.sample([h for h in pool if h not in set(before)], r.randint(10, 30))
-after = keep + added
-r.shuffle(after)
-open('/root/algo/inv/before.txt', 'w').write('\n'.join(before) + '\n')
-open('/root/algo/inv/after.txt', 'w').write('\n'.join(after) + '\n')
-open('/var/tmp/.lab_added', 'w').write('\n'.join(sorted(set(after) - set(before))) + '\n')
-open('/var/tmp/.lab_removed', 'w').write('\n'.join(sorted(set(before) - set(after))) + '\n')
-'''
-INV_SETUP = (f"rm -rf /root/algo/inv /tmp/added.txt /tmp/removed.txt /var/tmp/.lab_added /var/tmp/.lab_removed && mkdir -p /root/algo && "
-             f"echo {base64.b64encode(INV_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
-
-LOGIN_GEN = r'''import random
-r = random.Random()
-users = [f'user{i:03d}' for i in r.sample(range(1, 999), 60)]
-ips = [f'10.{r.randint(0, 9)}.{r.randint(0, 255)}.{r.randint(1, 254)}' for _ in range(400)]
-home = {u: r.sample(ips, 1) for u in users}
-roam = r.sample(users, 9)
-for u in roam:
-    home[u] = r.sample(ips, r.randint(3, 7))
-for u in r.sample([u for u in users if u not in roam], 6):
-    home[u] = r.sample(ips, 2)
-lines = []
-for i in range(3000):
-    u = r.choice(users)
-    lines.append(f'2026-12-08T{i // 125:02d}:{i % 60:02d}:{r.randint(10, 59)} login ok user={u} ip={r.choice(home[u])}')
-for u in roam:
-    for ip in home[u]:
-        lines.append(f'2026-12-08T23:{r.randint(10, 59)}:{r.randint(10, 59)} login ok user={u} ip={ip}')
-r.shuffle(lines)
-open('/root/algo/auth.log', 'w').write('\n'.join(lines) + '\n')
-cnt = {}
-for l in lines:
-    u = l.split('user=')[1].split()[0]; ip = l.split('ip=')[1]
-    cnt.setdefault(u, set()).add(ip)
-rows = sorted(((u, len(s)) for u, s in cnt.items() if len(s) >= 3), key=lambda t: (-t[1], t[0]))
-open('/var/tmp/.lab_multi', 'w').write(''.join(f'{u} {k}\n' for u, k in rows))
-'''
-LOGIN_SETUP = (f"rm -f /root/algo/auth.log /tmp/multi_ip.txt /var/tmp/.lab_multi && mkdir -p /root/algo && "
-               f"echo {base64.b64encode(LOGIN_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
-
-
-def same(f, h):
-    """빈 줄과 줄 끝 공백을 빼고 기대값과 같은지"""
-    return f'[ -s {h} ] && [ "$(sed "s/[ \\t]*$//" {f} 2>/dev/null | grep .)" = "$(grep . {h})" ]'
-
 
 b = SetBuilder(1152, '해시와 집합: 두 목록 대조하기, 세기, 같은 것끼리 묶기',
                '딕셔너리와 집합이 "있나 없나"를 왜 바로 답하는지, 차집합·교집합·대칭차로 두 목록을 대조하는 법, 무엇이 키가 될 수 있는지, Counter·defaultdict 로 세고 묶는 법을 익힙니다. '
-               '터미널에서는 서버 목록 두 벌을 대조하고, 로그인 기록에서 IP 를 여러 개 쓴 사용자를 찾습니다.',
+               '실습에서는 서버 목록 두 벌을 대조하고, 로그인 기록에서 IP 를 여러 개 쓴 사용자를 찾습니다.',
                'linux', '알고리즘', 131, 30, '🧮',
                [{"title": "Python 문서: set, frozenset", "url": "https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset"},
                 {"title": "Python 문서: collections", "url": "https://docs.python.org/3/library/collections.html"}], 1152)
@@ -123,32 +73,92 @@ b.choice('같은 파일 찾기',
          '내용의 해시를 키로 모으면 파일마다 한 번 읽어 O(n) 으로 묶입니다. 모든 쌍 비교는 약 1,250억 쌍이라 끝나지 않습니다. 이름·수정 시각은 내용과 상관없어 다른 파일이 섞이거나 같은 파일을 놓칩니다. '
          '먼저 크기로 나누고 크기가 같은 것만 해시하면 읽는 양도 줄어듭니다.')
 
-b.nt('서버 목록 두 벌 대조하기',
-     '`/root/algo/inv/before.txt`(배포 전)와 `after.txt`(배포 후)에 서버 이름이 한 줄에 하나씩, 순서 없이 들어 있습니다(각 1,000줄 넘음).\n\n'
-     '- 배포 후에 **새로 생긴** 서버를 이름순으로 `/tmp/added.txt` 에\n- 배포 후에 **없어진** 서버를 이름순으로 `/tmp/removed.txt` 에\n\n한 줄에 하나씩 적으세요.',
-     'python3 로 두 파일을 집합으로 읽어 `after - before`, `before - after` 를 정렬해 쓰면 됩니다. '
-     "`set(open(파일).read().split())` 처럼 읽으면 줄바꿈과 빈 줄이 정리됩니다. 셸로는 두 파일을 정렬한 뒤 `comm -13`, `comm -23` 도 같은 일을 합니다.",
-     "python3 - <<'EOF'\nbefore = set(open('/root/algo/inv/before.txt').read().split())\nafter = set(open('/root/algo/inv/after.txt').read().split())\n"
-     "open('/tmp/added.txt', 'w').write(''.join(h + '\\n' for h in sorted(after - before)))\n"
-     "open('/tmp/removed.txt', 'w').write(''.join(h + '\\n' for h in sorted(before - after)))\nEOF\nwc -l /tmp/added.txt /tmp/removed.txt\n\n"
-     "# 셸이라면: comm -13 <(sort before.txt) <(sort after.txt) 가 생긴 것, comm -23 이 없어진 것 (comm 은 정렬된 입력이 필요하다)\n"
-     "# 집합 차는 정렬 없이 O(n), 정렬은 결과를 사람이 보기 좋게 하려고 마지막에 한 번",
-     INV_SETUP,
-     [chk('새로 생긴 서버가 빠짐없이 이름순으로 있다', same('/tmp/added.txt', '/var/tmp/.lab_added')),
-      chk('없어진 서버가 빠짐없이 이름순으로 있다', same('/tmp/removed.txt', '/var/tmp/.lab_removed'))])
+fn(b, 'server_diff', '서버 목록 두 벌 대조하기', 'before, after',
+    r'''
+배포 전 서버 목록 `before` 와 배포 후 목록 `after` 가 순서 없이 있습니다. **새로 생긴 서버**와 **없어진 서버**를 각각 이름순 리스트로 만들어 `[새로 생긴 것, 없어진 것]` 을 반환하세요.
+''', r'''
+0 ≤ 목록의 길이 ≤ 60,000
+한 목록 안에 같은 이름은 없음
+''',
+    [(['web-1', 'web-2', 'db-1'], ['db-1', 'web-3', 'web-2', 'api-1']),
+     (['web-1'], ['web-1'])],
+    ['- 새로 생긴 것: after 에만 있는 `api-1`, `web-3`\n- 없어진 것: before 에만 있는 `web-1`',
+     '달라진 것이 없어 빈 리스트 두 개입니다.'],
+    '두 목록을 집합으로 바꾸면 `after - before` 가 after 에만 있는 것입니다. 집합에는 순서가 없으니 마지막에 `sorted` 로 정렬하세요.',
+    r'''
+def solution(before, after):
+    before, after = set(before), set(after)
+    return [sorted(after - before), sorted(before - after)]
+''', r'''
+집합 차는 O(n), 정렬은 결과에 대해 한 번
+리스트에서 하나씩 `in` 으로 찾으면 O(n²) 이다
+''',
+    gen=r'''
+def make(r, n):
+    pool = [f'{p}-{i:05d}' for p in ('web', 'api', 'db') for i in range(n)]
+    keep = r.sample(pool, 2 * n)
+    a, b = keep[:n], keep[n // 10:n + n // 20]
+    r.shuffle(b)
+    return json.dumps([a, b])
+def cases():
+    r = random.Random(1)
+    return [json.dumps([[], []]), json.dumps([[], ['a']]), json.dumps([['b', 'a'], []])] + [make(r, r.randint(3, 60)) for _ in range(6)]
+def big(): return make(random.Random(2), 57000)
+''',
+    read='json.loads(s)', show='json.dumps(r)',
+    brute=r'''
+# 큰 입력의 시간도 잰다
+import json
+def solve(x):
+    a, b = json.loads(x)
+    return json.dumps([sorted(h for h in b if h not in a), sorted(h for h in a if h not in b)])
+''')
 
-b.nt('IP 를 여러 개 쓴 사용자 찾기',
-     '`/root/algo/auth.log` 는 하루 동안의 로그인 기록입니다. 줄 모양은 `2026-12-08T10:05:31 login ok user=user123 ip=10.3.4.5` 입니다.\n\n'
-     '서로 다른 IP 를 **3개 이상** 쓴 사용자를 `사용자 IP개수` 로, IP 개수가 많은 것부터(같으면 사용자 이름순) `/tmp/multi_ip.txt` 에 적으세요. 예: `user123 5`',
-     '사용자마다 IP 의 **집합**을 모으면 같은 IP 로 여러 번 로그인해도 한 번만 셉니다: `ips.setdefault(user, set()).add(ip)` 또는 `defaultdict(set)`. '
-     "다 모은 뒤 `len(집합) >= 3` 인 것만 `key=lambda t: (-t[1], t[0])` 로 정렬하세요.",
-     "python3 - <<'EOF' > /tmp/multi_ip.txt\nfrom collections import defaultdict\nips = defaultdict(set)\nfor line in open('/root/algo/auth.log'):\n"
-     "    if 'user=' not in line:\n        continue\n    user = line.split('user=')[1].split()[0]\n    ip = line.split('ip=')[1].strip()\n    ips[user].add(ip)\n"
-     "rows = [(u, len(s)) for u, s in ips.items() if len(s) >= 3]\nfor u, k in sorted(rows, key=lambda t: (-t[1], t[0])):\n    print(u, k)\nEOF\ncat /tmp/multi_ip.txt\n\n"
-     "# 키(사용자) -> 집합(IP) 로 묶으면 중복이 저절로 빠진다. 셸이라면 user·ip 두 칸을 뽑아 sort -u 한 뒤 사용자로 uniq -c\n"
-     "# 계정 탈취 의심이나 공유 계정을 찾을 때 자주 쓰는 집계다",
-     LOGIN_SETUP,
-     [chk('IP 3개 이상 쓴 사용자와 개수가 순서대로 맞다', same('/tmp/multi_ip.txt', '/var/tmp/.lab_multi'))])
+fn(b, 'multi_ip', 'IP 를 여러 개 쓴 사용자 찾기', 'logins',
+    r'''
+로그인 기록 `logins` 에 `[사용자, IP]` 가 있습니다. 서로 다른 IP 를 **3개 이상** 쓴 사용자를 찾아 `[사용자, IP 개수]` 로 반환하세요.
+
+IP 개수가 많은 사용자부터, 같으면 사용자 이름순입니다.
+''', r'''
+0 ≤ `logins` 의 길이 ≤ 100,000
+''',
+    [([['kim', '10.0.0.1'], ['lee', '10.0.0.9'], ['kim', '10.0.0.2'], ['kim', '10.0.0.1'], ['lee', '10.0.0.9'], ['kim', '10.0.0.3'], ['lee', '10.0.0.8']],),
+     ([['b', '1.1.1.1'], ['a', '1.1.1.1'], ['b', '1.1.1.2'], ['a', '1.1.1.2'], ['b', '1.1.1.3'], ['a', '1.1.1.3']],)],
+    ['- kim: 네 번 들어왔지만 10.0.0.1 이 두 번이라 서로 다른 IP 는 `3` 개\n- lee: 서로 다른 IP 가 2개뿐이라 빠짐\n\n`["kim", 3]` 하나입니다.',
+     '둘 다 `3` 개라 이름순으로 `a`, `b` 입니다.'],
+    '사용자마다 IP 의 **집합**을 모으면 같은 IP 로 여러 번 들어와도 한 번만 셉니다. `defaultdict(set)` 을 쓰면 처음 보는 사용자도 바로 `add` 할 수 있습니다. 정렬 키는 `(-개수, 이름)` 입니다.',
+    r'''
+from collections import defaultdict
+
+def solution(logins):
+    ips = defaultdict(set)
+    for user, ip in logins:
+        ips[user].add(ip)                      # 같은 IP 는 한 번만 남는다
+    rows = [[user, len(s)] for user, s in ips.items() if len(s) >= 3]
+    return sorted(rows, key=lambda x: (-x[1], x[0]))
+''', r'''
+키(사용자)마다 집합(IP)으로 묶으면 중복이 저절로 빠진다. 전체 O(N)
+계정 탈취가 의심되거나 여럿이 함께 쓰는 계정을 찾을 때 자주 하는 집계다
+''',
+    gen=r'''
+def make(r, n, users, ips):
+    return json.dumps([[f'user{r.randint(1, users):03d}', f'10.0.{r.randint(0, 3)}.{r.randint(1, ips)}'] for _ in range(n)])
+def cases():
+    r = random.Random(1)
+    return ['[]', '[["a", "1.1.1.1"]]'] + [make(r, r.randint(20, 300), r.randint(5, 80), r.randint(1, 5)) for _ in range(8)]
+def big(): return make(random.Random(2), 100000, 900, 60)
+''',
+    read='[json.loads(s)]', show='json.dumps(r)',
+    brute=r'''
+import json
+def solve(x):
+    pairs = {tuple(p) for p in json.loads(x)}
+    out = []
+    for u in {p[0] for p in pairs}:
+        k = sum(1 for p in pairs if p[0] == u)
+        if k >= 3: out.append((1000000 - k, u, k))
+    return json.dumps([[u, k] for _, u, k in sorted(out)])
+''')
 
 if __name__ == '__main__':
     preview(b)

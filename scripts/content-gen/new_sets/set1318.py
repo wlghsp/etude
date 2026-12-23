@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1318: 알고리즘 단원 202(누적 합·차분 배열·스위프 라인) 이론. 퀴즈만 8개. 실습은 1752.
 # 겹침: 1158·1170·1174(누적 합을 쓰는 문제), 1190(차분 배열 응용), 1164·1165·1173(시각 사건 정렬)에 흩어진 기법을 개념부터 한곳에서 잇는다.
 b = SetBuilder(1318, '누적 합·차분 배열·스위프 라인: 구간을 한 칸씩 돌지 않는 세 가지 방법',

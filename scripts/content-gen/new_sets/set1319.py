@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1319: 알고리즘 단원 203(비트 연산과 비트마스크) 이론. 퀴즈만 8개. 실습은 1753.
 # 겹침: 네트워크 분야의 서브넷 계산(565~569)과 달리 정수 하나를 집합처럼 쓰는 법이 중심이다.
 b = SetBuilder(1319, '비트 연산과 비트마스크: 정수 하나로 집합 다루기',

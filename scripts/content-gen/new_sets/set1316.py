@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1316: 알고리즘 단원 200(배열·연결 리스트·해시 테이블의 속) 이론. 퀴즈만 8개. 실습은 1750.
 # 겹침: 1150·1174 의 상각(append) 문제는 "합쳐서 O(1)" 까지만 묻는다. 여기는 늘리는 배수·메모리 배치·충돌 처리처럼 안에서 일어나는 일이다. 1152 는 해시를 쓰는 법, 여기는 해시 테이블이 만들어진 방식.
 b = SetBuilder(1316, '배열·연결 리스트·해시 테이블의 속: 왜 어떤 일은 빠르고 어떤 일은 느린가',

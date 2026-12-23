@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1331: 알고리즘 단원 215(세그먼트 트리) 이론. 퀴즈만 8개. 실습은 1765.
 b = SetBuilder(1331, '세그먼트 트리: 구간을 반씩 나눠 담고 바꾸면서 묻기',
                '배열을 반씩 나눈 구간마다 답을 하나씩 적어 두는 세그먼트 트리를 익힙니다. 펜윅 트리로 안 되는 최솟값·최댓값, 질문이 마디 몇 개로 나뉘는지, 구간 전체를 고치는 느린 갱신, 마디에 무엇을 담을지, 좌표가 아주 클 때를 퀴즈로 봅니다.',

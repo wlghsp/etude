@@ -1,8 +1,8 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab, quest
+from algo_fn import fn
 # 세트 1315: 알고리즘 단원 137(구간과 탐욕) 코드 실습 4 — 1197(display 170, 심화)·1307 과 같은 display 170, id 순으로 그 뒤. 코드 편집기 실습만 4개(퀴즈 없음), 쉬움→보통. 심화 아님.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가, 6묶음 1308~1315). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 빈 뼈대에서 처음부터 쓰고, 채점은 algo_lab.Lab 이 숨은 입력·큰 입력(3초)으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침 대조(단원 137 기존 기법과 다른 기법만 골랐다):
 #   1164·1165(구간 합치기·회의실 수·끝순 작업 최대·첫 빈 시간), 1173(probe_times 점 찌르기·oncall_cover 구간 덮기·deploy_deadline 마감 이익·quorum_lost 훑기 세기),
 #   1181(room_assign·cover_ops·min_lateness 마감순), 1189(sla_breach·maint_slots·cidr_merge·ess_cost), 1197(restore_order 비율 정렬·dump_ship 존슨 규칙·on_time 힙에서 빼기),
@@ -20,8 +20,47 @@ from algo_lab import Lab, quest
 # 큰 입력 실측(2026-12-15, etude-linux·docker --cpus=1·python 3.10, 한도 3초, 느린 풀이는 timeout 30)은 각 Lab 주석.
 
 # 실측: 바른 풀이 큰 입력 0.16초, 출발점마다 돌아 보는(모자라면 바로 멈추는) 풀이는 timeout 30 (거점 10만 곳, 모자라는 거점이 가운데 하나)
-PATROL = Lab('patrol_start', r'''
-import random
+
+
+b = SetBuilder(1315, '구간과 탐욕으로 풀기 4: 순회 점검의 출발점, 이웃보다 많게 나누기, 멈췄다 이어 도는 작업, 점수가 다른 예약 고르기',
+               '파이썬 solution 함수를 써서 구간과 탐욕 문제를 더 풉니다. 한 바퀴 도는 순회 점검 차량이 어디서 출발해야 하는지, 이웃 서버보다 점수가 높으면 워커를 더 주는 최소 총 워커 수, '
+               '멈췄다 이어 돌릴 수 있는 CPU 작업들의 끝난 시각 합의 최솟값, 겹치지 않게 고른 예약의 점수 합 최댓값을 구합니다.',
+               'linux', '알고리즘', 137, 170, '⏱️',
+               [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},
+                {"title": "Python 문서: bisect", "url": "https://docs.python.org/3/library/bisect.html"}], 1315)
+b.use_case = '순회 경로의 출발점, 이웃 조건을 지키는 최소 배분, 선점 스케줄러의 평균 완료 시각, 점수가 다른 예약의 최선 조합을 큰 목록에서도 바로 낼 수 있어요.'
+b.advanced = False
+
+
+fn(b, 'patrol_start', '한 바퀴 도는 순회 점검 차량의 출발 거점', 'charge, use',
+    r'''
+전기 점검 차량이 둥글게 놓인 거점을 0번부터 차례로 돕니다. 마지막 거점 다음은 다시 0번입니다. i번 거점에 닿으면 `charge[i]` 만큼 충전하고, 다음 거점까지 가는 데 `use[i]` 만큼 씁니다.
+
+빈 배터리로 출발해 **한 바퀴를 돌아 그 거점에 다시 닿을 수 있는** 출발 거점의 번호를 반환하세요. 가는 도중 배터리가 0 아래로 내려가면 실패입니다(딱 0 은 괜찮음). 여럿이면 번호가 가장 작은 것, 없으면 `-1` 입니다.
+''', r'''
+0 ≤ `charge` 의 길이 = `use` 의 길이 ≤ 100,000
+0 ≤ 각 값
+''',
+    [([4, 3, 7, 1, 6], [6, 5, 2, 3, 4]),
+     ([1, 2], [2, 2])],
+    ['거점마다 충전에서 소모를 빼면 -2, -2, +5, -2, +2 입니다.\n\n- 0번, 1번, 3번: 출발하자마자 모자람\n- 2번: 배터리가 5, 3, 5, 3, 1 로 끝까지 0 이상\n\n답은 **2** 입니다. 4번에서 출발하면 2, 0, -2 로 도중에 모자랍니다.',
+     '충전은 모두 3, 소모는 모두 4 라 어디서 출발해도 모자랍니다. 답은 **-1** 입니다.'],
+    '출발점에서부터 배터리를 더해 가다가 처음 0 아래로 내려간 거점까지의 어느 곳에서 출발해도 그 거점을 넘지 못합니다(앞 구간이 늘 0 이상이라 더 늦게 출발하면 손해만 봄). 그러니 모자라는 순간 출발점을 그다음 거점으로 옮기고 배터리를 0 으로 다시 셉니다. 전체 합이 0 이상이면 마지막에 남은 출발점이 답입니다. 출발점마다 돌아 보면 10만 × 수만 걸음입니다.',
+    r'''
+def solution(charge, use):
+    if not charge or sum(charge) < sum(use):
+        return -1
+    start = battery = 0
+    for i in range(len(charge)):
+        battery += charge[i] - use[i]
+        if battery < 0:             # 여기까지의 어느 곳에서 출발해도 못 넘는다
+            start, battery = i + 1, 0
+    return start
+''', r'''
+전체 합이 0 이상이면 마지막 출발점에서 끝까지 간 뒤, 앞쪽(버린 구간들)의 모자람을 남은 배터리가 메운다
+버린 출발점보다 앞에서 되는 곳은 없으므로 이 출발점이 입력에서 가장 먼저 나온 답이다. 한 번 훑기라 O(N)
+''',
+    gen=r'''
 def solve(inp):
     st = [x.split() for x in inp.split('\n') if x.strip()]
     net = [int(c) - int(d) for _, c, d in st]
@@ -66,20 +105,59 @@ def big():
     rest = sum(c - d for _, c, d in rows) - (rows[p][1] - rows[p][2])
     rows[p][2] = rows[p][1] + rest - 2                       # 가운데 하나가 거의 전부를 써 버린다(합은 2)
     return ''.join(f'{a} {c} {d}\n' for a, c, d in rows)
-''', 'dc-a 4 6\ndc-b 3 5\ndc-c 7 2\ndc-d 1 3\ndc-e 6 4\n', big_limit=3)
-
-# 실측: 바른 풀이 큰 입력 0.15초, 조건이 다 맞을 때까지 왼쪽부터 되풀이해 고치는 풀이는 timeout 30 (서버 20만 대, 점수가 계속 내려가는 구간 3만 대)
-ROW = Lab('row_workers', r'''
-import random
+''',
+    read='(I(t[1::3]), I(t[2::3]))', show='str(r)',
+    brute=r'''
 def solve(inp):
-    v = [int(x.split()[1]) for x in inp.split('\n') if x.strip()]
-    n = len(v)
-    w = [1] * n
-    for i in range(1, n):
-        if v[i] > v[i - 1]: w[i] = w[i - 1] + 1
-    for i in range(n - 2, -1, -1):
-        if v[i] > v[i + 1] and w[i] <= w[i + 1]: w[i] = w[i + 1] + 1
-    return str(sum(w))
+    st = [x.split() for x in inp.split('\n') if x.strip()]
+    net = [int(c) - int(d) for _, c, d in st]
+    if not st or sum(net) < 0: return 'none'
+    start, tank = 0, 0
+    for i, v in enumerate(net):
+        tank += v
+        if tank < 0:
+            start, tank = i + 1, 0
+    return st[start][0]
+_s = solve
+def solve(x):
+    t = x.split()
+    y = _s(''.join(f'{i} {t[3 * i + 1]} {t[3 * i + 2]}\n' for i in range(len(t) // 3))).strip()
+    return '-1' if y == 'none' else y
+''')
+
+fn(b, 'row_workers', '이웃 서버보다 점수가 높으면 워커를 더 주기', 'scores',
+    r'''
+서버가 한 줄로 놓여 있고 부하 점수가 `scores` 에 차례로 들어 있습니다. 서버마다 워커 수를 정하는데 규칙은 두 가지입니다.
+
+- 모든 서버의 워커는 1 이상
+- 바로 옆 서버보다 점수가 **높으면** 그 옆 서버보다 워커가 **많아야** 함 (점수가 같으면 조건 없음)
+
+규칙을 지키는 워커 수의 **합 중 가장 작은 값**을 반환하세요.
+''', r'''
+0 ≤ `scores` 의 길이 ≤ 200,000
+0 ≤ 점수
+''',
+    [([50, 70, 70, 40, 30, 60],),
+     ([1, 2, 3],)],
+    ['워커를 1, 2, 3, 2, 1, 2 로 두면 합은 **11** 입니다. 셋째 서버는 왼쪽과 점수가 같아 조건이 없지만, 오른쪽 40 보다 높아 그쪽의 2 보다 많은 3 이어야 합니다.',
+     '왼쪽보다 계속 높으니 1, 2, 3 이 되어 합은 **6** 입니다.'],
+    '조건을 왼쪽 이웃과 오른쪽 이웃으로 나눠 따로 맞추세요. 왼쪽에서 오른쪽으로 한 번 훑으며 "왼쪽보다 높으면 왼쪽 + 1", 오른쪽에서 왼쪽으로 한 번 더 훑으며 "오른쪽보다 높으면 오른쪽 + 1 과 지금 값 중 큰 것". 조건이 다 맞을 때까지 되풀이해 고치면 점수가 계속 내려가는 3만 대 구간에서 3만 바퀴를 돕니다.',
+    r'''
+def solution(scores):
+    n = len(scores)
+    workers = [1] * n
+    for i in range(1, n):                   # 왼쪽 이웃과의 조건
+        if scores[i] > scores[i - 1]:
+            workers[i] = workers[i - 1] + 1
+    for i in range(n - 2, -1, -1):          # 오른쪽 이웃과의 조건
+        if scores[i] > scores[i + 1]:
+            workers[i] = max(workers[i], workers[i + 1] + 1)
+    return sum(workers)
+''', r'''
+첫 훑기 뒤에는 왼쪽 조건이, 둘째 훑기 뒤에는 오른쪽 조건도 맞는다. 둘째 훑기는 값을 키우기만 하므로 왼쪽 조건이 깨지지 않는다
+각 값은 두 조건이 요구하는 최소(왼쪽으로 오르막 길이, 오른쪽으로 오르막 길이 중 큰 것)라 합도 최소다. O(N)
+''',
+    gen=r'''
 def rows(vals):
     return ''.join(f'srv{i:06d} {x}\n' for i, x in enumerate(vals))
 def cases():
@@ -97,10 +175,60 @@ def big():
     r = random.Random(13154)
     vals = [r.randint(0, 1000) for _ in range(80000)] + list(range(900000, 870000, -1)) + [r.randint(0, 1000) for _ in range(90000)]
     return rows(vals)
-''', 'r1 50\nr2 70\nr3 70\nr4 40\nr5 30\nr6 60\n', big_limit=3)
+''',
+    read='(I(t[1::2]),)', show='str(r)',
+    brute=r'''
+def solve(inp):
+    v = [int(x.split()[1]) for x in inp.split('\n') if x.strip()]
+    n = len(v)
+    w = [1] * n
+    for i in range(1, n):
+        if v[i] > v[i - 1]: w[i] = w[i - 1] + 1
+    for i in range(n - 2, -1, -1):
+        if v[i] > v[i + 1] and w[i] <= w[i + 1]: w[i] = w[i + 1] + 1
+    return str(sum(w))
+''')
 
-# 실측: 바른 풀이 큰 입력 0.41초, 사건마다 대기 중 작업을 모두 훑어 가장 짧은 것을 고르는 풀이는 timeout 30 (작업 10만 개, 대기 작업이 수만 개까지 쌓임)
-PRE = Lab('preempt_cpu', r'''
+fn(b, 'preempt_cpu', '멈췄다 이어 돌릴 수 있는 작업의 끝난 시각 합', 'jobs',
+    r'''
+CPU 하나로 배치 작업을 돌립니다. `jobs` 의 각 원소는 `[도착 시각, 처리 시간]` 이고, 도착하기 전에는 돌릴 수 없습니다. 돌던 작업을 **아무 때나 멈추고** 다른 작업을 돌리다가 나중에 이어서 돌릴 수 있습니다.
+
+작업마다 끝난 시각을 모두 더한 값이 **가장 작아지도록** 돌릴 때, 그 합을 반환하세요.
+''', r'''
+0 ≤ `jobs` 의 길이 ≤ 100,000 (도착순이 아닐 수 있음)
+0 ≤ 도착 시각, 1 ≤ 처리 시간
+''',
+    [([[0, 8], [1, 4], [2, 1]],),
+     ([[5, 3], [0, 2]],)],
+    ['- 시각 1: 처리 시간이 8 인 작업이 7 남았는데 4 짜리가 와서 바꿈\n- 시각 2: 3 남은 작업 대신 1 짜리를 돌려 시각 3 에 끝냄\n- 이어서 3 남은 작업이 6 에, 7 남은 작업이 13 에 끝남\n\n3 + 6 + 13 = **22** 입니다.',
+     '0 에 온 작업이 2 에 끝나고, 5 에 온 작업이 8 에 끝나 2 + 8 = **10** 입니다.'],
+    '매 순간 **남은 시간이 가장 짧은** 작업을 돌리면 됩니다. 바뀔 수 있는 때는 새 작업이 도착할 때뿐이니, 1씩 흉내 내지 말고 "지금 작업이 다음 도착 전에 끝나는가" 만 보고 끝나는 시각이나 다음 도착 시각으로 건너뛰세요. 남은 시간은 힙에 넣어 두면 가장 짧은 것을 바로 꺼냅니다. 사건마다 대기 작업을 모두 훑으면 큰 입력에서 대기 작업이 수만 개라 끝나지 않습니다.',
+    r'''
+import heapq
+
+def solution(jobs):
+    jobs = sorted(jobs)
+    now = total = i = 0
+    waiting = []                            # 도착한 작업의 남은 시간
+    while i < len(jobs) or waiting:
+        if not waiting:
+            now = max(now, jobs[i][0])
+        while i < len(jobs) and jobs[i][0] <= now:
+            heapq.heappush(waiting, jobs[i][1])
+            i += 1
+        left = heapq.heappop(waiting)
+        if i == len(jobs) or now + left <= jobs[i][0]:
+            now += left                     # 다음 도착 전에 끝난다
+            total += now
+        else:
+            heapq.heappush(waiting, left - (jobs[i][0] - now))
+            now = jobs[i][0]                # 다음 도착까지만 돌린다
+    return total
+''', r'''
+남은 시간이 짧은 작업을 먼저 끝내야 뒤의 작업들이 덜 기다린다(바꿔 놓으면 합이 늘거나 같음). 그래서 도착 때마다 가장 짧은 것으로 갈아탄다
+멈춘 작업은 남은 시간으로 다시 힙에 들어간다. 도착마다 많아야 한 번 멈추므로 힙 연산은 O(N) 번, 전체 O(N log N)
+''',
+    gen=r'''
 import random, heapq
 def solve(inp):
     js = sorted((int(f[1]), int(f[2])) for f in (x.split() for x in inp.split('\n')) if len(f) == 3)
@@ -145,10 +273,57 @@ def cases():
     return cs
 def big():
     return gen(random.Random(13156), 100000, 2 * 10 ** 8, 2 * 10 ** 4)
-''', 'backup 0 8\nreport 1 4\nthumb 2 1\nindex 3 5\nmail 10 2\n', big_limit=3)
+''',
+    read='([[int(p[1]), int(p[2])] for p in (x.split() for x in L) if len(p) == 3],)', show='str(r)',
+    brute=r'''
+import random, heapq
+def solve(inp):
+    js = sorted((int(f[1]), int(f[2])) for f in (x.split() for x in inp.split('\n')) if len(f) == 3)
+    n, i, t, total, h = len(js), 0, 0, 0, []
+    while i < n or h:
+        if not h:
+            t = max(t, js[i][0])
+        while i < n and js[i][0] <= t:
+            heapq.heappush(h, js[i][1]); i += 1
+        r = heapq.heappop(h)
+        nxt = js[i][0] if i < n else None
+        if nxt is None or t + r <= nxt:
+            t += r; total += t
+        else:
+            heapq.heappush(h, r - (nxt - t)); t = nxt
+    return str(total)
+''')
 
-# 실측: 바른 풀이 큰 입력 0.26초, 예약마다 앞의 예약을 모두 훑어 표를 채우는 풀이는 timeout 30 (예약 10만 개)
-VAL = Lab('window_value', r'''
+fn(b, 'window_value', '겹치지 않게 고른 예약의 점수 합 최대', 'requests',
+    r'''
+점검 장비 예약 요청 `[시작, 끝, 점수]` 가 `requests` 에 들어 있습니다. 장비가 하나뿐이라 고른 예약끼리는 겹치면 안 됩니다. 한 예약이 끝나는 시각에 다른 예약이 시작하는 것은 괜찮습니다.
+
+겹치지 않게 골랐을 때 **점수 합의 최댓값**을 반환하세요.
+''', r'''
+0 ≤ `requests` 의 길이 ≤ 100,000
+시작 < 끝, 1 ≤ 점수
+''',
+    [([[0, 6, 5], [1, 3, 4], [3, 5, 4], [5, 9, 6], [6, 8, 3]],),
+     ([[0, 10, 9], [1, 3, 4], [4, 6, 4]],)],
+    ['[1, 3), [3, 5), [5, 9) 를 고르면 4 + 4 + 6 = **14** 입니다. 끝나는 시각만 보고 [6, 8) 을 고르면 11 에 그칩니다.',
+     '짧은 둘을 고르면 8, 긴 하나를 고르면 **9** 입니다.'],
+    '끝나는 시각순으로 정렬하고, 앞에서부터 "여기까지 예약 중에서 고른 최선" 을 표에 채웁니다. i 번째 예약은 고르지 않으면 바로 앞 칸의 값, 고르면 **시작 시각 이하에 끝나는 마지막 예약까지의 최선 + 점수** 입니다. 그 마지막 예약은 끝 시각 목록에서 이진 탐색으로 찾으세요. 예약마다 앞을 모두 훑으면 10만 × 10만 번입니다.',
+    r'''
+import bisect
+
+def solution(requests):
+    reqs = sorted((end, start, score) for start, end, score in requests)
+    ends = [end for end, _, _ in reqs]
+    best = [0] * (len(reqs) + 1)            # best[i]: 앞의 i 개에서 고른 최선
+    for i, (end, start, score) in enumerate(reqs):
+        j = bisect.bisect_right(ends, start, 0, i)      # start 이하에 끝나는 예약 수
+        best[i + 1] = max(best[i], best[j] + score)
+    return best[-1]
+''', r'''
+best[k] = 끝순으로 앞 k 개 예약만 쓸 때의 최선. j 는 '끝 <= 이 예약의 시작' 인 예약 수라 best[j] 와는 겹치지 않는다
+점수가 다르면 끝순 탐욕(개수 최대)이 틀리므로 고른다/안 고른다 둘을 비교하는 표가 필요하다. 정렬과 이진 탐색으로 O(N log N)
+''',
+    gen=r'''
 import random, bisect
 def solve(inp):
     rs = sorted((int(f[2]), int(f[1]), int(f[3])) for f in (x.split() for x in inp.split('\n')) if len(f) == 4)
@@ -187,79 +362,19 @@ def cases():
     return cs
 def big():
     return gen(random.Random(13158), 100000, 10 ** 8, 20000, 10 ** 6)
-''', 'r1 0 6 5\nr2 1 3 4\nr3 3 5 4\nr4 5 9 6\nr5 6 8 3\nr6 8 10 2\n', big_limit=3)
-
-b = SetBuilder(1315, '구간과 탐욕으로 풀기 4: 순회 점검의 출발점, 이웃보다 많게 나누기, 멈췄다 이어 도는 작업, 점수가 다른 예약 고르기',
-               '편집기에 파이썬 코드를 써서 구간과 탐욕 프로그램을 더 씁니다. 한 바퀴 도는 순회 점검 차량이 어디서 출발해야 하는지, 이웃 서버보다 점수가 높으면 워커를 더 주는 최소 총 워커 수, '
-               '멈췄다 이어 돌릴 수 있는 CPU 작업들의 끝난 시각 합의 최솟값, 겹치지 않게 고른 예약의 점수 합 최댓값을 구하고, 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
-               'linux', '알고리즘', 137, 170, '⏱️',
-               [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},
-                {"title": "Python 문서: bisect", "url": "https://docs.python.org/3/library/bisect.html"}], 1315)
-b.use_case = '순회 경로의 출발점, 이웃 조건을 지키는 최소 배분, 선점 스케줄러의 평균 완료 시각, 점수가 다른 예약의 최선 조합을 큰 목록에서도 바로 낼 수 있어요.'
-b.advanced = False
-
-
-def lab(L, title, desc, hint, sol):
-    quest(b, chk, L, title, desc, hint, sol)
-
-
-lab(PATROL, '한 바퀴 도는 순회 점검 차량의 출발 거점',
-    '`patrol_start.py` 의 입력은 줄마다 거점 `이름 충전량 소모량` 입니다(0 이상 정수). 전기 점검 차량은 거점을 적힌 순서대로 돌고, 마지막 거점 다음은 첫 거점입니다. '
-    '거점에 닿으면 그 거점의 충전량만큼 충전하고, 다음 거점까지 가는 데 그 거점의 소모량만큼 씁니다. 배터리는 얼마든지 담을 수 있습니다.\n\n'
-    '빈 배터리로 어느 거점에서 출발해야 **한 바퀴를 돌아 그 거점에 다시 닿을 수 있는지** 출력하세요. 가는 도중 배터리가 0 아래로 내려가면 실패이고, 딱 0 은 괜찮습니다. '
-    '되는 거점이 여럿이면 입력에서 가장 먼저 나온 거점, 없거나 입력이 비어 있으면 `none` 입니다.\n\n'
-    '예시 입력의 답은 `dc-c` 입니다(dc-c 에서 출발하면 5 → 3 → 5 → 3 → 1 로 끝까지 0 아래로 내려가지 않고, dc-a·dc-b·dc-d 는 출발하자마자, dc-e 는 dc-a 를 지나 dc-b 에서 dc-c 로 가는 도중에 모자람).',
-    '출발점에서부터 배터리를 더해 가다가 처음 0 아래로 내려간 거점까지의 어느 곳에서 출발해도 그 거점을 넘지 못합니다(앞 구간이 늘 0 이상이라 더 늦게 출발하면 손해만 봄). '
-    '그러니 모자라는 순간 출발점을 그다음 거점으로 옮기고 배터리를 0 으로 다시 셉니다. 전체 합이 0 이상이면 마지막에 남은 출발점이 답입니다. 출발점마다 돌아 보면 10만 × 수만 걸음입니다.',
-    "cat > /root/algo/patrol_start.py <<'EOF'\nimport sys\n\n"
-    "rows = [l.split() for l in sys.stdin.read().split('\\n') if l.strip()]\nnet = [int(c) - int(d) for _, c, d in rows]\n\n"
-    "if not rows or sum(net) < 0:\n    print('none')\nelse:\n    start, battery = 0, 0\n    for i, v in enumerate(net):\n        battery += v\n        if battery < 0:\n            start, battery = i + 1, 0\n    print(rows[start][0])\nEOF\n"
-    "python3 /root/algo/patrol_start.py < /root/algo/patrol_start_example.txt\n\n"
-    "# 전체 합이 0 이상이면 마지막 출발점에서 끝까지 간 뒤, 앞쪽(버린 구간들)의 모자람을 남은 배터리가 메운다\n"
-    "# 버린 출발점보다 앞에서 되는 곳은 없으므로 이 출발점이 입력에서 가장 먼저 나온 답이다. 한 번 훑기라 O(N)")
-
-lab(ROW, '이웃 서버보다 점수가 높으면 워커를 더 주기',
-    '`row_workers.py` 의 입력은 줄마다 한 줄로 늘어선 랙 서버의 `이름 부하점수` 입니다(순서가 랙의 위치, 점수는 0 이상 정수). 서버마다 워커 프로세스 수를 정하는데, '
-    '모두 **1 이상**이어야 하고, **바로 옆 서버보다 점수가 높으면 그 옆 서버보다 워커가 많아야** 합니다. 점수가 같은 이웃끼리는 조건이 없습니다.\n\n'
-    '조건을 지키는 워커 수의 **합 최솟값**을 출력하세요. 입력이 비어 있으면 `0` 입니다.\n\n'
-    '예시 입력의 답은 `11` 입니다(1, 2, 3, 2, 1, 2. r3 은 왼쪽 r2 와 점수가 같아 조건이 없지만 오른쪽 r4 보다 높아 r4 의 2 보다 많은 3).',
-    '조건을 왼쪽 이웃과 오른쪽 이웃으로 나눠 따로 맞추세요. 왼쪽에서 오른쪽으로 한 번 훑으며 "왼쪽보다 높으면 왼쪽 + 1", 오른쪽에서 왼쪽으로 한 번 더 훑으며 "오른쪽보다 높으면 오른쪽 + 1 과 지금 값 중 큰 것". '
-    '조건이 다 맞을 때까지 되풀이해 고치면 점수가 계속 내려가는 3만 대 구간에서 3만 바퀴를 돕니다.',
-    "cat > /root/algo/row_workers.py <<'EOF'\nimport sys\n\n"
-    "score = [int(l.split()[1]) for l in sys.stdin.read().split('\\n') if l.strip()]\nn = len(score)\nworkers = [1] * n\n\n"
-    "for i in range(1, n):\n    if score[i] > score[i - 1]:\n        workers[i] = workers[i - 1] + 1\n"
-    "for i in range(n - 2, -1, -1):\n    if score[i] > score[i + 1]:\n        workers[i] = max(workers[i], workers[i + 1] + 1)\n\nprint(sum(workers))\nEOF\n"
-    "python3 /root/algo/row_workers.py < /root/algo/row_workers_example.txt\n\n"
-    "# 첫 훑기 뒤에는 왼쪽 조건이, 둘째 훑기 뒤에는 오른쪽 조건도 맞는다. 둘째 훑기는 값을 키우기만 하므로 왼쪽 조건이 깨지지 않는다\n"
-    "# 각 값은 두 조건이 요구하는 최소(왼쪽으로 오르막 길이, 오른쪽으로 오르막 길이 중 큰 것)라 합도 최소다. O(N)")
-
-lab(PRE, '멈췄다 이어 돌릴 수 있는 작업의 끝난 시각 합',
-    '`preempt_cpu.py` 의 입력은 줄마다 배치 작업 `이름 도착시각 처리시간` 입니다(정수, 도착 0 이상, 처리 1 이상). CPU 는 하나이고 한 번에 한 작업만 돌립니다. '
-    '도착하기 전의 작업은 돌릴 수 없고, 돌던 작업을 **아무 때나 멈추고 다른 작업을 돌렸다가 나중에 이어서** 돌릴 수 있습니다(바꾸는 비용 없음).\n\n'
-    '모든 작업의 끝난 시각의 **합이 가장 작게** 되도록 돌릴 때 그 합을 출력하세요. 입력이 비어 있으면 `0` 입니다.\n\n'
-    '예시 입력의 답은 `53` 입니다(thumb 3, report 6, index 11, mail 13, backup 20. 시각 1에 report 가 오면 남은 7 인 backup 을 멈추고, 시각 2에 thumb 가 오면 남은 3 인 report 를 멈춤).',
-    '매 순간 **남은 시간이 가장 짧은** 작업을 돌리면 됩니다. 바뀔 수 있는 때는 새 작업이 도착할 때뿐이니, 1씩 흉내 내지 말고 "지금 작업이 다음 도착 전에 끝나는가" 만 보고 끝나는 시각이나 다음 도착 시각으로 건너뛰세요. '
-    '남은 시간은 힙에 넣어 두면 가장 짧은 것을 바로 꺼냅니다. 사건마다 대기 작업을 모두 훑으면 큰 입력에서 대기 작업이 수만 개라 끝나지 않습니다.',
-    "cat > /root/algo/preempt_cpu.py <<'EOF'\nimport sys, heapq\n\n"
-    "jobs = []\nfor line in sys.stdin.read().split('\\n'):\n    parts = line.split()\n    if len(parts) == 3:\n        jobs.append((int(parts[1]), int(parts[2])))\njobs.sort()\n\n"
-    "now, total, i, waiting = 0, 0, 0, []\nwhile i < len(jobs) or waiting:\n    if not waiting:\n        now = max(now, jobs[i][0])\n    while i < len(jobs) and jobs[i][0] <= now:\n        heapq.heappush(waiting, jobs[i][1])\n        i += 1\n"
-    "    left = heapq.heappop(waiting)\n    if i == len(jobs) or now + left <= jobs[i][0]:\n        now += left\n        total += now\n    else:\n        heapq.heappush(waiting, left - (jobs[i][0] - now))\n        now = jobs[i][0]\n\nprint(total)\nEOF\n"
-    "python3 /root/algo/preempt_cpu.py < /root/algo/preempt_cpu_example.txt\n\n"
-    "# 남은 시간이 짧은 작업을 먼저 끝내야 뒤의 작업들이 덜 기다린다(바꿔 놓으면 합이 늘거나 같음). 그래서 도착 때마다 가장 짧은 것으로 갈아탄다\n"
-    "# 멈춘 작업은 남은 시간으로 다시 힙에 들어간다. 도착마다 많아야 한 번 멈추므로 힙 연산은 O(N) 번, 전체 O(N log N)")
-
-lab(VAL, '겹치지 않게 고른 예약의 점수 합 최대',
-    '`window_value.py` 의 입력은 줄마다 점검 창 예약 요청 `이름 시작 끝 점수` 입니다(정수, 반열린 구간 `[시작, 끝)`, 시작 < 끝, 점수 1 이상). 점검 장비가 하나뿐이라 고른 예약끼리는 겹치면 안 됩니다(끝과 시작이 맞닿는 것은 괜찮음).\n\n'
-    '겹치지 않게 고른 예약의 점수 합 중 **가장 큰 값**을 출력하세요. 입력이 비어 있으면 `0` 입니다.\n\n'
-    '예시 입력의 답은 `14` 입니다(r2 + r3 + r4 = 4 + 4 + 6. 끝나는 시각순으로 겹치지 않게 고르면 r2 + r3 + r5 + r6 = 13).',
-    '끝나는 시각순으로 정렬하고, 앞에서부터 "여기까지 예약 중에서 고른 최선" 을 표에 채웁니다. i 번째 예약은 고르지 않으면 바로 앞 칸의 값, 고르면 **시작 시각 이하에 끝나는 마지막 예약까지의 최선 + 점수** 입니다. '
-    '그 마지막 예약은 끝 시각 목록에서 이진 탐색으로 찾으세요. 예약마다 앞을 모두 훑으면 10만 × 10만 번입니다.',
-    "cat > /root/algo/window_value.py <<'EOF'\nimport sys, bisect\n\n"
-    "reqs = []\nfor line in sys.stdin.read().split('\\n'):\n    parts = line.split()\n    if len(parts) == 4:\n        reqs.append((int(parts[2]), int(parts[1]), int(parts[3])))\nreqs.sort()\nends = [e for e, _, _ in reqs]\n\n"
-    "best = [0] * (len(reqs) + 1)\nfor i, (end, start, score) in enumerate(reqs):\n    j = bisect.bisect_right(ends, start, 0, i)\n    best[i + 1] = max(best[i], best[j] + score)\n\nprint(best[-1])\nEOF\n"
-    "python3 /root/algo/window_value.py < /root/algo/window_value_example.txt\n\n"
-    "# best[k] = 끝순으로 앞 k 개 예약만 쓸 때의 최선. j 는 '끝 <= 이 예약의 시작' 인 예약 수라 best[j] 와는 겹치지 않는다\n"
-    "# 점수가 다르면 끝순 탐욕(개수 최대)이 틀리므로 고른다/안 고른다 둘을 비교하는 표가 필요하다. 정렬과 이진 탐색으로 O(N log N)")
+''',
+    read='([I(p[1:]) for p in (x.split() for x in L) if len(p) == 4],)', show='str(r)',
+    brute=r'''
+import random, bisect
+def solve(inp):
+    rs = sorted((int(f[2]), int(f[1]), int(f[3])) for f in (x.split() for x in inp.split('\n')) if len(f) == 4)
+    ends = [e for e, _, _ in rs]
+    best = [0] * (len(rs) + 1)
+    for i, (e, s, v) in enumerate(rs):
+        j = bisect.bisect_right(ends, s, 0, i)
+        best[i + 1] = max(best[i], best[j] + v)
+    return str(best[-1])
+''')
 
 if __name__ == '__main__':
     preview(b)

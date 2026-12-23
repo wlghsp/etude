@@ -6,7 +6,7 @@ import { getQuestContext } from "../services/quest.js"
 import { checkRun } from "../services/set-run.js"
 import { CodeBusyError, getCodeEditor, MAX_CODE_BYTES, saveAndRun } from "../services/code-run.js"
 
-// 코드 편집기 문제의 저장·예시 실행 (docs/specs/spec_code_editor_quests.md).
+// 함수 문제의 저장·예시 실행 (docs/specs/spec_code_editor_quests.md).
 // 검사는 /grade 와 같다: 본인 세션 컨테이너, 그 세션 세트의 문제, 시간 제한 세트면 시작 기록. 채점 기록은 남기지 않는다.
 export const codeRoutes: FastifyPluginAsync = async (app) => {
     app.post('/code', { preHandler: authMiddleware }, async (req: any, reply) => {

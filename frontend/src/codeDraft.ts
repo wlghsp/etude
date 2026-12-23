@@ -1,10 +1,16 @@
-// 코드 편집기 문제의 편집기 글 (docs/specs/spec_code_editor_quests.md). 브라우저에만 사람·문제별로 남긴다 (새로고침·다시 열기에도 이어 쓰게).
-// 출력 비교는 채점과 같은 규칙: 줄 끝 공백·\r·앞뒤 빈 줄을 무시하고 줄 단위로 비교한다 (scripts/content-gen/new_sets/algo_lab.py 의 norm).
+// 함수 문제의 편집기 글 (docs/specs/spec_code_editor_quests.md). 브라우저에만 사람·문제별로 남긴다 (새로고침·다시 열기에도 이어 쓰게).
 
-const key = (userId: number, questId: number) => `etude.code.${userId}.${questId}`
+const key = (userId: number, questId: number) => `etude.fn.${userId}.${questId}`
+// 입력을 직접 읽던 옛 방식(2026-12-23 이전)으로 쓴 글. 그대로는 채점되지 않으므로 처음 코드 아래에 주석으로 붙여 보여 준다
+const oldKey = (userId: number, questId: number) => `etude.code.${userId}.${questId}`
+
+export function withOldDraft(starter: string, old: string | null): string {
+  if (!old?.trim()) return starter
+  return `${starter}\n\n# 전에 쓰던 코드예요. 이제는 solution 함수만 쓰면 돼요.\n${old.trimEnd().split('\n').map((l) => (l ? `# ${l}` : '#')).join('\n')}\n`
+}
 
 export function loadDraft(userId: number, questId: number, starter: string): string {
-  try { return localStorage.getItem(key(userId, questId)) ?? starter } catch { return starter }
+  try { return localStorage.getItem(key(userId, questId)) ?? withOldDraft(starter, localStorage.getItem(oldKey(userId, questId))) } catch { return starter }
 }
 
 export function saveDraft(userId: number, questId: number, code: string): void {
@@ -12,18 +18,5 @@ export function saveDraft(userId: number, questId: number, code: string): void {
 }
 
 export function clearDraft(userId: number, questId: number): void {
-  try { localStorage.removeItem(key(userId, questId)) } catch { /* 지울 것이 없다 */ }
+  try { localStorage.removeItem(key(userId, questId)); localStorage.removeItem(oldKey(userId, questId)) } catch { /* 지울 것이 없다 */ }
 }
-
-export function normalizeOutput(s: string): string[] {
-  const ls = s.replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+$/, ''))
-  while (ls.length && ls[ls.length - 1] === '') ls.pop()
-  while (ls.length && ls[0] === '') ls.shift()
-  return ls
-}
-
-export function sameOutput(a: string, b: string): boolean {
-  const x = normalizeOutput(a), y = normalizeOutput(b)
-  return x.length === y.length && x.every((l, i) => l === y[i])
-}
-

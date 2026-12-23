@@ -1,4 +1,5 @@
 import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); from gen_pilot_sets import *
+from algo_fn import fn
 # 세트 1160: 알고리즘 단원 135(스택과 큐) 첫 세트. 객관식 5 + 빈칸 2 + 순서 1 + 실습 2.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 실습 두 개:
@@ -8,97 +9,10 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 # 겹침: 미들웨어·웹 서버 세트는 nginx -t 로 문법을 확인한다. 여기서는 도구 없이 짝을 맞추는 원리(스택)를 다룬다.
 #   큐 쪽은 1151(round_robin, deque)과 1159(윈도의 덱)가 프로그램으로 다뤘고, 이 세트는 개념 퀴즈로만 묻는다. 같은 단원 1161 은 코드 실습이다.
 
-BRACE_GEN = r'''import random
-r = random.Random()
-lines = []
-names = ['upstream', 'server', 'location', 'map', 'limit_except', 'if']
-def block(depth):
-    n = r.randint(2, 5)
-    for _ in range(n):
-        ind = '    ' * depth
-        k = r.random()
-        if depth < 4 and k < 0.35:
-            nm = r.choice(names)
-            arg = r.choice(['/api', '/static', 'backend', '$host', '($request_method = POST)', 'GET'])
-            lines.append(f'{ind}{nm} {arg} {{')
-            block(depth + 1)
-            lines.append(f'{ind}}}')
-        elif k < 0.45:
-            lines.append(f'{ind}# 예전 설정: location /old {{ return 301 /new; }}' if r.random() < 0.5 else f'{ind}# TODO }} 정리')
-        else:
-            lines.append(f'{ind}{r.choice(["proxy_pass http://backend;", "root /var/www;", "add_header X-Id $request_id;", "keepalive 32;", "return 200;", "try_files $uri $uri/ =404;"])}')
-while len(lines) < 250:
-    lines.append('http {')
-    block(1)
-    lines.append('}')
-# 하나를 망가뜨린다: 닫는 줄 하나를 지우거나(못 닫힌 여는 줄), 닫는 줄 하나를 더 넣는다(남는 닫는 줄)
-opens = [i for i, l in enumerate(lines) if l.rstrip().endswith('{') and not l.lstrip().startswith('#')]
-if r.random() < 0.5:
-    i = r.choice(opens)
-    d = 0
-    for j in range(i, len(lines)):
-        s = lines[j].split('#')[0]
-        d += s.count('{') - s.count('}')
-        if d == 0:
-            break
-    del lines[j]
-else:
-    j = r.randint(10, len(lines) - 10)
-    ind = lines[j][:len(lines[j]) - len(lines[j].lstrip())]
-    lines.insert(j, ind + '}')
-open('/root/algo/site.conf', 'w').write('\n'.join(lines) + '\n')
-# 기대값은 문제에 적은 정의 그대로 계산한다
-st, ans = [], None
-for n, l in enumerate(lines, 1):
-    for c in l.split('#')[0]:
-        if c == '{':
-            st.append(n)
-        elif c == '}':
-            if not st:
-                ans = n
-                break
-            st.pop()
-    if ans:
-        break
-if ans is None:
-    ans = st[0]
-open('/var/tmp/.lab_brace', 'w').write(f'{ans}\n')
-'''
-BRACE_SETUP = (f"rm -f /root/algo/site.conf /tmp/unmatched.txt /var/tmp/.lab_brace && mkdir -p /root/algo && "
-               f"echo {base64.b64encode(BRACE_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
-
-TRACE_GEN = r'''import random
-r = random.Random()
-fns = ['parse', 'load', 'validate', 'fetch', 'retry', 'decode', 'render', 'save', 'lock', 'flush', 'commit', 'notify']
-lines = []
-best = []
-def call(name, path, depth):
-    global best
-    path = path + [name]
-    lines.append(f'{len(lines) * 3 + 1000} enter {name}')
-    if len(path) > len(best):
-        best = path
-    if depth < r.randint(3, 14):
-        for _ in range(r.randint(0, 3)):
-            call(r.choice(fns), path, depth + 1)
-    lines.append(f'{len(lines) * 3 + 1000} exit {name}')
-while len(lines) < 3000:
-    call('main', [], 0)
-open('/root/algo/trace.log', 'w').write('\n'.join(lines) + '\n')
-open('/var/tmp/.lab_deep', 'w').write(' > '.join(best) + '\n')
-'''
-TRACE_SETUP = (f"rm -f /root/algo/trace.log /tmp/deepest.txt /var/tmp/.lab_deep && mkdir -p /root/algo && "
-               f"echo {base64.b64encode(TRACE_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
-
-
-def same(f, h):
-    """빈 줄과 줄 끝 공백을 빼고 기대값과 같은지"""
-    return f'[ -s {h} ] && [ "$(sed "s/[ \\t]*$//" {f} 2>/dev/null | grep .)" = "$(grep . {h})" ]'
-
 
 b = SetBuilder(1160, '스택과 큐: 짝 맞추기, 되돌리기, 순서대로 처리하기, 깊은 재귀를 반복문으로',
                '나중에 넣은 것을 먼저 꺼내는 스택과 먼저 넣은 것을 먼저 꺼내는 큐를 언제 쓰는지 익힙니다. 괄호 짝 맞추기, 뒤로·앞으로 가기, 스레드 사이의 작업 큐, '
-               '재귀 깊이 한계를 스택으로 바꾸는 법을 다루고, 터미널에서는 설정 파일의 짝이 안 맞는 중괄호와 호출 추적 로그의 가장 깊은 호출 경로를 찾습니다.',
+               '재귀 깊이 한계를 스택으로 바꾸는 법을 다루고, 실습에서는 설정 파일의 짝이 안 맞는 중괄호와 호출 추적 로그의 가장 깊은 호출 경로를 찾습니다.',
                'linux', '알고리즘', 135, 110, '📚',
                [{"title": "Python 문서: 리스트를 스택으로 쓰기", "url": "https://docs.python.org/3/tutorial/datastructures.html#using-lists-as-stacks"},
                 {"title": "Python 문서: queue", "url": "https://docs.python.org/3/library/queue.html"}], 1160)
@@ -161,31 +75,140 @@ b.order('재귀 없이 디렉터리 크기 더하기',
         '시작점을 넣고 → 하나 꺼내 → 그 안의 파일은 더하고 하위 디렉터리는 넣고 → 빌 때까지 되풀이합니다. 재귀 호출이 하던 "나중에 돌아올 곳 기억"을 스택이 대신합니다. '
         '스택 대신 큐를 쓰면 얕은 곳부터 넓게 훑는 순서(너비 우선)가 되고, 합계는 같습니다.')
 
-b.nt('설정 파일에서 짝이 안 맞는 중괄호 찾기',
-     '`/root/algo/site.conf` 는 nginx 꼴로 블록이 중첩된 설정 파일인데, 중괄호 하나가 어긋나 있습니다. `#` 뒤는 주석이라 그 안의 괄호는 세지 않습니다.\n\n'
-     '어긋난 줄 번호(1부터)를 `/tmp/unmatched.txt` 에 적으세요(숫자만).\n\n'
-     '- 짝이 없는 `}` 가 나오면 그 `}` 의 줄\n'
-     '- 끝까지 읽었는데 닫히지 않은 `{` 가 남으면 그중 **가장 먼저 연** `{` 의 줄',
-     '줄마다 `#` 앞까지만 보고, `{` 면 줄 번호를 스택에 넣고 `}` 면 꺼내세요. 꺼낼 것이 없으면 그 줄이 답입니다. 끝까지 문제가 없었는데 스택이 남아 있으면 바닥(`stack[0]`)이 답입니다. '
-     '`grep -c` 로 개수만 세면 어느 줄인지 알 수 없습니다.',
-     "python3 - <<'EOF' > /tmp/unmatched.txt\nstack = []\nans = None\nfor n, line in enumerate(open('/root/algo/site.conf'), 1):\n    for c in line.split('#')[0]:\n        if c == '{':\n            stack.append(n)\n"
-     "        elif c == '}':\n            if not stack:\n                ans = n\n                break\n            stack.pop()\n    if ans:\n        break\nif ans is None and stack:\n    ans = stack[0]\nprint(ans)\nEOF\ncat /tmp/unmatched.txt\n\n"
-     "# 스택에 '여는 괄호 자체' 대신 줄 번호를 넣으면 어디서 열었는지 바로 알 수 있다\n"
-     "# 닫는 줄이 빠진 경우 실제로 빠진 곳은 그 블록 끝이지만, 도구가 가리킬 수 있는 것은 닫히지 않은 여는 줄이다(nginx -t 도 파일 끝에서 오류를 낸다)",
-     BRACE_SETUP,
-     [chk('어긋난 중괄호의 줄 번호가 맞다', same('/tmp/unmatched.txt', '/var/tmp/.lab_brace'))])
+fn(b, 'bad_brace', '설정 파일에서 짝이 안 맞는 중괄호 찾기', 'lines',
+    r'''
+설정 파일의 줄이 `lines` 에 있는데 중괄호 짝이 어긋난 곳이 있을 수 있습니다. `#` 부터 줄 끝까지는 주석이라 그 안의 괄호는 세지 않습니다.
 
-b.nt('호출 추적에서 가장 깊은 경로 찾기',
-     '`/root/algo/trace.log` 는 함수 호출 추적입니다. 줄 모양은 `1234 enter fetch`, `1240 exit fetch` 이고, 들어가고 나오는 짝이 모두 맞습니다(같은 함수가 다른 곳에서 또 불릴 수 있음).\n\n'
-     '호출이 **가장 깊었던 순간의 경로**를 바깥부터 ` > ` 로 이어 `/tmp/deepest.txt` 에 적으세요. 예: `main > load > fetch > retry`. 가장 깊은 순간이 여럿이면 **처음 나온 것**입니다.',
-     '`enter` 면 이름을 스택에 넣고 `exit` 면 꺼내세요. 넣은 직후 스택 길이가 지금까지의 최대보다 **크면** 그때의 스택을 복사해 둡니다(`list(stack)`). '
-     '복사하지 않고 스택을 그대로 담아 두면 나중에 꺼낼 때 함께 바뀝니다.',
-     "python3 - <<'EOF' > /tmp/deepest.txt\nstack, best = [], []\nfor line in open('/root/algo/trace.log'):\n    _, kind, name = line.split()\n    if kind == 'enter':\n        stack.append(name)\n        if len(stack) > len(best):\n            best = list(stack)\n"
-     "    else:\n        stack.pop()\nprint(' > '.join(best))\nEOF\ncat /tmp/deepest.txt\n\n"
-     "# 스택의 지금 모습이 곧 호출 경로다. 디버거의 backtrace, 분산 추적의 부모-자식 span 도 같은 구조\n"
-     "# 같은 이름이 다시 불려도 스택에는 따로 쌓인다. 이름으로 찾아 지우면(remove) 엉뚱한 칸이 빠진다",
-     TRACE_SETUP,
-     [chk('가장 깊은 호출 경로가 맞다', same('/tmp/deepest.txt', '/var/tmp/.lab_deep'))])
+어긋난 줄 번호(1부터)를 반환하세요. 어긋난 곳이 없으면 0 입니다.
+
+- 짝이 없는 `}` 가 나오면, 처음 나온 그런 `}` 의 줄
+- 그런 것이 없는데 닫히지 않은 `{` 가 남으면, 그중 **가장 먼저 연** `{` 의 줄
+''', r'''
+0 ≤ `lines` 의 길이 ≤ 50,000
+''',
+    [(['server {', '  # } 옛 설정', '  location / {', '  }'],),
+     (['http {', '}', '}'],),
+     (['a { }'],)],
+    ['- 1번 줄에서 열고, 2번 줄의 `}` 는 주석이라 세지 않음\n- 3번 줄에서 열고 4번 줄에서 닫음\n\n1번 줄의 `{` 가 닫히지 않아 **1** 입니다.',
+     '2번 줄까지 짝이 맞았으니 3번 줄의 `}` 는 짝이 없습니다. 답은 **3** 입니다.',
+     '한 줄 안에서 열고 닫아 **0** 입니다.'],
+    '줄마다 `line.split("#")[0]` 으로 주석을 떼고 한 글자씩 보세요. `{` 면 **줄 번호**를 스택에 넣고 `}` 면 꺼냅니다. 꺼낼 것이 없으면 그 줄이 답이고, 끝까지 갔는데 스택이 남았으면 바닥(`stack[0]`)이 답입니다.',
+    r'''
+def solution(lines):
+    stack = []                                 # 아직 닫히지 않은 { 의 줄 번호
+    for n, line in enumerate(lines, 1):
+        for ch in line.split('#')[0]:
+            if ch == '{':
+                stack.append(n)
+            elif ch == '}':
+                if not stack:
+                    return n
+                stack.pop()
+    return stack[0] if stack else 0
+''', r'''
+괄호 대신 줄 번호를 넣어 두면 어디서 열었는지 바로 안다
+개수만 세면 어긋난 것은 알아도 어느 줄인지는 알 수 없다
+''',
+    gen=r'''
+def make(r, n):
+    out, d = [], 0
+    for _ in range(n):
+        k = r.random()
+        if k < .3: out.append('  ' * d + 'server {'); d += 1
+        elif k < .6 and d: d -= 1; out.append('  ' * d + '}')
+        elif k < .7: out.append('# old }' if r.random() < .5 else 'listen 80; # {')
+        elif k < .75: out.append('a { b { } }')
+        else: out.append('root /var/www;')
+    while d: d -= 1; out.append('  ' * d + '}')
+    k = r.random()
+    c = [i for i, x in enumerate(out) if x.strip() == '}']
+    if k < .4 and c: del out[r.choice(c)]
+    elif k < .8: out.insert(r.randint(0, len(out)), '}')
+    return json.dumps(out)
+def cases():
+    r = random.Random(1)
+    return ['[]', '["{"]', '["}{"]', '["{ {"]'] + [make(r, r.randint(3, 60)) for _ in range(14)]
+def big(): return make(random.Random(5), 45000)
+''',
+    read='[json.loads(s)]', show='str(r)',
+    brute=r'''
+import json
+def solve(x):
+    L = json.loads(x); t = [(n, c) for n, l in enumerate(L, 1) for c in l.split('#')[0] if c in '{}']
+    d = 0
+    for n, c in t:
+        d += 1 if c == '{' else -1
+        if d < 0: return str(n)
+    if d == 0: return '0'
+    # 뒤에서부터 남는 여는 괄호 가운데 가장 앞의 것
+    need, ans = 0, 0
+    for n, c in reversed(t):
+        if c == '}': need += 1
+        elif need: need -= 1
+        else: ans = n
+    return str(ans)
+''')
+
+fn(b, 'deepest_call', '호출 추적에서 가장 깊은 경로 찾기', 'trace',
+    r'''
+함수 호출 기록 `trace` 에 `"enter 이름"` 과 `"exit 이름"` 이 차례로 있습니다. 들어가고 나오는 짝은 모두 맞고, 같은 함수가 다시 불릴 수도 있습니다.
+
+호출이 **가장 깊었던 순간의 경로**를 바깥 함수부터 리스트로 반환하세요. 그런 순간이 여럿이면 처음 것입니다.
+''', r'''
+2 ≤ `trace` 의 길이 ≤ 100,000
+가장 깊은 호출은 1,000 단계 이하
+''',
+    [(['enter main', 'enter load', 'exit load', 'enter fetch', 'enter retry', 'exit retry', 'exit fetch', 'exit main'],),
+     (['enter main', 'enter a', 'exit a', 'enter b', 'exit b', 'exit main'],)],
+    ['- main > load 로 2단계까지 갔다가 나옴\n- main > fetch > retry 로 3단계\n\n가장 깊은 경로는 main, fetch, retry 입니다.',
+     'main > a 와 main > b 가 모두 2단계라 먼저 나온 main, a 입니다.'],
+    '`enter` 면 이름을 스택에 넣고 `exit` 면 꺼냅니다. 넣은 직후의 길이가 지금까지 가장 길 때 스택을 **복사**해 두세요. 복사하지 않고 그대로 담으면 나중에 꺼낼 때 함께 바뀝니다.',
+    r'''
+def solution(trace):
+    stack, best = [], []
+    for line in trace:
+        kind, name = line.split()
+        if kind == 'enter':
+            stack.append(name)
+            if len(stack) > len(best):
+                best = stack[:]                # 복사해 둔다
+        else:
+            stack.pop()
+    return best
+''', r'''
+스택의 지금 모습이 곧 호출 경로다. 디버거의 backtrace 도 같은 구조다
+이름으로 찾아 지우면 같은 함수가 겹쳐 불렸을 때 엉뚱한 칸이 빠진다
+''',
+    gen=r'''
+def make(r, n, deep):
+    out, st = [], []
+    while len(out) + len(st) < n:
+        if st and (len(st) >= deep or r.random() < .48): out.append('exit ' + st.pop())
+        else: st.append(r.choice(['load', 'fetch', 'retry', 'parse', 'save'])); out.append('enter ' + st[-1])
+    while st: out.append('exit ' + st.pop())
+    return json.dumps(out)
+def cases():
+    r = random.Random(1)
+    return ['["enter a", "exit a"]'] + [make(r, r.randint(4, 120), r.randint(1, 9)) for _ in range(10)]
+def big(): return make(random.Random(2), 99000, 400)
+''',
+    read='[json.loads(s)]', show='json.dumps(r)',
+    brute=r'''
+import json
+def solve(x):
+    T = json.loads(x); d = 0; best = (0, 0)
+    for i, l in enumerate(T):
+        if l[1] == 'n': d += 1; best = max(best, (d, -i))
+        else: d -= 1
+    # 그 순간에서 거꾸로 올라가며 아직 안 닫힌 함수만 모은다
+    out, skip = [], 0
+    for l in reversed(T[:1 - best[1]]):
+        k, n = l.split()
+        if k == 'exit': skip += 1
+        elif skip: skip -= 1
+        else: out.append(n)
+    return json.dumps(out[::-1])
+''')
 
 if __name__ == '__main__':
     preview(b)

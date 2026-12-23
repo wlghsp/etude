@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1335: 알고리즘 단원 219(기하와 게임) 이론. 퀴즈만 8개. 실습은 1769.
 b = SetBuilder(1335, '기하와 게임: 외적 하나로 방향을, XOR 하나로 승부를',
                '평면 위의 점을 다루는 계산 기하와, 번갈아 두는 게임의 이기는 자리를 익힙니다. 외적으로 도는 방향 보기, 선분이 만나는지, 다각형의 넓이, 볼록 껍질, 소수점을 피하는 까닭, 지는 자리 찾기, 님 게임과 그런디 수를 퀴즈로 봅니다.',

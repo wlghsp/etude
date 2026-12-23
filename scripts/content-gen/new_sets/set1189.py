@@ -1,8 +1,8 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab, quest
+from algo_fn import fn
 # 세트 1189: 알고리즘 단원 137(구간과 탐욕) 코드 실습 3 — 1173 뒤(display 166). 코드 실습만 4개(1166 과 같은 모양), 퀴즈 없음, 심화 아님.
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 글 형식 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 학습자는 /root/algo/<이름>.py 를 처음부터 쓰고(뼈대만), 채점은 algo_lab.Lab 이 숨은 입력·큰 입력으로 돌린다.
+# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 실습만 있는 세트라 emit 은 --rewrite 로 만든다.
 # 겹침: 1164 는 점검 시간대 합치기·동시 접속 최대(터미널), 1165 는 시간대 합치기(한 목록, 개수 출력)·회의실 수·작업 최대로 넣기·첫 빈 시간,
 #   1173 은 점검 시각 최소·당번으로 덮기·마감 있는 배포 이익(단위 시간, 이익 힙)·정족수 미달 시간, 1181 은 방 번호 배정·더하고 잘라 내는 덮인 길이(bisect)·최대 지연 줄이기.
@@ -18,32 +18,61 @@ from algo_lab import Lab, quest
 
 # 실측: 바른 풀이 큰 입력 0.18초(기록 약 8.8만, 서버 24), 정렬 없이 기록마다 그 서버의 장애 목록 전체와 견주어 합치는 풀이 약 30초,
 #   밀리초 시각을 집합에 넣는 풀이는 메모리가 넘쳐 죽음(timeout 40 안에)
-SLA = Lab('sla_breach', r'''
-import random
-def solve(inp):
-    ls = inp.split('\n')
-    M0, M1, G = map(int, ls[0].split())
-    L = M1 - M0
+
+
+b = SetBuilder(1189, '구간과 탐욕으로 풀기 3: SLA 미달 서버, 점검 슬롯 배정, IP 대역 정리, 축전지 전기 요금',
+               '파이썬 solution 함수를 써서 실무 규칙이 여럿 얽힌 구간·탐욕 문제를 풉니다. 중복 보고된 다운타임을 월 경계로 잘라 합친 서버별 SLA 미달 판정, '
+               '정해진 점검 슬롯에 서버를 가장 많이 배정하기, VPN 으로 광고할 사내 대역을 가장 짧은 CIDR 목록으로 요약하기, 시간별 요금이 다를 때 축전지로 전기 요금 최소화를 구합니다.',
+               'linux', '알고리즘', 137, 166, '🧭',
+               [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},
+                {"title": "Python 문서: collections.deque", "url": "https://docs.python.org/3/library/collections.html#collections.deque"}], 1189)
+b.use_case = '가용률 보고, 점검 일정, 라우팅 대역 요약, 전기 요금처럼 구간과 용량 제한이 얽힌 운영 일을 정렬·한 번 훑기·탐욕 선택으로 수십만 건에서도 바로 처리할 수 있어요.'
+
+
+fn(b, 'sla_breach', '월간 SLA 를 못 지킨 서버', 'start, end, goal, downs',
+    r'''
+모니터들이 보낸 다운타임 기록 `downs` 에 `[서버, 시작, 끝]` 이 순서 없이 들어 있습니다(끝 시각 직전까지, 밀리초). 같은 장애를 여러 모니터가 보고하므로 한 서버의 기록끼리 겹칠 수 있습니다.
+
+이번 달은 `start` 이상 `end` 미만입니다. 기록은 이 안에 든 부분만 셉니다. 한 서버에서 겹치거나 맞닿은 기록은 **장애 한 건**으로 합치고, 겹친 시간은 한 번만 셉니다.
+
+가용률(이번 달 중 멈추지 않은 시간의 비율)이 목표보다 **낮은** 서버를 찾아 `[서버, 멈춘 시간, 장애 수]` 를 멈춘 시간이 긴 순, 같으면 이름순으로 반환하세요. 목표 `goal` 은 만분율입니다. `9990` 은 99.90% 입니다.
+''', r'''
+0 ≤ `downs` 의 길이 ≤ 100,000
+0 ≤ `goal` ≤ 10,000
+''',
+    [(0, 1000, 9900, [['web-1', 100, 104], ['web-1', 102, 108], ['web-2', -5, 3], ['web-2', 3, 6], ['web-2', 990, 1010], ['db-1', 200, 205], ['db-1', 300, 305], ['web-1', 500, 512]]),
+     (0, 100, 10000, [['a', 100, 120]])],
+    ['1000 중 10 을 넘게 멈추면 99% 보다 낮습니다.\n\n- web-1: 100~108 과 500~512 → 20, 2건\n- web-2: 0~3 으로 잘린 기록이 3~6 과 맞닿아 한 건, 990~1000 이 한 건 → 16, 2건\n- db-1: 10 이라 딱 99% → 목표와 같으니 통과',
+     'a 의 기록은 이번 달 밖이라 세지 않습니다. 빈 리스트입니다.'],
+    '서버별로 기록을 모으면서 먼저 이번 달 안으로 자르고, 서버마다 시작순으로 정렬해 한 번 훑으며 합치세요. 다음 기록의 시작이 지금 장애의 끝 **이하**이면 같은 장애입니다. 판정은 나눗셈 대신 `(길이 - 멈춘 시간) × 10000 < 목표 × 길이` 처럼 정수로 하면 반올림 걱정이 없습니다.',
+    r'''
+def solution(start, end, goal, downs):
+    month = end - start
     by = {}
-    for x in ls[1:]:
-        p = x.split()
-        if not p: continue
-        s, e = max(int(p[1]), M0), min(int(p[2]), M1)
-        if s < e: by.setdefault(p[0], []).append((s, e))
-    res = []
-    for name, iv in by.items():
-        iv.sort()
-        down = cnt = 0
-        cs = ce = None
-        for s, e in iv:
-            if ce is None or s > ce:
-                if ce is not None: down += ce - cs
-                cs, ce = s, e; cnt += 1
-            elif e > ce: ce = e
-        down += ce - cs
-        if (L - down) * 10000 < G * L: res.append((-down, name, cnt))
-    res.sort()
-    return '\n'.join(f'{n} {-d} {c}' for d, n, c in res) or 'OK'
+    for server, s, e in downs:
+        s, e = max(s, start), min(e, end)       # 이번 달 안으로 자른다
+        if s < e:
+            by.setdefault(server, []).append((s, e))
+    answer = []
+    for server, spans in by.items():
+        spans.sort()
+        down = count = 0
+        last = None                     # 지금까지 센 장애의 끝
+        for s, e in spans:
+            if last is None or s > last:
+                count += 1
+                last = s
+            if e > last:
+                down += e - last
+                last = e
+        if (month - down) * 10000 < goal * month:
+            answer.append([server, down, count])
+    return sorted(answer, key=lambda x: (-x[1], x[0]))
+''', r'''
+자르기를 먼저 해야 구간 밖 기록이 장애 수에 들어가지 않고, 맞닿은 기록이 한 건이 되려면 비교가 < 가 아니라 <= 여야 한다
+서버마다 정렬 O(k log k) + 훑기 O(k). 가용률을 실수로 계산해 반올림하면 목표와 딱 같은 서버(예시의 db-1)를 잘못 판정할 수 있다
+''',
+    gen=r'''
 def gen(r, M0, L, servers, maxinc, maxlen, reports, jitter):
     rows = []
     names = [f'{r.choice(["web", "api", "db", "cache", "mq"])}-{k:02d}' for k in range(servers)]
@@ -69,24 +98,72 @@ def big():
     M0 = 1764547200000
     rows = gen(r, M0, 2592000000, 24, 3000, 120000, 8, 3000)
     return f'{M0} {M0 + 2592000000} 9990\n' + '\n'.join(rows) + '\n'
-''', '0 1000 9900\nweb-1 100 104\nweb-1 102 108\nweb-2 -5 3\nweb-2 3 6\nweb-2 990 1010\ndb-1 200 205\ndb-1 300 305\napi-1 1000 1200\nweb-1 500 512\n',
-    big_limit=3)
-
-# 실측: 바른 풀이 큰 입력 0.29초(슬롯 10만, 서버 12만, 답 7만 6천 남짓), 슬롯마다 서버 전체를 훑어 가장 먼저 닫히는 서버를 고르는 풀이 timeout 40
-SLOT = Lab('maint_slots', r'''
-import random, heapq
+''',
+    read='(*I(t[:3]), [[x.split()[0], *I(x.split()[1:3])] for x in L[1:] if x.strip()])', show='"\\n".join(" ".join(map(str, x)) for x in r) or "OK"',
+    brute=r'''
 def solve(inp):
     ls = inp.split('\n')
-    slots = sorted(map(int, ls[0].split()))
-    iv = sorted(tuple(map(int, x.split()[1:])) for x in ls[1:] if x.strip())
-    h, i, cnt = [], 0, 0
-    for t in slots:
-        while i < len(iv) and iv[i][0] <= t:
-            heapq.heappush(h, iv[i][1]); i += 1
-        while h and h[0] < t: heapq.heappop(h)
-        if h:
-            heapq.heappop(h); cnt += 1
-    return str(cnt)
+    M0, M1, G = map(int, ls[0].split())
+    L = M1 - M0
+    by = {}
+    for x in ls[1:]:
+        p = x.split()
+        if not p: continue
+        s, e = max(int(p[1]), M0), min(int(p[2]), M1)
+        if s < e: by.setdefault(p[0], []).append((s, e))
+    res = []
+    for name, iv in by.items():
+        iv.sort()
+        down = cnt = 0
+        cs = ce = None
+        for s, e in iv:
+            if ce is None or s > ce:
+                if ce is not None: down += ce - cs
+                cs, ce = s, e; cnt += 1
+            elif e > ce: ce = e
+        down += ce - cs
+        if (L - down) * 10000 < G * L: res.append((-down, name, cnt))
+    res.sort()
+    return '\n'.join(f'{n} {-d} {c}' for d, n, c in res) or 'OK'
+''')
+
+fn(b, 'maint_slots', '점검 시간에 서버 가장 많이 넣기', 'slots, servers',
+    r'''
+점검 기사가 올 수 있는 시각이 `slots` 에 순서 없이 들어 있습니다. 같은 시각이 두 번 있으면 두 대를 점검할 수 있습니다. `servers` 의 `[시작, 끝]` 은 서버마다 점검할 수 있는 시간대이고 양 끝을 포함합니다.
+
+한 시각에 서버 한 대만, 서버는 한 번만 점검합니다. **점검할 수 있는 서버 수의 최댓값**을 반환하세요.
+''', r'''
+0 ≤ `slots` 의 길이 ≤ 100,000
+0 ≤ `servers` 의 길이 ≤ 120,000
+''',
+    [([2, 4, 5, 9], [[1, 4], [2, 2], [3, 6], [4, 4], [6, 8], [0, 9]]),
+     ([3, 3], [[1, 3], [3, 5], [2, 4]])],
+    ['- 2 → [2, 2]. 지금 못 하면 다시 기회가 없음\n- 4 → [1, 4] 나 [4, 4]\n- 5 → [3, 6]\n- 9 → [0, 9]\n\n모두 **4** 대입니다. 먼저 열린 [0, 9] 를 2 에 넣으면 [2, 2] 를 놓쳐 3대뿐입니다.',
+     '세 서버 모두 3 에 가능하지만 자리가 둘이라 **2** 대입니다.'],
+    '점검 시각을 이른 것부터 보며, 이미 열린 서버들을 모아 두고 그중 **가장 먼저 닫히는** 서버를 점검하세요. 이미 닫힌 서버는 버립니다. 서버를 시작순으로 정렬해 두면 포인터 하나로 열린 서버를 더할 수 있고, 가장 이른 끝은 최소 힙으로 꺼냅니다. 시각마다 서버 전체를 훑으면 끝나지 않습니다.',
+    r'''
+import heapq
+
+def solution(slots, servers):
+    servers = sorted(servers)
+    ends = []                           # 지금 열려 있는 서버들의 끝 시각(최소 힙)
+    i = count = 0
+    for t in sorted(slots):
+        while i < len(servers) and servers[i][0] <= t:
+            heapq.heappush(ends, servers[i][1])
+            i += 1
+        while ends and ends[0] < t:     # 이미 닫혔다
+            heapq.heappop(ends)
+        if ends:                        # 가장 먼저 닫히는 서버를 점검한다
+            heapq.heappop(ends)
+            count += 1
+    return count
+''', r'''
+지금 슬롯을 쓸 수 있는 서버 중 가장 먼저 닫히는 서버는 뒤 슬롯을 쓸 기회가 가장 적다. 그 서버에 주는 선택은 다른 어떤 배정보다 나빠지지 않는다
+슬롯·서버 정렬 O((S+N) log) + 힙 연산. 창이 먼저 열린 순서나 창이 짧은 순서로 고르면 틀리는 입력이 있다
+''',
+    gen=r'''
+import random, heapq
 def gen(r, nslot, nsrv, T, wmin, wmax):
     slots = [r.randint(0, T) for _ in range(nslot)]
     rows = []
@@ -101,12 +178,96 @@ def cases():
     return cs
 def big():
     return gen(random.Random(11894), 100000, 120000, 10 ** 7, 50, 400)
-''', '2 4 5 9\nweb-a 1 4\nweb-b 2 2\ndb-a 3 6\ndb-b 4 4\nmq-a 6 8\napi-a 0 9\n', big_limit=3)
+''',
+    read='(I(L[0].split()), [I(x.split()[1:3]) for x in L[1:] if x.strip()])', show='str(r)',
+    brute=r'''
+import random, heapq
+def solve(inp):
+    ls = inp.split('\n')
+    slots = sorted(map(int, ls[0].split()))
+    iv = sorted(tuple(map(int, x.split()[1:])) for x in ls[1:] if x.strip())
+    h, i, cnt = [], 0, 0
+    for t in slots:
+        while i < len(iv) and iv[i][0] <= t:
+            heapq.heappush(h, iv[i][1]); i += 1
+        while h and h[0] < t: heapq.heappop(h)
+        if h:
+            heapq.heappop(h); cnt += 1
+    return str(cnt)
+''')
 
-# 실측: 바른 풀이 큰 입력 0.09초(대역 2만 4천, 결과 2만 2천 줄), 겹치는 대역을 찾아 합치기를 바뀌지 않을 때까지 되풀이하는 풀이 약 44초.
-#   표준 ipaddress.collapse_addresses 풀이는 0.54초로 통과(허용. 12만 줄에서는 3.3초라 한도와 가까워 크기를 줄였다)
-CIDR = Lab('cidr_merge', r'''
-import random
+fn(b, 'cidr_merge', 'VPN 으로 광고할 사내 대역 요약하기', 'cidrs',
+    r'''
+라우팅 테이블을 줄이려고 합니다. `cidrs` 의 대역(`"a.b.c.d/길이"`)들과 **똑같은 주소들을 덮는 가장 짧은 CIDR 목록**을 구해, 주소가 작은 것부터 반환하세요.
+
+- `/n` 블록의 크기는 2^(32−n) 이고, 시작 주소는 그 크기의 배수여야 합니다.
+- `10.0.1.7/24` 처럼 블록 중간 주소로 적힌 것은 `10.0.1.0/24` 로 봅니다.
+- 서로 겹치는 대역도 있습니다.
+''', r'''
+0 ≤ `cidrs` 의 길이 ≤ 24,000
+''',
+    [(['10.0.0.0/25', '10.0.0.128/25', '10.0.1.7/24', '9.255.255.0/24'],),
+     (['172.16.0.0/31', '172.16.0.2/32', '192.168.0.0/16', '192.168.10.0/24'],)],
+    ['- 두 /25 를 합치면 10.0.0.0/24 이고, 10.0.1.0/24 와 붙어 `10.0.0.0/23` 하나가 됨\n- 9.255.255.0/24 도 바로 앞에 붙어 있지만, 함께 묶을 수 있는 블록이 없어 따로 남음\n\n주소는 숫자로 비교하니 9 가 10 보다 앞입니다. `9.255.255.0/24`, `10.0.0.0/23` 입니다.',
+     '- 172.16.0.0~2 는 주소 3개라 /30(4개)이 못 됨 → `172.16.0.0/31`, `172.16.0.2/32` 그대로\n- 192.168.10.0/24 는 `192.168.0.0/16` 안에 들어 있어 사라짐'],
+    '주소를 32비트 정수로 바꾸면 대역 하나는 `[시작, 시작 + 2^(32−길이))` 구간입니다. 시작순으로 정렬해 합친 뒤, 범위마다 앞에서부터 **놓을 수 있는 가장 큰 블록**을 잘라 내세요. 시작 주소가 2^k 의 배수이고 남은 길이가 2^k 이상인 가장 큰 k 이고, 시작 주소의 가장 낮은 1 비트는 `s & -s` 로 얻습니다. 주소 문자열로 정렬하면 9.x 가 10.x 뒤로 갑니다. 대역마다 다른 대역 전체와 견주어 합치면 큰 입력에서 끝나지 않습니다.',
+    r'''
+def to_int(ip):
+    a, b, c, d = map(int, ip.split('.'))
+    return a << 24 | b << 16 | c << 8 | d
+
+def to_ip(x):
+    return '.'.join(str(x >> s & 255) for s in (24, 16, 8, 0))
+
+def solution(cidrs):
+    spans = []
+    for x in cidrs:
+        ip, n = x.split('/')
+        size = 1 << (32 - int(n))
+        s = to_int(ip) // size * size   # 블록의 시작 주소로 맞춘다
+        spans.append((s, s + size))
+    merged = []
+    for s, e in sorted(spans):
+        if merged and s <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+    answer = []
+    for s, e in merged:
+        while s < e:                    # 놓을 수 있는 가장 큰 블록부터 자른다
+            size = s & -s if s else 1 << 32
+            while size > e - s:
+                size >>= 1
+            answer.append(f'{to_ip(s)}/{33 - size.bit_length()}')
+            s += size
+    return answer
+''', r'''
+맞닿음도 합치려면 s <= 앞 범위의 끝(끝은 다음 주소)으로 비교한다. 합친 범위를 나눌 때는 앞에서부터 가장 큰 정렬된 블록을 고르는 탐욕이 블록 수를 최소로 만든다
+정렬 O(N log N), 블록 자르기는 범위마다 많아야 62개. 표준 라이브러리 ipaddress 의 collapse_addresses 도 같은 결과를 준다
+''',
+    gen=r'''
+def ip(v):
+    return '%d.%d.%d.%d' % (v >> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255)
+def gen(r, n, base, span, pmin, pmax, host):
+    rows = []
+    for _ in range(n):
+        p = r.randint(pmin, pmax); v = base + r.randrange(span)
+        if not host or r.random() < 0.7: v -= v % (1 << (32 - p))
+        rows.append(f'{ip(v)}/{p}')
+    return '\n'.join(rows) + '\n'
+def cases():
+    r = random.Random(11895)
+    cs = ['', '10.0.0.0/8\n', '10.1.2.3/32\n', '10.1.2.3/24\n', '0.0.0.0/0\n10.0.0.0/8\n', '10.0.0.0/25\n10.0.0.128/25\n',
+          '10.0.0.128/25\n10.0.1.0/25\n', '10.0.0.1/32\n10.0.0.2/32\n', '10.0.0.0/32\n10.0.0.1/32\n10.0.0.2/31\n',
+          '255.255.255.255/32\n255.255.255.254/32\n', '9.0.0.0/8\n10.0.0.0/8\n100.0.0.0/8\n', '192.168.1.77/16\n192.168.0.0/24\n']
+    cs += [gen(r, 20, 167772160, 4096, 22, 32, True), gen(r, 300, 167772160, 1 << 20, 16, 32, True), gen(r, 3000, 0, 1 << 32, 8, 32, True)]
+    return cs
+def big():
+    r = random.Random(11896)
+    return gen(r, 12000, 167772160, 1 << 26, 22, 32, True) + gen(r, 12000, 2886729728, 1 << 22, 24, 32, True)
+''',
+    read='([x.strip() for x in L if x.strip()],)', show='"\\n".join(map(str, r))',
+    brute=r'''
 def solve(inp):
     iv = []
     for x in inp.split('\n'):
@@ -132,30 +293,63 @@ def solve(inp):
             out.append('%d.%d.%d.%d/%d' % (s >> 24, (s >> 16) & 255, (s >> 8) & 255, s & 255, 33 - size.bit_length()))
             s += size
     return '\n'.join(out)
-def ip(v):
-    return '%d.%d.%d.%d' % (v >> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255)
-def gen(r, n, base, span, pmin, pmax, host):
-    rows = []
-    for _ in range(n):
-        p = r.randint(pmin, pmax); v = base + r.randrange(span)
-        if not host or r.random() < 0.7: v -= v % (1 << (32 - p))
-        rows.append(f'{ip(v)}/{p}')
-    return '\n'.join(rows) + '\n'
+''')
+
+fn(b, 'ess_cost', '축전지로 전기 요금 줄이기', 'capacity, hours',
+    r'''
+데이터센터의 축전지는 `capacity` kWh 까지 담을 수 있고 처음에는 비어 있습니다. `hours` 에는 시간마다 `[그 시간의 kWh 당 요금, 그 시간에 쓰는 전력량]` 이 차례로 들어 있습니다.
+
+매시간 그 시간 요금으로 원하는 만큼 전기를 사서 바로 쓰거나 축전지에 담아 나중에 쓸 수 있습니다. 한 시간이 끝났을 때 축전지에 남은 양은 `capacity` 이하여야 합니다. 모든 시간의 전력을 대는 **가장 적은 요금**을 반환하세요.
+''', r'''
+0 ≤ `capacity` ≤ 1,000,000
+0 ≤ `hours` 의 길이 ≤ 200,000
+요금과 전력량은 0 이상의 정수
+''',
+    [(5, [[5, 4], [3, 2], [8, 6], [2, 3], [9, 5]]),
+     (10, [[1, 2], [5, 3]])],
+    ['- 1시간: 5원에 4 → 20\n- 2시간: 3원에 7 을 사서 2 는 쓰고 5 는 담음 → 21\n- 3시간: 담아 둔 5 를 쓰고 모자란 1 만 8원에 → 8\n- 4시간: 2원에 8 을 사서 3 은 쓰고 5 는 담음 → 16\n- 5시간: 담아 둔 5 로 충분 → 0\n\n20 + 21 + 8 + 16 = **65** 입니다.',
+     '첫 시간에 1원으로 5 를 모두 사 두면 됩니다. 답은 **5** 입니다.'],
+    '축전지 안의 전기를 "산 값별 묶음"으로 들고 다니세요. 매시간 먼저, 지금 요금보다 비싸게 넣어 둔 묶음은 **산 적 없는 것으로** 되돌립니다. 그다음 `capacity + 사용량` 이 되도록 지금 요금으로 채운 셈 치고, 사용량만큼 **가장 싼 묶음부터** 꺼내며 요금을 셉니다. 묶음은 늘 앞쪽이 싸므로 덱의 양 끝만 쓰면 됩니다.',
+    r'''
+from collections import deque
+
+def solution(capacity, hours):
+    lots = deque()                      # [산 값, 양]. 앞이 가장 싸다
+    stored = cost = 0
+    for price, need in hours:
+        while lots and lots[-1][0] > price:     # 더 비싸게 산 것은 안 산 셈 친다
+            stored -= lots.pop()[1]
+        if capacity + need > stored:            # 지금 값으로 가득 채워 둔 셈 친다
+            lots.append([price, capacity + need - stored])
+            stored = capacity + need
+        while need:                     # 실제로 쓰는 만큼만 값을 치른다
+            take = min(need, lots[0][1])
+            cost += take * lots[0][0]
+            lots[0][1] -= take
+            need -= take
+            stored -= take
+            if lots[0][1] == 0:
+                lots.popleft()
+    return cost
+''', r'''
+채워 둔 전기는 실제로 쓰일 때만 값을 치른다. 나중에 더 싼 시간이 오면 비싼 묶음은 버려도(사지 않은 것으로 해도) 손해가 없다
+묶음은 시간마다 한 번 들어가고 한 번 나가므로 전체 O(T). 용량 제한이 없다면 지금까지 본 가장 싼 요금으로 사면 되지만, 용량 C 때문에 묶음을 들고 다녀야 한다
+''',
+    gen=r'''
+def gen(r, C, n, pmin, pmax, nmax):
+    return f'{C}\n' + ''.join(f'{r.randint(pmin, pmax)} {r.randint(0, nmax)}\n' for _ in range(n))
 def cases():
-    r = random.Random(11895)
-    cs = ['', '10.0.0.0/8\n', '10.1.2.3/32\n', '10.1.2.3/24\n', '0.0.0.0/0\n10.0.0.0/8\n', '10.0.0.0/25\n10.0.0.128/25\n',
-          '10.0.0.128/25\n10.0.1.0/25\n', '10.0.0.1/32\n10.0.0.2/32\n', '10.0.0.0/32\n10.0.0.1/32\n10.0.0.2/31\n',
-          '255.255.255.255/32\n255.255.255.254/32\n', '9.0.0.0/8\n10.0.0.0/8\n100.0.0.0/8\n', '192.168.1.77/16\n192.168.0.0/24\n']
-    cs += [gen(r, 20, 167772160, 4096, 22, 32, True), gen(r, 300, 167772160, 1 << 20, 16, 32, True), gen(r, 3000, 0, 1 << 32, 8, 32, True)]
+    r = random.Random(11897)
+    cs = ['10\n', '0\n5 3\n1 4\n', '10\n5 0\n1 0\n', '10\n3 4\n', '5\n1 0\n9 5\n9 1\n', '5\n1 0\n9 6\n', '3\n4 2\n4 2\n1 2\n',
+          '10\n2 1\n5 4\n3 4\n9 4\n', '1000000\n7 1\n1 0\n100 5\n']
+    cs += [gen(r, r.randint(0, 6), 8, 1, 9, 4) for _ in range(6)]
+    cs += [gen(r, 50, 300, 1, 100, 30), gen(r, 5000, 3000, 50, 300, 800)]
     return cs
 def big():
-    r = random.Random(11896)
-    return gen(r, 12000, 167772160, 1 << 26, 22, 32, True) + gen(r, 12000, 2886729728, 1 << 22, 24, 32, True)
-''', '10.0.0.0/25\n10.0.0.128/25\n10.0.1.7/24\n192.168.0.0/16\n192.168.10.0/24\n172.16.0.0/31\n172.16.0.2/32\n9.255.255.0/24\n', big_limit=3)
-
-# 실측: 바른 풀이 큰 입력 0.50초(시간 20만, C 10만), 축전지 잔량마다 최소 비용을 들고 가는 표 계산 O(T·C) 는 timeout 40
-ESS = Lab('ess_cost', r'''
-import random
+    return gen(random.Random(11898), 100000, 200000, 50, 400, 5000)
+''',
+    read='(int(L[0]), [I(x.split()) for x in L[1:] if x.strip()])', show='str(r)',
+    brute=r'''
 from collections import deque
 def solve(inp):
     ls = inp.split('\n')
@@ -175,108 +369,7 @@ def solve(inp):
             cost += take * lot[0]; lot[1] -= take; r -= take; tot -= take
             if lot[1] == 0: dq.popleft()
     return str(cost)
-def gen(r, C, n, pmin, pmax, nmax):
-    return f'{C}\n' + ''.join(f'{r.randint(pmin, pmax)} {r.randint(0, nmax)}\n' for _ in range(n))
-def cases():
-    r = random.Random(11897)
-    cs = ['10\n', '0\n5 3\n1 4\n', '10\n5 0\n1 0\n', '10\n3 4\n', '5\n1 0\n9 5\n9 1\n', '5\n1 0\n9 6\n', '3\n4 2\n4 2\n1 2\n',
-          '10\n2 1\n5 4\n3 4\n9 4\n', '1000000\n7 1\n1 0\n100 5\n']
-    cs += [gen(r, r.randint(0, 6), 8, 1, 9, 4) for _ in range(6)]
-    cs += [gen(r, 50, 300, 1, 100, 30), gen(r, 5000, 3000, 50, 300, 800)]
-    return cs
-def big():
-    return gen(random.Random(11898), 100000, 200000, 50, 400, 5000)
-''', '5\n5 4\n3 2\n8 6\n2 3\n9 5\n', big_limit=3)
-
-b = SetBuilder(1189, '구간과 탐욕으로 풀기 3: SLA 미달 서버, 점검 슬롯 배정, IP 대역 정리, 축전지 전기 요금',
-               '편집기에 파이썬 코드를 써서 실무 규칙이 여럿 얽힌 구간·탐욕 프로그램을 씁니다. 중복 보고된 다운타임을 월 경계로 잘라 합친 서버별 SLA 미달 판정, '
-               '정해진 점검 슬롯에 서버를 가장 많이 배정하기, VPN 으로 광고할 사내 대역을 가장 짧은 CIDR 목록으로 요약하기, 시간별 요금이 다를 때 축전지로 전기 요금 최소화를 구하고, '
-               '숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
-               'linux', '알고리즘', 137, 166, '🧭',
-               [{"title": "Python 문서: heapq", "url": "https://docs.python.org/3/library/heapq.html"},
-                {"title": "Python 문서: collections.deque", "url": "https://docs.python.org/3/library/collections.html#collections.deque"}], 1189)
-b.use_case = '가용률 보고, 점검 일정, 라우팅 대역 요약, 전기 요금처럼 구간과 용량 제한이 얽힌 운영 일을 정렬·한 번 훑기·탐욕 선택으로 수십만 건에서도 바로 처리할 수 있어요.'
-
-
-def lab(L, title, desc, hint, sol):
-    quest(b, chk, L, title, desc, hint, sol)
-
-
-lab(SLA, '월간 SLA 를 못 지킨 서버',
-    '`sla_breach.py` 의 입력 첫 줄은 `월시작 월끝 목표` 입니다. 관측 구간은 [월시작, 월끝) 이고(시각은 밀리초 정수), 목표는 가용률을 만분율 정수로 쓴 값입니다(`9990` 은 99.90%). '
-    '다음 줄부터 모니터가 보낸 다운타임 기록 `서버 시작 끝`(구간 [시작, 끝), 시작 < 끝)이 섞인 순서로 옵니다. 모니터 여러 대가 같은 장애를 보고하므로 한 서버의 기록끼리 겹칠 수 있습니다.\n\n'
-    '- 기록은 관측 구간 안에 든 부분만 셉니다(구간 앞뒤로 걸친 기록은 잘라 냅니다).\n'
-    '- 서버마다 겹치거나 **맞닿은**(앞 기록의 끝 = 다음 기록의 시작) 기록은 장애 한 건으로 합칩니다. 다운타임은 장애 시간의 합(겹친 부분은 한 번만)입니다.\n'
-    '- 가용률 = (구간 길이 − 다운타임) ÷ 구간 길이 이고, 이 값이 목표보다 **낮은** 서버만 목표 미달입니다(같으면 통과).\n\n'
-    '목표 미달 서버를 한 줄에 `서버 다운타임 장애수` 로, 다운타임이 큰 순(같으면 서버 이름순)으로 출력하세요. 미달 서버가 없으면 `OK` 를 출력합니다.\n\n'
-    '예시 입력의 답은 `web-1 20 2`, `web-2 16 2` 두 줄입니다(web-1 은 100~108 과 500~512 로 20. web-2 는 0~3 으로 잘린 기록과 3~6 이 맞닿아 한 건, 990~1000 으로 잘린 기록까지 16. '
-    'db-1 은 10 이라 가용률 99.00% 로 목표와 같아 통과, api-1 은 관측 구간 밖이라 0).',
-    '서버별로 기록을 모으면서 먼저 관측 구간으로 자르고(길이가 0 이하가 되면 버림), 서버마다 시작순으로 정렬해 한 번 훑으며 합치세요. 다음 기록의 시작이 지금 장애의 끝 **이하**이면 같은 장애입니다. '
-    '판정은 나눗셈 대신 `(길이 − 다운타임) × 10000 < 목표 × 길이` 처럼 정수로 하면 반올림 걱정이 없습니다. '
-    '시각을 하나하나 집합에 넣거나, 정렬 없이 새 기록마다 지금까지의 장애 목록 전체와 견주면 큰 입력에서 시간이 모자랍니다.',
-    "cat > /root/algo/sla_breach.py <<'EOF'\nimport sys\n\nlines = sys.stdin.read().split('\\n')\nM0, M1, G = map(int, lines[0].split())\nL = M1 - M0\nby = {}\n"
-    "for x in lines[1:]:\n    p = x.split()\n    if not p:\n        continue\n    s = max(int(p[1]), M0)\n    e = min(int(p[2]), M1)\n    if s < e:\n        by.setdefault(p[0], []).append((s, e))\n"
-    "bad = []\nfor name, iv in by.items():\n    iv.sort()\n    down = cnt = 0\n    cs, ce = iv[0]\n    cnt = 1\n    for s, e in iv[1:]:\n        if s <= ce:\n            ce = max(ce, e)\n        else:\n"
-    "            down += ce - cs\n            cs, ce = s, e\n            cnt += 1\n    down += ce - cs\n    if (L - down) * 10000 < G * L:\n        bad.append((-down, name, cnt))\n"
-    "bad.sort()\nprint('\\n'.join(f'{n} {-d} {c}' for d, n, c in bad) or 'OK')\nEOF\n"
-    "python3 /root/algo/sla_breach.py < /root/algo/sla_breach_example.txt\n\n"
-    "# 자르기를 먼저 해야 구간 밖 기록이 장애 수에 들어가지 않고, 맞닿은 기록이 한 건이 되려면 비교가 < 가 아니라 <= 여야 한다\n"
-    "# 서버마다 정렬 O(k log k) + 훑기 O(k). 가용률을 실수로 계산해 반올림하면 목표와 딱 같은 서버(예시의 db-1)를 잘못 판정할 수 있다")
-
-lab(SLOT, '점검 슬롯에 서버 가장 많이 넣기',
-    '`maint_slots.py` 의 입력 첫 줄은 점검 기사가 방문할 수 있는 슬롯 시각들(공백으로 구분한 정수, 정렬 안 됨, 같은 시각이 두 번 나오면 슬롯 두 개)이고, 비어 있을 수 있습니다. '
-    '다음 줄부터 서버마다 `서버 가능시작 가능끝`(가능시작 ≤ 가능끝, 양 끝 포함)이 옵니다. 서버는 자기 가능 창 안의 슬롯에서만 점검할 수 있고, '
-    '슬롯 하나에는 서버 한 대만, 서버는 한 번만 점검합니다. **점검할 수 있는 서버 수의 최댓값**을 출력하세요.\n\n'
-    '예시 입력의 답은 `4` 입니다(2 에 web-b, 4 에 web-a 나 db-b, 5 에 db-a, 9 에 api-a. 창이 먼저 열린 서버부터 가장 이른 빈 슬롯에 넣으면 api-a 가 2 를 차지해 3 대뿐).',
-    '슬롯을 시각순으로 보며, 이미 열린(가능시작 ≤ 슬롯) 서버들을 모아 두고 그중 **가장 먼저 닫히는** 서버에 슬롯을 주세요. 이미 닫힌(가능끝 < 슬롯) 서버는 버립니다. '
-    '서버를 가능시작순으로 정렬해 두면 포인터 하나로 열린 서버를 더할 수 있고, 가장 이른 가능끝은 최소 힙으로 꺼냅니다. 슬롯마다 서버 전체를 훑어 고르면 큰 입력에서 끝나지 않습니다.',
-    "cat > /root/algo/maint_slots.py <<'EOF'\nimport sys, heapq\n\nlines = sys.stdin.read().split('\\n')\nslots = sorted(map(int, lines[0].split()))\n"
-    "srv = sorted(tuple(map(int, x.split()[1:])) for x in lines[1:] if x.strip())\nopen_ends = []\ni = cnt = 0\n"
-    "for t in slots:\n    while i < len(srv) and srv[i][0] <= t:\n        heapq.heappush(open_ends, srv[i][1])\n        i += 1\n"
-    "    while open_ends and open_ends[0] < t:\n        heapq.heappop(open_ends)\n    if open_ends:\n        heapq.heappop(open_ends)\n        cnt += 1\nprint(cnt)\nEOF\n"
-    "python3 /root/algo/maint_slots.py < /root/algo/maint_slots_example.txt\n\n"
-    "# 지금 슬롯을 쓸 수 있는 서버 중 가장 먼저 닫히는 서버는 뒤 슬롯을 쓸 기회가 가장 적다. 그 서버에 주는 선택은 다른 어떤 배정보다 나빠지지 않는다\n"
-    "# 슬롯·서버 정렬 O((S+N) log) + 힙 연산. 창이 먼저 열린 순서나 창이 짧은 순서로 고르면 틀리는 입력이 있다")
-
-lab(CIDR, 'VPN 으로 광고할 사내 대역 요약하기',
-    '`cidr_merge.py` 의 입력은 줄마다 VPN 으로 광고할 사내 IPv4 대역 `a.b.c.d/길이` 입니다. 팀마다 따로 적어 겹치는 줄, 호스트 주소를 그대로 쓴 줄이 섞여 있습니다. '
-    '라우팅 테이블을 줄이려고, 같은 주소 집합을 덮는 **가장 짧은 CIDR 목록**으로 요약하려고 합니다.\n\n'
-    '- 주소의 호스트 부분(길이 뒤쪽 비트)이 0 이 아니면 0 으로 보고 네트워크 주소로 씁니다(`10.0.1.7/24` 는 `10.0.1.0/24`).\n'
-    '- 겹치거나 맞닿은 대역은 한 범위로 합칩니다.\n'
-    '- 합친 범위를 블록 수가 가장 적도록 CIDR 블록으로 나눕니다. 블록 `x/n` 은 시작 주소 x 가 블록 크기 2^(32−n) 의 배수여야 합니다.\n\n'
-    '결과 블록을 주소가 작은 것부터(숫자 크기 순서) 한 줄에 하나씩 `a.b.c.d/길이` 로 출력하세요. 입력이 비었으면 아무것도 출력하지 않습니다.\n\n'
-    '예시 입력의 답은 다섯 줄입니다(두 /25 가 10.0.0.0/24 가 되고 10.0.1.7/24 는 10.0.1.0/24 라 둘이 10.0.0.0/23 하나로. 9.255.255.0/24 는 그 앞에 맞닿지만 합친 범위를 한 블록으로 쓸 수 없어 따로 남고, '
-    '172.16.0.0/31 과 172.16.0.2/32 는 .3 이 없어 /30 이 못 되어 그대로. 192.168.10.0/24 는 192.168.0.0/16 안에 들어감).',
-    '주소를 32비트 정수로 바꾸면 대역 하나는 `[시작, 시작 + 2^(32−길이))` 구간입니다. 시작순으로 정렬해 합친 뒤, 범위마다 앞에서부터 **놓을 수 있는 가장 큰 블록**을 잘라 내세요. '
-    '시작 주소가 2^k 의 배수이고 남은 길이가 2^k 이상인 가장 큰 k 이고, 시작 주소의 가장 낮은 1 비트는 `s & -s` 로 얻습니다. 주소 문자열로 정렬하면 9.x 가 10.x 뒤로 갑니다. '
-    '대역마다 다른 대역 전체와 견주어 합치면 큰 입력에서 끝나지 않습니다.',
-    "cat > /root/algo/cidr_merge.py <<'EOF'\nimport sys\n\ndef to_int(a):\n    v = 0\n    for o in a.split('.'):\n        v = v * 256 + int(o)\n    return v\n\n"
-    "def to_str(v, n):\n    return '%d.%d.%d.%d/%d' % (v >> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255, n)\n\n"
-    "iv = []\nfor x in sys.stdin.read().split('\\n'):\n    x = x.strip()\n    if not x:\n        continue\n    a, n = x.split('/')\n    size = 1 << (32 - int(n))\n    s = to_int(a) // size * size\n    iv.append((s, s + size))\niv.sort()\n"
-    "merged = []\nfor s, e in iv:\n    if merged and s <= merged[-1][1]:\n        merged[-1][1] = max(merged[-1][1], e)\n    else:\n        merged.append([s, e])\n"
-    "out = []\nfor s, e in merged:\n    while s < e:\n        size = s & -s if s else 1 << 32\n        while size > e - s:\n            size >>= 1\n        out.append(to_str(s, 33 - size.bit_length()))\n        s += size\n"
-    "if out:\n    print('\\n'.join(out))\nEOF\n"
-    "python3 /root/algo/cidr_merge.py < /root/algo/cidr_merge_example.txt\n\n"
-    "# 맞닿음도 합치려면 s <= 앞 범위의 끝(끝은 다음 주소)으로 비교한다. 합친 범위를 나눌 때는 앞에서부터 가장 큰 정렬된 블록을 고르는 탐욕이 블록 수를 최소로 만든다\n"
-    "# 정렬 O(N log N), 블록 자르기는 범위마다 많아야 62개. 표준 라이브러리 ipaddress 의 collapse_addresses 도 같은 결과를 준다")
-
-lab(ESS, '축전지로 전기 요금 줄이기',
-    '`ess_cost.py` 의 입력 첫 줄은 데이터센터 축전지(ESS) 용량 C(kWh, 정수 ≥ 0), 다음 줄부터 한 시간에 한 줄씩 `요금 사용량`(그 시간의 kWh 당 요금과 그 시간에 쓰는 전력량, 정수 ≥ 0)입니다. '
-    '축전지는 처음에 비어 있습니다. 매시간 그 시간 요금으로 원하는 만큼 전기를 사서 바로 쓰거나 축전지에 저장할 수 있고, 저장한 전기는 나중 시간에 씁니다. '
-    '각 시간이 끝났을 때 축전지에 남은 양은 **C 이하**여야 합니다(충·방전 손실과 속도 제한은 없다고 봅니다). '
-    '모든 시간의 사용량을 채우는 **최소 총 요금**을 출력하세요. 시간 줄이 없으면 `0` 입니다.\n\n'
-    '예시 입력의 답은 `65` 입니다(1시간은 5원에 4kWh 로 20, 2시간에 3원으로 7kWh 를 사서 용량 한도인 5kWh 를 저장하고 21, 3시간은 저장분 5kWh 에 8원으로 1kWh 를 더 사 8, 4시간에 2원으로 8kWh 를 사서 5kWh 를 5시간에 써 16. 용량 제한이 없다면 60).',
-    '축전지 안의 전기를 "산 값별 묶음"으로 들고 다니세요. 매시간 먼저, 지금 요금보다 비싸게 넣어 둔 묶음은 **산 적 없는 것으로** 되돌립니다(그만큼 지금 사서 저장하는 편이 싸므로). '
-    '그다음 축전지가 C + 사용량이 되도록 지금 요금으로 채워 둔 것으로 치고, 사용량만큼 **가장 싼 묶음부터** 꺼내며 요금을 셉니다. 묶음은 늘 앞쪽이 싸므로 양쪽 끝에서 넣고 빼면 됩니다. '
-    '축전지 잔량마다 최소 비용을 들고 가는 표 계산은 C 가 10만이면 끝나지 않습니다.',
-    "cat > /root/algo/ess_cost.py <<'EOF'\nimport sys\nfrom collections import deque\n\nlines = sys.stdin.read().split('\\n')\nC = int(lines[0])\nlots = deque()\nstored = cost = 0\n"
-    "for x in lines[1:]:\n    if not x.strip():\n        continue\n    price, need = map(int, x.split())\n    while lots and lots[-1][0] > price:\n        stored -= lots.pop()[1]\n"
-    "    if C + need > stored:\n        lots.append([price, C + need - stored])\n        stored = C + need\n"
-    "    while need:\n        take = min(need, lots[0][1])\n        cost += take * lots[0][0]\n        lots[0][1] -= take\n        need -= take\n        stored -= take\n        if lots[0][1] == 0:\n            lots.popleft()\n"
-    "print(cost)\nEOF\n"
-    "python3 /root/algo/ess_cost.py < /root/algo/ess_cost_example.txt\n\n"
-    "# 채워 둔 전기는 실제로 쓰일 때만 값을 치른다. 나중에 더 싼 시간이 오면 비싼 묶음은 버려도(사지 않은 것으로 해도) 손해가 없다\n"
-    "# 묶음은 시간마다 한 번 들어가고 한 번 나가므로 전체 O(T). 용량 제한이 없다면 지금까지 본 가장 싼 요금으로 사면 되지만, 용량 C 때문에 묶음을 들고 다녀야 한다")
+''')
 
 if __name__ == '__main__':
     preview(b)

@@ -1,8 +1,8 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_lab import Lab, quest
+from algo_fn import fn
 # 세트 1177: 알고리즘 단원 133(이진 탐색) 심화 — 1156·1157·1171 뒤. 객관식 2 + 빈칸 1 + 순서 1 + 코드 편집기 실습 3 (퀴즈 먼저, 실습 뒤).
 # 근거: 2026-12-15 Jiho 작업량 늘리기(알고리즘 세트 추가). 명세 docs/specs/spec_algorithm_category.md, 편집기 문제 docs/specs/spec_code_editor_quests.md.
-# 샌드박스 linux(python3 3.10). 실습은 algo_lab.Lab 이 숨은 입력·큰 입력으로 채점한다.
+# 샌드박스 linux(python3 3.10). 학습자는 solution 함수만 쓰고, 채점은 algo_fn 이 숨은 테스트·큰 입력으로 돌린다.
 # 겹침: 1156 은 bisect 의 뜻·경계 실수·처음 깨진 빌드·//, 1157 은 range_count·min_capacity·ip_owner·last_release·bisect_right,
 #   1171 은 min_rate·tier_bill·ring_log·fair_cap(정수 답 이진 탐색 두 개, 누적합+bisect, 회전 배열).
 #   여기서는 한 단계 깊게: 실수 답 이진 탐색이 끝나지 않는 이유(부동소수 간격)와 반복 횟수 고정, 값으로 이진 탐색해 "v 이하 개수" 로 K 번째 찾기(퀴즈·순서·실습),
@@ -13,108 +13,12 @@ from algo_lab import Lab, quest
 # 큰 입력 실측(2026-12-15, 이 컨테이너 python 3.13, 한도 3초)은 각 Lab 주석.
 
 # 실측: 바른 풀이 큰 입력 약 0.2초, 질문마다 디스크 전체를 훑는(수위를 이진 탐색하며 매번 합을 구하는) 풀이는 timeout 40 에서도 끝나지 않음
-FILL = Lab('fill_level', r'''
-import random, bisect
-def solve(inp):
-    ls = inp.split('\n')
-    n, q = map(int, ls[0].split())
-    a = sorted(int(x) for x in ls[1:1 + n])
-    pre = [0]
-    for v in a: pre.append(pre[-1] + v)
-    need = [a[i] * (i + 1) - pre[i + 1] for i in range(n)]
-    out = []
-    for x in ls[1 + n:1 + n + q]:
-        x = int(x)
-        k = bisect.bisect_right(need, x)
-        out.append(str((x + pre[k]) // k))
-    return '\n'.join(out)
-def gen(r, n, q, hi):
-    a = [r.randint(0, hi) for _ in range(n)]
-    full = max(a) * n - sum(a)
-    xs = [r.randint(0, full + n) for _ in range(q)]
-    return f'{n} {q}\n' + ''.join(f'{v}\n' for v in a) + ''.join(f'{x}\n' for x in xs)
-def cases():
-    r = random.Random(11771)
-    cs = ['1 0\n5\n', '1 3\n7\n0\n1\n100\n', '3 2\n5\n5\n5\n0\n4\n', '2 4\n0\n10\n9\n10\n11\n12\n',
-          '4 5\n40\n10\n30\n20\n24\n25\n26\n59\n60\n', '3 1\n0\n0\n1000000000\n1999999999\n']
-    cs += [gen(r, 8, 20, 50), gen(r, 300, 300, 10 ** 6), gen(r, 3000, 500, 10 ** 9)]
-    return cs
-def big():
-    return gen(random.Random(11772), 100000, 100000, 10 ** 9)
-''', '4 4\n40\n10\n30\n20\n0\n25\n59\n100\n', big_limit=3)
 
-# 실측: 바른 풀이 큰 입력 약 0.3초, 모든 조합을 만들어 정렬하는 풀이는 16억 개라 메모리 512MiB 에서 MemoryError, 힙으로 K 번 꺼내는 풀이는 timeout 40 에서도 끝나지 않음
-KTH = Lab('kth_latency', r'''
-import random
-def solve(inp):
-    ls = inp.split('\n')
-    n, m, k = map(int, ls[0].split())
-    a = sorted(map(int, ls[1].split()))
-    b = sorted(map(int, ls[2].split()))
-    def cnt(v):
-        c, j = 0, m - 1
-        for x in a:
-            while j >= 0 and x + b[j] > v: j -= 1
-            if j < 0: break
-            c += j + 1
-        return c
-    lo, hi = a[0] + b[0], a[-1] + b[-1]
-    while lo < hi:
-        mid = (lo + hi) // 2
-        if cnt(mid) >= k: hi = mid
-        else: lo = mid + 1
-    return str(lo)
-def gen(r, n, m, k, hi):
-    a = [r.randint(1, hi) for _ in range(n)]
-    b = [r.randint(1, hi) for _ in range(m)]
-    return f'{n} {m} {k}\n' + ' '.join(map(str, a)) + '\n' + ' '.join(map(str, b)) + '\n'
-def cases():
-    r = random.Random(11773)
-    cs = ['1 1 1\n7\n5\n', '2 3 1\n4 1\n9 2 6\n', '2 3 6\n4 1\n9 2 6\n', '3 3 5\n10 30 20\n5 25 15\n',
-          '3 2 4\n5 5 5\n1 1\n', '4 1 2\n8 3 3 1\n10\n', '2 2 2\n1 100\n1 100\n', '2 2 3\n1 100\n1 100\n']
-    cs += [gen(r, 10, 7, 33, 50), gen(r, 300, 400, 777, 10 ** 6), gen(r, 2000, 1500, 1234567, 10 ** 6)]
-    return cs
-def big():
-    r = random.Random(11774)
-    return gen(r, 40000, 40000, 600000000, 10 ** 6)
-''', '3 3 5\n10 30 20\n5 25 15\n', big_limit=3)
-
-# 실측: 바른 풀이 큰 입력 약 0.2초, 질문마다 점검 창 전체를 훑는 풀이는 timeout 40 에서도 끝나지 않음
-OVER = Lab('window_overlap', r'''
-import random, bisect
-def solve(inp):
-    ls = inp.split('\n')
-    n, q = map(int, ls[0].split())
-    ws = [tuple(map(int, x.split())) for x in ls[1:1 + n]]
-    starts = sorted(s for s, e in ws)
-    ends = sorted(e for s, e in ws)
-    out = []
-    for x in ls[1 + n:1 + n + q]:
-        a, b = map(int, x.split())
-        out.append(str(n - bisect.bisect_right(ends, a) - (n - bisect.bisect_left(starts, b))))
-    return '\n'.join(out)
-def gen(r, n, q, span, wlen, qlen):
-    rows = []
-    for _ in range(n):
-        s = r.randint(0, span); rows.append(f'{s} {s + r.randint(1, wlen)}\n')
-    qs = []
-    for _ in range(q):
-        a = r.randint(0, span); qs.append(f'{a} {a + r.randint(1, qlen)}\n')
-    return f'{n} {q}\n' + ''.join(rows) + ''.join(qs)
-def cases():
-    r = random.Random(11775)
-    cs = ['0 2\n0 10\n5 6\n', '1 0\n0 10\n', '1 4\n10 20\n0 10\n20 30\n9 11\n19 21\n', '1 2\n10 20\n12 15\n0 100\n',
-          '3 3\n0 10\n0 10\n10 20\n10 11\n9 10\n0 1\n', '2 2\n5 6\n6 7\n6 7\n5 6\n']
-    cs += [gen(r, 10, 15, 60, 15, 20), gen(r, 500, 500, 10080, 240, 600), gen(r, 3000, 3000, 10080, 60, 30)]
-    return cs
-def big():
-    return gen(random.Random(11776), 100000, 100000, 10080, 240, 600)
-''', '4 4\n60 120\n100 200\n200 260\n300 400\n120 200\n0 60\n110 310\n250 300\n', big_limit=3)
 
 b = SetBuilder(1177, '이진 탐색 심화: 실수 답, K 번째 값을 개수로 찾기, 고르게 채우는 수위, 점검 창 겹침',
                '이진 탐색을 한 단계 깊게 다룹니다. 실수 답을 찾는 반복이 끝나지 않는 이유와 반복 횟수를 정하는 법, "v 이하가 몇 개인가" 를 세어 K 번째 값을 찾는 법을 퀴즈로 익히고, '
-               '편집기에 파이썬 코드를 써서 데이터를 가장 덜 찬 디스크부터 고르게 채울 때의 수위, 두 구간 지연을 더한 모든 경로 중 K 번째로 빠른 지연, '
-               '질의 구간과 겹치는 점검 창의 수를 구해 숨은 입력과 큰 입력(3초 한도)으로 채점합니다.',
+               '파이썬 solution 함수를 써서 데이터를 가장 덜 찬 디스크부터 고르게 채울 때의 수위, 두 구간 지연을 더한 모든 경로 중 K 번째로 빠른 지연, '
+               '질의 구간과 겹치는 점검 창의 수를 구합니다.',
                'linux', '알고리즘', 133, 87, '🔭',
                [{"title": "Python 문서: bisect", "url": "https://docs.python.org/3/library/bisect.html"},
                 {"title": "Python 문서: 부동소수점 산술의 문제와 한계", "url": "https://docs.python.org/3/tutorial/floatingpoint.html"}], 1177)
@@ -160,53 +64,206 @@ b.order('값으로 K 번째 찾기',
         '"개수 ≥ K 인 가장 작은 v" 는 늘 실제 합 중 하나입니다(그보다 1 작은 값에서는 개수가 K 미만이므로, v 자신이 합으로 나타납니다). 행·열이 정렬된 표의 K 번째도 같은 방식입니다.')
 
 
-def lab(L, title, desc, hint, sol):
-    quest(b, chk, L, title, desc, hint, sol)
+fn(b, 'fill_level', '가장 덜 찬 디스크부터 고르게 채울 때의 수위', 'disks, queries',
+    r'''
+디스크마다 지금 쓴 용량(GB)이 `disks` 에 들어 있습니다. 새 데이터 X GB 를 1GB 단위로 나눠 아무 디스크에나 담을 수 있고, 자리는 넉넉합니다. **가장 덜 찬 디스크의 용량이 되도록 커지게** 담으려고 합니다.
 
+`queries` 의 X 마다, 담은 뒤 가장 덜 찬 디스크의 용량을 구해 차례로 반환하세요. 질문마다 `disks` 의 처음 상태에서 다시 시작합니다.
+''', r'''
+1 ≤ `disks` 의 길이 ≤ 100,000
+0 ≤ `queries` 의 길이 ≤ 100,000
+0 ≤ X
+''',
+    [([40, 10, 30, 20], [0, 25, 100]),
+     ([5], [3])],
+    ['- X = 0: 그대로라 가장 덜 찬 것은 10\n- X = 25: 10 과 20 을 27 까지 올리면 17 + 7 = 24GB. 28 까지는 18 + 8 = 26GB 라 모자람 → 27\n- X = 100: 네 개를 모두 50 까지 올리면 10 + 40 + 20 + 30 = 100GB → 50',
+     '하나뿐이라 5 + 3 = 8 입니다.'],
+    '용량을 정렬하고 누적합을 두면, 가장 덜 찬 k 개를 k 번째 용량까지 올리는 데 드는 양 `a[k-1] × k - 누적합[k]` 는 k 가 커질수록 늘어나기만 합니다. X 이하인 마지막 k 를 `bisect` 로 찾으면 답은 `(X + 누적합[k]) // k` 입니다.',
+    r'''
+from bisect import bisect_right
 
-lab(FILL, '가장 덜 찬 디스크부터 고르게 채울 때의 수위',
-    '`fill_level.py` 의 입력 첫 줄은 `N Q`, 다음 N 줄은 디스크별 지금 사용량(GB), 그다음 Q 줄은 질문마다 새로 담을 데이터 양 X(GB) 입니다. 질문은 서로 따로입니다(앞 질문에서 담은 것은 없던 일).\n\n'
-    'X 를 1GB 단위로 나눠 아무 디스크에나 담을 수 있고 디스크 용량은 넉넉합니다. **가장 적게 찬 디스크의 사용량을 가능한 한 크게** 만들었을 때 그 값을 질문마다 한 줄씩 출력하세요. '
-    '곧 `max(0, m - 사용량)` 을 모든 디스크에 대해 더한 값이 X 이하인 가장 큰 정수 m 입니다.\n\n'
-    '예시 입력의 답은 `10`, `27`, `39`, `50` 입니다(X=25: 10·20 짜리를 27 까지 올리면 17+7=24, 28 이면 26 이 필요).',
-    '사용량을 정렬하고 누적합을 두면, 가장 덜 찬 k 개를 k 번째 사용량까지 올리는 데 드는 양 `a[k-1]×k - 누적합[k]` 가 k 에 대해 늘어나기만 합니다. 이 배열에서 X 이하인 마지막 k 를 `bisect` 로 찾으면 답은 `(X + 누적합[k]) // k` 입니다. '
-    '(m 을 이진 탐색하며 필요한 양을 `bisect` 와 누적합으로 구해도 됩니다.) 질문마다 디스크 전체를 훑으면 10만 × 10만입니다.',
-    "cat > /root/algo/fill_level.py <<'EOF'\nimport sys, bisect\n\nlines = sys.stdin.read().split('\\n')\nn, q = map(int, lines[0].split())\na = sorted(int(x) for x in lines[1:1 + n])\n"
-    "prefix = [0]\nfor v in a:\n    prefix.append(prefix[-1] + v)\n"
-    "# cost[i]: 가장 덜 찬 i+1 개를 a[i] 까지 올리는 데 드는 양 (늘어나기만 한다)\ncost = [a[i] * (i + 1) - prefix[i + 1] for i in range(n)]\n"
-    "out = []\nfor x in lines[1 + n:1 + n + q]:\n    x = int(x)\n    k = bisect.bisect_right(cost, x)      # 올릴 디스크 수 (cost[0] = 0 이라 1 이상)\n    out.append(str((x + prefix[k]) // k))\nprint('\\n'.join(out))\nEOF\n"
-    "python3 /root/algo/fill_level.py < /root/algo/fill_level_example.txt\n\n"
-    "# 정렬 O(N log N) + 질문마다 O(log N). k 개를 고르게 올리면 수위는 (X + 그 k 개 합) / k 이고, 1GB 단위라 내림한다\n"
-    "# 물 채우기(water filling)라 부르는 꼴로, 큐·파티션에 부하를 고르게 얹거나 예산을 가장 부족한 쪽부터 채울 때도 같다")
+def solution(disks, queries):
+    a = sorted(disks)
+    acc = [0]
+    for x in a:
+        acc.append(acc[-1] + x)
+    # cost[i]: 가장 덜 찬 i+1 개를 모두 a[i] 까지 올리는 데 드는 양
+    cost = [a[i] * (i + 1) - acc[i + 1] for i in range(len(a))]
+    answer = []
+    for x in queries:
+        k = bisect_right(cost, x)       # 함께 올릴 디스크 수
+        answer.append((x + acc[k]) // k)
+    return answer
+''', r'''
+정렬 O(N log N) + 질문마다 O(log N). k 개를 고르게 올리면 수위는 (X + 그 k 개 합) / k 이고, 1GB 단위라 내림한다
+물 채우기(water filling)라 부르는 꼴로, 큐·파티션에 부하를 고르게 얹거나 예산을 가장 부족한 쪽부터 채울 때도 같다
+''',
+    gen=r'''
+import random, bisect
+def gen(r, n, q, hi):
+    a = [r.randint(0, hi) for _ in range(n)]
+    full = max(a) * n - sum(a)
+    xs = [r.randint(0, full + n) for _ in range(q)]
+    return f'{n} {q}\n' + ''.join(f'{v}\n' for v in a) + ''.join(f'{x}\n' for x in xs)
+def cases():
+    r = random.Random(11771)
+    cs = ['1 0\n5\n', '1 3\n7\n0\n1\n100\n', '3 2\n5\n5\n5\n0\n4\n', '2 4\n0\n10\n9\n10\n11\n12\n',
+          '4 5\n40\n10\n30\n20\n24\n25\n26\n59\n60\n', '3 1\n0\n0\n1000000000\n1999999999\n']
+    cs += [gen(r, 8, 20, 50), gen(r, 300, 300, 10 ** 6), gen(r, 3000, 500, 10 ** 9)]
+    return cs
+def big():
+    return gen(random.Random(11772), 100000, 100000, 10 ** 9)
+''',
+    read='(I(t[2:2+int(t[0])]), I(t[2+int(t[0]):]))', show='"\\n".join(map(str, r))',
+    brute=r'''
+import random, bisect
+def solve(inp):
+    ls = inp.split('\n')
+    n, q = map(int, ls[0].split())
+    a = sorted(int(x) for x in ls[1:1 + n])
+    pre = [0]
+    for v in a: pre.append(pre[-1] + v)
+    need = [a[i] * (i + 1) - pre[i + 1] for i in range(n)]
+    out = []
+    for x in ls[1 + n:1 + n + q]:
+        x = int(x)
+        k = bisect.bisect_right(need, x)
+        out.append(str((x + pre[k]) // k))
+    return '\n'.join(out)
+''')
 
-lab(KTH, '두 구간 지연을 더한 경로 중 K 번째로 빠른 값',
-    '`kth_latency.py` 의 입력 첫 줄은 `N M K`, 둘째 줄은 클라이언트→엣지 지연 N 개, 셋째 줄은 엣지→오리진 지연 M 개(공백으로 구분, 정렬돼 있지 않음)입니다. '
-    '경로는 둘째 줄에서 하나, 셋째 줄에서 하나를 고른 N×M 가지이고 지연은 두 값의 합입니다. 모든 경로 지연을 작은 것부터 늘어놓았을 때(같은 값도 따로 셈) **K 번째 값**을 출력하세요. '
-    'N, M 은 1 이상이고 1 ≤ K ≤ N×M 입니다. 큰 입력은 N = M = 4만(16억 가지)입니다.\n\n'
-    '예시 입력(K=5)의 답은 `35` 입니다(합을 늘어놓으면 15 25 25 35 35 35 45 45 55).',
-    '경로를 다 만들지 말고 **답이 될 값**을 이진 탐색하세요. 값 v 를 정하면 "v 이하인 경로 수" 는 둘 다 정렬해 두고 a 를 작은 것부터, b 쪽 포인터를 큰 쪽에서 왼쪽으로만 옮기며 O(N + M) 에 셀 수 있습니다(`bisect` 로 세도 됩니다). '
-    '개수가 처음 K 이상이 되는 가장 작은 v 가 답입니다. 힙으로 K 번 꺼내는 방법은 K 가 수억이면 끝나지 않습니다.',
-    "cat > /root/algo/kth_latency.py <<'EOF'\nimport sys, bisect\n\nlines = sys.stdin.read().split('\\n')\nn, m, k = map(int, lines[0].split())\na = sorted(map(int, lines[1].split()))\nb = sorted(map(int, lines[2].split()))\n\n"
-    "def at_most(v):\n    # 합이 v 이하인 경로 수\n    return sum(bisect.bisect_right(b, v - x) for x in a)\n\n"
-    "lo, hi = a[0] + b[0], a[-1] + b[-1]\nwhile lo < hi:\n    mid = (lo + hi) // 2\n    if at_most(mid) >= k:\n        hi = mid\n    else:\n        lo = mid + 1\nprint(lo)\nEOF\n"
-    "python3 /root/algo/kth_latency.py < /root/algo/kth_latency_example.txt\n\n"
-    "# 세기 한 번 O(N log M), 값 범위가 200만이라 약 21번. 16억 가지를 만들지 않는다\n"
-    "# '개수 ≥ K 인 가장 작은 v' 는 늘 실제로 있는 합이다. 행·열이 정렬된 표(지연 표)의 K 번째, 두 정렬 목록 합친 것의 중앙값도 같은 틀이다")
+fn(b, 'kth_latency', '두 구간 지연을 더한 경로 중 K 번째로 빠른 값', 'k, edge, origin',
+    r'''
+요청은 클라이언트 → 엣지 → 오리진으로 갑니다. `edge` 는 엣지까지의 지연 목록, `origin` 은 엣지에서 오리진까지의 지연 목록입니다. 각 목록에서 하나씩 골라 더하면 경로 하나의 지연이 됩니다.
 
-lab(OVER, '질의 시간대와 겹치는 점검 창 세기',
-    '`window_overlap.py` 의 입력 첫 줄은 `N Q`, 다음 N 줄은 점검 창 `시작 끝`, 그다음 Q 줄은 질의 시간대 `a b` 입니다(분 단위 정수, 모두 시작 < 끝). '
-    '구간은 모두 **시작 포함, 끝 제외** `[시작, 끝)` 이라 끝과 시작이 맞닿기만 하면 겹치지 않습니다. 점검 창끼리는 서로 겹칠 수 있습니다.\n\n'
-    '질의마다 그 시간대와 **겹치는 점검 창 수**를 한 줄씩 출력하세요.\n\n'
-    '예시 입력의 답은 `1`, `0`, `4`, `1` 입니다(120~200 은 60~120·200~260 과 맞닿기만 해 100~200 하나).',
-    '겹치지 않는 창은 "질의 시작 a 이전에 끝난 창(끝 ≤ a)" 과 "질의 끝 b 이후에 시작한 창(시작 ≥ b)" 두 무리뿐이고 서로 겹치지 않습니다. 시작과 끝을 **따로** 정렬해 두고 `bisect` 로 두 무리 크기를 세어 N 에서 빼세요. '
-    '맞닿은 경우가 어느 쪽 `bisect` 에 들어가는지 확인하세요. 질의마다 창 전체를 훑으면 10만 × 10만입니다.',
-    "cat > /root/algo/window_overlap.py <<'EOF'\nimport sys, bisect\n\nlines = sys.stdin.read().split('\\n')\nn, q = map(int, lines[0].split())\nstarts, ends = [], []\n"
-    "for x in lines[1:1 + n]:\n    s, e = map(int, x.split())\n    starts.append(s)\n    ends.append(e)\nstarts.sort()\nends.sort()\n"
-    "out = []\nfor x in lines[1 + n:1 + n + q]:\n    a, b = map(int, x.split())\n    ended = bisect.bisect_right(ends, a)          # 끝 <= a\n    later = n - bisect.bisect_left(starts, b)     # 시작 >= b\n"
-    "    out.append(str(n - ended - later))\nprint('\\n'.join(out))\nEOF\n"
-    "python3 /root/algo/window_overlap.py < /root/algo/window_overlap_example.txt\n\n"
-    "# 정렬 O(N log N) + 질의마다 O(log N). 창을 (시작, 끝) 짝으로 한 목록에 두면 한 번의 bisect 로는 셀 수 없어, 시작·끝을 따로 정렬하는 것이 요점\n"
-    "# 겹치는 창의 개수가 아니라 목록이 필요하면 구간 트리 같은 자료구조를 쓴다")
+모든 경로의 지연을 작은 것부터 늘어놓을 때 **`k` 번째 값**을 반환하세요. 같은 값도 따로따로 셉니다.
+''', r'''
+1 ≤ `edge`, `origin` 의 길이 ≤ 40,000
+1 ≤ `k` ≤ 경로 수(최대 16억)
+0 ≤ 지연 ≤ 1,000,000
+''',
+    [(5, [10, 30, 20], [5, 25, 15]),
+     (2, [1, 2], [0])],
+    ['경로는 3 × 3 = 9가지입니다. 작은 것부터 늘어놓으면 15, 25, 25, 35, 35, 35, 45, 45, 55 이고 다섯 번째는 **35** 입니다.',
+     '경로는 1 + 0, 2 + 0 두 가지이고 두 번째는 **2** 입니다.'],
+    '경로를 다 만들지 말고 **답이 될 값**을 이진 탐색하세요. 값 v 를 정하면 "v 이하인 경로 수"는 한쪽을 정렬해 두고 `bisect` 로 셀 수 있습니다. 개수가 처음 k 이상이 되는 가장 작은 v 가 답입니다.',
+    r'''
+from bisect import bisect_right
+
+def solution(k, edge, origin):
+    a, b = sorted(edge), sorted(origin)
+    lo, hi = a[0] + b[0], a[-1] + b[-1]
+    while lo < hi:
+        mid = (lo + hi) // 2
+        count = sum(bisect_right(b, mid - x) for x in a)    # 지연이 mid 이하인 경로 수
+        if count >= k:
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+''', r'''
+세기 한 번 O(N log M), 값 범위가 200만이라 약 21번. 16억 가지를 만들지 않는다
+'개수 ≥ K 인 가장 작은 v' 는 늘 실제로 있는 합이다. 행·열이 정렬된 표(지연 표)의 K 번째, 두 정렬 목록 합친 것의 중앙값도 같은 틀이다
+''',
+    gen=r'''
+def gen(r, n, m, k, hi):
+    a = [r.randint(1, hi) for _ in range(n)]
+    b = [r.randint(1, hi) for _ in range(m)]
+    return f'{n} {m} {k}\n' + ' '.join(map(str, a)) + '\n' + ' '.join(map(str, b)) + '\n'
+def cases():
+    r = random.Random(11773)
+    cs = ['1 1 1\n7\n5\n', '2 3 1\n4 1\n9 2 6\n', '2 3 6\n4 1\n9 2 6\n', '3 3 5\n10 30 20\n5 25 15\n',
+          '3 2 4\n5 5 5\n1 1\n', '4 1 2\n8 3 3 1\n10\n', '2 2 2\n1 100\n1 100\n', '2 2 3\n1 100\n1 100\n']
+    cs += [gen(r, 10, 7, 33, 50), gen(r, 300, 400, 777, 10 ** 6), gen(r, 2000, 1500, 1234567, 10 ** 6)]
+    return cs
+def big():
+    r = random.Random(11774)
+    return gen(r, 40000, 40000, 600000000, 10 ** 6)
+''',
+    read='(int(t[2]), I(L[1].split()), I(L[2].split()))', show='str(r)',
+    brute=r'''
+def solve(inp):
+    ls = inp.split('\n')
+    n, m, k = map(int, ls[0].split())
+    a = sorted(map(int, ls[1].split()))
+    b = sorted(map(int, ls[2].split()))
+    def cnt(v):
+        c, j = 0, m - 1
+        for x in a:
+            while j >= 0 and x + b[j] > v: j -= 1
+            if j < 0: break
+            c += j + 1
+        return c
+    lo, hi = a[0] + b[0], a[-1] + b[-1]
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if cnt(mid) >= k: hi = mid
+        else: lo = mid + 1
+    return str(lo)
+''')
+
+fn(b, 'window_overlap', '질의 시간대와 겹치는 점검 창 세기', 'windows, queries',
+    r'''
+점검 시간대 `windows` 에 `[시작, 끝]` 이 들어 있습니다. `queries` 의 시간대 `[a, b]` 마다 **겹치는 점검이 몇 개**인지 세어 차례로 반환하세요. 한쪽이 끝나는 시각에 다른 쪽이 시작하면 겹친 것이 아닙니다. 점검끼리는 서로 겹칠 수 있습니다.
+''', r'''
+0 ≤ `windows`, `queries` 의 길이 ≤ 100,000
+시작 < 끝, a < b
+''',
+    [([[60, 120], [100, 200], [200, 260], [300, 400]], [[120, 200], [0, 60], [110, 310]]),
+     ([[1, 5], [2, 3]], [[4, 6]])],
+    ['- 120~200: 60~120 과 200~260 은 맞닿기만 합니다. 100~200 하나와 겹쳐 1\n- 0~60: 60~120 과 맞닿기만 해 0\n- 110~310: 네 개 모두와 겹쳐 4',
+     '4~6 은 1~5 와만 겹칩니다. 1 입니다.'],
+    '겹치지 않는 창은 "질의 시작 a 이전에 끝난 창(끝 ≤ a)" 과 "질의 끝 b 이후에 시작한 창(시작 ≥ b)" 두 무리뿐이고 서로 겹치지 않습니다. 시작과 끝을 **따로** 정렬해 두고 `bisect` 로 두 무리 크기를 세어 N 에서 빼세요. 맞닿은 경우가 어느 쪽 `bisect` 에 들어가는지 확인하세요. 질의마다 창 전체를 훑으면 10만 × 10만입니다.',
+    r'''
+from bisect import bisect_left, bisect_right
+
+def solution(windows, queries):
+    starts = sorted(s for s, _ in windows)
+    ends = sorted(e for _, e in windows)
+    answer = []
+    for a, b in queries:
+        before = bisect_right(ends, a)                      # a 이전에 끝난 점검
+        after = len(starts) - bisect_left(starts, b)        # b 이후에 시작하는 점검
+        answer.append(len(windows) - before - after)
+    return answer
+''', r'''
+정렬 O(N log N) + 질의마다 O(log N). 창을 (시작, 끝) 짝으로 한 목록에 두면 한 번의 bisect 로는 셀 수 없어, 시작·끝을 따로 정렬하는 것이 요점
+겹치는 창의 개수가 아니라 목록이 필요하면 구간 트리 같은 자료구조를 쓴다
+''',
+    gen=r'''
+import random, bisect
+def gen(r, n, q, span, wlen, qlen):
+    rows = []
+    for _ in range(n):
+        s = r.randint(0, span); rows.append(f'{s} {s + r.randint(1, wlen)}\n')
+    qs = []
+    for _ in range(q):
+        a = r.randint(0, span); qs.append(f'{a} {a + r.randint(1, qlen)}\n')
+    return f'{n} {q}\n' + ''.join(rows) + ''.join(qs)
+def cases():
+    r = random.Random(11775)
+    cs = ['0 2\n0 10\n5 6\n', '1 0\n0 10\n', '1 4\n10 20\n0 10\n20 30\n9 11\n19 21\n', '1 2\n10 20\n12 15\n0 100\n',
+          '3 3\n0 10\n0 10\n10 20\n10 11\n9 10\n0 1\n', '2 2\n5 6\n6 7\n6 7\n5 6\n']
+    cs += [gen(r, 10, 15, 60, 15, 20), gen(r, 500, 500, 10080, 240, 600), gen(r, 3000, 3000, 10080, 60, 30)]
+    return cs
+def big():
+    return gen(random.Random(11776), 100000, 100000, 10080, 240, 600)
+''',
+    read='([I(x.split()) for x in L[1:1+int(t[0])]], [I(x.split()) for x in L[1+int(t[0]):] if x.strip()])', show='"\\n".join(map(str, r))',
+    brute=r'''
+import random, bisect
+def solve(inp):
+    ls = inp.split('\n')
+    n, q = map(int, ls[0].split())
+    ws = [tuple(map(int, x.split())) for x in ls[1:1 + n]]
+    starts = sorted(s for s, e in ws)
+    ends = sorted(e for s, e in ws)
+    out = []
+    for x in ls[1 + n:1 + n + q]:
+        a, b = map(int, x.split())
+        out.append(str(n - bisect.bisect_right(ends, a) - (n - bisect.bisect_left(starts, b))))
+    return '\n'.join(out)
+''')
 
 if __name__ == '__main__':
     preview(b)

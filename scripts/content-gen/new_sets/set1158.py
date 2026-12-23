@@ -1,4 +1,5 @@
 import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); from gen_pilot_sets import *
+from algo_fn import fn
 # 세트 1158: 알고리즘 단원 134(투 포인터와 윈도우) 첫 세트. 객관식 5 + 빈칸 2 + 순서 1 + 실습 2.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 실습 두 개:
@@ -9,58 +10,10 @@ import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__
 #   조건(오류 수)을 지키는 가장 긴 구간을 다룬다. 처리율 제한(시스템 설계 1071·863)의 고정 윈도 경계 문제는 묻지 않는다.
 #   같은 단원 1159(코드 실습)는 숨은 입력·큰 입력으로 채점하는 프로그램이다.
 
-PEAK_GEN = r'''import random
-r = random.Random()
-ts = []
-for _ in range(30000):
-    ts.append(r.randint(9 * 3600, 18 * 3600 - 1))
-c = r.randint(10 * 3600, 17 * 3600)
-for _ in range(r.randint(400, 700)):
-    ts.append(c + r.randint(0, 420))
-ts.sort()
-paths = ['/api/orders', '/api/users', '/api/search', '/login', '/api/cart']
-def hms(t):
-    return f'{t // 3600:02d}:{t % 3600 // 60:02d}:{t % 60:02d}'
-open('/root/algo/day.log', 'w').write(''.join(f'2026-12-09T{hms(t)} GET {r.choice(paths)} 200\n' for t in ts))
-best, bs, j = 0, None, 0
-for i in range(len(ts)):
-    if i and ts[i] == ts[i - 1]:
-        continue
-    while j < len(ts) and ts[j] < ts[i] + 300:
-        j += 1
-    if j - i > best:
-        best, bs = j - i, ts[i]
-open('/var/tmp/.lab_peak', 'w').write(f'{hms(bs)} {best}\n')
-'''
-PEAK_SETUP = (f"rm -f /root/algo/day.log /tmp/peak5m.txt /var/tmp/.lab_peak && mkdir -p /root/algo && "
-              f"echo {base64.b64encode(PEAK_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
-
-OK_GEN = r'''import random
-r = random.Random()
-p = r.choice([0.01, 0.015, 0.02])
-st = [500 if r.random() < p else 200 for _ in range(50000)]
-open('/root/algo/req.log', 'w').write(''.join(f'id={i + 1} status={s}\n' for i, s in enumerate(st)))
-best, left, bad = 0, 0, 0
-for right, s in enumerate(st):
-    bad += s == 500
-    while bad > 3:
-        bad -= st[left] == 500
-        left += 1
-    best = max(best, right - left + 1)
-open('/var/tmp/.lab_ok', 'w').write(f'{best}\n')
-'''
-OK_SETUP = (f"rm -f /root/algo/req.log /tmp/longest_ok.txt /var/tmp/.lab_ok && mkdir -p /root/algo && "
-            f"echo {base64.b64encode(OK_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
-
-
-def same(f, h):
-    """빈 줄과 줄 끝 공백을 빼고 기대값과 같은지"""
-    return f'[ -s {h} ] && [ "$(sed "s/[ \\t]*$//" {f} 2>/dev/null | grep .)" = "$(grep . {h})" ]'
-
 
 b = SetBuilder(1158, '투 포인터와 윈도우: 구간을 밀며 한 번에 훑기, 가장 몰린 5분과 오류 3번 이하 최장 구간',
                '연속 구간의 합·개수를 매번 새로 세지 않고 한쪽에서 더하고 다른 쪽에서 빼며 밀고 가는 법, 정렬된 두 끝에서 좁혀 오는 법, '
-               '조건을 넘으면 왼쪽을 당기는 가변 윈도와 그 비용(O(N))을 익힙니다. 터미널에서는 하루치 로그에서 요청이 가장 몰린 5분을 찾고, 오류가 3번 이하인 가장 긴 연속 구간을 찾습니다.',
+               '조건을 넘으면 왼쪽을 당기는 가변 윈도와 그 비용(O(N))을 익힙니다. 실습에서는 하루치 로그에서 요청이 가장 몰린 5분을 찾고, 오류가 3번 이하인 가장 긴 연속 구간을 찾습니다.',
                'linux', '알고리즘', 134, 90, '🪟',
                [{"title": "Python 문서: collections.deque", "url": "https://docs.python.org/3/library/collections.html#collections.deque"}], 1158)
 b.use_case = '"가장 몰린 5분", "오류가 거의 없던 가장 긴 시간"처럼 연속 구간을 묻는 질문을 로그를 한 번만 훑어 답할 수 있어요.'
@@ -123,31 +76,103 @@ b.order('조건을 지키는 가장 긴 구간',
         [1, 2, 0, 3],
         '넣고 → 조건이 깨졌으면 왼쪽을 당겨 되돌리고 → 이제 조건을 지키는 구간이니 길이를 기록하고 → 다음 칸으로 갑니다. 기록을 왼쪽 당기기보다 먼저 하면 조건을 어긴 구간이 답으로 들어갑니다.')
 
-b.nt('요청이 가장 몰린 5분 찾기',
-     '`/root/algo/day.log` 는 시각순으로 정렬된 하루치 요청 로그입니다. 줄 모양은 `2026-12-09T13:05:42 GET /api/orders 200` 이고, 같은 초에 여러 줄이 있을 수 있습니다.\n\n'
-     '어떤 요청 시각 s 에서 시작하는 5분 구간 **[s, s+300초)** 중 요청이 가장 많은 구간을 찾아 `시작시각 건수` 로 `/tmp/peak5m.txt` 에 적으세요. 예: `13:02:17 812`. '
-     '건수가 같은 구간이 여럿이면 **가장 이른 시작**입니다.',
-     '시각을 초로 바꾼 목록 `ts` 를 만들고, 시작 `i` 마다 `ts[j] < ts[i] + 300` 인 동안 `j` 를 앞으로만 밀면 건수는 `j - i` 입니다. `i` 가 늘어도 `j` 를 되돌리지 않습니다. '
-     '같은 초가 여럿이면 그중 첫 줄에서 시작해야 그 초의 요청을 모두 셉니다. `bisect_left(ts, ts[i] + 300) - i` 로 세도 됩니다.',
-     "python3 - <<'EOF' > /tmp/peak5m.txt\nts = []\nfor line in open('/root/algo/day.log'):\n    h, m, s = map(int, line[11:19].split(':'))\n    ts.append(h * 3600 + m * 60 + s)\n"
-     "best, start, j = 0, None, 0\nfor i in range(len(ts)):\n    if i and ts[i] == ts[i - 1]:\n        continue\n    while j < len(ts) and ts[j] < ts[i] + 300:\n        j += 1\n    if j - i > best:\n        best, start = j - i, ts[i]\n"
-     "print(f'{start // 3600:02d}:{start % 3600 // 60:02d}:{start % 60:02d} {best}')\nEOF\ncat /tmp/peak5m.txt\n\n"
-     "# i 와 j 가 둘 다 앞으로만 가서 O(N). 시작마다 5분을 처음부터 세면 O(N·구간 크기)\n"
-     "# 같은 초의 둘째 줄부터 시작하면 그 초의 앞 요청을 빼고 세므로 건너뛴다. '>' 비교라 동점이면 먼저 찾은(이른) 시작이 남는다",
-     PEAK_SETUP,
-     [chk('가장 몰린 5분의 시작과 건수가 맞다', same('/tmp/peak5m.txt', '/var/tmp/.lab_peak'))])
+fn(b, 'peak_5min', '요청이 가장 몰린 5분 찾기', 'times',
+    r'''
+하루 동안 들어온 요청의 시각(초)이 이른 것부터 `times` 에 있습니다.
 
-b.nt('오류가 3번 이하인 가장 긴 구간',
-     '`/root/algo/req.log` 는 요청 5만 줄이고 줄 모양은 `id=1234 status=200` 입니다(오류는 `status=500`).\n\n'
-     '**오류가 3번 이하**로 들어 있는 가장 긴 **연속된 줄** 구간의 길이(줄 수)를 `/tmp/longest_ok.txt` 에 적으세요(숫자만).',
-     '오른쪽 끝을 한 줄씩 늘리며 구간의 오류 수를 세고, 3을 넘으면 3 이하가 될 때까지 왼쪽 끝을 당기세요. 그때마다 `right - left + 1` 로 최장 길이를 고칩니다. '
-     '시작마다 다시 세는 대신 두 끝을 앞으로만 미는 것이 이 단원의 요령입니다.',
-     "python3 - <<'EOF' > /tmp/longest_ok.txt\nerr = [line.rstrip().endswith('status=500') for line in open('/root/algo/req.log')]\nleft = bad = best = 0\n"
-     "for right in range(len(err)):\n    bad += err[right]\n    while bad > 3:\n        bad -= err[left]\n        left += 1\n    best = max(best, right - left + 1)\nprint(best)\nEOF\ncat /tmp/longest_ok.txt\n\n"
-     "# 다른 풀이: 오류 줄 번호 목록 e 의 앞뒤에 -1 과 N 을 덧붙이고, e[k] 와 e[k+4] 사이(양 끝 제외) 길이 e[k+4] - e[k] - 1 의 최대\n"
-     "# 가변 윈도는 '조건을 지키는 가장 긴/짧은 구간' 문제의 기본형이다",
-     OK_SETUP,
-     [chk('가장 긴 구간의 길이가 맞다', same('/tmp/longest_ok.txt', '/var/tmp/.lab_ok'))])
+어떤 요청 시각 s 에서 시작하는 5분, 곧 **s 이상 s + 300 미만**에 든 요청이 가장 많은 구간을 찾아 `[s, 요청 수]` 로 반환하세요. 여럿이면 가장 이른 s 입니다.
+''', r'''
+1 ≤ `times` 의 길이 ≤ 100,000 (같은 시각이 여러 번 나올 수 있음)
+''',
+    [([10, 100, 100, 309, 310, 400],),
+     ([5, 1000],)],
+    ['- s = 10: 310 미만인 10, 100, 100, 309 로 4건\n- s = 100: 400 미만인 100, 100, 309, 310 으로 4건\n- 그 뒤로는 더 적음\n\n4건이 둘이라 이른 쪽인 `[10, 4]` 입니다.',
+     '둘은 떨어져 있어 `1` 건씩입니다. 이른 쪽은 `5` 입니다.'],
+    '시작 `i` 마다 `times[j] < times[i] + 300` 인 동안 끝 `j` 를 앞으로 밀면 요청 수는 `j - i` 입니다. 시작이 늦어지면 끝도 늦어지기만 하므로 `j` 를 되돌리지 않아도 됩니다. 수가 **더 클 때만** 답을 바꾸면 이른 쪽이 남습니다.',
+    r'''
+def solution(times):
+    best, start, j = 0, None, 0
+    for i in range(len(times)):
+        while j < len(times) and times[j] < times[i] + 300:
+            j += 1                             # 끝은 앞으로만 간다
+        if j - i > best:
+            best, start = j - i, times[i]
+    return [start, best]
+''', r'''
+i 와 j 가 둘 다 앞으로만 가서 O(N). 시작마다 5분을 처음부터 세면 O(N × 구간 안의 요청 수)
+같은 시각의 둘째 요청부터는 앞의 것을 빼고 세므로 저절로 더 적게 나온다
+''',
+    gen=r'''
+def make(r, n, w): return json.dumps(sorted(r.randint(0, w) for _ in range(n)))
+def cases():
+    r = random.Random(1)
+    return ['[7]', '[0, 299]', '[0, 300]'] + [make(r, r.randint(2, 60), r.choice([100, 1500, 5000])) for _ in range(12)]
+def big(): return make(random.Random(2), 100000, 2000)
+''',
+    read='[json.loads(s)]', show='str(r)',
+    brute=r'''
+# 큰 입력의 시간도 잰다
+import json
+def solve(x):
+    ts = json.loads(x); best = (0, 0)
+    for i, s in enumerate(ts):
+        c = 0
+        for t in ts[i:]:
+            if t >= s + 300: break
+            c += 1
+        best = max(best, (c, -s))
+    return str([-best[1], best[0]])
+''')
+
+fn(b, 'longest_ok', '오류가 3번 이하인 가장 긴 구간', 'statuses',
+    r'''
+요청의 상태 코드가 온 순서대로 `statuses` 에 있습니다. 500 이 오류입니다.
+
+**오류가 3번 이하**로 든 이어진 구간 중 가장 긴 것의 길이를 반환하세요.
+''', r'''
+0 ≤ `statuses` 의 길이 ≤ 100,000
+상태 코드는 200 또는 500
+''',
+    [([500, 200, 500, 500, 200, 200, 500, 200],),
+     ([200, 500],)],
+    ['처음부터 6개까지는 오류가 3번입니다. 7번째를 넣으면 4번이 되니 맨 앞의 500 을 빼야 합니다. 그러면 2번째부터 8번째까지 7개이고 오류는 3번입니다. 답은 **7** 입니다.',
+     '오류가 한 번뿐이라 전체인 **2** 입니다.'],
+    '오른쪽 끝을 하나씩 늘리며 구간 안의 오류 수를 셉니다. 3번을 넘으면 3번 이하가 될 때까지 왼쪽 끝을 당기세요. 그때마다 `right - left + 1` 로 가장 긴 길이를 고칩니다.',
+    r'''
+def solution(statuses):
+    left = bad = best = 0
+    for right, code in enumerate(statuses):
+        bad += code == 500
+        while bad > 3:                         # 조건을 다시 지킬 때까지 왼쪽을 당긴다
+            bad -= statuses[left] == 500
+            left += 1
+        best = max(best, right - left + 1)
+    return best
+''', r'''
+두 끝이 앞으로만 가서 O(N). 시작마다 다시 세면 O(N²) 까지 간다
+다른 풀이: 오류의 자리 목록 앞뒤에 -1 과 N 을 붙이고, 네 칸 떨어진 두 자리 사이 길이의 최댓값을 구한다
+''',
+    gen=r'''
+def make(r, n, p): return json.dumps([500 if r.random() < p else 200 for _ in range(n)])
+def cases():
+    r = random.Random(1)
+    return ['[]', '[500]', '[500, 500, 500, 500]'] + [make(r, r.randint(3, 80), r.choice([.05, .2, .5, .9])) for _ in range(12)]
+def big(): return json.dumps([200] * 100000)
+''',
+    read='[json.loads(s)]', show='str(r)',
+    brute=r'''
+# 큰 입력의 시간도 잰다
+import json
+def solve(x):
+    a = json.loads(x); best = 0
+    for i in range(len(a)):
+        bad = 0
+        for j in range(i, len(a)):
+            bad += a[j] == 500
+            if bad > 3: break
+            best = max(best, j - i + 1)
+    return str(best)
+''')
 
 if __name__ == '__main__':
     preview(b)

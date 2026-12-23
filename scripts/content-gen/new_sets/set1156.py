@@ -1,4 +1,5 @@
 import sys, os, base64; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); from gen_pilot_sets import *
+from algo_fn import fn
 # 세트 1156: 알고리즘 단원 133(이진 탐색) 첫 세트. 객관식 5 + 빈칸 2 + 순서 1 + 실습 2.
 # 근거: 2026-12-09 Jiho "진행"(남은 6단원). 명세 docs/specs/spec_algorithm_category.md.
 # 샌드박스 linux(python3 3.10). 실습 두 개:
@@ -28,21 +29,6 @@ open('/var/tmp/.lab_bad', 'w').write(f'{bad}\n')
 BISECT_SETUP = (f"rm -rf /root/algo/builds /tmp/first_bad.txt /var/tmp/.lab_bad /var/tmp/.lab_calls && mkdir -p /root/algo && "
                 f"echo {base64.b64encode(BISECT_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
 
-RANGE_GEN = r'''import random
-r = random.Random()
-t = 36000
-lines = []
-for i in range(200000):
-    t += r.choice([0, 0, 0, 1])
-    lines.append(f'2026-12-09T{t // 3600:02d}:{t % 3600 // 60:02d}:{t % 60:02d} req id={i} status={r.choice([200, 200, 200, 500])}')
-open('/root/algo/app.log', 'w').write('\n'.join(lines) + '\n')
-lo, hi = '2026-12-09T10:15:00', '2026-12-09T10:20:00'
-n = sum(1 for l in lines if lo <= l[:19] < hi)
-open('/var/tmp/.lab_range', 'w').write(f'{n}\n')
-'''
-RANGE_SETUP = (f"rm -f /root/algo/app.log /tmp/range_count.txt /var/tmp/.lab_range && mkdir -p /root/algo && "
-               f"echo {base64.b64encode(RANGE_GEN.encode()).decode()} | base64 -d > /var/tmp/.lab_gen.py && python3 /var/tmp/.lab_gen.py; rc=$?; rm -f /var/tmp/.lab_gen.py; exit $rc")
-
 
 def same(f, h):
     """빈 줄과 줄 끝 공백을 빼고 기대값과 같은지"""
@@ -51,7 +37,7 @@ def same(f, h):
 
 b = SetBuilder(1156, '이진 탐색: 절반씩 줄여 경계 찾기, 처음 깨진 빌드와 시간 구간',
                '정렬된 데이터에서 "처음으로 조건이 바뀌는 곳"을 절반씩 줄여 찾는 법을 익힙니다. bisect_left·bisect_right 의 차이, 구간의 개수 세기, 경계 실수, '
-               '답을 직접 절반씩 줄여 찾는 방법을 다루고, 터미널에서 느린 점검을 절반씩 불러 처음 깨진 빌드를 찾고 정렬된 로그에서 시간 구간의 줄 수를 셉니다.',
+               '답을 직접 절반씩 줄여 찾는 방법을 다루고, 실습에서 느린 점검을 절반씩 불러 처음 깨진 빌드를 찾고, 정렬된 로그에서 시간 구간을 찾습니다.',
                'linux', '알고리즘', 133, 70, '🔍',
                [{"title": "Python 문서: bisect", "url": "https://docs.python.org/3/library/bisect.html"},
                 {"title": "Python 문서: 정렬된 리스트 검색", "url": "https://docs.python.org/3/library/bisect.html#searching-sorted-lists"}], 1156)
@@ -128,17 +114,52 @@ b.nt('느린 점검을 절반씩 불러 처음 깨진 빌드 찾기',
      [chk('처음 깨진 빌드 번호가 맞다', same('/tmp/first_bad.txt', '/var/tmp/.lab_bad')),
       chk('점검을 20번 이하로 불렀다', 'n=$(grep -c . /var/tmp/.lab_calls 2>/dev/null); [ -n "$n" ] && [ "$n" -ge 1 ] && [ "$n" -le 20 ]')])
 
-b.nt('정렬된 로그에서 시간 구간 세기',
-     '`/root/algo/app.log` 는 시각순으로 정렬된 로그 20만 줄입니다. 줄 모양은 `2026-12-09T10:15:03 req id=91234 status=200` 입니다.\n\n'
-     '**10:15:00 이상, 10:20:00 미만**에 찍힌 줄 수를 `/tmp/range_count.txt` 에 적으세요(숫자만).',
-     '각 줄의 앞 19글자가 시각이고, 같은 꼴의 시각 문자열은 글자 순서가 곧 시간 순서입니다. 앞 19글자 목록을 만들고 `bisect_left(목록, 끝) - bisect_left(목록, 시작)` 으로 세세요. '
-     '끝 경계를 "미만"으로 맞추는 것에 주의하세요.',
-     "python3 - <<'EOF' > /tmp/range_count.txt\nimport bisect\nts = [line[:19] for line in open('/root/algo/app.log')]\n"
-     "print(bisect.bisect_left(ts, '2026-12-09T10:20:00') - bisect.bisect_left(ts, '2026-12-09T10:15:00'))\nEOF\ncat /tmp/range_count.txt\n\n"
-     "# 파일을 읽는 데 O(n) 이 들지만, 같은 로그에 구간 질문을 여러 번 할 때는 한 번 읽고 질문마다 O(log n) 이다\n"
-     "# 셸: awk '$1 >= \"2026-12-09T10:15:00\" && $1 < \"2026-12-09T10:20:00\"' app.log | wc -l (매번 전체를 훑는다)",
-     RANGE_SETUP,
-     [chk('구간의 줄 수가 맞다', same('/tmp/range_count.txt', '/var/tmp/.lab_range'))])
+fn(b, 'log_lines', '정렬된 로그에서 시간 구간 찾기', 'times, start, end',
+    r'''
+로그 줄의 시각 `times` 가 이른 것부터 있습니다. 시각은 모두 `"10:15:03"` 꼴이라 글자 순서가 곧 시간 순서입니다.
+
+**`start` 이상 `end` 미만**인 로그의 첫 줄과 마지막 줄 번호(1부터)를 `[첫 줄, 마지막 줄]` 로 반환하세요. 그런 줄이 없으면 빈 리스트입니다.
+''', r'''
+0 ≤ `times` 의 길이 ≤ 200,000
+`start` < `end`
+''',
+    [(['10:14:58', '10:15:00', '10:15:00', '10:17:31', '10:20:00'], '10:15:00', '10:20:00'),
+     (['09:00:00', '11:00:00'], '10:00:00', '10:30:00')],
+    ['10:15:00 은 시작에 들고 10:20:00 은 "미만" 이라 빠집니다. 2번째 줄부터 4번째 줄까지라 `[2, 4]` 입니다.',
+     '두 줄 사이에 구간이 놓여 해당하는 줄이 없습니다.'],
+    '`bisect_left(times, x)` 는 x 이상인 값이 처음 나오는 자리(0부터)입니다. `start` 와 `end` 로 한 번씩 부르면 구간의 앞과 바로 뒤가 나옵니다. 끝이 "미만" 이라 둘 다 `bisect_left` 입니다.',
+    r'''
+from bisect import bisect_left
+
+def solution(times, start, end):
+    first = bisect_left(times, start)          # start 이상인 첫 자리
+    stop = bisect_left(times, end)             # end 이상인 첫 자리
+    return [first + 1, stop] if first < stop else []
+''', r'''
+시작과 끝을 한 번씩 이진 탐색: O(log N). 로그가 1억 줄이어도 서른 번 안에 찾는다
+앞에서부터 훑어도 답은 같지만, 같은 로그에 여러 번 물으면 차이가 커진다
+''',
+    gen=r'''
+def hms(t): return f'{t // 3600:02d}:{t % 3600 // 60:02d}:{t % 60:02d}'
+def make(r, n, w):
+    a = r.randint(0, 60000); ts = sorted(r.randint(a, a + w) for _ in range(n))
+    s, e = sorted(r.sample(range(max(0, a - w // 5), a + w + w // 5 + 2), 2))
+    if n and r.random() < .5: s = r.choice(ts)
+    if s >= e: e = s + 1
+    return json.dumps([[hms(t) for t in ts], hms(s), hms(e)])
+def cases():
+    r = random.Random(1)
+    return ['[[], "10:00:00", "11:00:00"]'] + [make(r, r.randint(1, 40), r.choice([10, 60, 4000])) for _ in range(14)]
+def big(): return make(random.Random(2), 200000, 20000)
+''',
+    read='json.loads(s)', show='str(r)',
+    brute=r'''
+import json
+def solve(x):
+    ts, s, e = json.loads(x)
+    k = [i for i, t in enumerate(ts, 1) if s <= t < e]
+    return str([k[0], k[-1]] if k else [])
+''')
 
 if __name__ == '__main__':
     preview(b)

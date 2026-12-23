@@ -23,7 +23,8 @@ import { checkRun } from '../services/set-run.js'
 import { CodeBusyError, getCodeEditor, saveAndRun } from '../services/code-run.js'
 import { registerSession, removeSession } from '../services/session-registry.js'
 
-const editor = { file: '/root/algo/x.py', stdin: '1\n', expected: '1', starter: 'import sys\n' }
+const editor = { file: '/root/algo/x.py', run: 'true', starter: 'def solution(a):\n', examples: [] }
+const tests = [{ group: '예시', ok: true, ms: 0.1, rep: '1', out: '' }]
 const tokenFor = (userId: number) => jwt.sign({ userId, name: 't', email: 't@example.com', role: 'member' }, 'test-secret')
 
 describe('POST /code', () => {
@@ -36,7 +37,7 @@ describe('POST /code', () => {
         registerSession('c-mine', { userId: 7, questSetId: 11, sandboxType: 'linux' })
         vi.mocked(getQuestContext).mockResolvedValue({ questSetId: 11, sandboxType: 'linux' })
         vi.mocked(getCodeEditor).mockResolvedValue(editor)
-        vi.mocked(saveAndRun).mockResolvedValue({ saved: true, stdout: '1\n', stderr: '', exitCode: 0, timedOut: false, ms: 12 })
+        vi.mocked(saveAndRun).mockResolvedValue({ saved: true, tests })
     })
     const post = (body: object, token?: string) =>
         app.inject({ method: 'POST', url: '/code', payload: body, headers: token ? { authorization: `Bearer ${token}` } : {} })
@@ -81,7 +82,7 @@ describe('POST /code', () => {
     it('실행: 서버의 파일 경로로 저장·실행하고 결과를 돌려준다', async () => {
         const res = await post(body, tokenFor(7))
         expect(res.statusCode).toBe(200)
-        expect(res.json()).toMatchObject({ saved: true, stdout: '1\n', exitCode: 0 })
+        expect(res.json()).toEqual({ saved: true, tests })
         expect(saveAndRun).toHaveBeenCalledWith(expect.anything(), 'c-mine', editor, 'print(1)\n', true)
     })
     it('run 이 없으면 저장만', async () => {

@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1328: 알고리즘 단원 212(트라이) 이론. 퀴즈만 8개. 실습은 1762.
 # 겹침: 1174 dir_count(경로 앞부분 세기)·1311 s3_prefix(정렬 + 이진 탐색)는 트라이 없이 푼 문제. 네트워크 분야의 최장 접두어 일치는 라우팅 규칙 읽기.
 b = SetBuilder(1328, '트라이: 앞부분을 함께 쓰는 나무로 찾기와 자동 완성',

@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1323: 알고리즘 단원 207(유니온 파인드와 최소 신장 트리) 이론. 퀴즈만 8개. 실습은 1757.
 # 겹침: 1163·1188·1196·1306·1314 가 유니온 파인드를 "쓰는" 실습, 여기는 경로 압축·크기로 합치기·크루스칼과 프림의 원리를 처음부터 가르친다.
 b = SetBuilder(1323, '유니온 파인드와 최소 신장 트리: 같은 묶음인지 바로 알고, 가장 싸게 모두 잇기',

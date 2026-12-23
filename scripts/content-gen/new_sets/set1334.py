@@ -1,5 +1,5 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1334: 알고리즘 단원 218(확률적 자료구조와 무작위) 이론. 퀴즈만 8개. 실습은 1768.
 b = SetBuilder(1334, '확률적 자료구조와 무작위: 조금 틀려도 아주 작고 빠르게',
                '정확함을 조금 내주고 메모리와 시간을 크게 줄이는 방법을 익힙니다. 블룸 필터, 카운트-민 스케치, 하이퍼로그로그, 스킵 리스트, 저수지 표집, 무작위 알고리즘의 두 종류를 퀴즈로 봅니다. 데이터베이스와 캐시, 모니터링 도구 안에 실제로 들어 있는 것들입니다.',

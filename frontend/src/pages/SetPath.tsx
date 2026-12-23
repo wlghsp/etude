@@ -6,6 +6,7 @@ import { MAX_WIDTH, OFFSETS, pathLayout } from './pathLayout'
 import { partialProgress, type InProgress } from '../partialProgress'
 import { unitComplete } from '../nextSet'
 import { shortTitle } from '../setTitle'
+import { learnLineAtPick } from '../useCase'
 
 // 한 단원의 세트를 구불구불한 길 위의 노드로 보여 준다 (듀오링고식 + 마스코트 + 보물상자).
 // 끝낸 노드는 초록색으로 채워지고 길도 초록으로 이어지며, 다음 노드에는 마스코트가 서서 기다린다.
@@ -157,7 +158,7 @@ export function SetPath({ items, unitItems, hiddenDone = 0, completedCount, inPr
                                 style={{ left: cardLeft, top: y + size / 2 + 8 }}
                             >
                                 <p className="font-sans text-body-md font-semibold text-on-surface"><span className="mr-1.5 font-normal text-on-surface-variant">#{s.id}</span>{s.icon} {s.title}</p>
-                                <p className="mt-1 line-clamp-2 font-sans text-code-sm leading-5 text-on-surface-variant">{s.description}</p>
+                                <p className="mt-1 line-clamp-4 font-sans text-code-sm leading-5 text-on-surface-variant">{learnLineAtPick(s.use_case, s.description)}</p>
                                 <p className="mt-2 font-sans text-label-caps text-on-surface-variant">{setKind(s).icon} {setKind(s).label} · {setKind(s).hint}{s.is_advanced ? ' · ⛰️ 심화: 어려운 실습이에요. 막히면 힌트와 풀이를 보며 해도 돼요' : ''}{setSizeLabel(s) ? ` · ⏱ ${setSizeLabel(s)}` : ''}{!done && firstXpLabel(s) ? ` · 첫 완료 ${firstXpLabel(s)}` : ''}</p>
                                 <div className="mt-3 flex items-center gap-3">
                                     <button

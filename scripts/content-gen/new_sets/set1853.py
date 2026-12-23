@@ -1,6 +1,6 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
 from capture_kit import setup, check, same_lines
-from algo_kit import steps
+from algo_fn import steps
 # 세트 1853: 스토리지 단원 21. 1850(페이지 캐시) 바로 뒤. 블록 계층의 스케줄러·미리 읽기·TRIM.
 # 까닭: 2026-12-22 점검에서 I/O 스케줄러와 readahead 는 한 문제도 없고, TRIM 은 mkfs.xfs -K 처럼 옵션 이름으로만 나왔다.
 # 겹침: 463·1009·1269 는 VM 디스크의 discard 옵션, 582·1029 는 iostat. 여기는 호스트의 블록 장치 설정.
