@@ -383,5 +383,25 @@ b.order('묶음 매니페스트가 일부만 적용됐을 때',
         ['관리자가 권한 오브젝트를 적용한 뒤 can-i 로 앱 계정의 권한을 시험한다', '묶음 매니페스트를 apply 한다', '거부된 오브젝트를 모아 관리자에게 넘길 파일을 만든다', '오류 메시지에서 거부된 오브젝트의 종류와 이름을 읽는다', '올라간 오브젝트와 Pod 가 정상인지 get 으로 확인한다'], [1, 3, 4, 2, 0],
         '먼저 apply 로 되는 것은 올립니다(한 오브젝트가 거부돼도 나머지는 계속 적용됩니다). 그 오류 메시지에서 거부된 종류와 이름을 읽어 정리하고, 올라간 것이 정상인지 확인한 뒤, 거부된 것만 파일로 모아 관리자에게 넘깁니다. 관리자가 적용하고 나서야 앱 계정으로 can-i 를 시험해 권한이 이어졌는지 봅니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    5: '''# 거부된 것마다 Forbidden 오류가 나온다. Role, RoleBinding, ClusterRole, ClusterRoleBinding 네 개다
+kubectl apply -f /tmp/app.yaml -n $NS
+
+# 나머지는 적용됐는지 본다
+kubectl get serviceaccount,configmap,deployment -n $NS -l lab=s805
+
+# 사본에서 이미 적용된 ServiceAccount, ConfigMap, Deployment 문서를 지우고 저장한다 (--- 부터 다음 --- 앞까지가 문서 하나다. vi 에서는 dd 가 한 줄 지우기)
+cp /tmp/app.yaml /tmp/for-admin.yaml
+vi /tmp/for-admin.yaml
+
+# 네 개만 남았고 문법이 맞는지 확인한다
+kubectl create --dry-run=client -f /tmp/for-admin.yaml -o name
+kubectl rollout status deployment/reporter -n $NS --timeout=120s
+
+# kubectl apply 는 한 오브젝트가 거부돼도 나머지를 계속 적용하고, 마지막에 오류를 모아 보여 준다. 권한 오브젝트는 관리자가 적용한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

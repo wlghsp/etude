@@ -236,5 +236,38 @@ b.nt('Pod 수를 줄이면서 일하는 Pod 는 남기기',
       chk('Pod 를 새로 만들게 하지 않았다', '[ -s /var/tmp/.lab1430_rs ] && [ "$(' + RSEV + ')" -le 3 ]'),
       chk('일하던 Pod 만 남았다', "for i in 1 2 3 4 5 6 7 8; do l=$(" + K + " get pod -l app=worker -o jsonpath='{range .items[*]}{.metadata.uid} {.metadata.deletionTimestamp}{\"\\n\"}{end}' | awk 'NF==1 {print $1}'); [ \"$(echo \"$l\" | grep -c .)\" = 1 ] && break; sleep 1; done; [ \"$(echo \"$l\" | grep -c .)\" = 1 ] && [ \"$l\" = \"$(cat /var/tmp/.lab1430_u)\" ]")])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: EX + '''# 401 을 받은 주소를 찾는다
+grep ' 401 ' /tmp/access.log | cut -d' ' -f1 | sort | uniq -c
+
+# 그 IP 를 가진 Pod 를 찾는다
+kubectl get pods -o wide | grep -w 10.42.0.57
+
+# Pod 의 주인은 ReplicaSet 이고, 그 ReplicaSet 의 주인이 Deployment 다
+kubectl describe pod api-7c5d8f9b64-q2w8n | grep 'Controlled By'
+kubectl describe rs api-7c5d8f9b64 | grep 'Controlled By'
+
+printf '%s\\n' api-7c5d8f9b64-q2w8n api > /tmp/owner.txt
+cat /tmp/owner.txt
+
+# Pod IP 는 Pod 를 다시 만들면 바뀐다. 오래된 로그의 IP 라면 지금은 다른 Pod 의 것일 수 있으니 시각을 함께 본다''',
+    5: EX + '''# 어느 Pod 의 로그에 job ... started 가 있는지 본다. 줄 머리의 pod/ 와 / 사이가 Pod 이름이다
+kubectl logs -l app=worker --prefix
+
+# 이미 달린 "지우는 비용" 을 본다. 비용 줄은 바로 아래 name: 의 Pod 것이다. 일하지 않는 두 Pod 에만 100 이 있다
+kubectl get pod -l app=worker -o yaml | grep -E '^    name:|pod-deletion-cost'
+
+# 일하는 Pod 에 더 큰 비용을 달아 나머지가 먼저 지워지게 하고 줄인다
+kubectl annotate pod worker-84d7f6c9b-h5n3v controller.kubernetes.io/pod-deletion-cost=1000
+kubectl scale deploy/worker --replicas=1
+sleep 3
+kubectl get pods -l app=worker
+
+# 주석이 없는 Pod 의 비용은 0 이라, 그냥 줄이면 일하는 Pod 가 가장 먼저 지워진다
+# 비용은 줄일 때 참고하는 값일 뿐 Pod 를 지키는 보장은 아니다(롤아웃·노드 장애에는 쓰이지 않는다). 다른 Pod 를 직접 지우면 ReplicaSet 이 그 자리를 새 Pod 로 채운다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -111,5 +111,20 @@ b.order('계속 재시작하는 Pod 원인 찾는 순서', '`describe` 로 보�
          ['kubectl logs --previous 로 직전 컨테이너가 남긴 마지막 로그를 읽는다', '원인에 맞게 설정을 고쳐 다시 반영하고 새 Pod 가 안정적인지 본다', 'kubectl get pods 에서 RESTARTS 가 늘고 CrashLoopBackOff 인 것을 확인한다', 'kubectl describe 로 Last State 의 이유와 종료 코드를 읽는다'], [2, 3, 0, 1],
          '먼저 어떤 Pod 가 문제인지 RESTARTS 와 상태로 확인하고, describe 에서 직전 종료의 이유와 코드를 읽습니다. 이유만으로 부족하면 `--previous` 로 죽기 직전 컨테이너의 로그에서 단서를 찾습니다(지금 컨테이너의 로그는 막 시작한 것이라 비어 있기 쉽습니다). 원인을 알았으면 고쳐 반영하고, 새 Pod 의 RESTARTS 가 더 늘지 않는지 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''# RESTARTS 가 1 이상이 될 때까지 지켜본다. 늘어나면 Ctrl+C 로 멈춘다
+kubectl get pod duo -n $NS -w
+
+# 컨테이너마다 이름과 재시작 횟수를 본다
+kubectl describe pod duo -n $NS | grep -E '^  c[12]:|Restart Count'
+
+echo c2 > /tmp/crasher.txt
+echo 3 > /tmp/restarts.txt
+
+# get pods 의 RESTARTS 열은 Pod 안 컨테이너의 재시작을 모두 더한 값이다. 어느 컨테이너인지는 describe 로 본다''',
+})
+
 if __name__ == '__main__':
     preview(b)

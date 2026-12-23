@@ -436,5 +436,31 @@ b.order('PDB 를 지키며 Deployment 의 Pod 를 하나씩 점검용으로 내�
 
 b.advanced = True
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    6: dict(file='/tmp/run-now.sh', runs=['sh /tmp/run-now.sh'], desc=[('손으로 돌릴 때 쓰는 스크립트 `/tmp/run-now.sh` 를 만드세요.', '손으로 돌릴 때 쓰는 스크립트 `/tmp/run-now.sh` 를 완성하세요.'), ('뼈대 예시: `busy=$(진행 중인 Job 이름을 뽑는 명령)`, `if [ -n "$busy" ]; then echo 메시지; exit 1; fi`, 그다음 Job 만들기 → 기다리기 → 로그 출력.\n\n', '')], end='create job --from 은 CronJob 의 Job 틀로 Job 을 만들 뿐 CronJob 의 일정 로직을 거치지 않는다. 그래서 Forbid 도 status.active 도 이 Job 을 모른다(kubectl describe cronjob 의 UnexpectedJob 이벤트). 진행 중인지는 Job 의 status.active 로 직접 읽는다', code=r'''
+#!/bin/sh
+# 정산을 손으로 한 번 돌린다. 이미 도는 것이 있으면 만들지 않는다
+#[ 지금 도는 Job 의 이름을 busy 에 담는다. 이 CronJob 의 Job 은 모두 라벨 app=settle-accounts 를 갖고, 도는 동안 .status.active 가 1 이다
+#> CronJob 이 아니라 Job 의 상태를 본다. 손으로 만든 Job 은 CronJob 의 active 목록에 들어가지 않는다. jsonpath 의 ?( ) 는 조건에 맞는 항목만 고른다
+#| busy=
+busy=$(kubectl get jobs -l app=settle-accounts -o jsonpath='{.items[?(@.status.active==1)].metadata.name}')
+#]
+if [ -n "$busy" ]; then
+  echo "이미 진행 중인 실행이 있습니다: $busy"
+  exit 1
+fi
+
+name=settle-accounts-manual-$(date +%s)
+#[ CronJob settle-accounts 를 틀로 삼아 이름이 $name 인 Job 을 만든다 (출력은 >/dev/null 로 버린다)
+#> --from 은 CronJob 의 Job 틀을 그대로 가져와 지금 바로 돌린다
+kubectl create job "$name" --from=cronjob/settle-accounts >/dev/null
+#]
+kubectl wait --for=condition=complete "job/$name" --timeout=60s >/dev/null || exit 1
+kubectl logs "job/$name"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -357,5 +357,52 @@ b.order('오래된 파일의 replace 가 Conflict 로 막혔을 때',
         [3, 0, 2, 1],
         '메시지에서 Conflict 임을 읽고, 최신 상태를 다시 받아야 동료의 변경이 파일에 들어옵니다. 그 파일에서 내 값만 고쳐 replace 하면 최신 resourceVersion 이 들어 있어 통과합니다. 마지막에 get 으로 내 변경과 동료의 변경이 둘 다 있는지 확인합니다. resourceVersion 줄을 지워 억지로 통과시키면 동료의 변경을 덮어씁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''kubectl wait pod/crunch -n $NS --for=condition=Ready --timeout=90s
+kubectl exec crunch -n $NS -- ls /sys/fs/cgroup | grep cpu
+
+# 앞의 숫자가 100ms(100000µs) 마다 쓸 수 있는 시간이다. 한도 250m 이면 25000
+kubectl exec crunch -n $NS -- cat /sys/fs/cgroup/cpu.max
+echo 25000 > /tmp/quota.txt
+
+# 몇 초 간격으로 되풀이해 읽어, 숫자가 더 늘지 않으면 일이 끝난 것이다
+kubectl exec crunch -n $NS -- grep nr_throttled /sys/fs/cgroup/cpu.stat
+sleep 5
+kubectl exec crunch -n $NS -- grep nr_throttled /sys/fs/cgroup/cpu.stat
+
+# 멈췄으면 같은 명령의 결과를 저장한다
+kubectl exec crunch -n $NS -- grep nr_throttled /sys/fs/cgroup/cpu.stat > /tmp/throttled.txt
+cat /tmp/quota.txt /tmp/throttled.txt
+
+# 한도 250m 는 cgroup 의 cpu.max 에서 '25000 100000' 이 된다. 일하는 동안은 nr_throttled 가 늘다가 쉬기 시작하면 멈춘다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    6: dict(file='/tmp/jobwait.sh', runs=['timeout 20 sh /tmp/jobwait.sh pre-a', 'timeout 20 sh /tmp/jobwait.sh pre-b'], desc=[('`/tmp/jobwait.sh` 를 만드세요.', '`/tmp/jobwait.sh` 를 완성하세요.')], code=r'''
+#!/bin/sh
+# 성공(Complete)이든 실패(Failed)든 먼저 오는 쪽을 알려 준다
+job=$1
+while :; do
+  # 성공 조건이 True 인지 읽는다
+  s=$(kubectl get job "$job" -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}')
+  #[ 같은 방법으로 실패 조건(Failed)이 True 인지 f 에 읽는다
+  #> Job 은 끝나면 status.conditions 에 Complete 나 Failed 가 True 로 적힌다. 성공만 보면 실패한 Job 에서 끝나지 않는다
+  #| f=
+  f=$(kubectl get job "$job" -o jsonpath='{.status.conditions[?(@.type=="Failed")].status}')
+  #]
+  #[ s 가 True 면 Complete, f 가 True 면 Failed 를 출력하고 exit 0 으로 끝낸다
+  #> 둘 중 먼저 True 가 된 쪽을 알린다. 아직 둘 다 비어 있으면 1초 쉬고 다시 본다
+  if [ "$s" = True ]; then echo Complete; exit 0; fi
+  if [ "$f" = True ]; then echo Failed; exit 0; fi
+  #]
+  sleep 1
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

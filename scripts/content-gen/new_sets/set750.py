@@ -303,5 +303,40 @@ b.order('토큰 유출 사고 대응 순서', '서비스 어카운트 토큰 하
          ['새 토큰이 같은 계정으로 인증되는지 확인한다', '만료 시간이 있는 새 토큰을 발급한다', '유출된 토큰이 든 Secret 만 삭제한다', '옛 토큰으로 요청해 거부되는지 확인한다', '유출된 토큰으로 어느 계정인지 확인한다'], [4, 2, 3, 1, 0],
          '먼저 유출된 토큰이 누구 것인지 확인해야 어떤 Secret 을 지울지 정할 수 있습니다. 그 Secret 만 지우고(계정과 다른 토큰은 그대로), 옛 토큰이 거부되는 것을 확인한 뒤에 만료 있는 새 토큰을 발급해야 합니다. 폐기를 확인하기 전에 새 토큰을 나눠 주면 옛 토큰이 살아 있는 채로 일이 진행될 수 있습니다. 마지막으로 새 토큰이 같은 계정으로 인증되는지 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''# 맨 위 Pod 가 CPU 를 가장 많이 쓴다
+kubectl top pods --sort-by=cpu
+
+# orders 와 orders-sync 처럼 이름이 비슷하니 app 라벨로 어느 Deployment 의 것인지 확인한다
+kubectl get pods --show-labels
+
+echo orders-sync > /tmp/noisy.txt
+kubectl scale deploy/orders-sync --replicas=0
+kubectl get deploy
+
+# top 은 metrics-server 가 모은 최근 사용량이라 새로 뜬 Pod 는 몇십 초 뒤부터 나온다''',
+    6: EX + '''# Client Version 과 Server Version 의 가운데 숫자가 마이너 버전이다
+kubectl version
+
+# VERSION 칸이 노드 kubelet 의 버전이다
+kubectl get nodes
+
+# [+]etcd ok 면 ok, [-]etcd failed 면 failed 다
+kubectl get --raw '/readyz?verbose' | grep etcd
+
+# kubectl 과 서버의 마이너 버전 차이가 1 이하면 skew 는 yes 다
+cat > /tmp/health.txt <<'EOF'
+server 31
+client 30
+kubelet 31
+skew yes
+etcd ok
+EOF
+
+# kubectl 은 서버와 ±1 마이너까지 지원한다. kubelet 은 API 서버보다 새 버전이면 안 된다''',
+})
+
 if __name__ == '__main__':
     preview(b)

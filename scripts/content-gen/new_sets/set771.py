@@ -349,5 +349,23 @@ b.order('재시작 없이 READY 가 오르지 않는 Pod 를 조사하는 순서
         ['점검 실패 메시지가 가리킨 파일이나 포트를 그 컨테이너 안에서 직접 확인한다', '그 컨테이너의 준비 점검(readinessProbe)이 무엇을 실행하는지 읽는다', 'READY 와 RESTARTS 로 Pod 전체의 상태를 본다', '이벤트에서 그 컨테이너의 점검 실패 메시지를 읽는다', '컨테이너별 ready 값에서 준비되지 않은 컨테이너를 고른다'], [2, 4, 1, 3, 0],
         'Pod 전체의 상태로 범위를 좁히고, 준비되지 않은 컨테이너를 고른 뒤, 그 컨테이너의 점검이 하는 일과 실패 메시지를 맞춰 읽고, 마지막으로 메시지가 가리킨 대상을 컨테이너 안에서 확인합니다. 재시작이 없으므로 이전 실행의 로그는 단서가 되지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''kubectl logs ingest -n $NS
+
+# 폴더를 통째로 내 터미널로 가져온다
+kubectl cp -n $NS ingest:/var/log/app /tmp/evidence
+cd /tmp/evidence
+ls
+
+# 압축된 파일은 풀어서 셋을 이어 붙이고, 500 으로 끝나는 줄의 주소(셋째 칸)를 센다
+(cat app.log app.log.1; zcat app.log.2.gz) | grep ' 500$' | cut -d' ' -f3 | sort | uniq -c | sort -rn | head -3
+
+echo 10.8.0.23 > /tmp/client.txt
+
+# 파일마다 1등이 다르다(한 파일만 보면 틀린다). grep ' 500$' 로 상태 코드를 정확히 맞춘다: 503 같은 다른 5xx 는 세지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -243,5 +243,23 @@ b.nt('kubectl 없이 API 를 불러 복제본 바꾸기',
           chk('복제본 수를 curl 로 바꿨다',
               'kubectl get deploy worker -n "$NS" --show-managed-fields -o jsonpath=\'{range .metadata.managedFields[*]}{.manager}{"\\n"}{end}\' | grep -q "^curl"')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''cat /tmp/ticket.txt
+
+# 프록시를 백그라운드로 켜고, scale 하위 경로가 어떻게 생겼는지 먼저 읽어 본다
+kubectl proxy --port=8001 >/tmp/proxy.log 2>&1 &
+sleep 1
+curl -s http://127.0.0.1:8001/apis/apps/v1/namespaces/$NS/deployments/worker/scale
+
+# 같은 주소에 PATCH 로 바꿀 값만 보낸다
+curl -s -X PATCH -H 'Content-Type: application/merge-patch+json' -d '{"spec":{"replicas":4}}' http://127.0.0.1:8001/apis/apps/v1/namespaces/$NS/deployments/worker/scale
+kubectl rollout status deploy/worker -n $NS --timeout=90s
+
+# kubectl proxy 는 내 kubeconfig 의 인증을 대신 붙여 로컬 포트로 API 를 열어 준다. scale 하위 자원은 spec.replicas 만 다룬다. PATCH 는 본문 형식을 Content-Type 으로 알려야 한다(merge-patch+json)
+# 서버는 요청한 프로그램 이름(curl)을 managedFields 에 남긴다: kubectl get deploy worker -o yaml --show-managed-fields''',
+})
+
 if __name__ == '__main__':
     preview(b)

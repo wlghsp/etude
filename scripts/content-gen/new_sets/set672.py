@@ -118,5 +118,22 @@ b.order('바꿀 수 없는 selector 를 바꾸는 순서', '이미 떠 있는 De
          ['kubectl rollout status 로 새 Deployment 의 Pod 가 모두 준비됐는지 본다', 'kubectl apply -f 로 고친 파일을 다시 적용해 새로 만든다', 'kubectl get deployment -o yaml 로 지금의 selector 와 Pod 라벨을 확인한다', 'kubectl delete deployment 로 기존 Deployment 를 지운다', '파일의 selector 와 템플릿 라벨을 새 값으로 함께 고친다'], [2, 4, 3, 1, 0],
          '지금 값을 확인하고 파일을 먼저 고쳐 둔 다음, 기존 Deployment 를 지우고 곧바로 apply 로 새로 만듭니다(selector 는 수정할 수 없어 지우지 않으면 apply 가 거부됩니다). 마지막에 rollout status 로 새 Pod 가 준비됐는지 확인합니다. 파일을 미리 고쳐 두면 지운 뒤 서비스가 멈춰 있는 시간이 짧아집니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: EX + '''kubectl wait --for=condition=Ready pod/ref -n $NS --timeout=120s
+
+# Image ID 줄의 @ 뒤가 digest 다
+kubectl describe pod ref -n $NS | grep 'Image ID'
+
+echo sha256:9ae97d36d26566ff84e8893c64a6dc4fe8ca6d1144bf5b87b2b85a32def253c7 > /tmp/digest.txt
+
+# 태그 자리의 : 대신 @ 로 digest 를 붙인다
+kubectl run pinned -n $NS --image=busybox@sha256:9ae97d36d26566ff84e8893c64a6dc4fe8ca6d1144bf5b87b2b85a32def253c7 -- sleep 3600
+kubectl wait --for=condition=Ready pod/pinned -n $NS --timeout=120s
+
+# 태그는 옮겨 갈 수 있지만 digest 는 이미지 내용의 해시라 항상 같은 이미지를 가리킨다''',
+})
+
 if __name__ == '__main__':
     preview(b)

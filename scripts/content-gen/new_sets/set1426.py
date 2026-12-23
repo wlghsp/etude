@@ -227,5 +227,18 @@ b.nt('이미 지워진 Pod 의 이름을 이벤트에서 찾기',
      [chk('지워진 Pod 의 이름이 맞다',
           '[ -s ' + LAB + '/gone ] && [ "$(grep . /tmp/gone.txt 2>/dev/null | tr -d "[:blank:]\\r" | sed "s|^pod/||")" = "$(cat ' + LAB + '/gone)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: EX + '''# Pod 마다 이름과 파일 내용을 함께 찍는다
+for p in $(kubectl get pods -l app=cache -o name); do echo "$p $(kubectl exec $p -- cat /srv/app/version)"; done
+
+# 셋은 같고 하나만 다르다. 그 Pod 의 이름(pod/ 뒤)을 적는다
+echo cache-5d8f7c9b6-x7k2p > /tmp/odd.txt
+
+# -o name 은 pod/이름 꼴이라 exec 에 그대로 줄 수 있다
+# Pod 안에서 손으로 고친 파일은 그 Pod 를 다시 만들면 사라진다. 고칠 것은 이미지나 ConfigMap 에 넣는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

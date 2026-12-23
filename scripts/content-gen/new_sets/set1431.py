@@ -267,5 +267,28 @@ b.nt('멈춰 있던 CronJob 의 빠진 날짜 메우기',
           '[ "$(kubectl get cronjob daily-report ' + N + ' -o jsonpath=\'{.metadata.uid}|{.spec.suspend}|{.spec.jobTemplate.spec.template.spec.containers[0].env}\' 2>/dev/null)" = "$(cat /var/tmp/.lab1431_5u 2>/dev/null)|true|" ] && '
           '[ "$(kubectl get cronjob daily-report ' + N + ' -o jsonpath=\'{.spec.jobTemplate.spec.template.spec.containers[0].command[2]}\' 2>/dev/null)" = "$(cat /var/tmp/.lab1431_5c 2>/dev/null)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''# DURATION 이 가장 긴 Job 을 찾는다
+kubectl get jobs
+
+echo "rep-sales 20" > /tmp/slowest.txt
+
+# 정확한 시각은 kubectl get job rep-sales -o yaml 의 status 에 startTime 과 completionTime 으로 있고, 그 차이가 DURATION 이다
+# 1분을 넘기면 DURATION 이 2m5s 처럼 나온다. 초로 적으려면 125 로 바꿔야 한다''',
+    4: EX + '''# Pod 마다 이미지를 꺼내 본다. 하나만 nginx:1.26-alpine 이 아니다
+kubectl get pods -l app=web -o custom-columns=NAME:.metadata.name,IMAGE:.spec.containers[0].image
+
+echo web-7f9c6d5b4-m8r2t > /tmp/drift.txt
+kubectl delete pod web-7f9c6d5b4-m8r2t
+kubectl rollout status deploy/web
+
+# 세 Pod 가 모두 같은 이미지인지 다시 본다
+kubectl get pods -l app=web -o custom-columns=NAME:.metadata.name,IMAGE:.spec.containers[0].image
+
+# Deployment 는 Pod 의 개수를 맞출 뿐, 이미 떠 있는 Pod 의 이미지를 누가 바꿨는지는 살피지 않는다. 지우면 틀대로 새로 만든다''',
+})
+
 if __name__ == '__main__':
     preview(b)

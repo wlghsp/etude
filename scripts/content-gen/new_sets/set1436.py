@@ -349,5 +349,24 @@ b.nt('비밀번호를 바꾸기 전에 그 Secret 을 쓰는 Pod 모두 찾기',
      [chk('Pod 를 그대로 두었다', SAME_PODS),
       chk('찾은 Pod 목록이 맞다', ANSWER('/tmp/users.txt'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''# Pod 의 라벨과, 정책마다 누구를 고르고 어느 방향을 막는지 나란히 본다
+kubectl get pod --show-labels
+kubectl describe networkpolicy | grep -E '^Name:|PodSelector|Policy Types'
+
+# report-out 은 policyTypes 를 적지 않고 만들었는데 서버가 Ingress 도 채웠다
+kubectl get networkpolicy report-out -o jsonpath='{.spec.policyTypes}{"\\n"}'
+
+# 들어오는 쪽을 막는 정책은 넷이다. front-only(app=web), data-in(tier 가 db·cache), report-out(app=report), not-dev(env 가 dev 가 아닌 Pod)
+# NotIn 은 env 라벨이 없는 Pod 도 고른다. batch-out 은 Egress 만이라 들어오는 접속을 막지 않는다
+# Pod 를 하나씩 대어 보고 어디에도 걸리지 않는 것만 적는다
+printf '%s\\n' p2 p5 > /tmp/open.txt
+cat /tmp/open.txt
+
+# 라벨 조건으로 한 번에 고를 수도 있다: kubectl get pod -l 'app notin (web,report),tier notin (db,cache),env=dev' 로 같은 결과가 나온다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -148,5 +148,24 @@ b.fill('지표 API 경로', 'Pod 의 CPU·메모리 사용량을 담은 지표 A
        'kubectl get --raw "/apis/{0}/v1beta1/namespaces/$NS/pods"', ['metrics.k8s.io', 'apps', 'monitoring.coreos.com', 'custom.metrics.k8s.io'], [0],
        '`metrics.k8s.io` 는 metrics-server 가 제공하는 자원 지표 API 입니다. `custom.metrics.k8s.io` 는 Prometheus 어댑터 같은 것이 따로 있어야 생기는 사용자 지표 API 예요(763 에서 없는 지표 API 를 쓰는 HPA 를 봤습니다).')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''kubectl logs shop | head -5
+
+# 요청 수: /pay 줄을 센다 (뒤의 빈칸까지 넣어 다른 경로가 섞이지 않게 한다)
+kubectl logs shop | grep -c 'path=/pay '
+
+# 오류 수: 그중 상태 코드가 5 로 시작하는 줄만 센다
+kubectl logs shop | grep 'path=/pay ' | grep -c 'status=5'
+
+# 가장 느린 ms: = 로 나눈 넷째 칸(ms 값)으로 정렬해 마지막 줄을 본다
+kubectl logs shop | grep 'path=/pay ' | sort -t= -k4 -n | tail -1
+
+echo "21 4 877" > /tmp/red.txt
+
+# 실제 서비스에서는 "가장 느린 값" 대신 p95·p99 같은 백분위를 본다. 하나뿐인 아주 느린 요청보다 많은 사용자가 겪는 느림이 중요해서다''',
+})
+
 if __name__ == '__main__':
     preview(b)

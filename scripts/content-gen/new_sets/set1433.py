@@ -303,5 +303,20 @@ b.nt('배포 동결: 한 팀의 Deployment 를 한꺼번에 멈추고 변경 쌓
           '[ "$(kubectl get pods ' + N + " -l app=api -o jsonpath='{range .items[*]}{.metadata.name}{\"\\n\"}{end}' 2>/dev/null | sort)\" = \"$(cat " + L + '/p5.pods 2>/dev/null)" ] && '
           '[ "$(kubectl get pods ' + N + " -l app=api -o jsonpath='{.items[*].spec.containers[0].image}' 2>/dev/null)\" = busybox:1.36 ]")])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# ReplicaSet 마다 리비전 번호를 본다. 번호가 가장 큰 것이 지금 배포 중인 버전이다
+kubectl describe rs -l app=api | grep -E '^Name:|deployment.kubernetes.io/revision:'
+
+# 그 ReplicaSet 이름의 끝부분이 해시다. 같은 해시를 가진 Pod 만 고른다
+kubectl get pods -l pod-template-hash=6b8d9f7c54
+kubectl get pods -l pod-template-hash=6b8d9f7c54 --no-headers -o custom-columns=NAME:.metadata.name > /tmp/new-pods.txt
+cat /tmp/new-pods.txt
+
+# Deployment 는 템플릿이 바뀔 때마다 ReplicaSet 을 하나 만들고 deployment.kubernetes.io/revision 에 리비전 번호를 적는다
+# 그 ReplicaSet 의 Pod 는 pod-template-hash 라벨로 묶인다. READY 나 이미지만 보면 같은 버전처럼 보여도 해시로 가를 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

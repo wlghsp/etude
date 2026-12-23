@@ -273,5 +273,22 @@ b.order('점검 때문에 내렸다가 되돌리는 순서', 'Deployment 여러 
          ['kubectl get deployment 로 Pod 가 준비됐는지 확인한다', '각 Deployment 의 현재 복제본 수를 기록해 둔다', '점검 작업을 한다', '모든 Deployment 를 복제본 0 으로 내린다', '기록한 개수대로 복제본을 되돌린다'], [1, 3, 2, 4, 0],
          '내리기 전에 개수를 기록하지 않으면 원래 값을 알 수 없습니다(0 이던 Deployment 도 기록해야 합니다). 그다음 모두 0 으로 내리고 점검을 합니다. 끝나면 기록한 개수대로 되돌리고, 마지막으로 `READY` 열로 Pod 가 모두 준비됐는지 확인합니다. 확인은 되돌린 뒤에 합니다.')
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/tmp/pause.sh', runs=['sh /tmp/pause.sh', 'kubectl get deployment', 'sh /tmp/resume.sh'], also=[('/tmp/resume.sh', '\n#!/bin/sh\n# 기록을 한 줄씩 읽어 되돌린다. n 은 이름, r 은 원래 개수다\nwhile read n r; do\n  #[ kubectl scale 로 Deployment $n 의 복제본을 $r 로 되돌린다 (채우기 전에는 기록을 지우지 않게 exit 로 멈춘다)\n  #> 내릴 때와 같은 명령에 이름과 적어 둔 개수를 넣는다\n  #| exit 1\n  kubectl scale deployment "$n" --replicas="$r"\n  #]\ndone < /tmp/replicas.txt\nrm -f /tmp/replicas.txt    # 다음 점검이 새로 시작되게 기록을 지운다\n')], desc=[('두 스크립트를 만드세요.', '두 스크립트를 완성하세요.')], end='pause.sh 를 두 번 실행한 뒤 resume.sh 를 해도 처음 개수로 돌아오는지 직접 해 보면 첫 줄의 [ -f ... ] 가 왜 필요한지 보인다', code=r'''
+#!/bin/sh
+# 모든 Deployment 를 내리기 전에 지금 개수를 /tmp/replicas.txt 에 적어 둔다
+#[ 기록 파일이 아직 없을 때만, Deployment 마다 "이름 복제본수" 를 한 줄씩 /tmp/replicas.txt 에 적는다 (kubectl get deployment --no-headers -o custom-columns=...)
+#> 두 번째 실행에서는 이미 모두 0 이다. 그때 다시 적으면 원래 개수를 잃으므로, 파일이 있으면( [ -f 파일 ] ) 건너뛴다
+[ -f /tmp/replicas.txt ] || kubectl get deployment --no-headers -o custom-columns=NAME:.metadata.name,N:.spec.replicas > /tmp/replicas.txt
+#]
+#[ kubectl scale deployment 로 모든 Deployment 의 복제본을 한 번에 0 으로 내린다 (이름 대신 --all 을 쓴다)
+#> --all 은 이름을 몰라도 이 네임스페이스의 Deployment 를 모두 고른다
+kubectl scale deployment --all --replicas=0
+#]
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

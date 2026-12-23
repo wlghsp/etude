@@ -300,5 +300,29 @@ b.order('서버 쪽 적용 충돌을 신중하게 마무리하는 순서', '서�
          ['--force-conflicts 를 붙여 다시 적용한다', 'apply --server-side 로 적용해 충돌 메시지를 받는다', 'managedFields 로 필드 소유자가 바뀐 것을 확인한다', '그 필드를 내가 바꿔도 되는지 현재 관리자와 확인한다', '메시지가 알려 준 필드와 현재 소유 관리자를 읽는다'], [1, 4, 3, 0, 2],
          '충돌 메시지에서 필드와 소유 관리자를 읽고, 그 필드를 가져가도 되는지 상대와 정한 뒤에야 `--force-conflicts` 로 적용합니다. 마지막에 managedFields 로 소유자가 바뀌었는지 확인하면 이후 누가 바꿨는지 추적할 수 있습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''# exceeded quota 오류가 난다
+kubectl apply -f /tmp/pvc.yaml
+
+# requests.storage 의 Used 와 Hard 를 본다. Used 2Gi, Hard 5Gi 면 3Gi 가 남았다
+kubectl describe quota
+
+sed -i 's/storage: 5Gi/storage: 3Gi/' /tmp/pvc.yaml
+kubectl apply -f /tmp/pvc.yaml
+kubectl describe quota
+
+# 이미 만든 PVC 의 크기는 쿼터 Used 에 잡혀 있다. Hard - Used 가 새 PVC 가 쓸 수 있는 최대치다''',
+    7: EX + '''# Deployment 마다 이름이 비밀 같은 환경 변수를 본다. Secret 을 참조하면 값 자리에 <set to the key ... in secret ...> 이 나오고, 평문이면 값이 그대로 보인다
+kubectl describe deploy | grep -E '^Name:|PASSWORD|TOKEN|SECRET'
+
+# 값이 그대로 보이는 Deployment 의 이름을 적는다
+printf '%s\\n' billing cms > /tmp/leaky.txt
+cat /tmp/leaky.txt
+
+# valueFrom.secretKeyRef 로 읽는 값은 Deployment 에 남지 않는다. LOG_LEVEL 같은 평범한 설정은 평문이어도 비밀이 아니다''',
+})
+
 if __name__ == '__main__':
     preview(b)

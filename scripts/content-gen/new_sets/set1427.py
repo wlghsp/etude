@@ -251,5 +251,20 @@ b.nt('원본 파일이 없는 Job 을 같은 이름으로 한 번 더 돌리기'
               'r=$(cat ' + H + '/rev); [ -n "$r" ] && [ "$(' + MJ('{.spec.template.spec.containers[0].env[?(@.name=="SCHEMA_REV")].value}') + ')" = "$r" ] && '
               'kubectl logs job/migrate -n "$NS" 2>/dev/null | grep -qx "migrated schema to $r"')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cat /tmp/deploy.txt
+
+# 파일에 적힌 시각을 그대로 넣어, 그 시각 이후 줄만 본다. --timestamps 의 시각은 UTC 라 9시간 이르다
+kubectl logs api -n $NS --since-time=2026-12-22T18:30:05+09:00 --timestamps
+
+# id= 뒤의 값만 남겨 저장한다
+kubectl logs api -n $NS --since-time=2026-12-22T18:30:05+09:00 | grep -o 'id=[0-9a-f]*' | cut -d= -f2 > /tmp/after.txt
+cat /tmp/after.txt
+
+# --since-time 은 시각을 RFC3339 로 받는다(+09:00 도 된다). 로그 시각은 kubelet 이 줄을 받은 때이고 --timestamps 는 UTC 로 보여 준다. 한국 시각과 바로 비교하면 9시간 어긋난다''',
+})
+
 if __name__ == '__main__':
     preview(b)

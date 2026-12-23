@@ -461,5 +461,42 @@ b.order('사본에서 먼저 시험한 뒤 원본에 반영하는 순서',
         ['원본 Deployment 에 같은 값을 적용하고 새 Pod 가 뜨는 것을 기다린다', '값만 다르게 한 사본 Pod 를 만든다', '사본 Pod 를 지운다', '원본 Pod 의 환경 변수 목록을 읽는다', '사본 Pod 가 재시작 없이 Ready 가 되는지 확인한다'], [3, 1, 4, 0, 2],
         '원본의 환경 변수를 읽어야 사본에 나머지 값을 그대로 옮길 수 있고, 사본이 정상으로 도는 것을 확인한 뒤에 같은 값을 원본에 적용합니다. 사본은 원본의 새 Pod 가 정상인 것까지 본 다음에 지웁니다. 사본이 아직 필요한 동안(확인 전에)은 지우지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# Pod 마다 한도(memory.max)와 종류별 사용량을 본다. 비워 줄 수 없는 몫은 anon(프로세스가 잡은 메모리)과 shmem(메모리 위에 만든 파일)이다
+for p in billing search mailer; do
+  echo "== $p"
+  kubectl exec $p -n $NS -- cat /sys/fs/cgroup/memory.max
+  kubectl exec $p -n $NS -- grep -E '^(anon|file|shmem) ' /sys/fs/cgroup/memory.stat
+done
+
+# Pod 마다 (anon + shmem) × 100 ÷ 한도 를 계산한다. billing, search, mailer 순서다
+echo $(( (1048576 + 0) * 100 / 134217728 ))
+echo $(( (53477376 + 0) * 100 / 100663296 ))
+echo $(( (15204352 + 31457280) * 100 / 67108864 ))
+
+# 가장 큰 Pod 의 이름과 비율을 적는다
+echo "mailer 69" > /tmp/risk.txt
+
+# memory.current 가 가장 높은 Pod 는 디스크 파일 캐시(file)가 찬 것이라 위험하지 않다. 메모리 볼륨에 쓴 파일은 shmem(file 에도 포함)으로 한도에 그대로 잡힌다''',
+    2: '''# 스크립트는 free 로 메모리를 읽는다. free 가 보여 주는 것은 노드 전체이고, 컨테이너 한도는 memory.max 에 있다
+kubectl get cm scorer-conf -n $NS -o yaml
+kubectl exec deploy/scorer -n $NS -- sh -c 'free -m | head -2; cat /sys/fs/cgroup/memory.max'
+
+# vi 가 열리면 두 줄만 고치고 :wq 로 저장한다
+#   total=$(free -m | awk ...)  →  total=$(( $(cat /sys/fs/cgroup/memory.max) / 1048576 ))
+#   heap=$((total / 4))         →  heap=$((total / 2))
+kubectl edit cm scorer-conf -n $NS
+
+# 고친 ConfigMap 은 새로 뜨는 Pod 부터 반영된다
+kubectl rollout restart deploy/scorer -n $NS
+kubectl rollout status deploy/scorer -n $NS --timeout=90s
+kubectl logs deploy/scorer -n $NS
+
+# kubectl exec 는 Pod 가 막 죽은 순간에는 실패한다. 몇 번 다시 치면 된다
+# 한도를 올리는 것은 답이 아니다: 노드 메모리가 8GB 이면 4분의 1 은 약 2GB 라 올릴 수 있는 최대(1Gi)로도 모자란다. 스크립트가 한도를 스스로 읽게 해야 한도가 바뀌어도 맞는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

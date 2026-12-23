@@ -204,5 +204,23 @@ b.nt('ConfigMap 에서 안 쓰는 키 하나만 지우기',
       chk('ConfigMap 을 지우고 다시 만들지 않았다',
           '[ -s /var/tmp/.lab1432_5u ] && [ "$(kubectl get cm app-flags ' + N + ' -o jsonpath=\'{.metadata.uid}\' 2>/dev/null)" = "$(cat /var/tmp/.lab1432_5u)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''# 옛 주소가 쓰인 줄과, 그 줄이 어느 ConfigMap 의 것인지(그 아래 name:) 본다
+kubectl get configmap -o yaml | grep -E 'db-old|^    name:'
+
+# 찾은 ConfigMap 을 하나씩 연다. vi 가 열리면 db-old.internal 을 db-new.internal 로 고치고 :wq 로 저장한다
+# archive-db-old.internal 은 다른 서버이니 건드리지 않는다
+kubectl edit configmap orders-config
+kubectl edit configmap billing-config
+kubectl edit configmap report-config
+
+# archive-db-old 만 남았으면 끝이다
+kubectl get configmap -o yaml | grep -n db-
+
+# 한꺼번에 바꾸면 archive-db-old.internal 도 archive-db-new.internal 로 바뀌어 없는 서버를 가리킨다''',
+})
+
 if __name__ == '__main__':
     preview(b)

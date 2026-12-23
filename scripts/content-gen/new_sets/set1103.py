@@ -154,5 +154,22 @@ b.nt('레이블로 골라 임시 Pod 만 지우기',
       chk('web 과 db 는 처음 그대로다',
           'u=$(kubectl get pod web db ' + N + ' -o jsonpath="{.items[*].metadata.uid}" 2>/dev/null); [ -n "$u" ] && [ "$u" = "$(' + EXP + ')" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# STATUS 칸을 본다. ImagePullBackOff·ErrImagePull 은 image, CrashLoopBackOff·Error 는 crash,
+# Pending 은 unschedulable, CreateContainerConfigError 는 config 다
+kubectl get pods
+
+# Pending 인 Pod 는 정말 놓을 노드가 없는지 Events 로 확인한다
+kubectl describe pod app3 | tail -n 5
+
+printf '%s\\n' 'app1 crash' 'app2 image' 'app3 unschedulable' 'app4 config' > /tmp/reasons.txt
+cat /tmp/reasons.txt
+
+# STATUS 는 컨테이너 상태의 reason 을 보여 준다. 컨테이너가 아직 없으면(Pending) 스케줄러 쪽, 있으면 kubelet 쪽 문제다
+# 막 죽은 Pod 는 잠깐 Running 이나 Completed 로 보인다. RESTARTS 가 늘고 있으면 crash 다''',
+})
+
 if __name__ == '__main__':
     preview(b)

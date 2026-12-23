@@ -129,5 +129,20 @@ b.nt('임시 Pod 로 Service 이름 풀어 보기',
       chk('임시 Pod 가 남아 있지 않다',
           '[ "$(kubectl get pods ' + N + ' --no-headers 2>/dev/null | grep -vc "^catalog-")" = 0 ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    6: EX + '''# 임시 Pod 에서 이름을 풀어 본다. Name: 아래의 Address 가 답이다 (맨 위 Server: 의 주소는 DNS 서버다)
+kubectl run tmp --rm -i --restart=Never --image=busybox:1.36 -- nslookup catalog
+
+# Service 의 CLUSTER-IP 와 같은지 견준다
+kubectl get svc catalog
+
+echo 10.43.112.7 > /tmp/catalog-ip.txt
+
+# 같은 네임스페이스 안에서는 짧은 이름(catalog)으로, 다른 네임스페이스에서는 catalog.네임스페이스 로 부른다
+# 내 터미널은 클러스터 밖이라 이 이름을 못 푼다. 그래서 클러스터 안에 임시 Pod 를 띄워 확인한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

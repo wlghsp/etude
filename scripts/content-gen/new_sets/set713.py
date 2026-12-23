@@ -130,5 +130,20 @@ b.order('실행 중인 Pod 의 이미지를 제자리에서 바꾸고 확인하�
          ['`kubectl wait` 등으로 컨테이너가 새 이미지로 다시 시작해 준비될 때까지 기다린다', '`kubectl set image pod/이름` 으로 컨테이너의 이미지를 새 버전으로 바꾼다', 'Pod 의 UID 와 재시작 횟수가 처음 기록과 어떻게 달라졌는지 비교한다', 'Pod 의 UID 와 현재 이미지·재시작 횟수를 읽어 적어 둔다'], [3, 1, 0, 2],
          '먼저 UID 와 재시작 횟수를 기록해 기준을 만들고, 이미지를 바꿉니다. kubelet 이 알아채고 그 컨테이너만 다시 시작하는 데 시간이 걸리므로 준비될 때까지 기다린 뒤 비교합니다. UID 는 그대로이고 재시작 횟수만 1 늘어야 Pod 를 지우지 않고 제자리에서 바꾼 것입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''kubectl wait --for=condition=Ready pod/ticker -n $NS --timeout=120s
+
+# 줄마다 시각을 붙여 본다. second- 줄이 아직 없으면 잠시 뒤 다시 친다
+kubectl logs ticker -n $NS --timestamps
+
+# first- 줄의 첫 칸을 그대로 적고, 두 시각의 차이를 초로 적는다
+echo 2026-12-23T04:10:05.318204771Z > /tmp/first.txt
+echo 7 > /tmp/gap.txt
+
+# --timestamps 는 줄마다 RFC3339 시각(UTC)을 앞에 붙인다. 분이 넘어갔으면 분에 60 을 곱해 더한 뒤 뺀다''',
+})
+
 if __name__ == '__main__':
     preview(b)

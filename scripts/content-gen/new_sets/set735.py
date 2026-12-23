@@ -520,5 +520,25 @@ b.order('볼륨으로 마운트한 ConfigMap 의 파일이 새 내용으로 바�
         '볼륨 안의 `app.conf` 는 `..data/app.conf` 를 가리키는 링크이고, `..data` 는 시각이 붙은 폴더(`..2026_..`)를 가리키는 링크입니다. kubelet 은 새 내용을 먼저 새 시각 폴더에 완성하고, `..data_tmp` 링크를 만든 뒤 `..data` 로 이름을 바꾸는 **한 번의 rename** 으로 갈아 끼우고, 마지막에 옛 폴더를 지웁니다. '
         '그래서 앱은 중간 상태 없이 옛 내용 아니면 새 내용을 읽습니다(k3s v1.35 에서 inotify 로 확인: 새 폴더 생성, ..data_tmp 생성, ..data_tmp 이름 바꿈, 옛 폴더 삭제 순서). `subPath` 로 마운트한 파일은 이 링크를 거치지 않아 갱신되지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    6: '''# READY 가 1/2 이다
+kubectl get pod -n $NS -l app=portal
+
+# 두 컨테이너의 로그를 본다. 죽는 쪽에 bind: Address already in use 가 있다 (어느 쪽이 죽는지는 실행마다 다르다)
+kubectl logs -n $NS deploy/portal -c status --previous
+kubectl logs -n $NS deploy/portal -c web --previous
+
+# web 은 Service 가 가리키는 80 을 지켜야 하니 status 를 옮긴다
+# vi 가 열리면 containers: 아래에서 name: status 인 쪽의 command 를 찾아 -p 80 을 -p 8080 으로 고치고 :wq 로 저장한다
+# (맨 위 annotations 에 있는 비슷한 글은 기록이라 고쳐도 소용없다)
+kubectl edit deploy portal -n $NS
+kubectl rollout status deploy/portal -n $NS --timeout=90s
+kubectl get pod -n $NS -l app=portal
+
+# 한 Pod 의 컨테이너는 네트워크(IP·포트)를 함께 쓰므로 둘이 같은 포트를 열 수 없다. 컨테이너가 죽는 이유는 이미지가 아니라 포트 충돌이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -225,5 +225,45 @@ b.nt('앱이 실제로 듣는 포트를 Pod 안에서 찾기',
      [chk('적은 포트가 앱이 듣는 포트다',
           '[ -n "$(cat ' + LAB + '/port)" ] && [ "$(tr -d "[:space:]" < /tmp/port.txt 2>/dev/null)" = "$(cat ' + LAB + '/port)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /tmp/request.txt
+
+# 요청서의 값을 옵션 자리에 그대로 옮긴다. 라벨 두 개는 쉼표로 잇는다
+kubectl run greeter --image=nginx:1.27-alpine --labels=app=greeter,team=team-3fa1c2 --env=GREETING=hello-9b04de
+kubectl wait --for=condition=ready pod/greeter --timeout=60s
+
+# 라벨과 환경 변수가 요청서와 같은지 확인한다
+kubectl get pod greeter --show-labels
+kubectl exec greeter -- printenv GREETING
+
+# --labels 를 주지 않으면 kubectl run 은 run=greeter 라벨 하나만 붙인다
+# --env 는 여러 번 쓸 수 있다(--env=A=1 --env=B=2)''',
+    4: EX + '''# Found 4 pods, using pod/... 라고 나온다. Pod 하나만 본다는 뜻이다
+kubectl logs deploy/shop
+
+# 라벨로 네 Pod 를 함께 보고, 줄마다 어느 Pod 의 것인지 붙인다
+kubectl logs -l app=shop --prefix | grep ERROR
+
+# [pod/shop-6c9d7f5b8-k2x4p/main] 에서 pod/ 와 / 사이가 Pod 이름이다. 나온 이름을 모두 한 줄에 하나씩 적는다
+printf '%s\\n' shop-6c9d7f5b8-k2x4p shop-6c9d7f5b8-zt8qm > /tmp/errpods.txt
+cat /tmp/errpods.txt
+
+# Deployment 의 Pod 는 같은 이미지라도 받은 요청이 달라 로그가 다르다. kubectl logs deploy/이름 은 그중 하나만 고른다
+# -l 로 여러 Pod 를 볼 때는 Pod 마다 마지막 10줄만 보여 준다. 더 보려면 --tail=-1(전부) 처럼 늘린다''',
+    5: EX + '''# 적혀 있는 포트는 80 이다
+kubectl get pod legacy-web -o jsonpath='{.spec.containers[0].ports}{"\\n"}'
+
+# 실제로 듣는 포트를 본다. LISTEN 줄의 주소 칸에서 마지막 : 뒤가 포트다
+kubectl exec legacy-web -- netstat -tln
+
+echo 8437 > /tmp/port.txt
+
+# containerPort 는 설명(문서)에 가깝다. 적지 않아도 앱은 그 포트를 듣고, 적어도 앱이 다른 포트를 들으면 소용없다
+# 프로세스 명령줄로도 볼 수 있다: kubectl exec legacy-web -- ps
+# Service 의 targetPort 는 앱이 실제로 듣는 이 포트와 맞아야 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

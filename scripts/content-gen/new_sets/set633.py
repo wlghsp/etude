@@ -89,5 +89,19 @@ b.order('도구 없는 컨테이너 살피는 흐름', '도구가 없는 운영 
         ['임시 컨테이너를 대상 지정으로 붙여 프로세스·파일을 본다', 'kubectl logs 와 describe 로 증상을 먼저 본다', '살핀 결과로 이미지나 설정을 고쳐 다시 배포한다', 'exec 로 들어가 보려다 도구가 없음을 확인한다'], [1, 3, 0, 2],
         '로그와 이벤트로 증상을 먼저 보고, exec 를 시도해 도구가 없으면 임시 컨테이너를 대상 지정으로 붙여 살핀 뒤, 원인을 고쳐 다시 배포합니다. 임시 컨테이너는 Pod 를 새로 만들면 사라집니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''# nginx master 의 PID 를 찾는다
+kubectl exec web-debug -n $NS -c dbg -- pgrep -f 'nginx: master'
+
+# 그 PID 의 root 아래가 nginx 컨테이너의 파일 시스템이다
+kubectl exec web-debug -n $NS -c dbg -- grep listen /proc/7/root/etc/nginx/conf.d/default.conf
+
+echo 8088 > /tmp/port.txt
+
+# 디버그 컨테이너와 앱 컨테이너는 파일 시스템이 따로라 /etc/nginx 를 바로 볼 수 없다. /proc/<PID>/root 는 그 프로세스가 보는 루트다''',
+})
+
 if __name__ == '__main__':
     preview(b)

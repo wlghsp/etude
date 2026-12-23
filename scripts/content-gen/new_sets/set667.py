@@ -146,5 +146,28 @@ b.order('환경 overlay 를 배포하는 순서', '`overlays/prod` 를 새로 �
          ['`kubectl diff -k overlays/prod` 로 클러스터와 달라지는 부분 확인', '`overlays/prod/kustomization.yaml` 에 base 와 바꿀 부분 작성', '`kubectl apply -k overlays/prod` 로 적용', '`kubectl kustomize overlays/prod` 로 렌더 결과 확인'], [1, 3, 0, 2],
          '파일을 쓴 뒤 렌더 결과로 의도한 모양인지 보고, `diff -k` 로 클러스터에서 실제로 바뀔 부분만 확인한 다음 마지막에 적용합니다. 적용이 가장 뒤이고, 확인 단계는 클러스터를 바꾸지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    6: '''# target 에 이름 대신 labelSelector 를 적고, 바꿀 자리를 경로로 가리킨다
+```edit /tmp/kz/kustomization.yaml
+ resources:
+ - deployment.yaml
++patches:
++- target:
++    kind: Deployment
++    labelSelector: tier=front
++  patch: |-
++    - op: replace
++      path: /spec/replicas
++      value: 3
+```
+
+kubectl kustomize /tmp/kz | grep -E '^  name:|replicas:'
+
+# web 과 api 만 3 이고 worker 는 1 이다
+# 대상 선택은 group·version·kind·name(정규식 가능)·namespace·labelSelector·annotationSelector 로 한다. 이름 목록을 쓰면 새 Deployment 가 생길 때마다 파일을 고쳐야 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -357,5 +357,45 @@ b.order('수상한 Pod 를 조사하는 순서', '서비스 `cart` 의 Pod 하�
         ['kubectl exec 로 Pod 안에 들어가 프로세스와 연결을 조사한다', '교체한 새 Pod 가 Ready 인 것을 보고 격리한 Pod 를 지운다', 'Pod 안에서 조사하기 전에 로그와 describe 결과를 파일로 남긴다', '라벨을 바꿔 Pod 를 서비스와 네트워크에서 격리한다', '원인을 고친 이미지로 새 Pod 를 띄운다'], [3, 2, 0, 4, 1],
         '격리는 피해가 번지는 것을 막는 일이라 항상 가장 먼저 합니다(저장하는 동안에도 접속은 계속되므로). 그다음 exec 로 들어가 상태를 건드리기 전에 로그와 describe 를 저장합니다. 그다음 Pod 안에서 원인을 조사하고, 원인을 고친 새 Pod 를 띄운 뒤, 새 Pod 가 Ready 인 것을 확인하고 나서야 격리한 Pod 를 지웁니다. 먼저 지우면 서비스 용량이 줄고 증거도 사라집니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''kubectl get pod report
+
+# 세 번째 init 컨테이너가 무엇을 기다리는지 로그로 본다. waiting for mailer.네임스페이스.svc 라면 서비스 mailer 가 필요하다
+kubectl describe pod report | grep -A 1 'wait-'
+kubectl logs report -c wait-upstream | tail -1
+
+kubectl create service clusterip mailer --tcp=80:80
+kubectl wait --for=condition=Ready pod/report --timeout=90s
+kubectl get pod report
+
+# init 컨테이너는 차례로 하나씩 끝나야 다음으로 간다. 세 개 중 둘이 끝나 Init:2/3, 마지막 init 이 서비스 이름이 풀릴 때까지 반복한다. 서비스가 생기면 Pod 를 건드리지 않아도 알아서 진행된다''',
+    4: EX + '''# 로그에 ALERT 가 찍힌 Pod 를 찾는다
+kubectl logs -l app=cart --prefix
+
+# 라벨 quarantine=true 인 Pod 의 들어오고 나가는 길을 모두 막는 정책을 만든다
+cat <<'EOF' | kubectl apply -f -
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: quarantine
+spec:
+  podSelector:
+    matchLabels:
+      quarantine: "true"
+  policyTypes:
+  - Ingress
+  - Egress
+EOF
+
+# 그 Pod 에 격리 라벨을 달고, app 라벨을 바꿔 서비스 대상에서 뺀다
+kubectl label pod cart-b quarantine=true app=cart-isolated --overwrite
+kubectl get pod --show-labels
+kubectl get endpointslice -l kubernetes.io/service-name=cart
+
+# 허용 규칙이 없는 정책은 들어오고 나가는 길을 모두 막는다. app 라벨을 바꾸면 서비스가 그 Pod 를 더는 고르지 않는다. Pod 는 살아 있어 로그와 프로세스를 그대로 조사할 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

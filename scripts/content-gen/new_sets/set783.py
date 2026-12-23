@@ -222,5 +222,85 @@ b.order('무중단인지 확인하는 순서', '배포 설정을 고친 뒤 정�
         ['방금 rollout restart 로 일으킨 롤아웃의 옛 Pod 가 모두 사라질 때까지 기다린다', '고치기 전 상태에서 loadgen 이 정상 응답을 찍는 것을 확인한다', '고친 설정으로 Deployment 를 바꿔 적용한다', '확인용 롤아웃의 시작 이후 로그에서 fail 줄 수를 센다', 'rollout restart 로 확인용 롤아웃을 한 번 일으킨다'], [1, 2, 4, 0, 3],
         '고치기 전 정상 상태를 먼저 확인하고(기준), 설정을 적용합니다. 적용으로 시작된 롤아웃에서는 옛 설정의 Pod 가 내려가므로 rollout restart 로 확인용 롤아웃을 한 번 더 일으켜 고친 설정을 가진 Pod 가 내려가게 합니다. (strategy 처럼 Pod 템플릿을 바꾸지 않는 수정은 적용만으로 롤아웃이 시작되지 않으므로 restart 가 꼭 필요하고, 템플릿을 바꾸는 수정은 적용이 곧 롤아웃이라 설정에 따라 순서 사이의 일이 달라질 수 있습니다.) 옛 Pod 가 모두 사라진 뒤에야 내려가는 순간의 실패까지 로그에 들어 있으므로, 그때 확인용 롤아웃 시작 이후의 fail 을 셉니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''kubectl logs loadgen -n $NS | grep -c fail
+
+# 앱은 뜨는 데 4초쯤 걸리는데 readinessProbe 가 없다
+kubectl get deploy shop -n $NS -o yaml
+
+# vi 가 열리면 name: web 과 같은 들여쓰기로 아래를 넣고 :wq 로 저장한다. 저장하면 롤아웃이 시작된다
+#   readinessProbe:
+#     httpGet: {path: /, port: 80}
+#     periodSeconds: 1
+kubectl edit deploy shop -n $NS
+kubectl rollout status deploy/shop -n $NS --timeout=120s
+
+# 옛 Pod 가 사라져 Pod 가 둘만 남을 때까지 몇 초 간격으로 다시 본다
+kubectl get pods -n $NS -l app=shop
+kubectl logs loadgen -n $NS | tail -5
+
+# readinessProbe 가 없으면 컨테이너가 시작되는 즉시 Ready 라서 아직 포트를 열지 않은 새 Pod 가 엔드포인트에 들어간다. 프로브를 달면 nginx 가 응답하기 시작한 뒤에야 Ready 가 되고, 옛 Pod 는 새 Pod 가 Ready 가 된 다음에 내려간다. 프로브를 달아 시작된 롤아웃 자체가 이미 가장 최근 롤아웃이므로 한 번 더 할 필요는 없다''',
+    2: '''kubectl logs loadgen -n $NS | grep -c fail
+
+# RollingUpdateStrategy 가 100% max unavailable, 0 max surge 다. 옛 Pod 를 한꺼번에 내려도 된다는 뜻이다
+kubectl describe deploy api -n $NS | grep Strategy
+
+# 준비된 Pod 를 하나도 줄이지 않고, 새 Pod 를 하나 더 띄우며 바꾸게 한다
+kubectl patch deploy api -n $NS -p '{"spec":{"strategy":{"rollingUpdate":{"maxSurge":1,"maxUnavailable":0}}}}'
+
+# strategy 만 바꾸면 롤아웃이 시작되지 않으니 직접 일으킨다
+kubectl rollout restart deploy/api -n $NS
+kubectl rollout status deploy/api -n $NS --timeout=120s
+
+# 옛 Pod 가 사라져 Pod 가 둘만 남을 때까지 몇 초 간격으로 다시 본다
+kubectl get pods -n $NS -l app=api
+kubectl logs loadgen -n $NS | tail -3
+
+# maxUnavailable 100% 에 maxSurge 0 이면 옛 Pod 둘이 한꺼번에 내려가고 그제야 새 Pod 가 만들어져, 새 Pod 가 Ready 가 될 때까지 엔드포인트가 비어 있다. maxUnavailable 0(또는 50%)이면 옛 Pod 가 새 Pod 가 Ready 가 된 뒤에 내려가 항상 받아 주는 Pod 가 있다''',
+    3: '''kubectl logs loadgen -n $NS | grep -c fail
+
+# 종료 신호를 받기 전에 5초 쉬게 한다. 그동안 Service 가 이 Pod 를 대상에서 뺀다
+kubectl patch deploy cart -n $NS -p '{"spec":{"template":{"spec":{"containers":[{"name":"web","lifecycle":{"preStop":{"exec":{"command":["sleep","5"]}}}}]}}}}'
+kubectl rollout status deploy/cart -n $NS --timeout=120s
+
+# 옛 Pod 가 사라져 Pod 가 둘만 남을 때까지 몇 초 간격으로 다시 본다
+kubectl get pods -n $NS -l app=cart
+
+# 몇 초 더 기다렸다가, 고친 설정을 가진 Pod 가 내려가도록 한 번 더 롤아웃한다
+sleep 5
+kubectl rollout restart deploy/cart -n $NS
+kubectl rollout status deploy/cart -n $NS --timeout=120s
+
+# 이번에도 Pod 가 둘만 남을 때까지 기다린다
+kubectl get pods -n $NS -l app=cart
+kubectl logs loadgen -n $NS | tail -3
+
+# Pod 삭제와 동시에 컨테이너가 종료 신호를 받고 nginx 는 바로 리스닝을 닫지만, 엔드포인트가 바뀌어 kube-proxy 규칙에 반영되기까지는 잠깐 걸린다. 그 사이 온 요청이 거부된다. preStop 에서 몇 초 쉬면 그동안 nginx 가 계속 받아 준다(sleep 뒤에 신호가 간다). 고친 설정이 처음 롤아웃될 때는 옛 Pod 가 preStop 이 없는 채로 내려가므로 한 번 더 롤아웃해야 확인된다''',
+    4: '''kubectl logs loadgen -n $NS | grep -c fail
+
+# 유예 시간이 8초인데 preStop 이 그중 5초를 쓴다. 25초짜리 다운로드가 끝날 수 없다
+kubectl get deploy media -n $NS -o yaml | grep -E -A 4 'preStop|terminationGracePeriodSeconds'
+
+# preStop 5초 + 다운로드 25초보다 넉넉하게 늘린다
+kubectl patch deploy media -n $NS -p '{"spec":{"template":{"spec":{"terminationGracePeriodSeconds":60}}}}'
+kubectl rollout status deploy/media -n $NS --timeout=120s
+
+# 옛 Pod 가 사라져 Pod 가 둘만 남을 때까지 몇 초 간격으로 다시 본다
+kubectl get pods -n $NS -l app=media
+
+# 몇 초 더 기다렸다가, 고친 설정을 가진 Pod 가 내려가도록 한 번 더 롤아웃한다
+sleep 5
+kubectl rollout restart deploy/media -n $NS
+kubectl rollout status deploy/media -n $NS --timeout=120s
+
+# 이번에도 Pod 가 둘만 남을 때까지 기다린다 (받던 다운로드가 끝나야 해서 30초쯤 걸린다)
+kubectl get pods -n $NS -l app=media
+kubectl logs loadgen -n $NS | tail -3
+
+# 유예 시간(terminationGracePeriodSeconds)은 Pod 삭제 때부터 센다. preStop 5초가 그 안에서 먼저 쓰이므로 유예 8초면 신호를 받은 뒤 3초밖에 없어, 25초짜리 요청은 SIGKILL 에 끊긴다. preStop 5초 + 처리 시간 25초보다 넉넉하게(60초) 잡으면 끝까지 받아 준다''',
+})
+
 if __name__ == '__main__':
     preview(b)

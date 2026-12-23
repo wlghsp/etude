@@ -381,5 +381,42 @@ b.order('거부된 sysctl 을 고치는 순서', 'Pod 파일을 apply 했더니 
         ['Pod 안에서 /proc/sys 의 값을 읽어 적용을 확인한다', '파일에서 그 sysctl 항목을 뺀다', '오류 메시지에서 거부된 sysctl 이름을 찾는다', '고친 파일로 kubectl apply 를 다시 한다', 'Pod 가 Ready 가 될 때까지 기다린다', 'kubectl apply 로 파일을 적용해 거부 메시지를 받는다'], [5, 2, 1, 3, 4, 0],
         '거부 메시지에 이유와 이름이 있으니 먼저 적용해 메시지를 받고, 거기서 거부된 sysctl 을 찾아 파일에서 뺍니다. 다시 apply 한 뒤 Pod 가 뜨기를 기다려 `kubectl exec` 로 `/proc/sys` 의 값을 읽으면 실제로 적용됐는지 알 수 있습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''cat > /tmp/biller.yaml <<'EOF'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: biller
+spec:
+  automountServiceAccountToken: false
+  containers:
+  - name: biller
+    image: busybox
+    command: ["sh", "-c", "sleep 3600"]
+    volumeMounts:
+    - {name: billing, mountPath: /var/run/billing, readOnly: true}
+  volumes:
+  - name: billing
+    projected:
+      sources:
+      - serviceAccountToken:
+          audience: billing.example.com
+          expirationSeconds: 1800
+          path: token
+EOF
+kubectl apply -n $NS -f /tmp/biller.yaml
+kubectl wait --for=condition=ready pod/biller -n $NS --timeout=120s
+
+# 토큰의 가운데 조각을 풀어 읽는다. 패딩(=)이 없어 끝의 한두 글자가 잘리고 truncated input 이라고 나와도 sub 값은 다 보인다
+kubectl exec biller -n $NS -- cat /var/run/billing/token | cut -d. -f2 | tr '_-' '/+' | base64 -d
+
+# "sub":"..." 의 따옴표 안을 그대로 적는다
+echo system:serviceaccount:user-7:default > /tmp/sub.txt
+
+# aud(받는 서비스)와 exp-iat(수명 1800초)가 요청한 값 그대로다. 기본 토큰은 API 서버에 내미는 열쇠이고, 이 토큰은 billing 서비스만 받아 준다. sub 는 system:serviceaccount:네임스페이스:서비스 어카운트 이름이다''',
+})
+
 if __name__ == '__main__':
     preview(b)
