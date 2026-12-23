@@ -225,7 +225,7 @@ def solution(commands):
     return answer
 ''', r'''
 작은 집합을 큰 집합에 넣으면 태그 하나가 옮겨질 때마다 그 태그가 든 집합 크기가 두 배 이상이 되므로, 태그마다 많아야 log N 번 옮겨진다
-늘 B 를 A 에 붓거나 a | b 로 새 집합을 만들면 큰 집합을 합칠 때마다 통째로 복사한다
+늘 b 를 a 에 붓거나 a | b 로 새 집합을 만들면 큰 집합을 합칠 때마다 통째로 복사한다
 ''',
     gen=r'''
 def gen(r, nteams, nops, ntags):

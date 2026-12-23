@@ -295,7 +295,7 @@ def solution(k, move, shards):
             answer[ring[(j + k) % len(ring)]] = shards[node]
     return answer
 ''', r'''
-이동표를 따라가면 노드들이 고리(사이클)로 나뉜다. 길이 L 인 고리에서는 K 밤 = K mod L 밤. 전체 O(N)
+이동표를 따라가면 노드들이 고리(사이클)로 나뉜다. 길이 L 인 고리에서는 k 밤 = k mod L 밤. 전체 O(N)
 전체 배치가 처음으로 돌아오는 주기는 고리 길이들의 최소공배수라 매우 클 수 있어, 배치 전체를 되풀이 감지하는 방법보다 고리마다 나누는 편이 낫다
 ''',
     gen=r'''

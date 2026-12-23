@@ -37,6 +37,7 @@ export interface QuestSet {
   unit_title: string | null
   unit_order: number | null
   quest_count: number
-  terminal_count: number // 터미널 문제 수 (세트 라벨을 실제 구성으로 정한다)
+  terminal_count: number // 실습 문제 수, 함수 문제 포함 (세트 라벨을 실제 구성으로 정한다)
+  code_count?: number // 그중 편집기로 푸는 함수 문제 수
   first_xp: number // 처음 끝내면 얻는 XP (서버가 계산)
 }

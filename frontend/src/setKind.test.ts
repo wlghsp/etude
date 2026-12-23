@@ -45,3 +45,15 @@ test('문제 수와 예상 시간을 보여 준다', () => {
 test('문제 수가 없으면 빈 문자열', () => {
     assert.equal(setSizeLabel({ quest_count: 0, terminal_count: 0 }), '')
 })
+
+test('함수 문제만 있으면 코드 실습이다', () => {
+    const k = setKind({ sandbox_type: 'linux', quest_count: 5, terminal_count: 5, code_count: 5 })
+    assert.deepEqual([k.icon, k.label], ['💻', '코드 실습'])
+    assert.ok(!k.hint.includes('터미널'))
+})
+
+test('함수 문제와 다른 문제가 섞이면 있는 것만 개수로 알려 준다', () => {
+    assert.deepEqual(setKind({ sandbox_type: 'linux', quest_count: 10, terminal_count: 3, code_count: 3 }), { icon: '🧩', label: '실습 + 문제 풀이', hint: '코드 3문제 · 문제 풀이 7문제' })
+    assert.equal(setKind({ sandbox_type: 'linux', quest_count: 10, terminal_count: 3, code_count: 2 }).hint, '코드 2문제 · 터미널 1문제 · 문제 풀이 7문제')
+    assert.deepEqual(setKind({ sandbox_type: 'linux', quest_count: 4, terminal_count: 4, code_count: 3 }), { icon: '💻', label: '실습', hint: '코드 3문제 · 터미널 1문제' })
+})
