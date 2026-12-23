@@ -2084,8 +2084,7 @@ b.nt('줄 형식이 깨진 _bulk 파일 고치기',
      '파일을 `_bulk` 형식에 맞게 고쳐(새 파일로 만들어도 됩니다) **`_bulk` 요청 한 번**으로 다섯 동작이 모두 성공(`"errors":false`)하게 보내세요. '
      '내용(문서 값·대상 ID)은 바꾸지 않고 형식만 고칩니다. 문서 API 로 하나씩 따로 보내지 않습니다.\n\n'
      '오류 응답의 `reason` 에 몇 번째 줄에서 무엇이 잘못됐는지 나옵니다. 하나를 고치면 다음 오류가 보일 수 있습니다.',
-     '`_bulk` 본문 규칙: 한 줄에 JSON 하나(문서를 여러 줄로 펼치면 안 됨), `index`·`create`·`update` 는 동작 줄 + 본문 줄, `delete` 는 동작 줄만, 마지막 줄도 줄바꿈으로 끝남. '
-     '파이썬의 `json.JSONDecoder().raw_decode` 로 파일 속 JSON 을 차례로 읽어 다시 한 줄씩 쓸 수 있습니다.',
+     '`_bulk` 본문 규칙: 한 줄에 JSON 하나(문서를 여러 줄로 펼치면 안 됨), `index`·`create`·`update` 는 동작 줄 + 본문 줄, `delete` 는 동작 줄만, 마지막 줄도 줄바꿈으로 끝남. 파일이 열 줄 남짓이라 편집기에서 바로 고치면 됩니다.',
      "curl -s -H 'Content-Type: application/x-ndjson' -X POST 127.0.0.1:9200/_bulk --data-binary @/srv/es/fix.ndjson; echo\n"
      "python3 -c '\n"
      "import json\n"
@@ -2262,6 +2261,132 @@ b.fill('이미 있으면 덮어쓰지 않고 409 받기',
        ['_create', '_doc', '_update', '_source'], [0],
        '`PUT 인덱스/_create/ID`(또는 `PUT 인덱스/_doc/ID?op_type=create`)는 그 ID 가 없을 때만 만들고, 있으면 409 `version_conflict_engine_exception`(document already exists)을 돌려줍니다. '
        '`_doc` 은 있으면 덮어쓰고, `_update` 는 있는 문서를 고치는 요청이며 없으면 404 입니다. `_source` 는 문서 본문만 읽는 GET 끝점입니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/es/SPEC.txt
+
+# settings 와 mappings 를 한 본문에 넣는다. dynamic 을 strict 로 두면 명세에 없는 필드가 든 문서를 거절한다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/members-v1 -d '{
+  "settings": {"number_of_shards": 1, "number_of_replicas": 0},
+  "mappings": {"dynamic": "strict", "properties": {
+    "member_id": {"type": "keyword"},
+    "name": {"type": "text"},
+    "grade": {"type": "keyword"},
+    "points": {"type": "integer"},
+    "joined_at": {"type": "date"}}}}'; echo
+
+# 넣어 보고 거절된 이유를 읽는다
+curl -s -H 'Content-Type: application/x-ndjson' -X POST 127.0.0.1:9200/_bulk --data-binary @/srv/es/members.ndjson | grep -o '"errors":[a-z]*\\|"reason":"[^"]*"'
+
+# 필드 이름 points 를 잘못 적은 줄이 있다
+```edit /srv/es/members.ndjson
+-{"member_id": "M6545", "name": "Cho Seoyeon", "grade": "gold", "ponits": 335, "joined_at": "2026-09-20T19:54:00Z"}
++{"member_id": "M6545", "name": "Cho Seoyeon", "grade": "gold", "points": 335, "joined_at": "2026-09-20T19:54:00Z"}
+```
+
+curl -s -H 'Content-Type: application/x-ndjson' -X POST 127.0.0.1:9200/_bulk --data-binary @/srv/es/members.ndjson | grep -o '"errors":[a-z]*'
+curl -s -X POST 127.0.0.1:9200/members-v1/_refresh; echo
+curl -s 127.0.0.1:9200/members-v1/_count; echo
+
+# dynamic:false 는 모르는 필드를 _source 에만 두고 색인하지 않아 오타가 조용히 묻힌다. strict 는 400(strict_dynamic_mapping_exception)으로 바로 드러낸다
+# 문서를 먼저 넣으면 인덱스가 자동으로 만들어져 동적 매핑으로 굳는다. 인덱스를 먼저 만드는 것이 순서다''',
+    4: EX + '''# 오류에 몇째 줄이 잘못됐는지 나온다
+curl -s -H 'Content-Type: application/x-ndjson' -X POST 127.0.0.1:9200/_bulk --data-binary @/srv/es/fix.ndjson; echo
+cat -n /srv/es/fix.ndjson
+
+# 문서 하나는 한 줄이어야 한다. 여러 줄로 펼친 문서를 한 줄로 붙인다
+```edit /srv/es/fix.ndjson
+-{
+-  "title": "guide release new",
+-  "views": 0,
+-  "status": "draft"
+-}
++{"title": "guide release new", "views": 0, "status": "draft"}
+```
+
+# delete 에는 문서 줄이 없다
+```edit /srv/es/fix.ndjson
+ {"delete": {"_index": "articles", "_id": "a100"}}
+-{"title": "notice review 0"}
+```
+
+# 맨 끝 줄도 줄바꿈으로 끝나야 한다. 이 sed 는 끝에 줄바꿈이 없을 때만 붙인다
+sed -i '$a\\' /srv/es/fix.ndjson
+curl -s -H 'Content-Type: application/x-ndjson' -X POST 127.0.0.1:9200/_bulk --data-binary @/srv/es/fix.ndjson | grep -o '"errors":[a-z]*'
+
+# delete 뒤에 본문 줄을 두면 그 줄을 다음 동작 줄로 읽어 'expected field [create], [delete], [index] or [update]' 오류가 난다
+# 문법 오류는 요청 전체를 400 으로 막지만, 문서 하나의 실패(매핑 오류 등)는 200 에 errors:true 로 그 항목만 실패한다''',
+    5: '''sh /srv/es/test_signup.sh
+curl -s '127.0.0.1:9200/signup-test/_settings?filter_path=**.refresh_interval'; echo
+
+# 넣기 요청이 다음 refresh 까지 기다렸다가 끝나게 한다
+```edit /srv/es/test_signup.sh
+ ID=u$(date +%s%N)
+-curl -s -H 'Content-Type: application/json' -X PUT "127.0.0.1:9200/signup-test/_doc/$ID" -d "{\\"user\\": \\"$ID\\", \\"email\\": \\"$ID@example.com\\"}" >/dev/null
++curl -s -H 'Content-Type: application/json' -X PUT "127.0.0.1:9200/signup-test/_doc/$ID?refresh=wait_for" -d "{\\"user\\": \\"$ID\\", \\"email\\": \\"$ID@example.com\\"}" >/dev/null
+ N=$(curl -s -H 'Content-Type: application/json' "127.0.0.1:9200/signup-test/_count" -d "{\\"query\\": {\\"term\\": {\\"user\\": \\"$ID\\"}}}" | grep -o '"count":[0-9]*' | cut -d: -f2)
+```
+
+grep -n refresh /srv/es/test_signup.sh
+sh /srv/es/test_signup.sh
+
+# 문서는 넣자마자 GET _doc/ID(실시간)로는 보이지만, 검색(_search·_count)에는 다음 refresh 뒤에야 보인다
+# refresh=true 는 그 자리에서 refresh 를 일으켜 작은 세그먼트를 만들고, wait_for 는 다음 주기 refresh 까지 응답만 늦춘다''',
+    6: '''# amount, qty, ordered_at 이 text 로 잡혀 있다
+curl -s '127.0.0.1:9200/orders-v1/_mapping?pretty'
+curl -s '127.0.0.1:9200/orders-v1/_search?size=2&pretty'
+
+# 바른 타입으로 새 인덱스를 먼저 만든다. 날짜는 지금 값의 모양을 format 에 적는다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/orders-v2 -d '{"mappings": {"properties": {
+  "order_id": {"type": "keyword"},
+  "customer": {"type": "keyword"},
+  "status": {"type": "keyword"},
+  "amount": {"type": "long"},
+  "qty": {"type": "integer"},
+  "ordered_at": {"type": "date", "format": "yyyy-MM-dd HH:mm:ss"}}}}'; echo
+
+curl -s -X POST -H 'Content-Type: application/json' '127.0.0.1:9200/_reindex?refresh=true' -d '{"source": {"index": "orders-v1"}, "dest": {"index": "orders-v2"}}'; echo
+curl -s -H 'Content-Type: application/json' 127.0.0.1:9200/orders-v2/_count -d '{"query": {"range": {"amount": {"gte": 10000}}}}'; echo
+
+# text 필드의 range 는 숫자가 아니라 글자 순서로 비교해 "9000" > "10000" 이 된다. 'yyyy-MM-dd HH:mm:ss' 는 기본 날짜 감지에 걸리지 않아 text 가 됐다
+# orders-v2 를 먼저 만들지 않고 reindex 하면 대상이 같은 동적 매핑으로 자동 생성되어 그대로 문자열이 된다''',
+}, no_run=[1, 4])
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/es/receive.sh', runs=['cat /srv/es/RECEIPT; bash /srv/es/receive.sh'], buttons=[], desc=[('조건 없이 쓰는 요청은 보내지 않습니다.', '조건 없이 쓰는 요청은 보내지 않습니다.\n\n`bash /srv/es/receive.sh` 는 한 번만 돌리세요. 성공한 뒤 또 돌리면 입고가 두 번 더해집니다.')], code=r'''
+#!/bin/bash
+# 입고 처리: 읽고 -> 더하고 -> 조건부로 쓴다. 거절되면 처음부터 다시 한다
+read -r SKU N < /srv/es/RECEIPT
+URL=127.0.0.1:9200/inventory/_doc/$SKU
+
+for i in 1 2 3 4 5; do
+  curl -s "$URL" > /tmp/cur.json                                  # 지금 문서를 읽는다
+  SEQ=$(grep -o '"_seq_no":[0-9]*' /tmp/cur.json | cut -d: -f2)
+  TERM_NO=$(grep -o '"_primary_term":[0-9]*' /tmp/cur.json | cut -d: -f2)
+  # _source 만 꺼내 stock 에 N 을 더한 새 본문을 만든다
+  python3 -c '
+import json, sys
+d = json.load(open("/tmp/cur.json"))["_source"]
+d["stock"] += int(sys.argv[1])
+print(json.dumps(d))' "$N" > /tmp/new.json
+
+  COND=""
+  #[ COND 에 "읽을 때 본 SEQ 와 TERM_NO 그대로일 때만 쓴다" 는 주소 뒤 조건을 적는다(?if_seq_no=값&if_primary_term=값)
+  #> 그 사이 누가 고쳤으면 _seq_no 가 달라져 409 로 거절된다
+  COND="?if_seq_no=$SEQ&if_primary_term=$TERM_NO"
+  #]
+  [ -n "$COND" ] || { echo "조건이 비어 있다"; exit 1; }
+  CODE=$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' "$URL$COND" -d @/tmp/new.json)
+  echo "$i 번째: $CODE"
+  [ "$CODE" = 200 ] && break      # 409 면 그대로 돌아 다시 읽는다
+done
+curl -s "$URL"; echo
+'''),
+})
 
 if __name__ == '__main__':
     preview(b)

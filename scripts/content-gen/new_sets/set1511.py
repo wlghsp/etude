@@ -684,5 +684,67 @@ b.choice('취소한 reindex 가 이미 옮긴 문서',
          '그래서 잘못 돈 reindex 를 취소한 뒤에는 대상 인덱스에 반쯤 들어간 문서가 남고, 3번 실습처럼 대상 인덱스를 지우고 다시 만들어 채워야 합니다. '
          '자동으로 지우거나 되돌리는 기능은 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/es/ticket.txt
+curl -s '127.0.0.1:9200/_cat/shards/events-2026.12?v&h=index,shard,prirep,store'
+
+# 하나에 76gb 인 샤드가 둘이다. 둘을 더하면 152GB 다
+# split 은 원본 샤드 수의 2배, 4배, 8배처럼만 늘릴 수 있다. 4개면 하나가 38GB 라 30GB 를 넘고, 8개면 19GB 다. 30GB 이하가 되는 가장 작은 수를 고른다
+# 먼저 쓰기를 막는다. split 하려면 원본이 읽기 전용이어야 한다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/events-2026.12/_settings -d '{"index.blocks.write": true}'; echo
+curl -s -X POST -H 'Content-Type: application/json' 127.0.0.1:9200/events-2026.12/_split/events-2026.12-split -d '{"settings": {"index.number_of_shards": 8, "index.blocks.write": null}}'; echo
+curl -s '127.0.0.1:9200/_cluster/health/events-2026.12-split?wait_for_status=green&timeout=10s'; echo
+
+# 별칭을 한 요청으로 옮긴다
+curl -s -X POST -H 'Content-Type: application/json' 127.0.0.1:9200/_aliases -d '{"actions": [
+  {"remove": {"index": "events-2026.12", "alias": "events"}},
+  {"add": {"index": "events-2026.12-split", "alias": "events", "is_write_index": true}}]}'; echo
+curl -s '127.0.0.1:9200/_cat/indices/events-*?v&h=index,pri,rep,docs.count,pri.store.size'
+
+# 원본 2샤드의 기본 routing shards 는 1024 라 대상은 4·8·16… 만 된다. 30GB 기준에 6 이 맞아 보여도 split 으로는 만들 수 없다
+# 새 인덱스는 원본의 index.blocks.write 까지 물려받으므로 split 요청에서 null 로 풀어 줘야 별칭을 옮긴 뒤 쓰기가 된다''',
+    3: EX + '''cat /srv/es/ticket.txt
+curl -s '127.0.0.1:9200/_tasks?actions=*reindex&detailed=true&group_by=none&pretty' | grep -E '"(node|id|description)"'
+
+# 작업 ID 는 "node:id" 다. logs-2026.10-v2 에 쓰는 작업은 둘이다. 원본이 맞는 작업도 섞인 인덱스에 쓰고 있으니 함께 끈다
+curl -s -X POST 127.0.0.1:9200/_tasks/xGo4P3FU6px5Nb9ZRe3hmx:595354/_cancel; echo
+curl -s -X POST 127.0.0.1:9200/_tasks/xGo4P3FU6px5Nb9ZRe3hmx:596471/_cancel; echo
+
+# 지우고 같은 본문으로 다시 만든 뒤, 올바른 원본에서만 채운다
+curl -s -X DELETE 127.0.0.1:9200/logs-2026.10-v2; echo
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/logs-2026.10-v2 -d @/srv/es/v2_index.json; echo
+curl -s -X POST -H 'Content-Type: application/json' 127.0.0.1:9200/_reindex -d '{"source": {"index": "logs-2026.10"}, "dest": {"index": "logs-2026.10-v2"}}'; echo
+curl -s '127.0.0.1:9200/_cat/indices/logs-*?v&h=index,docs.count'
+
+# 잘못된 작업(11월 → 10월 v2)만 끄면 10월 v2 에는 이미 11월 문서가 섞여 있다. 그 인덱스에 쓰던 10월 작업도 함께 꺼야 지울 수 있다
+# 돌고 있는 reindex 의 대상을 지우면 다음 묶음에서 동적 매핑으로 다시 만들어진다. 취소가 먼저, 삭제·재생성·reindex 는 그 뒤다''',
+    5: '''cat /srv/es/ticket.txt
+
+# 이미 만든 인덱스에는 걸 수 없다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/metrics-v1/_settings -d '{"index.sort.field": "@timestamp", "index.sort.order": "desc"}'; echo
+
+# v1 의 매핑을 보고 똑같이 적으면서 정렬 설정을 함께 준다
+curl -s '127.0.0.1:9200/metrics-v1/_mapping?pretty'
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/metrics-v2 -d '{
+  "settings": {"index.number_of_replicas": 0, "index.sort.field": "@timestamp", "index.sort.order": "desc"},
+  "mappings": {"properties": {
+    "@timestamp": {"type": "date"},
+    "host": {"type": "keyword"},
+    "cpu": {"type": "float"},
+    "mem": {"type": "float"},
+    "note": {"type": "text"}}}}'; echo
+
+curl -s -X POST -H 'Content-Type: application/json' '127.0.0.1:9200/_reindex?refresh=true' -d '{"source": {"index": "metrics-v1"}, "dest": {"index": "metrics-v2"}}'; echo
+curl -s -X POST -H 'Content-Type: application/json' 127.0.0.1:9200/_aliases -d '{"actions": [
+  {"remove": {"index": "metrics-v1", "alias": "metrics"}},
+  {"add": {"index": "metrics-v2", "alias": "metrics", "is_write_index": true}}]}'; echo
+curl -s '127.0.0.1:9200/metrics-v2/_settings?flat_settings=true'; echo
+
+# index.sort.* 는 정적 설정이라 열린 인덱스에 PUT 하면 거절된다. 새 인덱스를 만들 때 매핑과 함께 넣고 reindex 로 옮긴다
+# 대상을 먼저 만들지 않으면 reindex 가 정렬 없는 인덱스를 동적 매핑으로 만들어 버린다. 별칭 옮기기는 한 _aliases 요청으로 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

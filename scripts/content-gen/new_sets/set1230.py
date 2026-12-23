@@ -639,5 +639,74 @@ b.choice('잠깐 빠진 노드를 기다려 주는 설정',
          '재시작이 길어질 줄 알면 이 값을 늘리거나 할당을 primaries 로 막습니다. `node_concurrent_recoveries` 는 노드당 동시에 도는 복구 수, `max_bytes_per_sec` 는 복구 속도 상한, '
          '`rebalance.enable` 은 이미 할당된 샤드를 고르게 옮기는 리밸런싱을 켜고 끄는 설정이라 기다리는 시간과는 관계가 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cat /srv/es/README.txt
+curl -s '127.0.0.1:9200/_tasks?actions=*reindex&detailed&pretty'
+
+# README 의 작업은 description 으로 가린다. 처리한 수는 status 의 created, updated, deleted, noops, version_conflicts 를 더한 것이다(0 인 것은 뺐다)
+# 전체(total)에서 처리한 수를 뺀 남은 문서를 초당 처리 수로 나누고, 60 으로 나눠 분으로 바꾼다
+echo $(( (3915000 - (1198108 + 8130)) / 100 / 60 ))
+echo 451 > /tmp/eta.txt
+
+# 그 작업의 ID 로 속도 제한을 없앤다
+curl -s -X POST '127.0.0.1:9200/_reindex/6lDp4OSpRdR73-EziW_HY3:913599/_rethrottle?requests_per_second=-1&pretty' | grep requests_per_second
+
+# requests_per_second 는 배치 사이에 기다리는 시간을 넣어 평균 속도를 맞춘다. 운영 트래픽이 많을 때는 일부러 낮춘다
+# 속도를 올릴 때는 바로 반영되고, 낮출 때는 지금 배치가 끝난 뒤 반영된다. 오래 걸릴 reindex 는 ?wait_for_completion=false 로 작업 ID 를 받아 두고 _tasks 로 지켜본다''',
+    3: EX + '''# 앱마다 키를 풀어 본다. 콜론 앞이 키 ID 다
+cd /srv/es/apps
+for f in *.env; do echo "$f $(grep ES_API_KEY $f | cut -d= -f2- | base64 -d)"; done
+
+# 키 목록에서 그 ID 를 찾아 invalidated 가 true 이거나 expiration 이 1797325200000 보다 작은지 본다
+# 이름(name)이 같아도 ID 가 다르면 다른 키다
+grep -E '"id"|"expiration"|"invalidated"' /srv/es/api_keys.json
+
+cat > /tmp/bad_apps.txt <<'EOF'
+billing-sync
+report-batch
+search-ui
+EOF
+
+# API 키는 ID 와 비밀값의 짝이다. 이름은 사람이 붙인 꼬리표라 겹칠 수 있다
+# 키를 교체할 때는 새 키를 만들어 앱에 넣고, 앱이 새 키로 붙는 것을 확인한 뒤 옛 키를 무효화한다(POST /_security/api_key 로 만들고 DELETE /_security/api_key 로 무효화)''',
+    4: EX + '''cat /srv/es/ingest.log /srv/es/role_logs_ingest.json
+
+# 오류에 나온 인덱스가 names 의 패턴에 맞는지, privileges 에 넣는 권한이 있는지 본다. 둘 중 하나만 틀렸으면 그쪽만 고친다
+# 패턴은 logs-app- 으로 시작하는 모든 날짜, 권한은 오류에 나온 것 중 가장 앞의(가장 좁은) create_doc 하나다
+```edit /srv/es/role_logs_ingest.json
+   "indices": [
+     {
+       "names": [
+-        "logs-ap-*"
++        "logs-app-*"
+       ],
+       "privileges": [
+-        "read",
+-        "view_index_metadata"
++        "create_doc"
+       ]
+     },
+```
+
+python3 -m json.tool /srv/es/role_logs_ingest.json
+
+# create_doc 는 새 문서만 넣을 수 있다(같은 ID 로 덮어쓰기·수정은 안 된다). index 는 덮어쓰기·수정, write 는 지우기까지, all 은 인덱스 관리까지 허용한다
+# read·view_index_metadata 는 넣는 데 필요 없다. 인덱스가 이미 있으니 auto_configure(없는 인덱스·매핑을 자동으로 만들 때 필요)도 뺀다''',
+    5: EX + '''cat /srv/es/cluster_settings.json /srv/es/recovery.txt
+
+# 받는 노드(일곱째 열)마다 남은 바이트(bytes_total - bytes_recovered)를 더한다
+awk 'NR > 1 {left[$7] += $8 - $9} END {for (n in left) printf "%s %.0f\\n", n, left[n]}' /srv/es/recovery.txt
+
+# 가장 많이 남은 es-data-1 이 끝나야 모두 끝난다. 속도로 나누고 소수점 아래는 올림한다
+awk 'BEGIN {print 48278601525 / (40 * 1024 * 1024)}'
+
+echo 1152 > /tmp/recovery_sec.txt
+
+# 받는 노드 하나로 몰리면 그 노드가 전체 시간을 정한다. 실제로는 보내는 노드에도 같은 상한이 걸려, 한 노드가 여러 곳으로 보내면 더 오래 걸릴 수 있다
+# 급하면 PUT _cluster/settings 로 이 값을 잠시 올리고, 끝나면 null 로 되돌린다. 디스크·네트워크가 버티는지 먼저 본다''',
+})
+
 if __name__ == '__main__':
     preview(b)

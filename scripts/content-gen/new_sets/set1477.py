@@ -688,8 +688,7 @@ b.nt('매핑을 바꾸려다 실패한 reindex 뒤 정리하기',
      '2. 반쯤 채워진 `orders-v2` 를 지워, 누가 실수로 별칭을 옮기지 않게 합니다.\n'
      '3. 다음 이관을 위해 `orders-v1` 에서 `qty` 가 정수로 읽히지 않는 주문의 `_id` 를 **모두** 한 줄에 하나씩 `/tmp/bad_ids.txt` 에 적습니다.\n\n'
      '`reindex_out.json` 의 `failures` 만 보고 3번을 끝내지 마세요. 응답의 `total`·`created`·`batches` 를 함께 읽어 보세요.',
-     'reindex 는 묶음(기본 1000건)으로 읽어 넣다가 한 묶음에 실패가 있으면 거기서 멈춥니다. 그래서 `failures` 에는 첫 묶음의 실패만 있습니다. '
-     '`orders-v1` 의 문서는 `_search?size=` 로 한 번에 받아 python3 로 걸러도 됩니다(문서 수가 `index.max_result_window` 10000 보다 적습니다). 쓰기 블록은 `null` 로 지웁니다.',
+     'reindex 는 묶음(기본 1000건)으로 읽어 넣다가 한 묶음에 실패가 있으면 거기서 멈춥니다. 그래서 `failures` 에는 첫 묶음의 실패만 있습니다. `orders-v1` 의 문서는 `_search?size=` 로 한 번에 받을 수 있습니다(문서 수가 `index.max_result_window` 10000 보다 적습니다). `_id` 와 `qty` 만 뽑아 한 줄에 놓고, `qty` 가 숫자뿐인 줄을 `grep -v` 로 빼면 남는 것이 답입니다. 쓰기 블록은 `null` 로 지웁니다.',
      "cat /srv/es/handover.txt; python3 -c 'import json; r=json.load(open(\"/srv/es/reindex_out.json\")); print(r[\"total\"], r[\"created\"], r[\"batches\"], len(r[\"failures\"]))'\n"
      "curl -s -X PUT " + CT + " 127.0.0.1:9200/orders-v1/_settings -d '{\"index.blocks.write\": null}'; echo\n"
      "curl -s -X DELETE 127.0.0.1:9200/orders-v2; echo\n"
@@ -799,6 +798,71 @@ b.choice('transient 와 persistent 에 같은 설정이 있을 때 전체 재시
          '살아 있는 동안은 transient 가 같은 키의 persistent 를 가려 `none` 으로 동작하지만, transient 는 클러스터 상태에 저장되지 않아 전체 재시작 때 사라집니다. '
          '그러면 가려져 있던 persistent 의 `primaries` 가 드러나 replica 가 할당되지 않습니다. 그래서 8.x 문서는 transient 를 쓰지 말라고 권하고, '
          '정리할 때는 두 층을 모두 확인합니다(5번 실습). persistent 는 재시작해도 남고, "더 엄격한 값" 같은 규칙은 없습니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''cat /srv/es/ticket.txt
+curl -s '127.0.0.1:9200/_cat/indices?v&h=index,pri,docs.count&s=index'
+
+# 11월 인덱스마다 같은 일을 한다. 쓰기를 막고, 샤드 1개로 줄이고, 원래 이름을 별칭으로 바꾼다
+# blocks.write 를 null 로 주지 않으면 줄인 인덱스도 쓰기가 막힌다
+for n in app-logs-2026.11.22 app-logs-2026.11.23 app-logs-2026.11.25 app-logs-2026.11.27; do
+  curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/$n/_settings -d '{"index.blocks.write": true}'
+  curl -s -X POST -H 'Content-Type: application/json' 127.0.0.1:9200/$n/_shrink/$n-shrunk -d '{"settings": {"index.number_of_shards": 1, "index.blocks.write": null}}'
+  curl -s -X POST -H 'Content-Type: application/json' 127.0.0.1:9200/_aliases -d "{\\"actions\\": [{\\"remove_index\\": {\\"index\\": \\"$n\\"}}, {\\"add\\": {\\"index\\": \\"$n-shrunk\\", \\"alias\\": \\"$n\\"}}]}"
+  echo
+done
+
+# 문서가 0 인 scratch 인덱스만 이름을 이어 지운다
+curl -s -X DELETE 127.0.0.1:9200/scratch-debug,scratch-perf-a,scratch-perf-b,scratch-tmp-1; echo
+curl -s '127.0.0.1:9200/_cat/indices?v&h=index,pri,docs.count&s=index'
+curl -s '127.0.0.1:9200/_cat/aliases?v'
+
+# 샤드마다 힙·파일 핸들·검색 스레드를 쓰므로 문서가 적은 인덱스를 샤드 여러 개로 두면 낭비다. shrink 는 다시 색인하지 않고 세그먼트를 묶어 줄인다
+# 대상은 원본 설정(index.blocks.write 포함)을 물려받는다. null 로 지우지 않으면 줄인 인덱스도 쓰기가 막힌 채 남는다''',
+    4: '''cat /srv/es/handover.txt
+
+# total 보다 created 가 훨씬 적다. 첫 묶음에서 멈춰 뒤쪽 문서는 읽지도 않았다
+grep -E '"(total|created|batches)"' /srv/es/reindex_out.json
+
+# 쓰기 블록을 풀고, 반쯤 찬 orders-v2 를 지운다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/orders-v1/_settings -d '{"index.blocks.write": null}'; echo
+curl -s -X DELETE 127.0.0.1:9200/orders-v2; echo
+
+# 문서를 모두 받아 "ID qty" 를 한 줄로 붙이고, qty 가 숫자뿐인 줄을 뺀다
+curl -s '127.0.0.1:9200/orders-v1/_search?size=5000' | grep -oE '"_id":"[^"]*"|"qty":"[^"]*"' | paste - - > /tmp/qty.txt
+grep -vE '"qty":"[0-9]+"' /tmp/qty.txt
+
+# 나온 줄에서 ID 만 적는다
+grep -vE '"qty":"[0-9]+"' /tmp/qty.txt | cut -d'"' -f4 > /tmp/bad_ids.txt
+
+# 앱이 쓰는 이름으로 저장되는지 본다
+curl -s -X POST -H 'Content-Type: application/json' 127.0.0.1:9200/orders/_doc -d '{"order_id": "test", "sku": "sku-0001", "qty": "1", "price": 100}'; echo
+
+# reindex 는 실패가 난 묶음에서 멈추므로 failures 는 첫 1000건 안의 것뿐이다. total 과 created 를 보면 아직 읽지도 않은 문서가 남은 것을 알 수 있다
+# 이관용 쓰기 블록은 이관이 멈추면 서비스 장애가 된다. 블록을 풀고 반쯤 찬 대상은 지워서 별칭이 그리로 옮겨지는 사고를 막는다''',
+    5: EX + '''cat /srv/es/baseline.txt /srv/es/history.txt
+curl -s '127.0.0.1:9200/_cluster/settings?flat_settings=true&pretty'
+
+# 기준표에 없는 것은 null 로 지운다. max_shards_per_node 는 transient 에만 있으니 persistent 에 옮겨 적는다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/_cluster/settings -d '{
+  "persistent": {
+    "cluster.routing.allocation.enable": null,
+    "cluster.routing.allocation.exclude._name": null,
+    "cluster.max_shards_per_node": "1500"},
+  "transient": {
+    "cluster.routing.rebalance.enable": null,
+    "cluster.routing.allocation.node_concurrent_recoveries": null,
+    "cluster.routing.allocation.disk.watermark.low": null,
+    "cluster.max_shards_per_node": null}}'; echo
+
+curl -s '127.0.0.1:9200/_cluster/settings?flat_settings=true&pretty'
+curl -s '127.0.0.1:9200/_cluster/health?pretty' | grep status
+
+# transient 는 클러스터 전체를 재시작하면 사라지고 같은 키의 persistent 를 가린다. 그래서 지금 값과 재시작 뒤 값이 달라지는 함정이 생긴다
+# null 은 그 층의 값만 지운다. 기준값이 transient 에만 있으면 persistent 에 먼저 적고 transient 를 지워야 재시작 뒤에도 남는다''',
+})
 
 if __name__ == '__main__':
     preview(b)

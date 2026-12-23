@@ -1628,5 +1628,135 @@ b.fill('날짜 수식 스냅샷 이름을 URL 에 넣기',
        '그대로 쓰면 `/` 에서 경로가 끊겨 다른 API 로 읽히고, curl 은 `{}` 를 여러 주소 묶음으로 풀어 버립니다. `<` `>` 가 없으면 날짜 수식이 아니라 글자 그대로의 이름이고, '
        '`%252F` 처럼 두 번 바꾸면 서버가 한 번만 풀어 `{now%2Fd}` 가 남아 수식으로 읽지 못합니다. SLM 정책 본문의 `name` 처럼 JSON 안에 쓸 때는 바꾸지 않습니다(5번 실습).')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/es/ticket.txt
+curl -s '127.0.0.1:9200/logs-*/_ilm/explain?only_errors=true&pretty'
+
+# logs-web 템플릿에는 rollover_alias 가 있고 logs-auth 에는 없다
+curl -s '127.0.0.1:9200/_index_template?pretty'
+
+# 다음 인덱스도 설정을 받도록 템플릿을 먼저 고친다. PUT 은 통째로 바꾸니 있던 값도 함께 적는다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/_index_template/logs-auth -d '{
+  "index_patterns": ["logs-auth-*"],
+  "priority": 150,
+  "template": {"settings": {
+    "index.lifecycle.name": "logs-auth",
+    "index.lifecycle.rollover_alias": "logs-auth",
+    "index.number_of_replicas": "0"}}}'; echo
+
+# 멈춘 인덱스에도 같은 설정을 주고 다시 시도하게 한다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/logs-auth-000001/_settings -d '{"index.lifecycle.rollover_alias": "logs-auth"}'; echo
+curl -s -X POST 127.0.0.1:9200/logs-auth-000001/_ilm/retry; echo
+
+# 점검 주기(10초)만큼 기다린 뒤 본다
+sleep 12; curl -s '127.0.0.1:9200/_cat/aliases/logs-auth?v'
+
+# 오류는 check-rollover-ready 단계의 'rollover_alias ... is empty or not defined'. 인덱스 설정만 고치면 이번 롤오버는 되지만
+# 롤오버로 생긴 -000002 가 같은 템플릿에서 설정을 받아 하루 뒤 또 멈춘다. 그래서 템플릿을 먼저 고친 뒤 retry 한다''',
+    2: EX + '''cat /srv/es/audit-note.txt
+
+# logs-pay 의 priority(120)가 logs-default(300)보다 낮아 결제 로그에도 logs-default 가 붙는다
+curl -s '127.0.0.1:9200/_index_template?pretty'
+curl -s -X POST '127.0.0.1:9200/_index_template/_simulate_index/logs-pay-2099.01.01?pretty'
+
+# priority 만 더 높게 바꾼다. PUT 은 통째로 바꾸니 나머지도 함께 적는다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/_index_template/logs-pay -d '{
+  "index_patterns": ["logs-pay-*"],
+  "priority": 400,
+  "template": {"settings": {"index.lifecycle.name": "pay-400d", "index.number_of_replicas": "0"}},
+  "_meta": {"owner": "payments", "note": "전자금융 로그 보관 400일"}}'; echo
+
+# 템플릿은 새 인덱스에만 적용된다. 이미 있는 인덱스는 따로 바꾼다
+curl -s -X PUT -H 'Content-Type: application/json' '127.0.0.1:9200/logs-pay-*/_settings' -d '{"index.lifecycle.name": "pay-400d"}'; echo
+curl -s -X POST '127.0.0.1:9200/_index_template/_simulate_index/logs-pay-2099.01.01?pretty'
+
+# logs-default(logs-*)가 logs-pay(logs-pay-*)보다 priority 가 높아 결제 로그에도 logs-30d 가 붙었다. 패턴이 더 좁다고 이기지 않는다
+# priority 를 logs-default 와 같게 주면 겹치는 패턴이라 거부된다. 더 높게 주고, 템플릿은 새 인덱스에만 적용되므로 기존 인덱스는 따로 고친다''',
+    3: '''cat /srv/es/migration.txt
+
+# 이름의 날짜는 오래됐는데 ILM 이 세는 나이(age)는 이틀쯤인 인덱스가 있다
+curl -s '127.0.0.1:9200/audit-*/_ilm/explain?pretty' | grep -E '"(index|age|lifecycle_date_millis)"'
+
+# ILM 은 만든 날(creation.date)부터 세는데, 옮겨 온 인덱스는 그 날이 옮겨 온 날이다
+curl -s '127.0.0.1:9200/_cat/indices/audit-*?h=index,creation.date.string&s=index'
+
+# 이름 끝의 날짜를 밀리초로 바꿔 인덱스마다 넣는다. date 의 +%s 는 초라서 뒤에 000 을 붙인다
+# 원래 여기서 만든 인덱스는 만든 날이 이름과 같아 같은 값을 줘도 달라지지 않는다
+for i in $(curl -s '127.0.0.1:9200/_cat/indices/audit-*?h=index'); do
+  ms=$(date -u -d "${i#audit-}" +%s)000
+  curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/$i/_settings -d "{\\"index.lifecycle.origination_date\\": $ms}"; echo
+done
+
+# ILM 이 지울 때까지 잠깐 기다린다
+sleep 4; curl -s '127.0.0.1:9200/_cat/indices/audit-*?h=index&s=index'
+
+# 복원으로 옮긴 인덱스는 creation_date 가 옮긴 날이라 ILM 나이가 이틀뿐이다. origination_date 로 원래 날짜를 주면 그때부터 센다
+# 이 이름(audit-YYYYMMDD)은 parse_origination_date 의 yyyy.MM.dd 꼴이 아니라 이 흉내에서는 거부된다(실제 ES 에서는 ILM 오류로 나타날 수 있다). 원래 인덱스에 같은 날짜를 줘도 결과는 같다''',
+    4: EX + '''cat /srv/es/upgrade-runbook.txt /srv/es/register.sh
+sh /srv/es/register.sh; echo
+
+# 저장소로 쓸 수 있는 경로는 노드의 path.repo 안뿐이다
+curl -s '127.0.0.1:9200/_nodes/settings?filter_path=nodes.*.settings.path.repo&pretty'
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/_snapshot/nas-backup -d '{"type": "fs", "settings": {"location": "/mnt/es-backup/search-prod", "compress": true}}'; echo
+
+# products 는 별칭이라 지금 가리키는 인덱스만 담긴다
+curl -s '127.0.0.1:9200/_cat/aliases/products?v'
+curl -s -X PUT -H 'Content-Type: application/json' '127.0.0.1:9200/_snapshot/nas-backup/pre-upgrade-8.16?wait_for_completion=true' -d '{"indices": "orders-*,customers,products", "include_global_state": false}'; echo
+
+# 노드 path.repo 밖의 경로(/backup/...)는 'doesn't match any of the locations specified by path.repo' 로 거부된다. NAS 는 /mnt/es-backup 에 붙어 있다
+# indices 를 빼먹으면 로그까지 전부 담기고, include_global_state 기본값 true 는 템플릿·설정까지 담는다. 별칭 products 는 가리키는 인덱스로 풀린다''',
+    5: EX + '''cat /srv/es/backup-policy.txt
+
+# SLM 의 schedule 은 UTC 이고 "초 분 시 일 월 요일" 순서다. KST 02:00 에서 9시간을 빼면 17시 0분이다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/_slm/policy/nightly -d '{
+  "schedule": "0 0 17 * * ?",
+  "name": "<nightly-{now/d}>",
+  "repository": "nas-backup",
+  "config": {"indices": ["orders-*", "customers", "coupons"], "include_global_state": false},
+  "retention": {"expire_after": "14d", "min_count": 7, "max_count": 40}}'; echo
+
+# 한 번 바로 돌려 스냅샷이 생기는지 본다
+curl -s -X POST 127.0.0.1:9200/_slm/policy/nightly/_execute; echo
+curl -s '127.0.0.1:9200/_cat/snapshots/nas-backup?v'
+
+# SLM cron 은 UTC 다. KST 새벽 1시 30분은 전날 16시 30분(UTC)이라 '0 30 16 * * ?'. KST 그대로 적으면 한낮(10:30 KST)에 돈다
+# 일·요일을 둘 다 * 로 두면 거부된다. min_count 는 오래돼도 남길 최소 개수라 백업이 멈춰도 마지막 몇 개는 지워지지 않는다''',
+    6: EX + '''cat /srv/es/spec.txt /srv/es/metrics-policy.json
+
+# 오류는 단위가 없는 min_age 다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/_ilm/policy/metrics -d @/srv/es/metrics-policy.json; echo
+
+# max_size 는 모든 primary 샤드를 합한 크기다. 기준은 샤드 하나의 크기라 이름을 바꾼다
+```edit /srv/es/metrics-policy.json
+-            "max_size": "40gb",
++            "max_primary_shard_size": "40gb",
+```
+
+```edit /srv/es/metrics-policy.json
+-        "min_age": "45",
++        "min_age": "45d",
+```
+
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/_ilm/policy/metrics -d @/srv/es/metrics-policy.json; echo
+
+# 롤오버로 생기는 인덱스가 정책과 별칭을 받도록 템플릿을 만든다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/_index_template/metrics -d '{
+  "index_patterns": ["metrics-*"],
+  "priority": 200,
+  "template": {"settings": {
+    "index.number_of_replicas": 0,
+    "index.lifecycle.name": "metrics",
+    "index.lifecycle.rollover_alias": "metrics"}}}'; echo
+
+# 첫 인덱스를 쓰기 별칭과 함께 만든다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/metrics-000001 -d '{"aliases": {"metrics": {"is_write_index": true}}}'; echo
+curl -s '127.0.0.1:9200/metrics-000001/_ilm/explain?pretty' | grep -E '"(phase|action|step)"'
+
+# 초안의 delete min_age 는 단위가 없어 거부되고, 고쳐도 max_size 는 샤드 합계라 기준(샤드 하나)과 다르다. 오류가 없다고 맞는 정책은 아니다
+# 템플릿에 rollover_alias 가 있어야 롤오버로 생기는 다음 인덱스도 멈추지 않는다. 첫 인덱스는 -000001 처럼 숫자로 끝나야 다음 이름이 만들어진다''',
+}, vi=[6])
+
 if __name__ == '__main__':
     preview(b)

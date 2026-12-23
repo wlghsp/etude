@@ -280,7 +280,7 @@ b.nt('circuit breaker 가 가장 많이 끊은 곳 찾기',
      '검색과 색인이 가끔 `circuit_breaking_exception`(HTTP 429)으로 실패합니다. circuit breaker 는 요청 하나가 힙을 너무 많이 쓸 것 같으면 미리 끊어 노드가 메모리 부족으로 죽는 것을 막습니다. '
      f'`{E}/nodes_breaker.json` 은 `GET _nodes/stats/breaker` 의 응답입니다.\n\n'
      '`parent`(전체 합)를 뺀 브레이커 중 노드가 켜진 뒤로 **끊은 횟수(`tripped`)가 가장 많은** 것을 `노드이름 브레이커이름` 한 줄로 `/tmp/breaker.txt` 에 쓰세요. 예: `es-data-2 request`',
-     '`nodes` 아래 노드마다 `name` 과 `breakers` 가 있습니다. 브레이커마다 `tripped` 를 꺼내 비교합니다. `python3` 의 `json.load` 로 읽으면 편합니다.',
+     '`nodes` 아래 노드마다 `name` 과 `breakers` 가 있습니다. `grep -E` 로 노드 이름, 브레이커 이름, `tripped` 줄만 골라 보면 한눈에 비교할 수 있습니다.',
      f"python3 - <<'EOF' > /tmp/breaker.txt\nimport json\nd = json.load(open('{E}/nodes_breaker.json'))\n"
      "rows = [(b['tripped'], n['name'], k) for n in d['nodes'].values() for k, b in n['breakers'].items() if k != 'parent']\n"
      "t, name, br = max(rows)\nprint(name, br)\nEOF\ncat /tmp/breaker.txt\n\n"
@@ -366,6 +366,83 @@ b.choice('앞에 * 가 붙은 와일드카드 검색이 느린 이유',
          '토큰 사전은 정렬되어 있어 `time*` 처럼 앞이 정해지면 그 구간만 보면 되지만, `*timeout*` 은 모든 토큰을 훑어야 합니다. 토큰이 많은 `message` 같은 필드에서 특히 무겁습니다. '
          '단어 단위로 찾으면 되는 경우는 `match` 를 쓰고, 부분 문자열 검색이 꼭 필요하면 `wildcard` 필드 타입이나 n-gram 분석기를 씁니다. '
          '`search.allow_expensive_queries: false` 로 이런 질의를 막을 수도 있습니다. replica 사용·힙·refresh 는 이 느림과 관계가 없습니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''grep 'bootstrap check failure' /srv/es/elasticsearch.log
+
+# vm.max_map_count 는 커널 설정이다
+echo 'vm.max_map_count = 262144' > /srv/es/sysctl.d/99-elasticsearch.conf
+
+# 프로세스 한도를 적는다. max file descriptors 는 LimitNOFILE, memory is not locked 는 LimitMEMLOCK 이다. 로그에 없는 것은 빼도 된다
+mkdir -p /srv/es/systemd/elasticsearch.service.d
+cat > /srv/es/systemd/elasticsearch.service.d/override.conf <<'EOF'
+[Service]
+LimitNOFILE=65535
+LimitMEMLOCK=infinity
+EOF
+
+# 실제 서버에서는 /etc/sysctl.d/99-elasticsearch.conf 에 쓰고 sysctl --system(또는 sysctl -w)으로 바로 적용한다
+# systemd 한도는 /etc/systemd/system/elasticsearch.service.d/override.conf 에 쓰고 systemctl daemon-reload 뒤 재시작한다. /etc/security/limits.conf 는 systemd 서비스에는 적용되지 않는다
+# vm.max_map_count 는 Lucene 이 세그먼트 파일을 메모리에 매핑(mmap)할 수 있는 영역 수다. 컨테이너·k8s 에서는 호스트(노드)에서 올려야 한다''',
+    2: EX + '''# 노드 이름, 브레이커 이름, 끊은 횟수만 본다
+grep -E '"name"|"(request|fielddata|in_flight_requests|parent)": |"tripped"' /srv/es/nodes_breaker.json
+
+# parent 를 빼고 tripped 가 가장 큰 곳을 적는다
+
+echo 'es-data-1 fielddata' > /tmp/breaker.txt
+
+# fielddata: text 필드에 fielddata=true 로 집계·정렬할 때. keyword 필드로 바꾼다
+# request: 한 요청의 집계 구조(버킷이 아주 많은 terms 등). size 를 줄이거나 composite 집계로 나눠 받는다
+# in_flight_requests: 들어오는 요청 본문 크기 합. 너무 큰 _bulk 를 나눠 보낸다. 한도를 올리는 것은 마지막 수단이다''',
+    3: EX + '''# 실패한 필드와 횟수를 본다
+grep -o 'failed to parse field \\[[^]]*\\] of type \\[[^]]*\\]' /srv/es/indexer.log | sort | uniq -c
+
+# http.status 는 http 아래의 status 이다. 글자도 받도록 타입을 바꾼다
+```edit /srv/es/logs-template.json
+             "status": {
+-              "type": "long"
++              "type": "keyword"
+```
+
+python3 -m json.tool /srv/es/logs-template.json
+
+# 이미 만든 인덱스의 필드 타입은 바꿀 수 없다. 템플릿을 고치고 rollover(또는 다음 날 인덱스)부터 적용되며, 지난 인덱스가 필요하면 새 매핑으로 reindex 한다
+# 같은 alias 로 묶인 인덱스끼리 한 필드가 long 과 keyword 로 다르면 그 필드의 집계·정렬이 어긋난다. 가능하면 보내는 쪽에서 값을 고친다''',
+    4: EX + '''# docs.count 는 여섯째 열이다. 0 인 줄만 본다
+awk '$6 == 0' /srv/es/cat_indices.txt
+
+# 인덱스 하나의 샤드 수는 pri x (1 + rep) 이다. 넷째와 다섯째 열로 곱해 모두 더한다
+awk '$6 == 0 {s += $4 * (1 + $5)} END {print s}' /srv/es/cat_indices.txt
+
+echo 368 > /tmp/empty_shards.txt
+
+# replica 도 한도에 들어간다. 빈 인덱스·아주 작은 일별 인덱스가 많으면 샤드만 늘어 힙과 클러스터 상태를 잡아먹는다
+# 지우기 전 목록을 꼭 확인하고, 작은 일별 인덱스는 월별로 합치거나(reindex) 샤드 1개로 줄인다(shrink). 한도를 올리는 것은 마지막 수단이다''',
+    5: EX + '''# 작업 ID, 돈 시간, 취소 여부, 부모 작업만 본다
+grep -E '^ +"[^"]*:[0-9]+": |running_time|"cancelled"|parent_task_id' /srv/es/tasks.json
+
+# parent_task_id 가 없고 cancelled 가 false 인 것 중 running_time_in_nanos 가 가장 큰 작업의 ID 를 쓴다
+
+echo 'curl -X POST "localhost:9200/_tasks/l12iC93GCgGjh7c81onv92:111477/_cancel"' > /tmp/cancel.txt
+
+# description 의 source 를 보면 왜 느린지 짐작할 수 있다(앞에 * 가 붙은 wildcard, 버킷이 아주 많은 집계 등)
+# 취소는 작업이 다음 확인 지점에 닿아야 멈춘다. cancelled: true 인데 계속 보이면 조금 기다린다. 같은 검색이 또 오지 않게 search.default_search_timeout 이나 앱의 timeout 을 둔다''',
+    6: EX + '''# 마스터(remote)와 이 노드(local)의 클러스터 이름이 다르다
+grep -o 'remote cluster name \\[[^]]*\\] does not match local cluster name \\[[^]]*\\]' /srv/es/es-data-4.log | sort -u
+
+# 마스터 쪽 이름으로 맞춘다. 주석이면 # 를 지우고, 이름이 틀렸으면 이름을 고친다
+```edit /srv/es/es-data-4.yml
+-#cluster.name: es-main
++cluster.name: es-main
+```
+
+grep cluster.name /srv/es/es-data-4.yml
+
+# 노드는 cluster.name 이 같은 노드끼리만 클러스터를 이룬다. 이름을 바꾸면 노드를 다시 시작해야 한다
+# 처음 클러스터를 만들 때만 cluster.initial_master_nodes 를 쓴다. 기존 클러스터에 붙는 새 노드에 넣으면 따로 새 클러스터를 만들 수 있다''',
+})
 
 if __name__ == '__main__':
     preview(b)

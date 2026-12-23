@@ -956,5 +956,106 @@ b.choice('샤드 수 한도에 남은 자리 계산하기',
          '`this action would add [4] shards, but this cluster currently has [297]/[300] maximum normal shards open` 처럼 거절됩니다. '
          '노드별로 따로 세지 않고 클러스터 전체 합으로 보며, 99% 같은 별도 경고 기준은 없습니다. 1번 실습처럼 한도를 올리기 전에 지워도 되는 인덱스부터 찾습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/es/alert.txt /srv/es/policy.txt
+
+# 만들어 보면 더하려는 샤드 수, 열린 샤드 수, 한도가 오류에 나온다. replica 도 세니 primary 3개면 6개다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/app-logs-2026.12.23 -d @/srv/es/new_index.json; echo
+
+# docs.count 가 0 인 것만 이름을 이어 지운다
+curl -s '127.0.0.1:9200/_cat/indices/tmp-*?v&h=index,pri,rep,docs.count'
+curl -s -X DELETE 127.0.0.1:9200/tmp-bench,tmp-debug,tmp-loadtest-a,tmp-loadtest-b,tmp-perf-1,tmp-perf-2,tmp-sample; echo
+
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/app-logs-2026.12.23 -d @/srv/es/new_index.json; echo
+
+# 한도는 노드당 40 × 데이터 노드 3 = 120 이고 replica 도 센다. primary 3·replica 1 인 새 인덱스는 6 개를 더하므로 남은 자리보다 많다
+# 한도를 올리거나 replica 를 줄이면 힙·내구성 문제를 뒤로 미룰 뿐이다. 문서 0 인 테스트 인덱스만 골라 지운다(와일드카드 삭제는 막혀 있다)''',
+    2: EX + '''cat /srv/es/ticket.txt
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/products/_settings -d '{"index.search.slowlog.threshold.query.warn": "1s"}'; echo
+
+# 몇 초 기다린 뒤 누가 보냈는지(slowlog.id)와 걸린 시간만 본다. 1000ms 를 넘긴 줄에 되풀이해 나오는 이름이 답이다
+sleep 8; grep -o 'slowlog.id":"[^"]*"\\|"\\[products[^"]*"\\|took_millis":[0-9]*' /srv/es/logs/shop-prod_index_search_slowlog.json | paste - - -
+
+echo 'partner-feed-272f' > /root/slow_app.txt
+
+# 느린 로그는 인덱스마다 켜는 설정이라 _all 에 걸면 다른 인덱스의 느린 요청(orders 정산 보고)까지 섞인다
+# X-Opaque-Id 를 붙여 보내는 앱이면 elasticsearch.slowlog.id 칸으로 누가 보냈는지 바로 가릴 수 있다. 로그 줄 전체를 열면 source 칸에 실제 질의도 있다''',
+    3: '''cat /srv/es/ticket.txt; curl -s 127.0.0.1:9200/app-logs/_mapping; echo
+curl -s -X POST -H 'Content-Type: application/json' 127.0.0.1:9200/app-logs/_search -d @/srv/es/dashboard.json; echo
+curl -s '127.0.0.1:9200/_nodes/stats/breaker?pretty' | grep -A6 '"fielddata"'; curl -s '127.0.0.1:9200/_cat/fielddata?v'
+
+# text 대신 하위 필드 keyword 로 집계한다. keyword 는 문장을 쪼개지 않는다
+```edit /srv/es/dashboard.json
+       "terms": {
+-        "field": "user",
++        "field": "user.keyword",
+         "size": 5
+```
+
+```edit /srv/es/dashboard.json
+       "terms": {
+-        "field": "message",
++        "field": "message.keyword",
+         "size": 5
+```
+
+curl -s -X POST '127.0.0.1:9200/app-logs/_cache/clear?fielddata=true'; echo
+curl -s -X POST -H 'Content-Type: application/json' 127.0.0.1:9200/app-logs/_search -d @/srv/es/dashboard.json; echo
+curl -s '127.0.0.1:9200/_cat/fielddata?v'
+
+# keyword 는 디스크의 doc_values 로 집계해 문서 값 전체를 힙에 펼치지 않고(global ordinals 는 약간 쓸 수 있다), 문장을 쪼개지 않으니 '문장 그대로' 셀 수 있다
+# 집계만 바꾸면 이미 올라온 user fielddata 가 힙에 그대로 남는다. _cache/clear?fielddata=true 로 내려야 breaker 사용량이 (흉내 서버에서) 0 이 된다''',
+    4: '''cat /srv/es/notice.txt; python3 /srv/es/export.py 2>&1 | tail -n 1
+curl -s -X POST -H 'Content-Type: application/json' '127.0.0.1:9200/orders-archive/_search?scroll=1m' -d '{"size": 1}'; echo
+curl -s '127.0.0.1:9200/_nodes/stats/indices/search?pretty' | grep -E 'open_contexts|scroll_current'
+curl -s -X DELETE 127.0.0.1:9200/_search/scroll/_all; echo
+
+# 5분 이하로 줄인다
+```edit /srv/es/export.py
+ 
+-r = call('POST', '/orders-archive/_search?scroll=12h', {'size': 500, 'query': {'match_all': {}}})
++r = call('POST', '/orders-archive/_search?scroll=1m', {'size': 500, 'query': {'match_all': {}}})
+ sid = r['_scroll_id']
+```
+
+# 이어 읽을 때의 값도 줄이고, 다 읽은 뒤에는 자기 scroll 을 지운다
+```edit /srv/es/export.py
+             n += 1
+-        r = call('POST', '/_search/scroll', {'scroll': '12h', 'scroll_id': sid})
++        r = call('POST', '/_search/scroll', {'scroll': '1m', 'scroll_id': sid})
+         sid = r['_scroll_id']
++call('DELETE', '/_search/scroll', {'scroll_id': sid})
+ print('exported', n)
+```
+
+tail -n 3 /srv/es/export.py; python3 /srv/es/export.py
+curl -s '127.0.0.1:9200/_nodes/stats/indices/search?pretty' | grep open_contexts
+
+# 마지막 페이지(빈 hits)를 받아도 scroll 컨텍스트는 keep-alive 가 지날 때까지 남는다. 12h 로 매시 돌면 한도(500)까지 계속 쌓인다
+# 남은 것은 _search/scroll/_all 로 한 번 지우고, 스크립트는 끝에 DELETE _search/scroll 로 자기 id 를 지우고 keep-alive 를 짧게 둔다''',
+    5: '''cat /srv/es/incident.txt /srv/es/report.sh
+
+# 상태 코드는 200 인데 _shards 의 failed 가 0 이 아니다
+curl -s -w ' HTTP %{http_code}\\n' -H 'Content-Type: application/json' '127.0.0.1:9200/sales-2026.12.*/_search?size=0' -d '{"aggs": {"total": {"sum": {"field": "amount"}}}}'
+
+# 빠진 샤드가 있으면 서버가 오류로 답하게 한다(allow_partial_search_results=false)
+# curl 의 -f 는 오류 응답을 실패로 돌려주고, set -e 는 실패한 줄에서 스크립트를 끝낸다. 답을 받은 뒤에만 파일에 쓴다
+```edit /srv/es/report.sh
+-curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/sales-2026.12.*/_search?size=0' -d '{"aggs": {"total": {"sum": {"field": "amount"}}}}' \\
+-  | python3 -c 'import json, sys; print(int(json.load(sys.stdin)["aggregations"]["total"]["value"]))' > "$OUT"
++set -e
++R=$(curl -sf -H 'Content-Type: application/json' '127.0.0.1:9200/sales-2026.12.*/_search?size=0&allow_partial_search_results=false' -d '{"aggs": {"total": {"sum": {"field": "amount"}}}}')
++echo "$R" | python3 -c 'import json, sys; print(int(json.load(sys.stdin)["aggregations"]["total"]["value"]))' > "$OUT"
+```
+
+sh /srv/es/report.sh; echo "exit=$?"; ls -l /srv/es/out/
+
+# 기본값(allow_partial_search_results=true)에서는 빠진 샤드를 빼고 계산한 합계가 200 으로 온다. _shards.failed 만 0 이 아니다
+# failed 와 함께 _shards.successful < _shards.total 인지도 보면 빠진 샤드를 놓치지 않는다
+# 거절하게 하면 503 이 오고 curl -f 가 실패한다. 값을 다 계산한 뒤에만 파일에 써야 '> 파일' 이 빈 보고서를 남기지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

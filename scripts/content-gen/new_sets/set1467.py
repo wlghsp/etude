@@ -274,8 +274,7 @@ b.nt('묶음 크기를 지키며 429 받은 항목만 다시 보내기',
      '- 응답이 `"errors":true` 면 `items` 에서 **status 429 인 항목만** 골라 잠깐 쉬었다가 다시 보내고, 거절이 없어질 때까지 되풀이합니다.\n'
      '- 이미 들어간 문서는 다시 보내지 않습니다(같은 `_id` 라도 다시 쓰면 `_version` 이 오르고 쓰기 부하가 그만큼 늘어납니다).\n\n'
      '끝 상태: 파일의 문서가 모두, 한 번씩만 들어가 있어야 합니다.',
-     '`_bulk` 응답의 `items` 는 요청의 동작 순서와 같습니다. k 번째 항목이 429 면 요청의 2k, 2k+1 번째 줄(0부터)을 다시 보내면 됩니다. '
-     '`split -l 줄수` 로 파일을 나눌 수 있습니다(문서 하나가 두 줄이니 짝수로).',
+     "`_bulk` 응답의 `items` 는 요청의 동작 순서와 같아서, `zip(batch, results)` 로 보낸 것과 결과를 짝지을 수 있습니다. 상태 코드는 `r['status']` 입니다.",
      "cat /srv/es/LIMIT.txt; CAP=$(grep -o '[0-9]*' /srv/es/LIMIT.txt | head -1)\n"
      "rm -f /tmp/part_*; split -l $((CAP * 2)) /srv/es/metrics.ndjson /tmp/part_\n"
      "for f in /tmp/part_*; do\n"
@@ -555,6 +554,112 @@ b.choice('_bulk 응답이 200 인데 429 항목이 섞여 있을 때',
           '429 받은 문서는 형식이 틀린 것이니 실패 파일에 모으고 다시 보내지 않는다'], 0,
          '`_bulk` 는 항목마다 결과가 따로 있어 HTTP 200 이어도 일부가 실패할 수 있습니다. 429 는 쓰기 큐가 찼다는 일시적 거절이라 **그 항목만** 잠시 뒤(지수 백오프) 다시 보내면 들어가고, '
          '묶음을 줄이면 한 번에 큐를 덜 채웁니다. 큐 크기를 키우면 거절 대신 메모리 압박과 지연이 커질 뿐 처리량은 늘지 않습니다. 형식 오류는 400 대이고, 다시 보내도 같은 결과라 따로 모읍니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cat /srv/es/WANT.txt
+head -12 /srv/es/samples.json
+
+# 파이프라인을 파일로 쓴다. grok 의 %{모양:필드이름:타입} 이 로그 한 칸씩이다
+cat > /tmp/pl.json <<'EOF'
+{"description": "nginx access log", "processors": [
+  {"grok": {"field": "message", "patterns": ["%{IP:client.ip} - - \\\\[%{HTTPDATE:tmp_ts}\\\\] \\"%{WORD:http.method} %{URIPATHPARAM:url.path} HTTP/%{NUMBER}\\" %{NUMBER:http.status:int} %{NUMBER:http.bytes:int}"]}},
+  {"date": {"field": "tmp_ts", "formats": ["dd/MMM/yyyy:HH:mm:ss Z"]}},
+  {"remove": {"field": "tmp_ts"}},
+  {"rename": {"field": "hostname", "target_field": "host.name"}},
+  {"set": {"field": "event.dataset", "value": "nginx.access"}}
+]}
+EOF
+
+# samples.json 의 첫 줄({) 자리에 "pipeline" 을 끼워 시험 본문을 만든다
+(echo '{"pipeline":'; cat /tmp/pl.json; echo ','; tail -n +2 /srv/es/samples.json) > /tmp/sim.json
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/_ingest/pipeline/_simulate?pretty' -d @/tmp/sim.json | head -40
+
+# 맞으면 등록한다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/_ingest/pipeline/weblog -d @/tmp/pl.json; echo
+
+# 등록 전에 _simulate 로 보면 잘못된 패턴이 실제 문서를 400 으로 막거나 엉뚱한 필드로 굳히는 일을 미리 잡는다
+# date 프로세서는 줄 안의 +0900 을 읽어 같은 순간(시각)으로 @timestamp 에 저장한다. 시각을 문자열로 남겨 두면 날짜 범위·히스토그램이 안 된다''',
+    2: '''cat /srv/es/NOTE.txt
+curl -s -H 'Content-Type: application/x-ndjson' -X POST 127.0.0.1:9200/app-logs-2026.12/_bulk --data-binary @/srv/es/batch.ndjson | grep -o '"reason":"[^"]*"' | sort | uniq -c
+curl -s '127.0.0.1:9200/_ingest/pipeline/app-logs?pretty'
+
+# date 의 formats 에 세 모양을 모두 적고, 시간대가 없는 시각은 timezone 으로 정한다. remove 는 그대로 둔다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/_ingest/pipeline/app-logs -d '{
+  "description": "app logs: time -> @timestamp",
+  "processors": [
+    {"date": {"field": "time", "target_field": "@timestamp", "timezone": "Asia/Seoul",
+              "formats": ["ISO8601", "yyyy/MM/dd HH:mm:ss", "dd/MMM/yyyy:HH:mm:ss Z"]}},
+    {"remove": {"field": "time"}}]}'; echo
+
+curl -s -H 'Content-Type: application/x-ndjson' -X POST 127.0.0.1:9200/app-logs-2026.12/_bulk --data-binary @/srv/es/batch.ndjson | grep -o '"errors":[a-z]*'
+curl -s -X POST 127.0.0.1:9200/app-logs-2026.12/_refresh; echo
+curl -s '127.0.0.1:9200/app-logs-2026.12/_search?size=3&sort=@timestamp:asc&filter_path=hits.hits._source&pretty'
+
+# timezone 을 빼면 billing 의 시각이 9시간 늦은 순간으로 저장된다. 오류 없이 들어가서 더 늦게 알아챈다
+# _id 를 정해 넣는 묶음은 다시 보내도 같은 문서를 덮어써서 중복이 생기지 않는다''',
+    5: '''curl -s -H 'Content-Type: application/x-ndjson' -X POST 127.0.0.1:9200/gw-logs/_bulk --data-binary @/srv/es/today.ndjson | grep -o '"reason":"[^"]*"'
+curl -s '127.0.0.1:9200/_ingest/pipeline/gw?pretty'
+
+# 지금 정의를 그대로 옮기고, processors 와 나란히 on_failure 를 더한다. 어느 프로세서에서 실패해도 이쪽으로 온다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/_ingest/pipeline/gw -d '{
+  "description": "gateway access log",
+  "processors": [
+    {"grok": {"field": "message", "patterns": ["%{IP:client.ip} %{WORD:http.method} %{URIPATHPARAM:url.path} %{NUMBER:http.status:int} %{NUMBER:event.duration_ms:int}"]}},
+    {"remove": {"field": "message"}}],
+  "on_failure": [
+    {"set": {"field": "_index", "value": "gw-logs-failed"}},
+    {"set": {"field": "error.message", "value": "{{ _ingest.on_failure_message }}"}}]}'; echo
+
+# 다시 넣고 두 인덱스에 몇 건씩 갔는지 본다
+curl -s -H 'Content-Type: application/x-ndjson' -X POST 127.0.0.1:9200/gw-logs/_bulk --data-binary @/srv/es/today.ndjson | grep -o '"_index":"[^"]*"' | sort | uniq -c
+curl -s -X POST 127.0.0.1:9200/gw-logs-failed/_refresh; echo
+curl -s '127.0.0.1:9200/gw-logs-failed/_search?filter_path=hits.hits._source&pretty'
+
+# 프로세서 하나에 거는 on_failure 나 ignore_failure 는 그 프로세서만 넘어가서, grok 이 실패한 문서가 나뉘지 않은 채 본 인덱스에 섞인다
+# 실패 문서 인덱스는 따로 보관 기간을 짧게 두고, 건수를 알림으로 걸어 두면 로그 모양이 바뀐 것을 빨리 안다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/srv/es/load.py', runs=['cat /srv/es/LIMIT.txt', 'python3 /srv/es/load.py', 'curl -s -X POST 127.0.0.1:9200/metrics-2026.12/_refresh; curl -s 127.0.0.1:9200/metrics-2026.12/_count'], buttons=[], desc=[('끝 상태: 파일의 문서가', '`/srv/es/load.py` 는 다 채운 뒤 한 번만 돌리세요.\n\n끝 상태: 파일의 문서가')], code=r'''
+import json, re, time, urllib.request
+
+def bulk(pairs):
+    # (동작 줄, 문서 줄) 목록을 _bulk 로 보내고, 항목마다의 결과를 보낸 순서대로 돌려준다
+    body = ''.join(a + '\n' + b + '\n' for a, b in pairs).encode()
+    req = urllib.request.Request('http://127.0.0.1:9200/_bulk', body, {'Content-Type': 'application/x-ndjson'})
+    items = json.load(urllib.request.urlopen(req))['items']
+    return [it['index'] for it in items]   # 하나는 {'_id': ..., 'status': ...} 꼴
+
+lines = open('/srv/es/metrics.ndjson').read().splitlines()
+pairs = [(lines[i], lines[i + 1]) for i in range(0, len(lines), 2)]
+
+#[ SIZE 에 /srv/es/LIMIT.txt 에 적힌, 요청 하나에 담을 수 있는 문서 수를 적는다
+#> 파일에서 첫 숫자를 꺼낸다. 파일을 열어 보고 숫자를 바로 적어도 된다
+SIZE = int(re.search('[0-9]+', open('/srv/es/LIMIT.txt').read()).group())
+#]
+
+#[ 아래 TODO 를 다 채운 뒤 바로 다음 줄을 지운다. 덜 채운 채 보내면 다시 돌릴 때 문서가 두 번 들어간다
+#> 아래를 다 채웠으니 막아 둔 줄을 지운다
+#| raise SystemExit('아직 TODO 가 남아 있다')
+#]
+while pairs:
+    batch, pairs = pairs[:SIZE], pairs[SIZE:]   # 앞에서 SIZE 개를 떼어 낸다
+    results = bulk(batch)
+    again = []
+    #[ results 에서 status 가 429 인 항목의 쌍만 골라 again 에 담는다(zip 으로 batch 와 짝지어 본다)
+    #> 이미 들어간 문서는 다시 보내지 않는다
+    again = [pair for pair, r in zip(batch, results) if r['status'] == 429]
+    #]
+    print(len(batch), '건 보냄,', len(again), '건 거절됨')
+    if again:
+        pairs = again + pairs                   # 거절된 것을 앞에 붙여 다시 보낸다
+        time.sleep(1)
+'''),
+})
 
 if __name__ == '__main__':
     preview(b)

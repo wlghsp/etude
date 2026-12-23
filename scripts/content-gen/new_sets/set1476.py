@@ -1989,5 +1989,94 @@ b.choice('검색창 자동완성에 맞는 분석기 고르기',
          'ngram 은 가운데 글자까지 맞추는 대신 색인이 크고, 검색어까지 ngram 으로 자르면 엉뚱한 조각이 섞입니다(1번 실습). '
          'keyword + wildcard 는 결과는 맞지만 문서마다 문자열을 훑어 느리고, standard 는 `블루투스스피커` 를 토큰 하나로 둬서 `블루` 와 맞지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# standard 는 무선마우스를 토큰 하나로 둔다. ngram 으로 자르면 마우스 조각이 생긴다
+curl -s -H 'Content-Type: application/json' 127.0.0.1:9200/goods/_analyze -d '{"analyzer": "standard", "text": "무선마우스 블랙"}'; echo
+curl -s -H 'Content-Type: application/json' 127.0.0.1:9200/_analyze -d '{"tokenizer": {"type": "ngram", "min_gram": 2, "max_gram": 3, "token_chars": ["letter", "digit"]}, "text": "무선마우스"}'; echo
+
+# 색인할 때는 ngram 분석기, 검색할 때(search_analyzer)는 standard 를 쓰는 인덱스를 만든다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/goods-v2 -d '{
+  "settings": {"analysis": {
+    "tokenizer": {"ko_ng": {"type": "ngram", "min_gram": 2, "max_gram": 3, "token_chars": ["letter", "digit"]}},
+    "analyzer": {"ko_ngram": {"type": "custom", "tokenizer": "ko_ng", "filter": ["lowercase"]}}}},
+  "mappings": {"properties": {
+    "name": {"type": "text", "analyzer": "ko_ngram", "search_analyzer": "standard"},
+    "price": {"type": "long"}}}}'; echo
+
+curl -s -X POST -H 'Content-Type: application/json' '127.0.0.1:9200/_reindex?refresh=true' -d '{"source": {"index": "goods"}, "dest": {"index": "goods-v2"}}'; echo
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/goods-v2/_search?filter_path=hits.hits._source.name' -d '{"query": {"match": {"name": "마우스"}}}'; echo
+
+# standard 는 띄어쓰기 덩어리(무선마우스)를 토큰 하나로 둬서 '마우스' 토큰과 맞지 않는다. ngram 으로 색인하면 마우·마우스·우스 조각이 생긴다
+# 검색어까지 ngram 으로 자르면 '마우스' 가 '우스' 조각으로 하우스슬리퍼와도 맞는다. 검색 분석기는 standard 로 두어 검색어를 통째로 조각과 맞춘다''',
+    2: '''curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/kb/_search?filter_path=hits.hits._score,hits.hits._source.title&pretty' -d @/srv/es/q2.json
+
+# 제목 점수를 5배로 친다
+```edit /srv/es/q2.json
+-        "title",
++        "title^5",
+```
+
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/kb/_search?size=50&filter_path=hits.hits._score,hits.hits._source.title&pretty' -d @/srv/es/q2.json
+
+# BM25 는 짧은 필드에 낱말이 여러 번 나오면 점수가 커서, 본문이 짧은 글이 제목에 나온 글을 이긴다. best_fields 는 필드 점수 중 큰 것 하나만 쓴다
+# 제목에 ^ 가중치를 주면 제목 점수가 곱해져 위로 온다. 범위를 줄이는 filter 를 쓰지 않으니 본문에만 있는 글도 그대로 아래에 나온다''',
+    3: '''curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/recipes/_search?filter_path=hits.hits._score,hits.hits._source.title&pretty' -d @/srv/es/q3.json
+
+# 기본값 best_fields 는 가장 높은 필드 하나의 점수만 쓴다. 맞은 필드의 점수를 모두 더하게 한다
+```edit /srv/es/q3.json
+     "multi_match": {
++      "type": "most_fields",
+```
+
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/recipes/_search?size=50&filter_path=hits.hits._score,hits.hits._source.title&pretty' -d @/srv/es/q3.json
+
+# best_fields 는 가장 센 필드 하나의 점수만 써서, 짧은 조리법에 낱말이 몰린 레시피가 이긴다
+# most_fields 는 맞은 필드 점수를 더해 여러 곳에 함께 나온 문서를 올린다. 같은 효과를 bool should 에 match 세 개를 넣어 낼 수도 있다''',
+    5: '''cat /srv/es/q5.json
+
+# 맨 바깥에 _source 와 highlight 를 더한다. encoder 가 html 이면 본문의 < 와 & 를 바꿔 준다
+```edit /srv/es/q5.json
+ {
++  "_source": ["title", "date"],
++  "highlight": {
++    "pre_tags": ["<mark>"],
++    "post_tags": ["</mark>"],
++    "encoder": "html",
++    "fields": {"body": {"number_of_fragments": 1}}
++  },
+   "query": {
+```
+
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/notices/_search?size=3&pretty' -d @/srv/es/q5.json
+
+# 하이라이트는 원문 조각을 그대로 잘라 오므로 encoder 를 html 로 두지 않으면 본문의 <Settings> 가 화면에서 태그로 해석된다
+# 조각은 문장 단위로 잘리고 number_of_fragments 1 이면 검색어가 가장 많이 나온 문장 하나만 온다. 0 으로 두면 필드 전체가 온다''',
+    6: EX + '''# query 에 적힌 이름을 봐 둔다. 아래에서 value 에 똑같이 넣는다
+cat /srv/es/q6.json
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/catalog/_search?filter_path=hits.hits._score,hits.hits._source.name&pretty' -d @/srv/es/q6.json
+
+# 지금 질의를 bool 의 must 안에 넣는다. 결과에 나오는 상품은 여기서 정해진다
+```edit /srv/es/q6.json
+   "query": {
++    "bool": {"must": {
+     "multi_match": {
+```
+
+# should 에는 이름이 정확히 같은 상품에 점수를 더하는 조건을 둔다
+```edit /srv/es/q6.json
+       ]
+     }
++    }, "should": {"term": {"name.keyword": {"value": "Compact Headset", "boost": 10}}}}
+   }
+```
+
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/catalog/_search?filter_path=hits.hits._score,hits.hits._source.name&pretty' -d @/srv/es/q6.json
+
+# should 에 둔 term 은 문서를 거르지 않고 정확히 같은 이름에만 점수를 더한다. must 나 filter 에 두면 부분 일치 결과가 사라진다
+# text 의 match_phrase 는 'Wireless Mouse Pad' 같은 더 긴 이름과도 맞아서 정확히 같은지 가리지 못한다. keyword 는 문자열 전체로 비교한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -261,5 +261,23 @@ b.choice('cardinality 결과가 정확하지 않은 이유',
          '`cardinality` 는 값마다 해시를 만들어 HyperLogLog++ 로 어림합니다. `precision_threshold`(기본 3000, 최대 40000) 아래에서는 거의 정확하고, 그보다 많으면 메모리를 일정하게 쓰는 대신 작은 오차가 납니다. '
          '모든 샤드의 결과를 합치며, keyword 는 대소문자를 구분하고, refresh 전 문서는 아예 보이지 않습니다. 정확한 값이 꼭 필요하면 composite 집계로 값을 모두 넘겨 받아 셉니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/orders/_search?pretty' -d @/srv/es/q4.json
+
+# 샤드마다 더 많은 후보를 보내게 한다. 판매자 수보다 넉넉하면 빠지는 판매자가 없다
+```edit /srv/es/q4.json
+-        "size": 5
++        "size": 5,
++        "shard_size": 200
+```
+
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/orders/_search?pretty' -d @/srv/es/q4.json
+
+# 기본 shard_size 로는 한 샤드에만 몰린 판매자들이 샤드마다 상위를 차지하고, 세 샤드에 고르게 많은 판매자는 어느 샤드에서도 상위에 못 든다
+# shard_size 를 늘리면 정확해지는 대신 샤드가 보내는 버킷이 늘어 메모리·네트워크를 더 쓴다. 값 종류가 아주 많으면 composite 집계로 전부 넘겨 받는 방법도 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

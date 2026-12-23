@@ -131,5 +131,53 @@ b.fill('ILM 진행 상태 보기',
        ['explain', 'status', 'policy', 'retry'], [0],
        '`GET 인덱스/_ilm/explain` 은 인덱스마다 phase·action·step 과 오류(step_info)를 보여 줍니다. `_ilm/status` 는 ILM 전체가 돌고 있는지, `_ilm/policy` 는 정책 내용, `POST 인덱스/_ilm/retry` 는 ERROR 에서 다시 시도입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 인덱스마다 어디서 멈췄는지만 추려 본다
+grep -E '"index"|"step"|"reason"' /srv/es/ilm-explain.json
+
+# "step" 이 ERROR 인 것 바로 위의 "index" 값을 적는다
+
+cat > /tmp/ilm_error.txt <<'EOF'
+logs-app-2026.11.23-000003
+logs-app-2026.11.26-000006
+EOF
+
+# step_info 의 원인(rollover_alias 가 없음)을 고친 뒤 POST 인덱스/_ilm/retry 로 다시 돌린다. 요즘은 데이터 스트림을 쓰면 rollover_alias 가 필요 없다''',
+    2: '''grep -n min_age /srv/es/logs-policy.json
+
+# 넘어간(rollover) 뒤 지우기까지의 기간은 delete 단계의 min_age 다
+```edit /srv/es/logs-policy.json
+       "delete": {
+-        "min_age": "90d",
++        "min_age": "30d",
+         "actions": {
+```
+
+grep -n min_age /srv/es/logs-policy.json
+
+# 실제로는 PUT _ilm/policy/logs-default 에 이 JSON 을 보낸다. min_age 는 rollover 된 때부터 센다. 바뀐 정책은 이미 그 단계에 들어간 인덱스에도 다음 단계부터 적용된다''',
+    3: EX + '''cat /srv/es/plan.txt
+
+# 하루 양 x 보관 일수 x 복사본 수(primary 1개 + replica 수. 여기서는 1 + 1 = 2)
+echo $((114 * 30 * 2))
+
+echo 6840 > /tmp/disk.txt
+
+# 실제로는 디스크 워터마크(85%)와 merge·rollover 여유까지 생각해 이 값보다 30~40% 더 잡는다''',
+    4: EX + '''# primary(p) 샤드만 본다. store 열이 크기다
+grep ' p ' /srv/es/cat-shards.txt
+
+# 50gb 를 넘는 줄의 인덱스 이름을 적는다
+
+cat > /tmp/bigshard.txt <<'EOF'
+metrics-2026.11.27
+metrics-2026.11.29
+EOF
+
+# 샤드가 크면 복구·재배치가 오래 걸린다. 다음 인덱스부터 rollover 의 max_primary_shard_size 를 낮추거나 primary 수를 늘린다. 이미 만든 인덱스는 _split 으로 나눌 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

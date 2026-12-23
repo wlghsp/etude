@@ -413,5 +413,89 @@ b.choice('is_write_index 없이 인덱스 하나만 가리키는 별칭을 롤�
          '`is_write_index: true` 를 적어 두면 옛 인덱스는 `false` 로 남고 새 인덱스가 `true` 가 되어 읽기는 둘 다, 쓰기는 새 쪽으로 갑니다. '
          '인덱스가 하나뿐이면 쓰기 대상이 분명해서 거절되지 않고, 롤오버는 블록을 걸지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''curl -s '127.0.0.1:9200/_cat/aliases?v'
+curl -s '127.0.0.1:9200/catalog-v4/_mapping?pretty'
+
+# 새 인덱스를 먼저 만든다. 매핑은 그대로 옮기고 sku 만 keyword 로 바꾼다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/catalog-v5 -d '{"mappings": {"properties": {
+  "sku": {"type": "keyword"},
+  "name": {"type": "text"},
+  "brand": {"type": "keyword"},
+  "category": {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 256}}},
+  "price": {"type": "long"},
+  "stock": {"type": "integer"},
+  "updated_at": {"type": "date"}
+}}}'; echo
+
+# 복사를 시작하면 응답에 작업 ID 가 나온다. T 에 담아 둔다
+T=$(curl -s -X POST -H 'Content-Type: application/json' '127.0.0.1:9200/_reindex?wait_for_completion=false' -d '{"source": {"index": "catalog-v4"}, "dest": {"index": "catalog-v5"}}' | cut -d'"' -f4)
+echo $T
+
+# completed 가 true 가 될 때까지 몇 초 간격으로 본다
+sleep 5; curl -s "127.0.0.1:9200/_tasks/$T?pretty" | grep -E '"(completed|total|created)"'
+sleep 5; curl -s "127.0.0.1:9200/_tasks/$T?pretty" | grep '"completed"'
+
+# 문서 수가 같은지 본다
+curl -s -X POST 127.0.0.1:9200/catalog-v5/_refresh; echo
+curl -s 127.0.0.1:9200/catalog-v4/_count; curl -s 127.0.0.1:9200/catalog-v5/_count; echo
+
+# 별칭은 한 요청으로 옮긴다
+curl -s -X POST -H 'Content-Type: application/json' 127.0.0.1:9200/_aliases -d '{"actions": [
+  {"remove": {"index": "catalog-v4", "alias": "catalog"}},
+  {"add": {"index": "catalog-v5", "alias": "catalog"}}]}'; echo
+
+# 큰 reindex 를 기다리는 요청으로 돌리면 연결이 끊겨도 작업은 계속 돈다. 비동기로 돌리고 task id 로 진행(status.created/total)과 완료를 본다
+# 별칭 remove·add 를 따로 보내면 그 사이에 별칭이 비어 앱이 404 를 받는다. actions 한 요청은 한 번에 적용된다''',
+    2: EX + '''curl -s '127.0.0.1:9200/_cat/indices?v&h=index,docs.count,docs.deleted&s=docs.deleted:desc'
+
+# 비율을 계산해 붙여 본다. 둘째 열이 docs.count, 셋째 열이 docs.deleted 다
+curl -s '127.0.0.1:9200/_cat/indices?h=index,docs.count,docs.deleted' | awk '{print $1, $3 / ($2 + $3)}'
+
+# 0.3 이상인 인덱스만 정리한다
+curl -s -X POST '127.0.0.1:9200/pages,revisions,sessions/_forcemerge?only_expunge_deletes=true'; echo
+curl -s '127.0.0.1:9200/_cat/indices?v&h=index,docs.count,docs.deleted&s=index'
+
+# only_expunge_deletes 는 삭제 표시가 많은 세그먼트만 다시 써서 지운다(max_num_segments=1 처럼 전부를 하나로 합치지 않는다)
+# 계속 쓰는 인덱스를 하나로 합쳐 두면 다음 병합 때 큰 세그먼트가 또 생기니, 강제 병합은 쓰기가 끝난 인덱스에 주로 한다''',
+    3: EX + '''# 어느 인덱스에 넣는지, 지금 값이 얼마인지 본다
+cat /srv/es/load.sh
+curl -s '127.0.0.1:9200/catalog-2026/_settings?pretty&flat_settings=true' | grep -E 'refresh|replicas'
+
+# 적재하는 동안만 끈다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/catalog-2026/_settings -d '{"index": {"refresh_interval": "-1", "number_of_replicas": 0}}'; echo
+sh /srv/es/load.sh
+
+# 처음에 본 값으로 되돌린다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/catalog-2026/_settings -d '{"index": {"refresh_interval": "1s", "number_of_replicas": 1}}'; echo
+curl -s '127.0.0.1:9200/_cluster/health/catalog-2026?wait_for_status=green&timeout=30s&pretty' | grep status
+curl -s -X POST 127.0.0.1:9200/catalog-2026/_refresh; echo
+curl -s 127.0.0.1:9200/catalog-2026/_count; echo
+
+# replica 0 으로 넣은 뒤 1 로 올리면 replica 는 문서를 다시 색인하지 않고 primary 의 세그먼트 파일을 복사해 만든다(그래서 빠르다)
+# 끄고 잊는 것이 가장 흔한 사고다. refresh 가 꺼져 있으면 새 문서가 계속 안 보이고, replica 0 이면 노드 하나만 죽어도 데이터를 잃는다''',
+    5: EX + '''cat /srv/es/DRAIN_NODE
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/_cluster/settings -d '{"persistent": {"cluster.routing.allocation.exclude._name": "es-data-2"}}'; echo
+
+# 옮기기가 끝날 때까지 기다린 뒤, 그 노드에 남은 샤드를 본다
+curl -s '127.0.0.1:9200/_cluster/health?wait_for_no_relocating_shards=true&timeout=60s'; echo
+curl -s '127.0.0.1:9200/_cat/shards?v' | grep es-data-2
+
+# 남은 샤드가 왜 못 옮기는지 물어본다. 인덱스와 primary(p 면 true, r 이면 false)는 위에 나온 줄대로, current_node 는 비울 노드 이름으로 적는다
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/_cluster/allocation/explain?pretty' -d '{"index": "metrics-cache", "shard": 0, "primary": false, "current_node": "es-data-2"}' | grep explanation
+
+# 남은 인덱스는 replica 가 2 라 복사본이 셋이다. 같은 샤드의 복사본은 한 노드에 둘 수 없어 노드 둘로는 자리가 없다
+curl -s '127.0.0.1:9200/_cat/indices?v&h=index,pri,rep'
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/metrics-cache/_settings -d '{"index": {"number_of_replicas": 1}}'; echo
+
+curl -s '127.0.0.1:9200/_cluster/health?wait_for_status=green&wait_for_no_relocating_shards=true&timeout=60s&pretty' | grep -E 'status|relocating'
+curl -s '127.0.0.1:9200/_cat/allocation?v&h=node,shards'
+
+# replica 2(복사본 3개)인 인덱스는 노드가 둘이면 세 번째 복사본을 둘 곳이 없어(same_shard) exclude 된 노드에 그대로 남는다
+# 노드를 다 뺀 뒤에는 exclude 설정을 null 로 지운다. 남겨 두면 같은 이름으로 새 노드를 붙였을 때 샤드가 가지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

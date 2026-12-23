@@ -2163,5 +2163,77 @@ b.fill('특정 replica 의 미할당 이유를 묻는 본문',
        '본문에는 `index`, `shard`, `primary` 셋을 모두 적어야 합니다(하나라도 빠지면 오류). replica 를 물을 때는 `"primary": false` 입니다. '
        '`current_node` 는 이미 배치된 샤드 중 특정 노드의 복사본을 고를 때 더하는 선택 항목이고, `prirep` 는 `_cat/shards` 의 열 이름입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 배치되지 않은 샤드를 찾는다
+curl -s '127.0.0.1:9200/_cat/shards?v&h=index,shard,prirep,state,node,unassigned.reason' | grep -v STARTED
+
+# clicks-2026.12.15 는 filter 판정자가 막는다. box_type 이 hot 인 노드에만 두라는 설정인데 그런 노드가 하나뿐이다
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/_cluster/allocation/explain?pretty' -d '{"index": "clicks-2026.12.15", "shard": 0, "primary": false}'
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/clicks-2026.12.15/_settings -d '{"index.routing.allocation.require.box_type": null}'; echo
+
+# sessions-2026.12 는 max_retry 판정자가 막는다. 다섯 번 실패한 뒤 멈춰 있다. 디스크는 정리됐으니 다시 시도하게 한다
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/_cluster/allocation/explain?pretty' -d '{"index": "sessions-2026.12", "shard": 0, "primary": false}'
+curl -s -X POST '127.0.0.1:9200/_cluster/reroute?retry_failed=true&metric=none'; echo
+
+curl -s '127.0.0.1:9200/_cluster/health?wait_for_status=green&timeout=20s&pretty'
+
+# require 는 primary·replica 모두에 걸린다. 같은 샤드의 복사본은 한 노드에 둘 수 없어(same_shard) hot 노드가 하나면 replica 는 영영 못 간다
+# max_retry 로 멈춘 샤드는 원인을 고쳐도 기다리기만 해서는 돌아오지 않는다. retry_failed 로 실패 횟수를 0 으로 되돌려야 다시 배치한다''',
+    2: EX + '''curl -s '127.0.0.1:9200/_cat/indices?v&health=red'
+
+# 노드마다 store 를 본다. allocation_id 가 있으면 복사본이 있고, store_exception 이 있으면 깨진 복사본이다
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/_cluster/allocation/explain?pretty' -d '{"index": "payments-2026.12", "shard": 0, "primary": true}'
+
+# 깨지지 않은 복사본은 es-data-4 에 있다
+curl -s -X POST -H 'Content-Type: application/json' '127.0.0.1:9200/_cluster/reroute?metric=none' -d '{"commands": [
+  {"allocate_stale_primary": {"index": "payments-2026.12", "shard": 0, "node": "es-data-4", "accept_data_loss": true}}]}'; echo
+
+curl -s '127.0.0.1:9200/_cluster/health/payments-2026.12?wait_for_status=green&timeout=20s&pretty'
+
+# stale 복사본은 노드가 빠지기 전 마지막 쓰기 일부를 못 받은 것이다. 그만큼의 문서는 잃는다(그래서 accept_data_loss 를 요구한다)
+# store_exception(corrupt_index_exception)이 붙은 복사본을 고르면 샤드가 다시 실패한다. empty_primary 는 문서를 전부 버린다''',
+    3: EX + '''cat /srv/es/today.txt
+curl -s '127.0.0.1:9200/_cat/allocation?v&h=node,disk.used,disk.total,disk.percent'
+
+# 남길 첫 날짜를 구한다
+date -d '2026-12-23 -30 days' +%Y.%m.%d
+
+# 2026.11.23 보다 앞선 인덱스를 골라 이름을 쉼표로 이어 지운다
+curl -s '127.0.0.1:9200/_cat/indices/logs-*?v&h=index,store.size&s=index'
+curl -s -X DELETE 127.0.0.1:9200/logs-2026.11.14,logs-2026.11.15,logs-2026.11.16,logs-2026.11.17,logs-2026.11.18,logs-2026.11.19,logs-2026.11.20,logs-2026.11.21,logs-2026.11.22; echo
+
+# 사용률이 내려갔는지 보고, 오늘 인덱스에 써 본다
+curl -s '127.0.0.1:9200/_cat/allocation?v&h=node,disk.percent'
+curl -s -X POST -H 'Content-Type: application/json' 127.0.0.1:9200/logs-2026.12.23/_doc -d '{"message": "ok"}'; echo
+
+# 이름이 날짜라 글자 순서 비교가 곧 날짜 비교다. 기준 날짜는 today.txt 를 쓴다(date -u 로 오늘을 구하면 UTC 자정 근처에 하루 어긋날 수 있다)
+# 블록은 디스크가 high 워터마크 아래로 내려가면 풀린다. 옛 버전(7.3 이하)이면 PUT _settings 로 index.blocks.read_only_allow_delete 를 null 로 직접 지운다''',
+    4: EX + '''curl -s '127.0.0.1:9200/_cat/indices?v'
+
+# 밀린 문서를 다시 보내 오류를 확인한다
+curl -s -H 'Content-Type: application/x-ndjson' -X POST 127.0.0.1:9200/events/_bulk --data-binary @/srv/es/backlog.ndjson | head -c 400; echo
+
+# labels 아래의 새 키만 더는 필드로 만들지 않게 한다
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/events/_mapping -d '{"properties": {"labels": {"type": "object", "dynamic": false}}}'; echo
+
+curl -s -H 'Content-Type: application/x-ndjson' -X POST 127.0.0.1:9200/events/_bulk --data-binary @/srv/es/backlog.ndjson | grep -o '"errors":[ a-z]*'
+
+# dynamic:false 인 객체 아래의 새 키는 색인·매핑하지 않고 _source 에만 남긴다. 검색은 안 되지만 문서는 들어간다
+# 키가 끝없이 늘어나는 데이터는 처음부터 flattened 타입(새 인덱스에서만 가능)이나 key/value 배열로 설계한다''',
+    5: EX + '''curl -s '127.0.0.1:9200/_cat/aliases?v'
+
+# 번호가 큰 invoices-v7 을 쓰기 인덱스로 정한다. 옛 인덱스는 그대로 둔다
+curl -s -X POST -H 'Content-Type: application/json' 127.0.0.1:9200/_aliases -d '{"actions": [
+  {"add": {"index": "invoices-v7", "alias": "invoices", "is_write_index": true}}]}'; echo
+
+curl -s '127.0.0.1:9200/_cat/aliases?v'
+curl -s -X POST -H 'Content-Type: application/json' 127.0.0.1:9200/invoices/_doc -d '{"order_id": "t1"}'; echo
+
+# is_write_index 는 별칭마다 한 인덱스만 true 일 수 있다. 읽기는 별칭의 모든 인덱스에서, 쓰기는 그 하나로 간다
+# 옛 인덱스를 별칭에서 빼면 쓰기는 되지만 옛 데이터가 검색에서 사라진다''',
+})
+
 if __name__ == '__main__':
     preview(b)

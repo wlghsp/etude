@@ -235,7 +235,7 @@ b.nt('max_result_window 를 넘는 내보내기를 search_after 로',
      '`/tmp/shipped_ids.txt` 에 한 줄에 하나씩 씁니다.\n\n'
      '이 인덱스는 `index.max_result_window` 가 1000 이라 `from + size` 가 1000 을 넘으면 오류가 납니다(`_settings` 로 확인). 그래서 `from` 대신 **`search_after`** 로 이어 읽습니다. '
      '정렬한 요청의 응답에는 hit 마다 `"sort": [...]` 값이 붙는데, 다음 요청 본문에 `"search_after": 그 페이지 마지막 hit 의 sort 값` 을 넣으면 그 뒤부터 돌려줍니다. '
-     '돌아오는 hit 가 없을 때까지 되풀이합니다. 여러 번 요청을 보내는 작은 스크립트(셸 반복문이나 python3 `urllib.request`)를 쓰면 됩니다.',
+     '돌아오는 hit 가 없을 때까지 되풀이합니다. 한 번에 1000건씩 받으면 요청 서너 번이면 끝나니, `curl` 로 하나씩 이어 보내도 됩니다.',
      '`search_after` 는 마지막 sort 값보다 **뒤에 오는** 문서만 돌려줍니다. sort 기준이 `created_at` 하나뿐이면 페이지 경계에서 같은 시각의 주문이 빠질 수 있습니다. 다 받은 뒤 줄 수가 `_count` 와 같은지 맞춰 보세요.',
      "python3 - <<'EOF'\nimport json, urllib.request\n"
      "body = {'query': {'term': {'status': 'shipped'}}, 'sort': [{'created_at': 'asc'}, {'order_id': 'asc'}], 'size': 500}\n"
@@ -268,6 +268,75 @@ b.choice('내보내는 도중에 새 문서가 들어올 때',
           'search_after 값에 처음 요청의 `took` 을 함께 넣어 기준 시각을 고정한다'], 0,
          'PIT(point in time, `POST /인덱스/_pit?keep_alive=1m`)는 그 순간의 세그먼트를 붙잡아 두어, 이후 요청이 새 문서나 바뀐 문서를 보지 않게 합니다. PIT 를 쓰는 요청은 본문의 `pit` 에 id 를 넣고 인덱스 이름을 주소에서 뺍니다. '
          'refresh 는 오히려 새 문서를 더 빨리 보이게 합니다. max_result_window 를 늘리면 깊은 페이지에서 메모리를 많이 쓰고, 시점 고정도 되지 않습니다. `took` 은 처리 시간(밀리초)일 뿐 기준 시각이 아닙니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''curl -s '127.0.0.1:9200/orders/_mapping?pretty'
+cat /srv/es/q1.json
+
+# product 는 text 라 토큰으로 찾아야 한다. term 을 match 로 바꾸고 두 낱말을 모두 요구한다
+```edit /srv/es/q1.json
+-          "term": {
+-            "product": "Running Shoes"
++          "match": {
++            "product": {"query": "running shoes", "operator": "and"}
+```
+
+# status 는 keyword 라 대소문자까지 같아야 한다
+```edit /srv/es/q1.json
+-            "status": "Paid"
++            "status": "paid"
+```
+
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/orders/_count?pretty' -d @/srv/es/q1.json
+
+# product 는 text 라 'Running Shoes' 는 running, shoes 두 토큰으로 색인된다. term 'Running Shoes' 는 그런 토큰이 없어 0건이다
+# status 는 keyword 라 값 전체가 같아야 한다. 'Paid' 와 'paid' 는 다른 값이다
+# operator 를 빼면(or) Running Socks, Rain Shoes 처럼 한 단어만 맞는 상품도 섞인다''',
+    3: '''# 두 건수가 같다. should 가 아무것도 거르지 못하고 있다
+curl -s -H 'Content-Type: application/json' 127.0.0.1:9200/orders/_count -d @/srv/es/q3.json
+curl -s -H 'Content-Type: application/json' 127.0.0.1:9200/orders/_count -d '{"query": {"term": {"channel": "app"}}}'
+
+# should 중 하나는 꼭 맞아야 한다고 적는다
+```edit /srv/es/q3.json
+       ],
++      "minimum_should_match": 1,
+       "should": [
+```
+
+curl -s -H 'Content-Type: application/json' 127.0.0.1:9200/orders/_count -d @/srv/es/q3.json
+
+# bool 에 must 나 filter 가 있으면 minimum_should_match 의 기본값은 0 이다. should 는 점수만 올리고 결과를 거르지 않는다
+# should 만 있으면 기본값이 1 이라 하나는 맞아야 한다. 둘 다 같은 결과를 원하면 minimum_should_match 를 직접 적는 편이 읽기 쉽다
+# '또는' 묶음을 bool 하나로 따로 만들어 filter 안에 넣어도 같다: filter: [ term, {bool: {should: [...]}} ]''',
+    5: EX + '''# 모두 몇 건인지 본다. 한 번에 1000건까지 받으니 세 번이면 된다
+curl -s -H 'Content-Type: application/json' 127.0.0.1:9200/orders/_count -d '{"query": {"term": {"status": "shipped"}}}'
+
+# 첫 1000건을 받아 두고, 마지막 문서의 sort 값을 본다
+curl -s -H 'Content-Type: application/json' 127.0.0.1:9200/orders/_search -d '{"size": 1000, "query": {"term": {"status": "shipped"}},
+  "sort": [{"created_at": "asc"}, {"order_id": "asc"}]}' > /tmp/p1.json
+grep -o '"sort": \\[[^]]*\\]' /tmp/p1.json | tail -1
+
+# 그 값을 search_after 에 넣어 다음 1000건을 받는다
+curl -s -H 'Content-Type: application/json' 127.0.0.1:9200/orders/_search -d '{"size": 1000, "query": {"term": {"status": "shipped"}},
+  "sort": [{"created_at": "asc"}, {"order_id": "asc"}],
+  "search_after": [1796223240000, "ORD-234725"]}' > /tmp/p2.json
+grep -o '"sort": \\[[^]]*\\]' /tmp/p2.json | tail -1
+
+# 같은 방법으로 나머지를 받는다
+curl -s -H 'Content-Type: application/json' 127.0.0.1:9200/orders/_search -d '{"size": 1000, "query": {"term": {"status": "shipped"}},
+  "sort": [{"created_at": "asc"}, {"order_id": "asc"}],
+  "search_after": [1797008400000, "ORD-954816"]}' > /tmp/p3.json
+
+# 받은 순서대로 _id 만 뽑는다. 줄 수가 처음 센 건수와 같아야 한다
+cat /tmp/p1.json /tmp/p2.json /tmp/p3.json | grep -o '"_id": "[^"]*"' | cut -d'"' -f4 > /tmp/shipped_ids.txt
+wc -l /tmp/shipped_ids.txt
+
+# from 은 앞의 문서를 매번 다시 모아 버리므로 깊어질수록 비싸다. 그래서 max_result_window(기본 10000)로 막는다
+# search_after 는 마지막 위치부터 이어 읽는다. sort 마지막에 값이 겹치지 않는 필드(여기서는 order_id)를 둬야 경계에서 빠지거나 겹치지 않는다
+# 읽는 동안 문서가 바뀌면 순서가 흔들린다. 한 시점으로 고정하려면 point in time(PIT)과 함께 쓴다''',
+})
 
 if __name__ == '__main__':
     preview(b)

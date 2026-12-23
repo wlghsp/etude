@@ -237,7 +237,7 @@ b.nt('새 인덱스에 붙을 템플릿 가리기',
      f'`{E}/index_templates.json` 은 `GET _index_template` 의 응답입니다. `{E}/new_indices.txt` 의 인덱스들이 곧 만들어집니다. '
      '인덱스 하나에는 이름이 `index_patterns` 에 맞는 템플릿 중 **`priority` 가 가장 큰 템플릿 하나만** 적용됩니다(패턴이 더 구체적인지는 따지지 않습니다).\n\n'
      '`new_indices.txt` 의 순서대로 `인덱스이름 템플릿이름` 을 한 줄씩 `/tmp/templates.txt` 에 쓰세요. 맞는 템플릿이 없으면 템플릿 이름 자리에 `-` 를 씁니다.',
-     '패턴의 `*` 는 아무 글자나 몇 개든 맞습니다. 인덱스마다 맞는 템플릿을 모두 고른 뒤 priority 가 가장 큰 것을 남깁니다. python3 의 `fnmatch.fnmatch(이름, 패턴)` 으로 맞는지 볼 수 있습니다.',
+     '패턴의 `*` 는 아무 글자나 몇 개든 맞습니다. 인덱스마다 맞는 템플릿을 모두 고른 뒤 priority 가 가장 큰 것을 남깁니다.',
      f"python3 - <<'EOF' > /tmp/templates.txt\nimport json, fnmatch\nts = json.load(open('{E}/index_templates.json'))['index_templates']\n"
      f"for x in open('{E}/new_indices.txt').read().split():\n"
      "    m = [t for t in ts if any(fnmatch.fnmatch(x, p) for p in t['index_template']['index_patterns'])]\n"
@@ -294,6 +294,72 @@ b.choice('오래된 스냅샷을 정리하는 방법',
           '저장소 파일은 모두 같은 날짜로 적혀 있어서 오래된 파일을 이름으로 가릴 수 없다'], 0,
          '스냅샷은 증분입니다. 두 번째 스냅샷부터는 앞 스냅샷에 없는 세그먼트 파일만 저장하고 나머지는 앞의 파일을 가리킵니다. 그래서 날짜가 오래된 파일도 최신 스냅샷이 쓰고 있을 수 있고, 손으로 지우면 최신 스냅샷까지 망가집니다. '
          '스냅샷 삭제 API(`DELETE _snapshot/저장소/스냅샷`)는 다른 스냅샷이 참조하지 않는 파일만 골라 지웁니다. 주기적인 정리는 SLM(스냅샷 수명 관리)의 보관 규칙(retention)에 맡깁니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 앞에 # 이 붙은 줄은 쓰이지 않는 설정이다
+grep path.repo /srv/es/elasticsearch.yml
+cat /srv/es/repo_request.txt
+
+# location 을 path.repo 의 경로 아래 nightly 로 바꾼다
+
+echo '{"type": "fs", "settings": {"location": "/data/snapshots/nightly"}}' > /tmp/repo.json
+
+# path.repo 는 노드를 다시 시작해야 바뀐다. 마스터·데이터 노드 모두 같은 공유 디스크(NFS 등)를 같은 경로에 마운트해야 한다
+# 등록할 때 모든 노드가 그 경로에 쓸 수 있는지 확인(verify)한다. 한 노드라도 못 쓰면 repository_verification_exception 이 난다''',
+    2: EX + '''cat /srv/es/incident.txt
+grep -E '"snapshot"|orders-2026.12|"state"|"start_time"' /srv/es/snapshots.json
+
+# 사고 시각보다 먼저 시작했고, orders-2026.12 가 들어 있고, SUCCESS 인 것 중 가장 늦은 것을 고른다
+
+echo 'nightly-2026.12.04' > /tmp/snap.txt
+
+# _cat/snapshots/nightly?v 로도 상태와 시각을 한 줄씩 볼 수 있다. PARTIAL 스냅샷에서 빠진 샤드는 복원할 수 없다
+# 스냅샷 시각과 사고 시각 사이에 들어온 문서는 스냅샷에 없다. 그 구간은 원본(로그·DB)에서 다시 넣는다''',
+    4: EX + '''cat /srv/es/new_indices.txt
+grep -E '"name"|\\*"|"priority"' /srv/es/index_templates.json
+
+# 인덱스마다 패턴이 맞는 템플릿을 모두 찾고, 그중 priority 가 가장 큰 것을 적는다
+
+cat > /tmp/templates.txt <<'EOF'
+logs-nginx-2026.12.15 logs-common
+logs-app-payment-2026.12.15 logs-common
+logs-app-search-2026.12.15 logs-common
+metrics-node-2026.12.15 metrics
+traces-api-2026.12.15 -
+logs-audit-2026.12.15 audit
+EOF
+
+# 더 구체적인 패턴(logs-app-*)이라도 priority 가 낮으면 넓은 패턴(logs-*)에 밀려 아예 적용되지 않는다. 구체적인 템플릿에 더 큰 priority 를 준다
+# 실제로 만들기 전에 POST _index_template/_simulate_index/인덱스이름 으로 어떤 설정이 붙을지 미리 볼 수 있다''',
+    5: EX + '''# orders 가 지금 가리키는 인덱스를 본다. orders-all 은 다른 alias 다
+cat /srv/es/cat_aliases.txt
+
+# orders-v 로 시작하는 것 중 번호가 가장 큰 것이 새로 색인한 인덱스다
+cat /srv/es/cat_indices.txt
+
+echo '{"actions": [{"remove": {"index": "orders-v4", "alias": "orders"}}, {"add": {"index": "orders-v5", "alias": "orders"}}]}' > /tmp/aliases.json
+
+# _aliases 의 actions 는 한 번에(원자적으로) 적용된다. remove 와 add 를 따로 보내면 그 사이에 alias 가 비어 검색이 실패한다
+# 옛 인덱스는 바로 지우지 않고 문제가 없는지 본 뒤 지운다. 되돌릴 때는 같은 요청을 반대로 보낸다''',
+    6: EX + '''cat /srv/es/plan.txt
+
+# 846 / 50 의 몫은 16 이고, 상한을 넘지 않으려면 올림해 17 개가 필요하다
+echo $((846 / 50)) $((846 % 50))
+
+# 17 이상인 5 의 배수 중 가장 작은 수는 20 이다
+```edit /srv/es/logs-template.json
+     "settings": {
+-      "number_of_shards": 1,
++      "number_of_shards": 20,
+```
+
+python3 -m json.tool /srv/es/logs-template.json
+
+# 샤드는 노드마다 고르게 나뉘어야 한 노드에 일이 몰리지 않는다. replica 까지 치면 노드마다 같은 수의 샤드가 놓인다
+# primary 샤드 수는 인덱스를 만든 뒤 바꾸기 어렵다(split·shrink·reindex). 그래서 템플릿에서 정하고, 하루에 하나씩 새 인덱스가 생길 때 적용된다''',
+})
 
 if __name__ == '__main__':
     preview(b)

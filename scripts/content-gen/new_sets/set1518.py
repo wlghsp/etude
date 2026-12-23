@@ -282,5 +282,41 @@ b.choice('nested 를 쓸 때 드는 값',
          'nested 배열의 객체는 하나하나가 숨은 문서로 색인되고, 바깥 문서와 한 덩어리로 다시 써집니다. 리뷰 5,000개인 상품에 하나를 더하면 5,001개가 다시 색인됩니다. 문서 하나의 nested 객체 수에도 상한이 있습니다(`index.mapping.nested_objects.limit`, 기본 10,000). '
          '계속 늘고 자주 바뀌는 것은 리뷰마다 문서 하나로 따로 색인하고 상품 id 를 넣어 두는 편이 낫습니다. nested 는 주문 품목처럼 수가 적고 잘 바뀌지 않는 배열에 맞습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/orders-nested/_search?pretty' -d @/srv/es/q1.json
+
+# 지금 있는 bool 을 nested 의 query 안으로 넣는다. 앞에서 여는 괄호 둘을 뒤에서 닫는다
+```edit /srv/es/q1.json
+   "query": {
++    "nested": {"path": "items", "query": {
+     "bool": {
+```
+
+```edit /srv/es/q1.json
+       ]
+     }
++    }}
+   }
+```
+
+curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/orders-nested/_search?pretty' -d @/srv/es/q1.json
+
+# nested 질의는 품목 하나하나에 조건을 대어 보고, 두 조건을 함께 맞춘 품목이 하나라도 있는 주문을 돌려준다. 안쪽 필드 이름은 items.sku 처럼 전체 경로로 쓴다''',
+    3: '''curl -s '127.0.0.1:9200/orders-nested/_mapping?pretty'
+
+# 리뷰마다 따로 색인되게 타입을 nested 로 정한다
+```edit /srv/es/reviews-index.json
+       "reviews": {
++        "type": "nested",
+         "properties": {
+```
+
+cat /srv/es/reviews-index.json
+
+# 이미 만든 인덱스의 object 필드를 nested 로 바꿀 수는 없다. 새 매핑으로 인덱스를 만들고 _reindex 로 옮긴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

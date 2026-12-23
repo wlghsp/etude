@@ -300,8 +300,7 @@ b.nt('_bulk 응답에서 429 항목만 다시 보내고 400 항목은 따로 적
      '- 429 로 돌아온 항목은 성공할 때까지 **그 항목만** 다시 보냅니다. 이미 들어간 주문을 다시 보내지 않습니다.\n'
      '- 400 으로 거절된 주문은 다시 보내지 않고, 그 `_id` 를 `/srv/es/rejected.txt` 에 한 줄에 하나씩 적습니다(담당자가 원본을 고칩니다).\n\n'
      '끝 상태: 거절된 주문을 뺀 모든 주문이 `orders` 에 한 번씩 들어 있고, `rejected.txt` 에 거절된 주문만 있어야 합니다.',
-     '`_bulk` 는 전체가 HTTP 200 이어도 항목별로 실패할 수 있습니다. 응답 최상위 `errors`, 그리고 `items` 의 순서는 보낸 동작 순서와 같고 항목마다 `status` 가 있습니다. '
-     '429 는 다시 보내면 되는 실패이고 400 은 같은 문서를 다시 보내도 또 실패합니다. 다시 보낸 묶음에서도 429 가 나올 수 있습니다. python3 의 json·urllib 로 짜면 편합니다.',
+     '`_bulk` 는 전체가 HTTP 200 이어도 항목별로 실패할 수 있습니다. 응답 최상위 `errors`, 그리고 `items` 의 순서는 보낸 동작 순서와 같고 항목마다 `status` 가 있습니다. 429 는 다시 보내면 되는 실패이고 400 은 같은 문서를 다시 보내도 또 실패합니다. 다시 보낸 묶음에서도 429 가 나올 수 있습니다. 목록에 넣기는 `목록.append(값)` 입니다.',
      "python3 - <<'EOF'\n"
      "import json, time, urllib.request\n"
      "ls = open('/srv/es/orders.ndjson').read().splitlines()\n"
@@ -569,8 +568,7 @@ b.nt('순서가 뒤섞인 변경 피드를 외부 버전으로 반영하기',
      '- 상품마다 **가장 높은 DB 버전**의 문서가 남아야 합니다(더 낮은 버전이 나중에 와도 덮지 않습니다).\n'
      '- 문서의 `_version` 이 그 DB 버전과 **같아야** 합니다.\n\n'
      '옛 버전을 걸러 내는 판단은 Elasticsearch 가 쓰기 요청에서 직접 하게 하세요(거절된 줄은 무시하면 됩니다).',
-     '보통 쓰기는 `_version` 을 1씩 올립니다. 쓰기 요청에 버전 값과 함께 "버전은 바깥에서 정한다" 는 종류를 주면, 그 값이 지금보다 클 때만 받고 그 값을 그대로 `_version` 으로 씁니다. '
-     '작거나 같으면 409 로 거절됩니다. `curl -w \'%{http_code}\'` 로 줄마다 결과를 볼 수 있습니다.',
+     '보통 쓰기는 `_version` 을 1씩 올립니다. 쓰기 요청에 버전 값과 함께 "버전은 바깥에서 정한다" 는 종류를 주면, 그 값이 지금보다 클 때만 받고 그 값을 그대로 `_version` 으로 씁니다. 작거나 같으면 409 로 거절됩니다. 주소 뒤에 `?version=값&version_type=종류` 로 붙입니다.',
      "python3 - <<'EOF'\n"
      "import json, urllib.request, urllib.error\n"
      "for line in open('/srv/es/changes.ndjson'):\n"
@@ -682,6 +680,111 @@ b.fill('충돌 난 문서는 건너뛰고 끝까지 지우기',
        '`_delete_by_query` 는 시작할 때 검색으로 본 문서 버전과 지울 때의 버전이 다르면 충돌로 셉니다. 기본값 `conflicts=abort` 는 그 자리에서 멈추고(이미 지운 것은 되돌리지 않습니다), '
        '`conflicts=proceed` 는 충돌 난 문서를 건너뛰고 `version_conflicts` 수만 세며 끝까지 갑니다. `skip`·`ignore` 는 이 파라미터의 값이 아닙니다. '
        '건너뛴 문서는 바뀐 내용으로 남아 있으니 다시 확인해 지울지 정합니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 보내 보고 거절된 이유를 읽는다. code 와 ref 가 첫 문서의 값 모양(숫자, 날짜)으로 굳었다
+curl -s -H 'Content-Type: application/x-ndjson' -X POST 127.0.0.1:9200/_bulk --data-binary @/srv/es/events.ndjson | grep -o '"reason":"[^"]*"'
+curl -s '127.0.0.1:9200/app-events/_mapping?pretty'
+
+# 지우고, 문제가 된 필드와 요청에 나온 필드만 정해 다시 만든다. dynamic 은 건드리지 않아 나머지는 자동으로 잡힌다
+curl -s -X DELETE 127.0.0.1:9200/app-events; echo
+curl -s -X PUT -H 'Content-Type: application/json' 127.0.0.1:9200/app-events -d '{"mappings": {"properties": {
+  "ts": {"type": "date"},
+  "duration_ms": {"type": "long"},
+  "code": {"type": "keyword"},
+  "ref": {"type": "keyword"}}}}'; echo
+
+curl -s -H 'Content-Type: application/x-ndjson' -X POST '127.0.0.1:9200/_bulk?refresh=true' --data-binary @/srv/es/events.ndjson | grep -o '"errors":[a-z]*'
+curl -s 127.0.0.1:9200/app-events/_count; echo
+
+# 동적 매핑은 첫 값만 보고 정한다: 200 → long 이라 뒤의 "E-1023" 이 거절되고, "2026-12-01" → date 라 뒤의 "PO-1234" 가 거절된다
+# date_detection 을 꺼도 ref 는 풀리지만 ts 까지 글자가 되니 ts 는 date 로 따로 적어야 한다. dynamic 은 그대로 두어 새 필드는 자동으로 받는다''',
+    3: '''curl -s -H 'Content-Type: application/json' 127.0.0.1:9200/orders-2026.12/_search -d '{"size": 0, "query": {"term": {"status": "paid"}}}'; echo
+
+# 검색은 건수를 10000 까지만 센다. 끝까지 세게 한다
+```edit /srv/es/daily_report.sh
+   N=$(curl -s -H 'Content-Type: application/json' '127.0.0.1:9200/orders-2026.12/_search' \\
+-      -d "{\\"size\\": 0, \\"query\\": {\\"term\\": {\\"status\\": \\"$S\\"}}}" \\
++      -d "{\\"size\\": 0, \\"track_total_hits\\": true, \\"query\\": {\\"term\\": {\\"status\\": \\"$S\\"}}}" \\
+       | python3 -c 'import json, sys; print(json.load(sys.stdin)["hits"]["total"]["value"])')
+```
+
+grep track_total_hits /srv/es/daily_report.sh
+sh /srv/es/daily_report.sh paid shipped cancelled refunded
+
+# 검색은 기본으로 10000 건까지만 세고 "relation":"gte" 를 붙인다(그 이상이라는 뜻). track_total_hits: true 를 주면 끝까지 센다
+# 건수만 필요하면 _count(같은 query 본문)가 처음부터 정확한 수를 준다. 목록이 아니라 숫자만 쓰는 보고에는 그쪽이 맞다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/es/load.py', runs=['python3 /srv/es/load.py', 'cat /srv/es/rejected.txt'], buttons=[], desc=[('끝 상태: 거절된 주문을', '`/srv/es/load.py` 는 다 채운 뒤 한 번만 돌리세요.\n\n끝 상태: 거절된 주문을')], code=r'''
+import json, time, urllib.request
+
+def bulk(pairs):
+    # (동작 줄, 문서 줄) 목록을 _bulk 로 보내고, 항목마다의 결과를 보낸 순서대로 돌려준다
+    body = ''.join(a + '\n' + b + '\n' for a, b in pairs).encode()
+    req = urllib.request.Request('http://127.0.0.1:9200/_bulk', body, {'Content-Type': 'application/x-ndjson'})
+    items = json.load(urllib.request.urlopen(req))['items']
+    return [it['index'] for it in items]   # 하나는 {'_id': ..., 'status': ...} 꼴
+
+lines = open('/srv/es/orders.ndjson').read().splitlines()
+pairs = [(lines[i], lines[i + 1]) for i in range(0, len(lines), 2)]
+rejected = []                              # 400 으로 거절된 _id
+
+#[ 아래 TODO 를 다 채운 뒤 바로 다음 줄을 지운다. 덜 채운 채 보내면 다시 돌릴 때 문서가 두 번 들어간다
+#> 아래를 다 채웠으니 막아 둔 줄을 지운다
+#| raise SystemExit('아직 TODO 가 남아 있다')
+#]
+while pairs:
+    retry = []                             # 다시 보낼 (동작 줄, 문서 줄)
+    for pair, r in zip(pairs, bulk(pairs)):
+        #[ r['status'] 가 429 면 pair 를 retry 에, 400 이면 r['_id'] 를 rejected 에 넣는다
+        #> 성공한 것(200, 201)은 어디에도 넣지 않아 다시 보내지 않는다
+        if r['status'] == 429:
+            retry.append(pair)
+        elif r['status'] == 400:
+            rejected.append(r['_id'])
+        #| pass
+        #]
+    print(len(pairs), '건 보냄,', len(retry), '건 다시 보낼 것')
+    #[ 다음 바퀴에 보낼 pairs 를 정한다(아래 줄을 고친다). 다시 보낼 것만 남겨야 한다
+    #> retry 가 비면 반복이 끝난다
+    pairs = retry
+    #| pairs = []
+    #]
+    time.sleep(1)
+
+with open('/srv/es/rejected.txt', 'w') as f:
+    for i in rejected:
+        print(i, file=f)
+'''),
+    4: dict(file='/srv/es/apply.py', runs=['python3 /srv/es/apply.py', 'curl -s \'127.0.0.1:9200/products/_search?size=50&version=true&pretty\' | grep -E \'"(_id|_version|db_version)"\''], desc=[('옛 버전을 걸러 내는 판단은', '옛 버전을 걸러 내는 판단은')], code=r'''
+import json, urllib.request, urllib.error
+
+def put(path, doc):
+    # 문서를 PUT 으로 쓰고 상태 코드를 돌려준다. 오류 응답도 예외로 멈추지 않고 코드로 돌려준다
+    req = urllib.request.Request('http://127.0.0.1:9200' + path, json.dumps(doc).encode(),
+                                 {'Content-Type': 'application/json'}, method='PUT')
+    try:
+        return urllib.request.urlopen(req).status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+for line in open('/srv/es/changes.ndjson'):
+    c = json.loads(line)          # c['id'], c['version'], c['doc']
+    path = None
+    #[ path 에 /products/_doc/상품ID 를 쓰고, 뒤에 ?version=값&version_type=종류 를 붙인다. DB 버전을 그대로 쓰게 하는 종류를 고른다
+    #> external 은 보낸 버전이 지금 _version 보다 클 때만 쓰고, 그 값을 _version 으로 남긴다
+    path = f"/products/_doc/{c['id']}?version={c['version']}&version_type=external"
+    #]
+    if path:
+        print(c['id'], c['version'], put(path, c['doc']))   # 옛 버전이면 409 가 나온다. 무시해도 된다
+'''),
+})
 
 if __name__ == '__main__':
     preview(b)
