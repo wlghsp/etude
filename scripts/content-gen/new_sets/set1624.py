@@ -105,5 +105,54 @@ b.fill('이 문장에만 정렬 버퍼 더 주기',
        '`sort_buffer_size` 는 filesort 가 한 번에 정렬할 메모리입니다. 넘치면 조각마다 정렬해 임시 파일에 쓰고 병합하며, 그 횟수가 `Sort_merge_passes` 입니다. '
        '`SET GLOBAL` 로 키우면 정렬하는 모든 접속이 그만큼 잡을 수 있어 메모리가 위험하므로, 큰 정렬에만 `SET STATEMENT` 로 줍니다. join_buffer_size 는 블록 NL 조인 버퍼, tmp_table_size 는 메모리 임시 표 한도라 정렬과는 다릅니다. Oracle 에서는 PGA(작업 영역)에서 정렬하며, 넘치면 실행 통계의 one-pass / multi-pass 와 임시 표 공간 사용으로 보입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 30만여
+
+# OFFSET 으로 건너뛰지 않고 앞 페이지의 마지막 id 다음부터 읽는다
+```edit /root/tune/q1.sql
+-SELECT id, cust_id, amount FROM orders ORDER BY id LIMIT 20 OFFSET 300000;
++SELECT id, cust_id, amount FROM orders WHERE id > 300000 ORDER BY id LIMIT 20;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 20
+
+# 다음 페이지는 이번 결과의 마지막 id 를 다시 조건에 넣는다. 정렬 열이 유일하지 않으면 (정렬 열, id) 를 함께 비교한다''',
+    2: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # c 먼저, Using temporary; Using filesort
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 7만여
+
+# STRAIGHT_JOIN 을 붙이면 적은 순서대로 읽는다. 주문을 최신순으로 읽다가 10건이 차면 멈춘다
+```edit /root/tune/q2.sql
+-SELECT o.id, o.created_at, c.name FROM orders o JOIN customers c ON c.id = o.cust_id WHERE c.grade = 'G' AND c.region = 'r7' ORDER BY o.created_at DESC, o.id DESC LIMIT 10;
++SELECT STRAIGHT_JOIN o.id, o.created_at, c.name
++FROM orders o JOIN customers c ON c.id = o.cust_id
++WHERE c.grade = 'G' AND c.region = 'r7'
++ORDER BY o.created_at DESC, o.id DESC LIMIT 10;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # o index ix_created 먼저, filesort 없음
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 천 남짓
+
+# 조건에 맞는 고객이 아주 드물면 거꾸로 많이 훑게 되므로, 고객 조건의 비율을 보고 고른다''',
+    3: '''mariadb -N -e "SELECT @@sort_buffer_size"   # 2097152 (2MiB)
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Sort_merge_passes';" | tail -1   # Sort_merge_passes 1
+
+# 4MiB, 8MiB, 16MiB 로 두 배씩 늘려 가며 0 이 되는 크기를 찾는다
+mariadb shop -e "FLUSH STATUS; SET STATEMENT sort_buffer_size=4194304 FOR $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Sort_merge_passes';" | tail -1
+mariadb shop -e "FLUSH STATUS; SET STATEMENT sort_buffer_size=8388608 FOR $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Sort_merge_passes';" | tail -1
+mariadb shop -e "FLUSH STATUS; SET STATEMENT sort_buffer_size=16777216 FOR $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Sort_merge_passes';" | tail -1   # 0
+
+# 0 이 된 크기를 쿼리 앞에 붙인다
+```edit /root/tune/q3.sql
+-SELECT id, memo FROM orders WHERE status = 'A' ORDER BY memo;
++SET STATEMENT sort_buffer_size=16777216 FOR SELECT id, memo FROM orders WHERE status = 'A' ORDER BY memo;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Sort_merge_passes';" | tail -1   # 0
+
+# 서버 전체를 키우면 정렬하는 접속마다 그만큼 잡을 수 있어 메모리가 위험하다. 큰 정렬 하나에만 준다''',
+})
+
 if __name__ == '__main__':
     preview(b)

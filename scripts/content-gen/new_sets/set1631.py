@@ -107,5 +107,33 @@ b.fill('있는지만 묻는 조건',
        '`EXISTS (서브쿼리)` 는 서브쿼리가 행을 하나라도 돌려주면 참이라, 옵티마이저가 첫 행에서 멈출 수 있습니다(세미조인의 FirstMatch). `COUNT(*) > 0` 은 뜻은 같아도 모든 행을 세야 결과가 나옵니다. '
        'ANY·SOME·ALL 은 값과 비교할 때 쓰는 말이고, IN 은 `c.id IN (SELECT o.cust_id ...)` 처럼 비교할 열을 함께 적어야 합니다. Oracle 에서도 같은 이유로 존재 확인은 EXISTS 나 ROWNUM = 1 로 씁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 3만 5천여: 고객마다 주문 10건을 모두 센다
+
+# COUNT(*) > 0 을 EXISTS 로 바꾼다. 맞는 주문을 하나 찾으면 바로 멈춘다
+```edit /root/tune/q2.sql
+-SELECT c.id, c.name FROM customers c WHERE c.region = 'r3' AND (SELECT COUNT(*) FROM orders o WHERE o.cust_id = c.id AND o.amount > 1000) > 0 ORDER BY c.id;
++SELECT c.id, c.name FROM customers c WHERE c.region = 'r3'
++AND EXISTS (SELECT 1 FROM orders o WHERE o.cust_id = c.id AND o.amount > 1000) ORDER BY c.id;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # o ... FirstMatch(c): 첫 행에서 다음 고객으로
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 6천여''',
+    3: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # DEPENDENT SUBQUERY 셋
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 3만 4천여
+
+# 서브쿼리 셋을 조인 한 번과 GROUP BY 로 합친다
+```edit /root/tune/q3.sql
+-SELECT c.id, c.name, (SELECT COUNT(*) FROM orders o WHERE o.cust_id = c.id) cnt, (SELECT SUM(amount) FROM orders o WHERE o.cust_id = c.id) total, (SELECT MAX(created_at) FROM orders o WHERE o.cust_id = c.id) last_at FROM customers c WHERE c.region = 'r3' AND c.grade = 'G' ORDER BY c.id;
++SELECT c.id, c.name, COUNT(*) cnt, SUM(o.amount) total, MAX(o.created_at) last_at
++FROM customers c JOIN orders o ON o.cust_id = c.id
++WHERE c.region = 'r3' AND c.grade = 'G' GROUP BY c.id, c.name ORDER BY c.id;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 2만 3천여''',
+})
+
 if __name__ == '__main__':
     preview(b)

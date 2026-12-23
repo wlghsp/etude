@@ -122,5 +122,42 @@ b.fill('키가 겹치면 늘리기',
        '`ON DUPLICATE KEY UPDATE` 는 PK·유일 키가 겹치면 그 줄을 UPDATE 합니다. 한 문장이 키를 직접 잠그고 처리하므로, "있는지 보기" 와 "넣기" 사이에 다른 세션이 끼어들 틈이 없습니다. '
        '`ON CONFLICT ... DO UPDATE` 는 PostgreSQL 문법이고, `REPLACE` 는 겹치는 줄을 지운 뒤 다시 넣어 hits 가 1로 돌아갑니다. Oracle 에서는 MERGE 문으로 같은 일을 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 정산 잠금을 3초 잡아 두고, 그사이 새 주문을 넣어 본다(롤백)
+mariadb shop -e "START TRANSACTION; $(cat ~/tune/lock.sql) DO SLEEP(3); ROLLBACK" & sleep 0.5; mariadb shop -e "SET innodb_lock_wait_timeout=1; START TRANSACTION; INSERT INTO orders (cust_id, status, amount, created_at, memo) VALUES (777, 'A', 1, NOW(), 'x'); ROLLBACK"; wait   # ERROR 1205
+
+# 주문 대신 고객 표의 777번 행 하나를 잠근다
+```edit /root/tune/lock.sql
+-SELECT id FROM orders WHERE cust_id = 777 FOR UPDATE;
++SELECT id FROM customers WHERE id = 777 FOR UPDATE;
+```
+
+mariadb shop -e "START TRANSACTION; $(cat ~/tune/lock.sql) DO SLEEP(3); ROLLBACK" & sleep 0.5; mariadb shop -e "SET innodb_lock_wait_timeout=1; START TRANSACTION; INSERT INTO orders (cust_id, status, amount, created_at, memo) VALUES (777, 'A', 1, NOW(), 'x'); ROLLBACK"; wait   # 오류 없음
+
+# 고객 행 하나만 잠그면 orders 의 틈은 그대로 열려 있어 새 주문이 들어가고, 같은 고객을 정산하려는 다른 작업은 이 행에서 기다린다''',
+    3: '''mariadb shop -e "DELETE FROM counters WHERE day='2026-12-05'"
+(mariadb shop < ~/tune/hit.sql) & (sleep 0.1; mariadb shop < ~/tune/hit.sql) & wait   # ERROR 1213
+
+# 먼저 보고 넣는 대신, 넣다가 이미 있으면 1을 더하는 문장 하나로 바꾼다
+```edit /root/tune/hit.sql
+-START TRANSACTION;
+--- 오늘 줄이 있는지 보고, 있으면 잠근다
+-SELECT hits FROM counters WHERE day = '2026-12-05' FOR UPDATE;
+--- (앱이 결과를 보고 판단하는 시간)
+-DO SLEEP(0.5);
+--- 없었으니 넣는다
+-INSERT INTO counters (day, hits) VALUES ('2026-12-05', 1);
+-COMMIT;
++INSERT INTO counters (day, hits) VALUES ('2026-12-05', 1)
++ON DUPLICATE KEY UPDATE hits = hits + 1;
+```
+
+mariadb shop -e "DELETE FROM counters WHERE day='2026-12-05'"
+(mariadb shop < ~/tune/hit.sql) & (sleep 0.1; mariadb shop < ~/tune/hit.sql) & wait
+mariadb shop -e 'SELECT * FROM counters'   # 2026-12-05 2''',
+})
+
 if __name__ == '__main__':
     preview(b)

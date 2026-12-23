@@ -96,5 +96,41 @@ b.fill('한 문장에만 옵티마이저 설정 적용',
        '`SET STATEMENT 변수=값 [, ...] FOR 문장` 은 그 문장을 실행하는 동안에만 변수를 바꾸고 끝나면 되돌립니다. 같은 세션의 다른 쿼리나 다른 접속에는 영향이 없습니다. '
        '`SET GLOBAL` 은 서버 전체(새 접속부터), `SET SESSION` 은 그 접속이 끝날 때까지 바꿉니다. optimizer_switch 에 항목 하나만 적으면 나머지 항목은 그대로 둡니다. Oracle 에서는 `/*+ OPT_PARAM(\'파라미터\' \'값\') */` 힌트가 문장 하나에만 옵티마이저 파라미터를 바꾸는 비슷한 수단입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # read_next 7만여
+
+# BETWEEN 은 한 덩어리 범위라 그 뒤의 날짜로 읽을 구간을 좁히지 못한다. 값을 하나씩 적으면 값마다 날짜 구간만 읽는다
+```edit /root/tune/q1.sql
+-SELECT COUNT(*) FROM orders WHERE status BETWEEN 'B' AND 'D' AND created_at >= '2026-12-10';
++SELECT COUNT(*) FROM orders WHERE status IN ('B', 'C', 'D') AND created_at >= '2026-12-10';
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 값마다 12월 10일 이후만: 5천여''',
+    2: '''mariadb shop -e "SHOW CREATE TABLE orders\\G" | grep -i check    # status IN ('A','B','C','D','E')
+
+# 인덱스 첫 열인 status 의 값을 모두 적어 준다. 결과는 그대로이고 값마다 날짜 구간만 읽게 된다
+```edit /root/tune/q2.sql
+-SELECT COUNT(*) FROM orders WHERE created_at BETWEEN '2026-12-18' AND '2026-12-19';
++SELECT COUNT(*) FROM orders
++WHERE status IN ('A', 'B', 'C', 'D', 'E')
++  AND created_at BETWEEN '2026-12-18' AND '2026-12-19';
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # type=range, 값 다섯 개마다 날짜 구간만
+
+# 값 목록이 바뀌면 쿼리도 바꿔야 한다. 자주 쓰는 쿼리라면 created_at 으로 시작하는 인덱스를 따로 두는 것이 낫다''',
+    3: '''# ICP 를 켠 채로(기본값) 돌린다. Handler_read_next 를 본다
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_%'"
+
+# SET STATEMENT … FOR 를 앞에 붙이면 이 쿼리에서만 꺼진다
+mariadb shop -e "FLUSH STATUS; SET STATEMENT optimizer_switch='index_condition_pushdown=off' FOR $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read_next'"
+
+printf 'on 318\\noff 20000\\n' > /tmp/icp.txt
+
+# 켜면 2만 항목을 인덱스에서 검사해 맞는 것만 표에서 읽는다. 끄면 2만 번 표를 읽은 뒤 거른다''',
+})
+
 if __name__ == '__main__':
     preview(b)

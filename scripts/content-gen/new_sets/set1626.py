@@ -108,5 +108,37 @@ b.fill('돌고 있는 쿼리의 계획을 보고 멈추기',
        '`SHOW EXPLAIN FOR 스레드` 는 그 스레드가 지금 실행하고 있는 계획을 그대로 보여 줍니다(10.9 부터는 `EXPLAIN FOR CONNECTION` 도 같은 뜻). 같은 SQL 을 새로 EXPLAIN 하면 그사이 통계나 바인드 값이 달라 다른 계획이 나올 수 있습니다. '
        '`KILL QUERY 스레드` 는 실행 중인 문장만 멈추고 접속은 남기며, `KILL [CONNECTION] 스레드` 는 접속까지 끊습니다. Oracle 에서는 V$SQL_PLAN_MONITOR·DBMS_XPLAN.DISPLAY_CURSOR(sql_id) 로 실행 중인 계획을 보고, ALTER SYSTEM CANCEL SQL / KILL SESSION 으로 멈춥니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# EXPLAIN 은 실행하지 않는다. rows 칸이 est 다
+mariadb shop -e "EXPLAIN UPDATE orders SET memo = CONCAT(memo, '-x') WHERE status = 'E' AND amount < 1000"
+
+# ANALYZE 는 정말 바꾸므로 트랜잭션 안에서 돌리고 ROLLBACK 으로 되돌린다. r_rows 칸이 examined 다(소수점 아래는 버린다)
+mariadb shop -e "START TRANSACTION; ANALYZE UPDATE orders SET memo = CONCAT(memo, '-x') WHERE status = 'E' AND amount < 1000; ROLLBACK;"
+
+# 바꿀 행 수는 같은 조건으로 세면 된다
+mariadb shop -e "SELECT COUNT(*) FROM orders WHERE status = 'E' AND amount < 1000"
+
+printf 'est 5000\\nexamined 5000\\nchanged 506\\n' > /tmp/upd.txt''',
+    2: EX + '''# Info 칸이 SELECT COUNT(*) FROM orders o JOIN … 인 줄의 Id 가 그 보고서다
+mariadb -e "SHOW PROCESSLIST"
+
+# 그 번호로 지금 쓰는 계획을 본다. table 칸이 별칭, key 칸이 쓰는 인덱스다
+mariadb shop -e "SHOW EXPLAIN FOR 5"
+
+printf 'id 5\\no ix_created\\nc PRIMARY\\n' > /tmp/running.txt
+
+# 적은 뒤에 멈춘다
+mariadb -e "KILL 5"
+mariadb -e "SHOW PROCESSLIST"''',
+    3: EX + '''mariadb shop -e "ANALYZE SELECT COUNT(*) FROM orders o WHERE o.status = 'E' AND o.cust_id < 5000 AND o.created_at >= '2026-12-01'"
+
+# 표의 오른쪽에 있는 rows, r_rows, filtered, r_filtered 네 칸을 그대로 옮겨 적는다
+printf 'rows 55976\\nr_rows 26925.00\\nfiltered 21.71\\nr_filtered 0.08\\n' > /tmp/est.txt
+
+# 예상으로는 rows × filtered 만큼 남는데 실제는 스무 행 남짓이다. status 에는 인덱스도 열 통계도 없어 옵티마이저가 어림했기 때문이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

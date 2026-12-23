@@ -74,7 +74,7 @@ b.nt('인덱스가 있는데 Full_scan: Yes',
      '고객 센터의 "전화번호로 고객 찾기"가 느리다는 신고입니다. 로그가 `~/tune/slow.log` 에 있습니다. `customers.phone` 에는 인덱스가 **이미 있습니다**. '
      '로그에서 그 쿼리를 찾아 왜 표 전체를 읽는지 확인하고, 같은 고객을 찾으면서 인덱스로 읽는 쿼리를 `~/tune/q3.sql` 에 쓰세요(인덱스는 바꾸지 않습니다). 읽는 행은 **10 미만**이어야 합니다.',
      '로그에서 `Full_scan: Yes` 인 쿼리의 WHERE 를 보세요. phone 열의 자료형은 `SHOW CREATE TABLE customers` 로 볼 수 있습니다. 문자열 열을 숫자와 비교하면 어느 쪽이 바뀔까요?',
-     "grep -B4 -A2 'Full_scan: Yes' ~/tune/slow.log | grep -m1 'phone'\n"
+     "grep -A3 'Full_scan: Yes' ~/tune/slow.log | grep -m1 'phone'\n"
      "# SELECT id, name, grade FROM customers WHERE phone = 01009772046   ← 따옴표 없는 숫자\n"
      "mariadb shop -e \"EXPLAIN SELECT id, name, grade FROM customers WHERE phone = 01009772046\"   # type=index 5만\n"
      "cat > ~/tune/q3.sql <<'EOF'\nSELECT id, name, grade FROM customers WHERE phone = '01009772046';\nEOF\n"
@@ -107,6 +107,39 @@ b.fill('로그에 실행계획 요약까지 남기기',
        ['log_slow_verbosity', 'log_queries_not_using_indexes', 'slow_query_log_file', '-t', '-n', '-l'], [0, 3],
        '`log_slow_verbosity = query_plan` 이면 쿼리마다 `Full_scan`, `Filesort`, `Filesort_on_disk`, `Tmp_table_on_disk` 같은 줄이 붙어, 로그만 보고도 무엇이 문제인지 짐작할 수 있습니다(문제 3 의 Full_scan: Yes). '
        '`mariadb-dumpslow -s e -t 5` 는 읽은 행 합(e) 순으로 상위 5개 꼴만 보여 줍니다(r 은 보낸 행 합이라 결과가 작은 풀 스캔을 놓칩니다). long_query_time 을 0 으로 두면 모든 쿼리를 남겨 디스크를 빨리 채우므로(이 세트의 연습 로그가 그렇게 만든 것) 운영에서는 잠깐만 씁니다. `log_queries_not_using_indexes` 는 인덱스를 안 쓴 쿼리를 시간과 관계없이 남기는 별개 옵션입니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''mariadb-dumpslow -s c ~/tune/slow.log | head -8
+# Count: 981 ... SELECT id, amount FROM orders WHERE cust_id = N ORDER BY id
+# Count: 1   ... SELECT id FROM customers WHERE region = 'S' AND grade = 'S' ORDER BY id
+grep -m3 'FROM customers WHERE region' ~/tune/slow.log     # region = 'r1' AND grade = 'G'
+
+# 로그의 981번을 조인 하나로 쓴다. 조건은 고객을 고르던 쿼리의 것을 그대로 옮긴다
+```edit /root/tune/q2.sql
++SELECT o.cust_id, o.id, o.amount
++FROM customers c JOIN orders o ON o.cust_id = c.id
++WHERE c.region = 'r1' AND c.grade = 'G'
++ORDER BY o.cust_id, o.id;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -8
+
+# 981번의 왕복(N+1)이 한 번으로 줄어든다. 네트워크 왕복·파싱·로그 기록도 981배에서 1배로''',
+    3: '''grep -A3 'Full_scan: Yes' ~/tune/slow.log | grep -m1 'phone'
+# SELECT id, name, grade FROM customers WHERE phone = 01009772046   ← 따옴표 없는 숫자
+mariadb shop -e "EXPLAIN SELECT id, name, grade FROM customers WHERE phone = 01009772046"   # type=index 5만
+
+# 전화번호를 따옴표로 감싼다
+```edit /root/tune/q3.sql
++SELECT id, name, grade FROM customers WHERE phone = '01009772046';
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # ref ix_phone
+
+# 문자열 열을 숫자와 비교하면 행마다 phone 을 숫자로 바꿔 비교해 인덱스 순서를 쓸 수 없다. 앱이 값을 문자열로 넘기게 고친다''',
+})
 
 if __name__ == '__main__':
     preview(b)

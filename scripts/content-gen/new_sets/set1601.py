@@ -121,5 +121,20 @@ b.fill('쿼리 파일로 실행계획을 JSON 으로 보기',
        '`EXPLAIN FORMAT=JSON` 은 MariaDB 에서 쓸 수 있는 JSON 계획입니다(TREE 형식은 MySQL 8 의 기능으로 MariaDB 10.6 에는 없습니다). `"$(cat 파일)"` 처럼 큰따옴표 안의 `$( )` 는 파일 내용으로 바뀝니다. '
        'JSON 계획의 `attached_condition` 은 그 표에서 걸러 내는 조건, `index_condition` 은 ICP 로 인덱스 단계에서 거르는 조건, `used_key_parts` 는 찾는 데 쓴 인덱스 열 목록입니다(MariaDB 10.6 의 JSON 계획에는 MySQL 처럼 비용 숫자가 나오지 않습니다).')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''cat ~/tune/h1.sql ~/tune/h2.sql
+
+# 카운터를 0 으로 만들고, 쿼리를 돌리고, 카운터를 보는 일을 한 접속에서 이어서 한다. 나온 값들을 모두 더한다
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/h1.sql) SHOW SESSION STATUS LIKE 'Handler_read%'"
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/h2.sql) SHOW SESSION STATUS LIKE 'Handler_read%'"
+
+# 더한 값을 파일마다 한 줄씩 적는다
+printf 'h1.sql 33\\nh2.sql 500001\\n' > /tmp/reads.txt
+
+# h1 은 인덱스로 필요한 곳만 읽는다. h2 는 cust_id + 0 처럼 열을 가공해서 인덱스 전체 50만 항목을 읽는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -166,5 +166,67 @@ b.fill('락 문제를 세는 카운터',
        '`Innodb_row_lock_time` 은 기다린 시간의 합(밀리초)이라 횟수가 아니고, `Table_locks_waited` 는 표 단위 락(MyISAM 등)의 대기입니다. '
        '두 값을 작업 앞뒤로 읽어 차이를 보면, 시간에 흔들리지 않고 "기다렸는가, 교착이 났는가" 를 셀 수 있습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 첫 워커를 뒤에서(&) 3초 쥐고 있게 두고, 그사이 두 번째 워커를 돌린다
+mariadb -N shop -e "START TRANSACTION; $(cat ~/tune/pick.sql) DO SLEEP(3); COMMIT" & sleep 1; mariadb -N shop -e "SET SESSION innodb_lock_wait_timeout = 1; START TRANSACTION; $(cat ~/tune/pick.sql) COMMIT"; wait   # ERROR 1205
+
+# SKIP LOCKED 를 붙이면 다른 워커가 잠근 행은 건너뛰고 다음 행을 집는다
+```edit /root/tune/pick.sql
+-SELECT id FROM jobs WHERE status = 'ready' ORDER BY id LIMIT 10 FOR UPDATE;
++SELECT id FROM jobs WHERE status = 'ready' ORDER BY id LIMIT 10 FOR UPDATE SKIP LOCKED;
+```
+
+mariadb -N shop -e "START TRANSACTION; $(cat ~/tune/pick.sql) DO SLEEP(3); COMMIT" & sleep 1; mariadb -N shop -e "SET SESSION innodb_lock_wait_timeout = 1; START TRANSACTION; $(cat ~/tune/pick.sql) COMMIT"; wait   # 서로 다른 10건씩''',
+    2: '''mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'"
+mariadb shop < ~/tune/buy.sql & mariadb shop < ~/tune/buy.sql; wait   # 하나는 ERROR 1213
+mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'"   # 1 늘었다
+
+# 읽을 때부터 혼자만 잡는 잠금(FOR UPDATE)으로 바꾼다. 둘째 세션은 첫 세션이 끝날 때까지 기다린다
+```edit /root/tune/buy.sql
+ START TRANSACTION;
+-SELECT stock FROM items WHERE id = 7 LOCK IN SHARE MODE;
++SELECT stock FROM items WHERE id = 7 FOR UPDATE;
+ DO SLEEP(0.5);
+```
+
+mariadb shop -e 'UPDATE items SET stock = 100 WHERE id = 7'
+mariadb shop < ~/tune/buy.sql & mariadb shop < ~/tune/buy.sql; wait
+mariadb shop -e 'SELECT stock FROM items WHERE id = 7'   # 98''',
+    3: '''mariadb shop < ~/tune/withdraw.sql & mariadb shop < ~/tune/withdraw.sql; wait
+mariadb shop -e 'SELECT bal FROM accounts WHERE id = 1'   # 990
+
+# 읽을 때 FOR UPDATE 로 잠가 두면 둘째 세션은 첫 세션이 바꾼 뒤의 잔액을 읽는다
+```edit /root/tune/withdraw.sql
+ START TRANSACTION;
+-SELECT bal INTO @b FROM accounts WHERE id = 1;
++SELECT bal INTO @b FROM accounts WHERE id = 1 FOR UPDATE;
+ DO SLEEP(0.5);
+```
+
+mariadb shop -e 'UPDATE accounts SET bal = 1000 WHERE id = 1'
+mariadb shop < ~/tune/withdraw.sql & mariadb shop < ~/tune/withdraw.sql; wait
+mariadb shop -e 'SELECT bal FROM accounts WHERE id = 1'   # 980
+
+# UPDATE accounts SET bal = bal - 10 WHERE id = 1 처럼 현재 값으로 계산해도 된다''',
+    4: '''mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Innodb_row_lock_waits'"
+mariadb shop < ~/tune/like.sql & sleep 0.5; mariadb shop < ~/tune/like.sql; wait
+mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Innodb_row_lock_waits'"   # 1 늘었다
+
+# 모두가 함께 쓰는 counters 를 맨 뒤에서 바꾼다. 그러면 잠근 채 기다리는 시간이 없다
+```edit /root/tune/like.sql
+ START TRANSACTION;
+-UPDATE counters SET n = n + 1 WHERE name = 'likes';
+ INSERT INTO like_log (post_id) VALUES (1);
+ DO SLEEP(1);  -- 알림 보내기 같은 오래 걸리는 일
++UPDATE counters SET n = n + 1 WHERE name = 'likes';
+ COMMIT;
+```
+
+mariadb shop < ~/tune/like.sql & sleep 0.5; mariadb shop < ~/tune/like.sql; wait
+mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Innodb_row_lock_waits'"   # 그대로''',
+})
+
 if __name__ == '__main__':
     preview(b)

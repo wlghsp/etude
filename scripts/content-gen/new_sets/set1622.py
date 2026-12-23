@@ -109,5 +109,35 @@ b.fill('외부 조인에서 조건 두는 자리',
        'ON 의 조건은 "어떤 주문을 짝으로 붙일지" 를 정하므로, 맞는 주문이 없어도 고객 행은 NULL 짝과 함께 남습니다. WHERE 의 조건은 조인 결과에서 행을 거르므로, 안쪽 표 열에 대한 조건을 WHERE 에 두면 NULL 인 행이 빠져 내부 조인과 같아집니다(옵티마이저도 내부 조인으로 바꿔 orders 를 먼저 읽기도 합니다). '
        'COUNT(*) 가 아니라 COUNT(o.id) 로 세야 짝 없는 고객이 1 이 아니라 0 으로 나옵니다. Oracle 의 (+) 표기에서는 안쪽 표 조건에 `o.created_at(+) >= ...` 처럼 (+) 를 붙여야 같은 뜻이 됩니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # o index ix_created 50만
+
+# 조인 조건의 DATE() 를 벗기고 그날 0시부터 다음 날 0시 전까지로 적는다
+```edit /root/tune/q2.sql
+-SELECT d.day, COUNT(*) FROM days d JOIN orders o ON DATE(o.created_at) = d.day WHERE d.day BETWEEN '2026-12-01' AND '2026-12-07' GROUP BY d.day;
++SELECT d.day, COUNT(*) FROM days d
++JOIN orders o ON o.created_at >= d.day AND o.created_at < d.day + INTERVAL 1 DAY
++WHERE d.day BETWEEN '2026-12-01' AND '2026-12-07' GROUP BY d.day;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # d range 먼저, o Range checked for each record
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 2만 남짓''',
+    3: '''mariadb shop -e "SELECT COUNT(*) FROM customers WHERE region = 'r5' AND grade = 'S'"   # 980
+mariadb -N shop -e "$(cat ~/tune/q3.sql)" | wc -l   # 527
+
+# 주문 날짜 조건을 WHERE 에서 ON 으로 옮긴다. WHERE 에 있으면 주문이 없어 NULL 인 고객이 걸러진다
+```edit /root/tune/q3.sql
+-SELECT c.id, COUNT(o.id) FROM customers c LEFT JOIN orders o ON o.cust_id = c.id WHERE c.region = 'r5' AND c.grade = 'S' AND o.created_at >= '2026-12-01' GROUP BY c.id;
++SELECT c.id, COUNT(o.id) FROM customers c
++LEFT JOIN orders o ON o.cust_id = c.id AND o.created_at >= '2026-12-01'
++WHERE c.region = 'r5' AND c.grade = 'S' GROUP BY c.id;
+```
+
+mariadb -N shop -e "$(cat ~/tune/q3.sql)" | awk '$2 == 0' | wc -l   # 0 인 고객 453명
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 6만여''',
+})
+
 if __name__ == '__main__':
     preview(b)

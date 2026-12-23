@@ -118,5 +118,41 @@ b.fill('CSV 를 한 문장으로',
        '`LOAD DATA LOCAL INFILE ... FIELDS TERMINATED BY \',\'` 는 파일을 한 문장으로 넣습니다. 줄마다 SQL 을 만들고 접속하는 비용이 없고, 한 문장이라 커밋도 한 번입니다. '
        'LOCAL 은 클라이언트가 파일을 읽어 보내고, LOCAL 을 빼면 서버 프로세스가 자기 디스크에서 직접 읽습니다(그 파일을 읽을 권한과 secure_file_priv 설정이 필요합니다). COPY 는 PostgreSQL 의 같은 기능이고, Oracle 에서는 SQL*Loader 나 외부 표가 이 역할을 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 고치기 전에 얼마나 느는지 잰다. 앞뒤 값의 차이가 2천쯤이다
+mariadb -e "SHOW GLOBAL STATUS LIKE 'Innodb_os_log_fsyncs'"
+mariadb shop < ~/tune/load1.sql
+mariadb -e "SHOW GLOBAL STATUS LIKE 'Innodb_os_log_fsyncs'"
+
+# 맨 앞에 START TRANSACTION, 맨 끝에 COMMIT 을 넣어 2천 건을 한 번에 커밋한다
+sed -i '1i START TRANSACTION;' ~/tune/load1.sql
+echo 'COMMIT;' >> ~/tune/load1.sql
+head -2 ~/tune/load1.sql; tail -2 ~/tune/load1.sql
+
+# 넣었던 것을 비우고 다시 잰다. 이번에는 몇 번만 는다
+mariadb shop -e 'TRUNCATE events_in'
+mariadb -e "SHOW GLOBAL STATUS LIKE 'Innodb_os_log_fsyncs'"
+mariadb shop < ~/tune/load1.sql
+mariadb -e "SHOW GLOBAL STATUS LIKE 'Innodb_os_log_fsyncs'"
+
+# 아주 큰 적재는 몇천~몇만 건씩 나눠 커밋한다(한 트랜잭션이 너무 크면 언두와 복제 지연이 커진다)''',
+    2: '''# 한 줄씩 읽는 반복문을 지우고 파일을 한 번에 넣는 LOAD DATA 로 바꾼다
+```edit /root/tune/load2.sh
+ #!/bin/sh
+-# 결제 CSV(id,method,amount)를 payments_in 에 넣는다
+-while IFS=, read id method amount; do
+-  mariadb shop -e "INSERT INTO payments_in (id, method, amount) VALUES ($id, '$method', $amount)"
+-done < /root/tune/pay.csv
++mariadb shop -e "LOAD DATA LOCAL INFILE '/root/tune/pay.csv' INTO TABLE payments_in
++  FIELDS TERMINATED BY ',' (id, method, amount)"
+```
+
+mariadb shop -e 'TRUNCATE payments_in'; sh ~/tune/load2.sh; mariadb shop -e 'SELECT COUNT(*), SUM(amount) FROM payments_in'
+
+# LOCAL 을 빼면 서버(mysql 사용자)가 파일을 직접 읽는데, /root 아래는 읽을 수 없어 Permission denied 가 난다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -72,5 +72,58 @@ b.fill('열에 걸린 계산을 상수 쪽으로',
        '`amount * 1.1 > 10950` 은 행마다 계산해야 해서 인덱스 범위를 못 잡습니다. 양변을 1.1 로 나눈 `amount > 10950 / 1.1` 은 상수 쪽만 한 번 계산하므로 ix_amount 로 범위를 읽습니다. '
        '나눈 값(9954.54...)을 손으로 반올림해 `amount > 9954` 처럼 적으면 경계에서 결과가 달라질 수 있어, 식을 그대로 두거나 결과를 비교해 확인합니다. 함수나 계산이 감싼 열은 Oracle 에서도 일반 인덱스를 쓰지 못합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # type=index: 인덱스를 처음부터 끝까지 읽는다
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"
+
+# IFNULL 을 벗기고 열을 바로 비교한다
+```edit /root/tune/q1.sql
+-SELECT id, amount FROM orders WHERE IFNULL(cust_id, 0) = 777 ORDER BY id;
++SELECT id, amount FROM orders WHERE cust_id = 777 ORDER BY id;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # ref 또는 range
+
+# cust_id 는 NOT NULL 이라 IFNULL 은 아무 일도 하지 않으면서 인덱스만 막는다. ORM 의 "NULL 안전" 옵션이 자주 만든다''',
+    2: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # type=index: 인덱스를 처음부터 끝까지 읽는다
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"
+
+# 열에 걸린 곱셈을 오른쪽 숫자의 나눗셈으로 옮긴다
+```edit /root/tune/q2.sql
+-SELECT COUNT(*) FROM orders WHERE amount * 1.1 > 10950;
++SELECT COUNT(*) FROM orders WHERE amount > 10950 / 1.1;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # ref 또는 range
+
+# 열에 계산을 걸지 말고 상수 쪽으로 옮긴다(부가세 포함 금액 비교). 정수 반올림 경계는 결과 비교로 확인''',
+    3: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # type=ALL
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"
+
+# LOWER 를 벗긴다
+```edit /root/tune/q3.sql
+-SELECT id, phone FROM customers WHERE LOWER(name) = 'c12345';
++SELECT id, phone FROM customers WHERE name = 'c12345';
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # ref 또는 range
+
+# 열의 정렬 규칙(utf8mb4_general_ci)이 대소문자를 가리지 않으므로 LOWER 없이 비교해도 결과가 같다''',
+    4: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q4.sql)"   # type=index: 인덱스를 처음부터 끝까지 읽는다
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q4.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"
+
+# SUBSTRING 대신 앞부분 일치인 LIKE 로 적는다
+```edit /root/tune/q4.sql
+-SELECT id, name FROM customers WHERE SUBSTRING(phone, 1, 7) = '0101234' ORDER BY id;
++SELECT id, name FROM customers WHERE phone LIKE '0101234%' ORDER BY id;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q4.sql)"   # ref 또는 range
+
+# 앞부분 일치는 LIKE '값%' 로 쓰면 인덱스 범위가 된다. 패턴에 _ 나 % 가 들어 있으면 이스케이프한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

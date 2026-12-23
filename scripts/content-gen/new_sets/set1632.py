@@ -110,5 +110,46 @@ b.fill('정렬에만 PK 를 쓰지 않게 하는 힌트',
        '`IGNORE INDEX FOR ORDER BY (PRIMARY)` 는 PK 를 정렬 순서로 쓰는 계획만 빼고, 행 찾기에는 계속 쓸 수 있게 둡니다. FOR 절로 고를 수 있는 것은 JOIN(행 찾기), ORDER BY, GROUP BY 세 가지입니다. '
        'FOR JOIN 으로 막으면 정렬은 여전히 PK 로 할 수 있어 같은 문제가 남습니다. 힌트는 데이터 분포가 바뀌면 오히려 해가 될 수 있으니, 왜 붙였는지 주석으로 남겨 둡니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # Using filesort
+
+# 더한 값이 아니라 원래 열(created_at)로 정렬한다. 모두 9시간씩 더하므로 순서는 같다
+```edit /root/tune/q1.sql
+-SELECT id, amount, created_at + INTERVAL 9 HOUR AS created_kst FROM orders WHERE status = 'B' ORDER BY created_kst DESC LIMIT 20;
++SELECT id, amount, created_at + INTERVAL 9 HOUR AS created_kst FROM orders
++WHERE status = 'B' ORDER BY created_at DESC LIMIT 20;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # filesort 없음: 인덱스를 뒤에서부터 20건
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 20''',
+    2: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # ALL + Using filesort
+
+# SQL_CALC_FOUND_ROWS 를 지운다. 이것이 있으면 20건을 찾고도 끝까지 센다
+```edit /root/tune/q2.sql
+-SELECT SQL_CALC_FOUND_ROWS id, amount, created_at FROM orders WHERE status = 'B' ORDER BY created_at DESC LIMIT 20;
++SELECT id, amount, created_at FROM orders WHERE status = 'B' ORDER BY created_at DESC LIMIT 20;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 20
+
+# 건수는 따로: 정확한 수가 필요하면 COUNT(*) 를 캐시해 두고, '다음 페이지가 있는지' 만 필요하면 LIMIT 21 로 한 건 더 읽어 본다''',
+    3: '''mariadb shop -e "ANALYZE $(cat ~/tune/q3.sql)"   # index PRIMARY, rows 51 / r_rows 45만
+
+# 정렬 때문에 PK 를 고르지 않게 힌트를 붙인다
+```edit /root/tune/q3.sql
+-SELECT id, kind, user_id FROM events WHERE kind IN ('X', 'Y') ORDER BY id LIMIT 10;
++SELECT id, kind, user_id FROM events IGNORE INDEX FOR ORDER BY (PRIMARY)
++WHERE kind IN ('X', 'Y') ORDER BY id LIMIT 10;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 5만여: ix_kind 로 X·Y 를 읽고 정렬
+
+# 더 줄이려면: 값마다 ORDER BY id LIMIT 10 (ix_kind 는 kind 안에서 id 순서) 을 UNION ALL 로 합친 뒤 다시 LIMIT 10 → 50여 행
+#   (SELECT id, kind, user_id FROM events WHERE kind = 'X' ORDER BY id LIMIT 10) UNION ALL
+#   (SELECT id, kind, user_id FROM events WHERE kind = 'Y' ORDER BY id LIMIT 10) ORDER BY id LIMIT 10;''',
+})
+
 if __name__ == '__main__':
     preview(b)

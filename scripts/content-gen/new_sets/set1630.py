@@ -119,5 +119,34 @@ b.fill('먼저 읽는 표의 열로 묶기',
        'o 를 (status, cust_id) 로 status = \'E\' 구간만 읽으면 항목이 cust_id 순서로 나옵니다. GROUP BY·ORDER BY 가 같은 표의 같은 열(o.cust_id)을 가리키면 옵티마이저가 그 순서를 그대로 써서, 묶음이 20개 차는 순간 멈출 수 있습니다. '
        'c.id 로 적으면 값은 같아도 나중에 읽는 표의 열이라, 조인 결과를 모두 임시 표에 담은 뒤 정렬합니다. 결과는 같으니 고쳐도 화면은 그대로입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # p ALL, Range checked for each record
+
+# 문자 열을 숫자와 비교하면 인덱스를 쓰지 못한다. 숫자인 o.id 쪽을 문자로 바꾼다
+```edit /root/tune/q1.sql
+-SELECT o.id, o.amount, p.method FROM orders o JOIN payments p ON p.order_no = o.id WHERE o.cust_id = 777 ORDER BY o.id;
++SELECT o.id, o.amount, p.method FROM orders o JOIN payments p ON p.order_no = CAST(o.id AS CHAR)
++WHERE o.cust_id = 777 ORDER BY o.id;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # p ref ix_order_no
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 수십
+
+# 표를 바꿀 수 있는 설계 단계라면 order_no 를 주문 id 와 같은 INT 로 두는 것이 근본 해결이다. 이 문제에서는 쿼리만 고친다''',
+    3: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # o: Using temporary; Using filesort
+
+# 먼저 읽는 orders 의 열(o.cust_id)로 묶고 정렬한다. c.id 와 값이 같고 인덱스 순서와도 같다
+```edit /root/tune/q3.sql
+-SELECT c.id, c.name, COUNT(*) FROM customers c JOIN orders o ON o.cust_id = c.id WHERE o.status = 'E' GROUP BY c.id, c.name ORDER BY c.id LIMIT 20;
++SELECT c.id, c.name, COUNT(*) FROM customers c JOIN orders o ON o.cust_id = c.id
++WHERE o.status = 'E' GROUP BY o.cust_id, c.name ORDER BY o.cust_id LIMIT 20;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # 임시 표·정렬 없음
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 수십: 20번째 고객까지만 읽고 멈춘다''',
+})
+
 if __name__ == '__main__':
     preview(b)

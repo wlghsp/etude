@@ -118,5 +118,39 @@ b.fill('그룹별 줄과 합계 줄을 한 번에',
        '`NULLIF` 는 두 값이 같을 때 NULL 을 만드는 반대 방향 함수이고, `CUBE` 는 MariaDB 10.6 에 없습니다(Oracle 에는 ROLLUP·CUBE·GROUPING SETS 가 모두 있습니다). '
        'status 열 자체에 NULL 이 있다면 합계 줄과 구별되지 않으니, 그때는 다른 방법으로 가려야 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read_rnd_next'"   # 100만
+
+# WITH ROLLUP 은 마지막에 전체 합계 줄을 붙여 준다. 그 줄의 status 는 NULL 이라 COALESCE 로 이름을 넣는다
+```edit /root/tune/q1.sql
+-SELECT status, COUNT(*), SUM(amount) FROM orders GROUP BY status UNION ALL SELECT '합계', COUNT(*), SUM(amount) FROM orders;
++SELECT COALESCE(status, '합계'), COUNT(*), SUM(amount) FROM orders GROUP BY status WITH ROLLUP;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read_rnd_next'"   # 50만''',
+    2: '''mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Created_tmp%'; SHOW SESSION STATUS LIKE 'Handler_tmp_write';" | tail -4   # Created_tmp_tables 1
+
+# UNION 을 UNION ALL 로 바꾼다. 중복을 지우지 않으니 임시 표가 필요 없다
+```edit /root/tune/q2.sql
+-SELECT id, cust_id, amount FROM orders WHERE status = 'E' AND created_at >= '2026-12-01' UNION SELECT id, cust_id, amount FROM orders WHERE status = 'D' AND created_at >= '2026-12-01';
++SELECT id, cust_id, amount FROM orders WHERE status = 'E' AND created_at >= '2026-12-01' UNION ALL SELECT id, cust_id, amount FROM orders WHERE status = 'D' AND created_at >= '2026-12-01';
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Created_tmp%'; SHOW SESSION STATUS LIKE 'Handler_tmp_write';" | tail -4   # 0''',
+    3: '''mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Created_tmp%'; SHOW SESSION STATUS LIKE 'Handler_tmp_write';" | tail -4   # disk 1, tmp_write 10만
+mariadb shop -e "SHOW CREATE TABLE tickets\\G" | grep category   # text
+# 쿼리에서 짧은 문자열로 바꿔 묶는다. 길이가 정해진 문자열은 메모리 임시 표에 담을 수 있다
+```edit /root/tune/q3.sql
+-SELECT category, COUNT(*) FROM tickets GROUP BY category;
++SELECT CAST(category AS CHAR(10)) AS category, COUNT(*) FROM tickets GROUP BY 1;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Created_tmp%'; SHOW SESSION STATUS LIKE 'Handler_tmp_write';" | tail -4   # disk 0
+
+# 열을 VARCHAR 로 바꿔도 된다: ALTER TABLE tickets MODIFY category VARCHAR(10) NOT NULL''',
+})
+
 if __name__ == '__main__':
     preview(b)

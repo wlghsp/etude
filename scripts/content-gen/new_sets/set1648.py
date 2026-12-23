@@ -162,5 +162,81 @@ b.fill('열을 행으로: 복제 표',
        '`CROSS JOIN seq_1_to_4` 는 매장 한 행을 네 행으로 복제하고, `ELT(n, a, b, c, d)` 는 n 번째 값을 돌려줍니다. 그래서 표를 한 번만 읽고 네 분기를 행으로 펼칩니다. '
        '`FIELD` 는 반대로 값이 목록의 몇 번째인지 돌려줍니다. `LEFT JOIN` 은 ON(또는 USING) 조건이 있어야 해서 이 문장은 문법 오류가 납니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 30만 가까이
+
+# SUM() OVER (ORDER BY d) 는 한 번 훑으며 누적을 만든다. 날짜 조건은 누적을 다 만든 뒤 바깥에서 건다
+```edit /root/tune/q1.sql
+-SELECT d1.d, d1.sales, (SELECT SUM(d2.sales) FROM daily d2 WHERE d2.d <= d1.d) AS cum FROM daily d1 WHERE d1.d >= '2026-10-01' ORDER BY d1.d;
++SELECT d, sales, cum FROM (
++  SELECT d, sales, SUM(sales) OVER (ORDER BY d) AS cum FROM daily
++) t
++WHERE d >= '2026-10-01'
++ORDER BY d;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 3만 6천 남짓
+
+# 거르는 조건을 파생 표 안(SUM OVER 와 같은 층)에 두면 10월 1일부터 다시 더해 누적이 틀린다. 분석 함수는 WHERE 뒤에 계산되기 때문이다.
+# 바깥 조건은 PARTITION BY 열이 아니라서 안으로 밀려 들어가지 않는다. 그래서 4000 행을 한 번 훑고 74 행만 남긴다.
+# 날짜 범위가 아주 길면 (앞쪽 합을 구하는 SUM 한 번) + (범위 안의 SUM OVER) 로 나눌 수도 있다.''',
+    2: '''mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 41만
+mariadb shop -e "SELECT * FROM seq_1_to_4"   # 1 2 3 4
+
+# 1~4 숫자 표와 조인해 한 행을 네 행으로 늘리고, ELT 로 분기 번호에 맞는 열을 고른다
+```edit /root/tune/q2.sql
+-SELECT * FROM (SELECT shop_id, 1 AS qtr, q1 AS amount FROM qsales WHERE q1 >= 980 UNION ALL SELECT shop_id, 2, q2 FROM qsales WHERE q2 >= 980 UNION ALL SELECT shop_id, 3, q3 FROM qsales WHERE q3 >= 980 UNION ALL SELECT shop_id, 4, q4 FROM qsales WHERE q4 >= 980) t ORDER BY shop_id, qtr;
++SELECT * FROM (
++  SELECT s.shop_id, n.seq AS qtr, ELT(n.seq, s.q1, s.q2, s.q3, s.q4) AS amount
++  FROM qsales s CROSS JOIN seq_1_to_4 n
++) t
++WHERE amount >= 980
++ORDER BY shop_id, qtr;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # qsales 는 한 번 ALL, n 은 조인 버퍼
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 11만
+
+# 이렇게 작은 표와 조인해 행을 불리는 방법을 복제 표(copy table) 기법이라 한다. ELT(n, ...) 대신 CASE n.seq WHEN 1 THEN q1 ... 도 된다.
+# 수열 표 대신 (SELECT 1 AS n UNION ALL SELECT 2 ...) 파생 표를 써도 같다.''',
+    3: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # p: ref PRIMARY, rows 151, Using where
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 60만
+
+# 주문일까지(당일 포함) 시작한 가격 가운데 가장 늦은 것 하나만 찾는다
+```edit /root/tune/q3.sql
+-SELECT l.id, l.item_id, p.price FROM order_lines l JOIN price_hist p ON p.item_id = l.item_id AND l.ordered_at BETWEEN p.valid_from AND p.valid_to ORDER BY l.id;
++SELECT l.id, l.item_id,
++       (SELECT p.price FROM price_hist p
++         WHERE p.item_id = l.item_id AND p.valid_from <= l.ordered_at
++         ORDER BY p.valid_from DESC LIMIT 1) AS price
++FROM order_lines l
++ORDER BY l.id;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 1만 6천 남짓
+
+# 선분 이력은 최근 시점을 묻는 일이 많다. 최근 쪽에서 한 행만 읽으면 버전이 아무리 쌓여도 읽기가 늘지 않는다.
+# 기간에 빈틈이 있을 수 있다면 고른 행의 valid_to >= 주문일 도 확인해야 한다. (item_id, valid_to) 인덱스는 이 버전의 옵티마이저가 조인에서 고르지 않았다. EXPLAIN 으로 확인한다.''',
+    4: '''# 문장 셋을 CASE 로 합친다. 위에서부터 맞는 줄 하나만 쓰인다
+```edit /root/tune/q4.sql
+-UPDATE members SET tier = 'VIP' WHERE points >= 9000;
+-UPDATE members SET tier = 'GOLD' WHERE points >= 5000 AND points < 9000;
+-UPDATE members SET tier = 'BASIC' WHERE points < 5000;
++UPDATE members SET tier = CASE
++    WHEN points >= 9000 THEN 'VIP'
++    WHEN points >= 5000 THEN 'GOLD'
++    WHEN points < 5000 THEN 'BASIC'
++    ELSE tier
++  END;
+```
+
+mariadb shop -e "FLUSH STATUS; START TRANSACTION; $(cat ~/tune/q4.sql) SHOW SESSION STATUS LIKE 'Handler_read%'; ROLLBACK;" | tail -7   # 20만
+
+# ELSE 'BASIC' 으로 쓰면 points 가 NULL 인 회원(NULL 과의 비교는 참도 거짓도 아님)이 BASIC 으로 바뀐다. ELSE tier 로 그대로 두거나 WHERE points IS NOT NULL 을 붙인다.
+# 한 번 훑기로 합치는 것은 배치 튜닝의 기본이다. 다만 한 문장이 바꾸는 행이 많으면 잠금과 되돌림 기록도 커지니, 아주 큰 표는 PK 구간으로 나눠 같은 문장을 돌린다.''',
+})
+
 if __name__ == '__main__':
     preview(b)

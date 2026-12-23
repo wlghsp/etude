@@ -137,5 +137,19 @@ b.fill('엔진 독립 통계 다시 모으기',
        '표를 끝까지 읽으므로 큰 표에서는 `PERSISTENT FOR COLUMNS (...) INDEXES (...)` 로 필요한 것만 고릅니다. '
        '`mysql.innodb_table_stats` 의 n_rows 는 InnoDB 통계로, PERSISTENT FOR 없는 ANALYZE TABLE 이 고치는 쪽입니다. ESTIMATE 는 Oracle 옛 ANALYZE 문법입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''mariadb shop -e "EXPLAIN FORMAT=JSON $(cat ~/tune/q3.sql)" | grep -E '"table_name"|"filtered"'   # orders filtered 100
+# 열에 걸린 곱셈을 없앤다. amount 는 정수이고 19 × 1.1 = 20.9, 20 × 1.1 = 22 이니 amount < 20 과 같다
+```edit /root/tune/q3.sql
+-SELECT COUNT(*), SUM(o.amount) FROM orders o JOIN customers c ON c.id = o.cust_id WHERE o.amount * 1.1 < 22 AND c.grade = 'G';
++SELECT COUNT(*), SUM(o.amount) FROM orders o JOIN customers c ON c.id = o.cust_id WHERE o.amount < 20 AND c.grade = 'G';
+```
+
+mariadb shop -e "EXPLAIN FORMAT=JSON $(cat ~/tune/q3.sql)" | grep -E '"table_name"|"filtered"'   # orders 먼저, filtered 0.78
+mariadb shop -e "ANALYZE FORMAT=JSON $(cat ~/tune/q3.sql)" | grep -o '"pages_accessed": [0-9]*'   # 3천여''',
+})
+
 if __name__ == '__main__':
     preview(b)

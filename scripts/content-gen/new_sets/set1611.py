@@ -86,5 +86,36 @@ b.fill('실행하지 않고 DML 계획 보기',
        '`EXPLAIN DELETE/UPDATE` 는 실행하지 않고 계획만 보여 줍니다. `ANALYZE DELETE` 는 **실제로 지우면서** r_rows 를 재므로, 운영에서는 트랜잭션 안에서 쓰고 `ROLLBACK` 해야 합니다(큰 표에서는 되돌리기에도 시간이 들고 그동안 잠금이 남습니다). '
        '여러 표 DELETE 는 `DELETE o FROM ... JOIN ...` 처럼 지울 표를 앞에 적습니다. MariaDB 10.6 에서는 한 표 DELETE 의 IN 서브쿼리도 UPDATE 와 같이 행마다 실행되므로, 이렇게 조인으로 바꿉니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # c index 5만: OR 때문에 세미조인이 안 되고 행마다 IN 을 확인
+
+# OR 의 두 조건을 SELECT 둘로 나누고 UNION 으로 합친다. 그러면 갈래마다 제 인덱스를 쓴다
+```edit /root/tune/q1.sql
+-SELECT c.id, c.name FROM customers c WHERE c.id IN (SELECT o.cust_id FROM orders o WHERE o.status = 'E' AND o.amount < 100) OR c.phone = '01000007919' ORDER BY c.id;
++SELECT c.id, c.name FROM customers c WHERE c.id IN (SELECT o.cust_id FROM orders o WHERE o.status = 'E' AND o.amount < 100)
++UNION
++SELECT c.id, c.name FROM customers c WHERE c.phone = '01000007919'
++ORDER BY id;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # 첫 갈래 세미조인(<subquery2> → c eq_ref), 둘째 갈래 ix_phone ref
+
+# UNION 은 두 갈래에 모두 걸린 고객을 한 번만 남긴다(c.id 가 PK 라 원래 쿼리와 같은 결과). UNION ALL 은 중복이 생길 수 있다''',
+    2: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # orders index 50만 + DEPENDENT SUBQUERY customers
+
+# IN 서브쿼리를 조인으로 바꾼다. UPDATE 뒤에 표 둘을 JOIN 하고 바꿀 열을 SET 에 적는다
+```edit /root/tune/q2.sql
+-UPDATE orders SET memo = CONCAT(memo, '*') WHERE cust_id IN (SELECT id FROM customers WHERE region = 'r1' AND grade = 'G');
++UPDATE customers c JOIN orders o ON o.cust_id = c.id
++SET o.memo = CONCAT(o.memo, '*')
++WHERE c.region = 'r1' AND c.grade = 'G';
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # c ref ix_region_grade 981 → o ref ix_cust
+mariadb shop -e "START TRANSACTION; $(cat ~/tune/q2.sql) SELECT ROW_COUNT(); ROLLBACK;"   # 9810 행, 되돌림''',
+})
+
 if __name__ == '__main__':
     preview(b)

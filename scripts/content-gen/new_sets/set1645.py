@@ -145,5 +145,65 @@ b.fill('접두 길이 고르기',
        '`COUNT(DISTINCT LEFT(url, N)) / COUNT(*)` 는 앞 N 글자로 갈리는 값의 비율(선택도)입니다. 이 표는 N=100 이면 1/200000, N=150 이면 1 입니다. '
        'RIGHT 는 뒤에서 자르므로 접두 인덱스와 맞지 않고, ALL 은 중복을 그대로 세어 언제나 1 이 됩니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "EXPLAIN PARTITIONS $(cat ~/tune/q1.sql)"   # o: p01,...,p12,pmax ALL
+mariadb shop -e "SELECT * FROM periods WHERE name = '2026-12'"   # 2026-12-01 ~ 2027-01-01
+
+# 기간 표에서 본 날짜를 그대로 적는다. 날짜가 적혀 있어야 읽을 파티션을 미리 고를 수 있다
+```edit /root/tune/q1.sql
+-SELECT COUNT(*), SUM(o.amount) FROM orders_m o JOIN periods p ON o.created_at >= p.start_at AND o.created_at < p.end_at WHERE p.name = '2026-12';
++SELECT COUNT(*), SUM(o.amount) FROM orders_m o
++WHERE o.created_at >= '2026-12-01' AND o.created_at < '2027-01-01';
+```
+
+mariadb shop -e "EXPLAIN PARTITIONS $(cat ~/tune/q1.sql)"   # p12
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 2만 7천
+
+# 앱에서는 기간 표를 먼저 읽고(한 행) 그 값을 바인드 값으로 넘기면 된다. 프리페어드 문장도 실행할 때 값으로 가지치기를 한다.''',
+    2: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # ALL, possible_keys ix_url
+mariadb shop -e "SELECT LENGTH(url), COUNT(DISTINCT LEFT(url, 100)), COUNT(DISTINCT LEFT(url, 150)) FROM pages"   # 앞 100 글자는 한 가지
+
+# url 의 해시 값(짧은 숫자)을 담는 열을 만들고 거기에 인덱스를 건다
+mariadb shop -e "ALTER TABLE pages ADD COLUMN url_crc INT UNSIGNED AS (CRC32(url)) VIRTUAL, ADD INDEX ix_url_crc (url_crc)"
+
+# 해시 값으로 먼저 찾고 url 도 함께 비교한다. 해시는 드물게 겹칠 수 있다
+```edit /root/tune/q2.sql
+-SELECT id, hits FROM pages WHERE url = 'https://shop.example.com/catalog/products/detail/view?campaign=winter-sale-2026&utm_source=newsletter&utm_medium=email&item=42';
++SELECT id, hits FROM pages WHERE url_crc = CRC32('https://shop.example.com/catalog/products/detail/view?campaign=winter-sale-2026&utm_source=newsletter&utm_medium=email&item=42') AND url = 'https://shop.example.com/catalog/products/detail/view?campaign=winter-sale-2026&utm_source=newsletter&utm_medium=email&item=42';
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 1~2
+
+# 접두 길이는 SELECT COUNT(DISTINCT LEFT(url, N)) / COUNT(*) 가 1 에 가까워지는 N 으로 고른다. URL 처럼 앞이 같은 값은 해시 열이 더 짧고 안정적이다.
+# 접두 인덱스를 값이 갈리는 곳까지 늘려도 된다: ALTER TABLE pages DROP INDEX ix_url, ADD INDEX ix_url (url(150))''',
+    3: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # c ALL, Using temporary; Using filesort
+
+# id 하나로만 묶는다. id 가 정해지면 이름과 지역도 하나로 정해진다
+```edit /root/tune/q3.sql
+-SELECT c.id, c.name, c.region, COUNT(*), SUM(o.amount) FROM customers c JOIN orders o ON o.cust_id = c.id GROUP BY c.id, c.name, c.region ORDER BY c.id LIMIT 20;
++SELECT c.id, c.name, c.region, COUNT(*), SUM(o.amount) FROM customers c JOIN orders o ON o.cust_id = c.id GROUP BY c.id ORDER BY c.id LIMIT 20;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # c index PRIMARY rows 2, 임시 표 없음
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 242
+
+# MariaDB 기본 sql_mode 에는 ONLY_FULL_GROUP_BY 가 없어 묶지 않은 c.name 을 그대로 SELECT 할 수 있다(c.id 가 PK 라 값이 하나뿐이라 안전하다).
+# ONLY_FULL_GROUP_BY 를 켠 서버라면 MIN(c.name), MIN(c.region) 처럼 써도 묶는 열은 c.id 하나로 남는다.''',
+    4: '''mariadb shop -e "START TRANSACTION; $(cat ~/tune/q4.sql) SELECT trx_rows_locked FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id = CONNECTION_ID(); ROLLBACK;"   # 50만 넘게
+
+# LOCK IN SHARE MODE 를 지운다. 보통 SELECT 는 행을 잠그지 않고, 한 쿼리 안에서는 숫자가 바뀌지 않는다
+```edit /root/tune/q4.sql
+-SELECT status, COUNT(*), SUM(amount) FROM orders WHERE created_at >= '2026-12-01' GROUP BY status LOCK IN SHARE MODE;
++SELECT status, COUNT(*), SUM(amount) FROM orders WHERE created_at >= '2026-12-01' GROUP BY status;
+```
+
+mariadb shop -e "START TRANSACTION; $(cat ~/tune/q4.sql) SELECT trx_rows_locked FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id = CONNECTION_ID(); ROLLBACK;"   # 0
+
+# created_at 에 인덱스가 없어 표 전체를 읽으므로, 잠그는 읽기는 50만 행 모두에 공유 락(과 그 사이 틈)을 걸었다. 그동안 UPDATE 는 기다린다.
+# 여러 쿼리를 같은 시점의 숫자로 맞추려면 START TRANSACTION WITH CONSISTENT SNAPSHOT 으로 묶으면 된다. 잠글 필요가 없다.''',
+})
+
 if __name__ == '__main__':
     preview(b)

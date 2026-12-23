@@ -106,5 +106,32 @@ b.fill('해시 조인을 문장 하나에만',
        '`SET STATEMENT 변수=값 FOR 문장` 은 그 문장이 실행되는 동안만 값을 바꿉니다. `SET SESSION` 은 접속이 끝날 때까지 남아 같은 접속의 다른 쿼리 계획도 바꾸고, `SET GLOBAL` 은 서버 전체를 바꿉니다. '
        'join_cache_level 3~4 에서 동등 조인에 인덱스가 없으면 `BNLH`(해시) 가 나옵니다. 5 이상은 BKA(인덱스로 안쪽 표를 찾을 때 키를 모아 정렬해 읽는 방식)까지 허락합니다. Oracle 에서는 `/*+ USE_HASH(c) */` 힌트가 같은 역할입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 문장 앞에 SET STATEMENT 를 붙이면 이 문장에서만 해시 조인을 쓸 수 있다. 값이 3 이상이면 해시 조인을 쓸 수 있고, 여기서는 4 로 둔다
+```edit /root/tune/q2.sql
++SET STATEMENT join_cache_level=4 FOR
++SELECT c.id, c.name FROM upload u JOIN customers c ON c.phone = u.phone ORDER BY c.id;
+```
+
+mariadb shop -e "SET STATEMENT join_cache_level=4 FOR EXPLAIN SELECT c.id, c.name FROM upload u JOIN customers c ON c.phone = u.phone ORDER BY c.id"   # c hash_ALL, (flat, BNLH join)
+mariadb shop < ~/tune/q2.sql > /dev/null    # 0.1초 안팎에 끝난다. 기본(BNL)은 몇 초
+
+# 읽는 행 수는 BNL 과 비슷하다. 줄어드는 것은 비교 횟수(3000 × 5만 → 해시 찾기 5만 번)''',
+    3: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # o ALL 50만 → c eq_ref: 50만 번 찾음
+
+# STRAIGHT_JOIN 을 지운다. 그러면 옵티마이저가 작은 쪽(고객)부터 읽는다
+```edit /root/tune/q3.sql
+-SELECT STRAIGHT_JOIN c.id, SUM(o.amount) AS total FROM orders o JOIN customers c ON c.id = o.cust_id WHERE c.region = 'r1' AND c.grade = 'G' GROUP BY c.id ORDER BY c.id;
++SELECT c.id, SUM(o.amount) AS total FROM orders o JOIN customers c ON c.id = o.cust_id
++WHERE c.region = 'r1' AND c.grade = 'G' GROUP BY c.id ORDER BY c.id;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # c ref ix_region_grade 981 → o ref ix_cust
+
+# 순서를 계속 고정하고 싶다면 FROM customers c STRAIGHT_JOIN orders o 처럼 작은 쪽을 앞에 쓴다(Oracle 의 LEADING(c))''',
+})
+
 if __name__ == '__main__':
     preview(b)

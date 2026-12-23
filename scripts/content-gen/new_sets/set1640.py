@@ -124,5 +124,59 @@ b.fill('IN 안에서 LIMIT 쓰기',
        'IN 서브쿼리 바로 안에 LIMIT 이 있으면 ERROR 1235 가 나지만, FROM 의 파생 표 안의 LIMIT 은 괜찮습니다. 바깥 IN 서브쿼리는 그 파생 표에서 고르기만 합니다. '
        '최근 100건이므로 created_at 을 내림차순(DESC)으로 정렬합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # orders ALL + DEPENDENT SUBQUERY
+
+# IN 안에 있던 UNION 을 FROM 으로 옮겨 고객 명단을 먼저 만들고 주문과 조인한다
+```edit /root/tune/q1.sql
+-SELECT id, cust_id, amount FROM orders WHERE cust_id IN (SELECT id FROM vip UNION SELECT id FROM partners) ORDER BY id;
++SELECT o.id, o.cust_id, o.amount
++FROM (SELECT id FROM vip UNION SELECT id FROM partners) t
++JOIN orders o ON o.cust_id = t.id
++ORDER BY o.id;
+```
+
+# UNION(중복 제거)이라 고객이 한 번씩만 남아 주문이 부풀지 않는다
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 2만여''',
+    2: '''mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 6백만
+
+# 고객마다 가장 최근 시각을 먼저 한 번에 구해 두고(t) 그 시각의 주문을 찾는다
+```edit /root/tune/q2.sql
+-SELECT o.id, o.cust_id, o.amount, o.created_at FROM orders o WHERE o.created_at = (SELECT MAX(x.created_at) FROM orders x WHERE x.cust_id = o.cust_id) ORDER BY o.cust_id;
++SELECT o.id, o.cust_id, o.amount, o.created_at
++FROM (SELECT cust_id, MAX(created_at) AS m FROM orders GROUP BY cust_id) t
++JOIN orders o ON o.cust_id = t.cust_id AND o.created_at = t.m
++ORDER BY o.cust_id;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # DERIVED: Using index for group-by
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 40만''',
+    3: '''mariadb shop -e "$(cat ~/tune/q3.sql)"   # ERROR 1235 ... 'LIMIT & IN/ALL/ANY/SOME subquery'
+
+# IN 바로 안에는 LIMIT 을 쓸 수 없다. LIMIT 이 든 SELECT 를 괄호로 한 겹 더 감싸면 된다
+```edit /root/tune/q3.sql
+-SELECT id, name, grade FROM customers WHERE id IN (SELECT cust_id FROM orders ORDER BY created_at DESC LIMIT 100) ORDER BY id;
++SELECT id, name, grade FROM customers WHERE id IN (SELECT cust_id FROM (SELECT cust_id FROM orders ORDER BY created_at DESC LIMIT 100) t) ORDER BY id;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 5백여''',
+    4: '''mariadb shop -N -e "$(cat ~/tune/q4.sql)" | wc -l   # 39
+
+# 재귀 CTE 로 쓴다. 첫 SELECT 가 바로 아래 분류를 찾고, 둘째 SELECT 가 찾은 것의 아래를 되풀이해서 찾는다
+```edit /root/tune/q4.sql
+-SELECT c1.id, c1.name FROM categories c1 WHERE c1.parent_id = 5 UNION ALL SELECT c2.id, c2.name FROM categories c1 JOIN categories c2 ON c2.parent_id = c1.id WHERE c1.parent_id = 5 UNION ALL SELECT c3.id, c3.name FROM categories c1 JOIN categories c2 ON c2.parent_id = c1.id JOIN categories c3 ON c3.parent_id = c2.id WHERE c1.parent_id = 5 ORDER BY id;
++WITH RECURSIVE sub AS (
++  SELECT id FROM categories WHERE parent_id = 5
++  UNION ALL
++  SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id
++)
++SELECT c.id, c.name FROM categories c JOIN sub ON sub.id = c.id ORDER BY c.id;
+```
+
+mariadb shop -N -e "$(cat ~/tune/q4.sql)" | wc -l   # 363''',
+})
+
 if __name__ == '__main__':
     preview(b)

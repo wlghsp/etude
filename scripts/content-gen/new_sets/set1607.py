@@ -70,5 +70,22 @@ b.fill('뒤에서 일치를 앞에서 일치로',
        '`REVERSE(memo)` 를 담은 열에 인덱스를 두면 `memo LIKE \'%1234\'`(뒤에서 일치)를 `memo_rev LIKE \'4321%\'`(앞에서 일치)로 바꿔 range 로 찾습니다. '
        '`VIRTUAL` 은 값을 행에 저장하지 않아 열 추가가 표 복사 없이 끝나고(인덱스에는 값이 저장됨), `STORED` 는 행에 저장해 표를 다시 씁니다. `RIGHT(memo, 4)` 열도 끝 네 자리 고정 검색에는 쓸 수 있지만 자릿수가 바뀌면 다시 만들어야 합니다. Oracle 에서는 `REVERSE` 함수 기반 인덱스로 같은 일을 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "ALTER TABLE customers ADD COLUMN phone_rev VARCHAR(20) AS (REVERSE(phone)) VIRTUAL, ADD INDEX ix_phone_rev (phone_rev)"
+
+# 뒤집은 열에서는 뒷자리가 앞에 오므로 % 를 뒤에 둘 수 있다. 9772046 을 뒤집으면 6402779 다
+```edit /root/tune/q1.sql
+-SELECT id, name FROM customers WHERE phone LIKE '%9772046';
++SELECT id, name FROM customers WHERE phone_rev LIKE '6402779%';
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # type=range, key=ix_phone_rev
+
+# '9772046' 을 뒤집으면 '6402779'. 앱에서는 REVERSE('9772046') 처럼 검색어도 뒤집어 넘긴다
+# VIRTUAL 열은 행에 값을 저장하지 않아 표를 복사하지 않고, 인덱스만 새로 만든다''',
+})
+
 if __name__ == '__main__':
     preview(b)

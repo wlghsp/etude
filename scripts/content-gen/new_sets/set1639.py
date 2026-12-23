@@ -141,5 +141,41 @@ b.fill('비어 있는 날만 다시 집계하기',
        '`REPLACE` 는 겹친 줄을 지우고 새로 넣는 별도 문장이라 이 자리에 오지 못합니다. 읽는 범위를 아직 집계하지 않은 날로 줄이는 것이 핵심이고, '
        '주문이 나중에 바뀔 수 있는 표라면 바뀐 시각(updated_at)으로 범위를 잡아야 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "ANALYZE FORMAT=JSON $(cat ~/tune/q1.sql)" | grep -o '"pages_accessed": [0-9]*'   # 1200여
+
+# * 대신 목록에 쓰는 다섯 열만 적는다
+```edit /root/tune/q1.sql
+-SELECT * FROM tickets WHERE status = 'O' ORDER BY id DESC LIMIT 200;
++SELECT id, cust_id, title, status, created_at FROM tickets WHERE status = 'O' ORDER BY id DESC LIMIT 200;
+```
+
+mariadb shop -e "ANALYZE FORMAT=JSON $(cat ~/tune/q1.sql)" | grep -o '"pages_accessed": [0-9]*'   # 한 자리''',
+    2: '''mariadb shop -e "$(cat ~/tune/q2.sql) SHOW WARNINGS" | tail -2   # 1292 Truncated incorrect datetime value
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # type index: 범위가 아니라 처음부터 훑는다
+
+# MariaDB 10.6 은 끝의 +09:00 을 읽지 못한다. 떼고 "날짜 시각" 모양으로 적는다 (T 와 .000 은 있어도 읽는다)
+```edit /root/tune/q2.sql
+-SELECT id, cust_id, status, amount FROM orders WHERE created_at >= '2026-12-20T00:00:00.000+09:00' ORDER BY id;
++SELECT id, cust_id, status, amount FROM orders WHERE created_at >= '2026-12-20 00:00:00' ORDER BY id;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 10여''',
+    4: '''mariadb shop -e "FLUSH STATUS; START TRANSACTION; $(cat ~/tune/u4.sql) ROLLBACK; SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 100만
+mariadb shop -e "SELECT MAX(day) FROM daily_stats"   # 2026-12-18
+
+# 아직 집계하지 않은 12월 19일부터만 세게 WHERE 를 넣는다
+```edit /root/tune/u4.sql
+-INSERT INTO daily_stats SELECT DATE(created_at), status, COUNT(*), SUM(amount) FROM orders GROUP BY 1, 2 ON DUPLICATE KEY UPDATE cnt = VALUES(cnt), total = VALUES(total);
++INSERT INTO daily_stats
++SELECT DATE(created_at), status, COUNT(*), SUM(amount) FROM orders WHERE created_at >= '2026-12-19' GROUP BY 1, 2
++ON DUPLICATE KEY UPDATE cnt = VALUES(cnt), total = VALUES(total);
+```
+
+mariadb shop -e "FLUSH STATUS; START TRANSACTION; $(cat ~/tune/u4.sql) ROLLBACK; SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 3천 아래''',
+})
+
 if __name__ == '__main__':
     preview(b)

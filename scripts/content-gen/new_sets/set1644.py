@@ -126,5 +126,78 @@ b.fill('3쪽을 LIMIT 으로',
        '`LIMIT 40, 20` 은 앞의 40 건을 건너뛰고 20 건을 가져옵니다(41~60번째). `LIMIT 20 OFFSET 40` 과 같습니다. '
        'ROW_NUMBER 의 BETWEEN 41 AND 60 과 달리 첫 행이 0 번부터 세어지므로 41 이 아니라 40 입니다. 쪽이 깊어지면 건너뛸 행도 읽어야 하므로 그때는 마지막 값부터 이어 읽습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # DERIVED: o ALL, Using temporary
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 125만
+
+# 번호를 매기지 않고 LIMIT 으로 40건을 건너뛴 뒤 20건만 읽는다
+```edit /root/tune/q1.sql
+-SELECT id, cust_id, created_at FROM (SELECT o.id, o.cust_id, o.created_at, ROW_NUMBER() OVER (ORDER BY o.created_at DESC, o.id DESC) AS rn FROM orders o WHERE o.status = 'B') t WHERE rn BETWEEN 41 AND 60 ORDER BY rn;
++SELECT id, cust_id, created_at FROM orders
++WHERE status = 'B'
++ORDER BY created_at DESC, id DESC
++LIMIT 40, 20;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # range ix_status_created, filesort 없음
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 60
+
+# (status, created_at) 인덱스 끝에는 PK(id)가 붙어 있어서 created_at DESC, id DESC 순서로 거꾸로 걸으면 정렬 없이 60 건에서 멈춘다.
+# Oracle 은 ROWNUM/ROW_NUMBER 조건을 보고 상위 N 건에서 멈추는 최적화(STOPKEY)를 하지만, MariaDB 10.6 은 파생 표의 창 함수에 그런 변환을 하지 않는다.''',
+    2: '''mariadb shop -e "SHOW CREATE TABLE tickets" | grep ix_prio   # (priority, created_at): DESC 가 없다
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # Using filesort
+
+# DESC 인덱스 대신, 시각이 클수록 작아지는 열을 만들어 인덱스를 건다
+mariadb shop -e "ALTER TABLE tickets ADD COLUMN created_rev BIGINT AS (-TO_SECONDS(created_at)) VIRTUAL, ADD INDEX ix_prio_rev (priority, created_rev)"
+
+# 새로 만든 열로 정렬한다. 두 열이 모두 오름차순이라 인덱스 순서와 같다
+```edit /root/tune/q2.sql
+-SELECT id, priority, created_at FROM tickets ORDER BY priority, created_at DESC LIMIT 20;
++SELECT id, priority, created_at FROM tickets
++ORDER BY priority, created_rev
++LIMIT 20;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # index ix_prio_rev, filesort 없음
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 20 남짓
+
+# created_rev 는 created_at 이 클수록 작으니 오름차순 인덱스에서 최근 것이 앞에 온다. VIRTUAL 열은 표에 값을 저장하지 않고 인덱스에만 둔다.
+# priority 값이 몇 가지뿐이면 값마다 ORDER BY created_at DESC LIMIT 20 을 UNION ALL 로 합쳐도 된다. 10.8 이상이면 DESC 인덱스가 그대로 동작한다.''',
+    3: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # ALL, Using filesort
+
+# 정렬에 쓰는 식을 그대로 열로 만들고 인덱스를 건다
+mariadb shop -e "ALTER TABLE tickets ADD COLUMN touched_at DATETIME AS (COALESCE(updated_at, created_at)) VIRTUAL, ADD INDEX ix_touched (touched_at)"
+
+# 정렬을 새로 만든 열로 바꾼다
+```edit /root/tune/q3.sql
+-SELECT id, title, created_at, updated_at FROM tickets ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 20;
++SELECT id, title, created_at, updated_at FROM tickets
++ORDER BY touched_at DESC
++LIMIT 20;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # index ix_touched, rows 20
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 20 남짓
+
+# 10.6 은 ORDER BY 에 식을 그대로 쓰면 같은 식의 생성 열 인덱스를 찾아 주지 않는다. 쿼리도 열 이름으로 바꿔야 한다.''',
+    4: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q4.sql)"   # index ix_due, Using filesort
+
+# 마감이 있는 티켓만 해도 21만 건이라 20건은 늘 그 안에서 찬다. NULL 을 조건으로 빼면 인덱스 순서대로 읽을 수 있다
+```edit /root/tune/q4.sql
+-SELECT id, title, due_at FROM tickets ORDER BY due_at IS NULL, due_at, id LIMIT 20;
++SELECT id, title, due_at FROM tickets
++WHERE due_at IS NOT NULL
++ORDER BY due_at, id
++LIMIT 20;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q4.sql)"   # range ix_due, filesort 없음
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q4.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 20 남짓
+
+# 마감 있는 티켓이 20 건보다 적을 수 있다면 이 쿼리만으로는 부족하다. 그때는 (마감 있는 것 LIMIT 20) UNION ALL (마감 없는 것 LIMIT 20) 을 합친 뒤 다시 20 건을 자른다.''',
+})
+
 if __name__ == '__main__':
     preview(b)

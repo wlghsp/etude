@@ -137,5 +137,34 @@ b.fill('외부 조인을 빼려면',
        'cust_id 에 UNIQUE(또는 PK)가 있으면 맞는 행이 많아야 하나이므로, 조인하든 안 하든 결과가 같다는 것을 옵티마이저가 알고 그 표를 계획에서 뺍니다(테이블 제거). '
        '외래 키는 반대 방향(왼쪽 값이 오른쪽에 있는지)을 보장할 뿐 중복을 막지 않습니다. Oracle 에도 같은 이름의 최적화(join elimination)가 있고, 마찬가지로 유일 키나 PK 제약에 기댑니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # ALL, possible_keys 에 ix_phone 도 없음
+
+# 번호를 따옴표로 감싸 문자끼리 비교한다
+```edit /root/tune/q1.sql
+-SELECT id, name, phone FROM customers WHERE phone = 01006153063;
++SELECT id, name, phone FROM customers WHERE phone = '01006153063';
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # ref ix_phone
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 1''',
+    2: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # c ALL → o ref: 고객 5만 명 × 주문
+
+# OR 의 두 조건을 SELECT 둘로 나누고 UNION 으로 합친다
+```edit /root/tune/q2.sql
+-SELECT o.id, o.amount FROM orders o JOIN customers c ON c.id = o.cust_id WHERE (o.status = 'E' AND o.created_at >= '2026-12-15') OR c.phone = '01006034278' ORDER BY o.id;
++SELECT o.id, o.amount FROM orders o WHERE o.status = 'E' AND o.created_at >= '2026-12-15'
++UNION
++SELECT o.id, o.amount FROM orders o JOIN customers c ON c.id = o.cust_id WHERE c.phone = '01006034278'
++ORDER BY id;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 수백
+
+# UNION(중복 제거)을 쓴 까닭: 이 고객의 E 주문 하나가 12월 15일 이후라 두 갈래에 모두 나온다. UNION ALL 이면 그 주문이 두 번 나온다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -145,5 +145,57 @@ b.fill('저장 순서를 고객 순서로',
        'PK 를 (cust_id, id) 로 바꾸면 한 고객의 주문이 이웃한 페이지에 모입니다. id 를 뒤에 두어 PK 가 유일해지고, `UNIQUE KEY ux_id (id)` 가 주문 번호의 유일성과 '
        'AUTO_INCREMENT(그 열로 시작하는 인덱스가 필요함), 주문 번호 조회를 지킵니다. created_at 으로 두면 날짜 순 저장이라 지금과 같고, FULLTEXT 는 단어 검색용입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # index ix_created, Using where (범위 없음)
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 46만
+
+# 시각이 더 이르거나, 시각이 같고 id 가 더 작은 것으로 풀어 쓴다. 이렇게 써야 인덱스의 범위로 읽는다
+```edit /root/tune/q2.sql
+-SELECT id, cust_id, created_at FROM orders WHERE (created_at, id) < ('2026-01-29 05:46:40', 40000) ORDER BY created_at DESC, id DESC LIMIT 20;
++SELECT id, cust_id, created_at FROM orders
++WHERE created_at < '2026-01-29 05:46:40'
++   OR (created_at = '2026-01-29 05:46:40' AND id < 40000)
++ORDER BY created_at DESC, id DESC
++LIMIT 20;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # range ix_created
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 21
+
+# ix_created 끝에는 PK(id)가 붙어 있어 (created_at, id) 순서로 정렬되어 있다. 풀어 쓴 OR 은 range 하나로 합쳐져 그 자리부터 거꾸로 20 건만 읽는다.''',
+    3: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # index (전체), rows 50만
+
+# (값 IS NULL OR 열 = 값) 꼴로 바꾼다. 값이 있으면 앞쪽이 거짓이라 열 = 값 만 남는다
+```edit /root/tune/q3.sql
+-SELECT id, cust_id, amount FROM orders WHERE status = COALESCE('E', status) AND cust_id = COALESCE(NULL, cust_id) AND created_at >= COALESCE('2026-12-01', created_at) ORDER BY id;
++SELECT id, cust_id, amount FROM orders
++WHERE ('E' IS NULL OR status = 'E')
++  AND (NULL IS NULL OR cust_id = NULL)
++  AND ('2026-12-01' IS NULL OR created_at >= '2026-12-01')
++ORDER BY id;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # range ix_status_created, rows 269
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 270 남짓
+
+# 앱이 문장을 만들 때 비운 필터를 아예 빼는 것이 가장 낫다. 한 문장을 재사용해야 하면 (? IS NULL OR 열 = ?) 꼴로 쓰고 EXPLAIN 으로 범위가 되는지 확인한다.''',
+    4: '''mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q4.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 50만
+
+# 세지 않고 서버가 통계로 가진 어림 건수를 읽는다
+```edit /root/tune/q4.sql
+-SELECT COUNT(*) FROM orders;
++SELECT TABLE_ROWS FROM information_schema.TABLES
++WHERE TABLE_SCHEMA = 'shop' AND TABLE_NAME = 'orders';
+```
+
+mariadb -N shop < ~/tune/q4.sql   # 49만 8천여 (통계 값)
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q4.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 한 자리
+
+# 이 값은 ANALYZE 때(또는 자동 재계산 때) 어림한 것이라 수 % 어긋날 수 있다. 정확한 수가 필요한 곳(정산)에는 쓰지 않는다.
+# 조건이 있는 건수의 어림은 EXPLAIN 의 rows 를 쓰는 방법도 있지만 더 크게 빗나갈 수 있다.''',
+})
+
 if __name__ == '__main__':
     preview(b)

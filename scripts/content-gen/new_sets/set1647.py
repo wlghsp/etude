@@ -169,5 +169,64 @@ b.fill('배달 구역에 공간 인덱스',
        'SPATIAL 인덱스는 NOT NULL 열에만 만들 수 있습니다(ERROR 1252). R-tree 는 도형을 감싼 사각형으로 후보를 고르고, ST_Contains 가 실제 다각형으로 확인합니다. '
        '조건을 `ST_Contains(...) = 1` 로 쓰면 비교식이 되어 인덱스를 쓰지 않으니 함수만 씁니다. FULLTEXT 는 단어 검색용입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 10만
+mariadb shop -e "CREATE INDEX ix_lat_lng ON stores (lat, lng)"
+
+# 위도와 경도가 3 km 안쪽인 사각형으로 먼저 좁힌다. 0.027 = 3 km / 111 km(위도 1도), 0.034 = 3 km / 88 km(이 위도의 경도 1도)
+```edit /root/tune/q1.sql
+-SELECT id, name, ROUND(ST_Distance_Sphere(POINT(lng, lat), POINT(126.9780, 37.5665))) AS dist_m FROM stores ORDER BY dist_m, id LIMIT 5;
++SELECT id, name, ROUND(ST_Distance_Sphere(POINT(lng, lat), POINT(126.9780, 37.5665))) AS dist_m
++FROM stores
++WHERE lat BETWEEN 37.5665 - 0.027 AND 37.5665 + 0.027
++  AND lng BETWEEN 126.9780 - 0.034 AND 126.9780 + 0.034
++ORDER BY dist_m, id
++LIMIT 5;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # range ix_lat_lng, Using index condition
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 수십
+
+# 사각형은 3 km 원을 다 담으니 원 안의 5곳을 놓치지 않는다. 5곳이 안 나오면 앱이 사각형을 넓혀 다시 묻는다.
+# (lat, lng) 인덱스는 위도로 범위를 잡고, 경도 조건은 인덱스 단계(ICP)에서 걸러 표를 덜 찾아간다.''',
+    3: '''mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 4만
+mariadb shop -e "ALTER TABLE zones ADD SPATIAL INDEX sx_area (area)"   # ERROR 1252: SPATIAL 인덱스 열은 NOT NULL 이어야 한다
+mariadb shop -e "SELECT COUNT(*) FROM zones WHERE area IS NULL"   # 0 이니 바꿔도 된다
+mariadb shop -e "ALTER TABLE zones MODIFY area POLYGON NOT NULL, ADD SPATIAL INDEX sx_area (area)"
+mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # 아직 ALL: 함수 결과를 1 과 비교하는 식은 공간 조건으로 보지 않는다
+
+# = 1 을 지우고 함수만 남긴다. 그래야 공간 인덱스로 찾는 조건이 된다
+```edit /root/tune/q3.sql
+-SELECT id, name FROM zones WHERE ST_Contains(area, POINT(127.0123, 35.0057)) = 1;
++SELECT id, name FROM zones
++WHERE ST_Contains(area, POINT(127.0123, 35.0057));
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # range sx_area
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 한 자리
+
+# R-tree 는 점을 감싼 사각형과 겹치는 구역만 후보로 내고, ST_Contains 가 실제 다각형으로 다시 확인한다.
+# ORM 이 불리언 함수를 "= 1" 이나 "= TRUE" 로 만들어 내는 경우가 있다. 1628 의 열을 감싼 함수처럼 인덱스를 못 쓰게 된다.''',
+    4: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q4.sql)"   # <derived2> ALL, 가지마다 ALL 25만
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q4.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 58만
+
+# 뷰를 풀어 두 표를 저마다 고객 표와 조인하고 UNION ALL 로 합친다
+```edit /root/tune/q4.sql
+-SELECT v.id, v.status, v.amount FROM customers c JOIN v_orders_all v ON v.cust_id = c.id WHERE c.phone = '01006153063' ORDER BY v.id;
++SELECT o.id, o.status, o.amount FROM customers c JOIN orders_archive o ON o.cust_id = c.id WHERE c.phone = '01006153063'
++UNION ALL
++SELECT o.id, o.status, o.amount FROM customers c JOIN orders_live o ON o.cust_id = c.id WHERE c.phone = '01006153063'
++ORDER BY id;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q4.sql)"   # 가지마다 ref ix_phone → ref ix_cust
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q4.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 수십
+
+# v.cust_id = (SELECT id FROM customers WHERE phone = ...) 처럼 서브쿼리로 바꾸면 이 버전에서는 오히려 더 많이 읽는다(110만). EXPLAIN 으로 확인한다.
+# 고객 번호를 먼저 따로 조회해 상수로 넘기면 뷰 안으로 밀려 들어간다. 앱에서 두 번 묻는 것도 방법이다.''',
+})
+
 if __name__ == '__main__':
     preview(b)

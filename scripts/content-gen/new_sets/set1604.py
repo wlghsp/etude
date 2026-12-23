@@ -15,7 +15,7 @@ QC = "SELECT COUNT(memo) FROM orders WHERE status = 'B'"
 def trace_val(path):
     """status='B' 쿼리를 EXPLAIN 하며 남긴 optimizer_trace 에서 JSON 경로 값 하나(정수 부분)."""
     return (f"mariadb -N shop -e \"SET optimizer_trace='enabled=on'; EXPLAIN {QC}; "
-            f"SELECT FLOOR(JSON_VALUE(JSON_EXTRACT(trace, '{path}'), '$[0]')) FROM information_schema.OPTIMIZER_TRACE\" 2>/dev/null | tail -1")
+            f"SELECT FLOOR(JSON_VALUE(JSON_EXTRACT(trace, '{path}'), '\\$[0]')) FROM information_schema.OPTIMIZER_TRACE\" 2>/dev/null | tail -1")
 
 
 PREP = ("mariadb -N shop -e \"PREPARE s FROM 'SELECT COUNT(memo) FROM orders WHERE status = ?'; SET @v='{v}'; FLUSH STATUS; EXECUTE s USING @v; "
@@ -51,16 +51,16 @@ b.nt('optimizer_trace 로 비용 비교 읽기',
      '앞 문제에서 B 는 인덱스가 있는데도 표 전체를 읽었습니다. 옵티마이저가 무엇과 무엇을 비교했는지 직접 확인하려 합니다.\n\n'
      f'같은 접속에서 optimizer_trace 를 켜고 `{QC}` 를 EXPLAIN 한 뒤, 트레이스에서 **표 전체 읽기의 비용**과 **ix_status 범위 읽기의 비용**을 찾아 `/tmp/cost.txt` 에 적으세요.\n\n'
      '형식: `scan 비용` 한 줄, `ix_status 비용` 한 줄 (소수점 아래는 버려도 됩니다)',
-     'optimizer_trace 는 세션 변수로 켜고, 결과는 information_schema 의 표에 남습니다. 켜는 것과 읽는 것이 같은 mariadb 접속 안에 있어야 합니다. 트레이스는 JSON 이라 `JSON_DETAILED()` 로 펼치거나 JSON_EXTRACT 의 `$**.키` 로 찾을 수 있습니다.',
-     f"mariadb shop -e \"SET optimizer_trace='enabled=on'; EXPLAIN {QC}; SELECT JSON_DETAILED(JSON_EXTRACT(trace, '$**.range_analysis')) FROM information_schema.OPTIMIZER_TRACE\\G\"\n"
+     'optimizer_trace 는 세션 변수로 켜고, 결과는 information_schema 의 표에 남습니다. 켜는 것과 읽는 것이 같은 mariadb 접속 안에 있어야 합니다. 트레이스는 JSON 이라 `JSON_DETAILED()` 로 펼치거나 JSON_EXTRACT 의 `$**.키` 로 찾을 수 있습니다. 셸의 큰따옴표 안에서는 `\\$**.키` 처럼 `$` 앞에 `\\` 를 붙여야 그대로 넘어갑니다.',
+     f"mariadb shop -e \"SET optimizer_trace='enabled=on'; EXPLAIN {QC}; SELECT JSON_DETAILED(JSON_EXTRACT(trace, '\\$**.range_analysis')) FROM information_schema.OPTIMIZER_TRACE\\G\"\n"
      "# table_scan: rows 약 50만, cost 약 10만 / range_scan_alternatives: ix_status rows 약 25만, cost 약 30만, chosen false, cause cost\n"
-     f"s=$(mariadb -N shop -e \"SET optimizer_trace='enabled=on'; EXPLAIN {QC}; SELECT FLOOR(JSON_VALUE(JSON_EXTRACT(trace, '$**.table_scan.cost'), '$[0]')) FROM information_schema.OPTIMIZER_TRACE\" | tail -1)\n"
-     f"r=$(mariadb -N shop -e \"SET optimizer_trace='enabled=on'; EXPLAIN {QC}; SELECT FLOOR(JSON_VALUE(JSON_EXTRACT(trace, '$**.range_scan_alternatives[0].cost'), '$[0]')) FROM information_schema.OPTIMIZER_TRACE\" | tail -1)\n"
+     f"s=$(mariadb -N shop -e \"SET optimizer_trace='enabled=on'; EXPLAIN {QC}; SELECT FLOOR(JSON_VALUE(JSON_EXTRACT(trace, '\\$**.table_scan.cost'), '\\$[0]')) FROM information_schema.OPTIMIZER_TRACE\" | tail -1)\n"
+     f"r=$(mariadb -N shop -e \"SET optimizer_trace='enabled=on'; EXPLAIN {QC}; SELECT FLOOR(JSON_VALUE(JSON_EXTRACT(trace, '\\$**.range_scan_alternatives[0].cost'), '\\$[0]')) FROM information_schema.OPTIMIZER_TRACE\" | tail -1)\n"
      "printf 'scan %s\\nix_status %s\\n' \"$s\" \"$r\" > /tmp/cost.txt\ncat /tmp/cost.txt",
      SETUP(BASE),
      [chk('/tmp/cost.txt 에 두 줄이 있다', "[ \"$(grep -c . /tmp/cost.txt 2>/dev/null)\" = 2 ]"),
-      chk('표 전체 읽기 비용이 트레이스와 같다', kv_is('/tmp/cost.txt', 'scan', trace_val('$**.table_scan.cost'))),
-      chk('ix_status 범위 읽기 비용이 트레이스와 같다', kv_is('/tmp/cost.txt', 'ix_status', trace_val('$**.range_scan_alternatives[0].cost')))])
+      chk('표 전체 읽기 비용이 트레이스와 같다', kv_is('/tmp/cost.txt', 'scan', trace_val('\\$**.table_scan.cost'))),
+      chk('ix_status 범위 읽기 비용이 트레이스와 같다', kv_is('/tmp/cost.txt', 'ix_status', trace_val('\\$**.range_scan_alternatives[0].cost')))])
 
 b.nt('준비된 문장에 다른 값을 넣으면',
      '앱은 `SELECT COUNT(memo) FROM orders WHERE status = ?` 를 준비된 문장(PREPARE)으로 한 번 만들어 놓고 값만 바꿔 실행합니다. Oracle 처럼 첫 값으로 만든 계획을 계속 쓰는지, 값마다 다시 고르는지 확인하려 합니다.\n\n'
@@ -97,6 +97,29 @@ b.fill('optimizer_trace 켜고 읽기',
        ['optimizer_trace', 'optimizer_switch', 'general_log', 'OPTIMIZER_TRACE', 'PROCESSLIST', 'SESSION_STATUS'], [0, 3],
        '`optimizer_trace` 세션 변수를 켜면 그 세션에서 마지막으로 최적화한 문장의 판단 과정이 `information_schema.OPTIMIZER_TRACE` 에 JSON 으로 남습니다(EXPLAIN 도 최적화를 하므로 쿼리를 실행하지 않고도 볼 수 있습니다). '
        '`optimizer_switch` 는 변환·접근 방법을 켜고 끄는 다른 변수입니다. 트레이스는 세션마다라 같은 접속 안에서 켜고 읽어야 합니다. 큰 트레이스가 잘리면 `optimizer_trace_max_mem_size` 를 늘립니다. Oracle 에서는 10053 이벤트 트레이스가 같은 목적입니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''# 트레이스는 길어서 범위 읽기를 따져 본 부분(range_analysis)만 꺼내 본다. 큰따옴표 안이라 $ 앞에 \\ 를 붙인다
+mariadb shop -e "SET optimizer_trace='enabled=on'; EXPLAIN SELECT COUNT(memo) FROM orders WHERE status = 'B'; SELECT JSON_DETAILED(JSON_EXTRACT(trace, '\\$**.range_analysis')) FROM information_schema.OPTIMIZER_TRACE\\G"
+
+# 위쪽 table_scan 의 cost 가 표 전체 읽기, range_scan_alternatives 의 ix_status 에 있는 cost 가 인덱스 범위 읽기다. 소수점 아래는 버리고 적는다
+printf 'scan 101002\\nix_status 298664\\n' > /tmp/cost.txt
+
+# 옵티마이저는 ix_status 로 25만 행쯤을 읽을 것으로 예상했고(실제로는 12만 5천), 행마다 표를 다시 찾아가야 해서 더 비싸다고 봤다. chosen 이 false 이고 cause 가 cost 다''',
+    3: '''# PREPARE 는 한 번만 하고, 값마다 카운터를 0 으로 만든 뒤 실행하고 합을 본다. 모두 한 접속에서 이어진다
+mariadb -N shop -e "
+PREPARE s FROM 'SELECT COUNT(memo) FROM orders WHERE status = ?';
+SET @v='C'; FLUSH STATUS; EXECUTE s USING @v; SELECT SUM(VARIABLE_VALUE) FROM information_schema.SESSION_STATUS WHERE VARIABLE_NAME LIKE 'HANDLER_READ%';
+SET @v='D'; FLUSH STATUS; EXECUTE s USING @v; SELECT SUM(VARIABLE_VALUE) FROM information_schema.SESSION_STATUS WHERE VARIABLE_NAME LIKE 'HANDLER_READ%';
+SET @v='E'; FLUSH STATUS; EXECUTE s USING @v; SELECT SUM(VARIABLE_VALUE) FROM information_schema.SESSION_STATUS WHERE VARIABLE_NAME LIKE 'HANDLER_READ%';"
+
+# 여섯 줄이 나온다. 둘씩 짝지어 앞은 쿼리 결과, 뒤가 읽은 행의 합이다. 뒤의 값만 적는다
+printf 'C 500001\\nD 20001\\nE 5001\\n' > /tmp/prep.txt
+
+# C 는 표 전체를 읽고 D 와 E 는 인덱스로 읽는다. 같은 준비된 문장인데 계획이 다르다. MariaDB 는 EXECUTE 마다 다시 최적화한다''',
+})
 
 if __name__ == '__main__':
     preview(b)

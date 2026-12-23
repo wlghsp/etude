@@ -88,5 +88,22 @@ b.fill('요약 표를 매일 더하기',
        '`INSERT ... ON DUPLICATE KEY UPDATE` 는 기본 키(ym, status)가 겹치면 그 행을 갱신합니다. `VALUES(cnt)` 는 이번에 넣으려던 값(어제 건수)을 가리킵니다. `REPLACE` 는 기존 행을 지우고 새로 넣어 누적값이 사라지고, `IGNORE` 는 겹치는 행을 버립니다. '
        '어제 몫만 읽으므로 created_at 인덱스가 있으면 하루치만 읽습니다. 같은 날을 두 번 돌리면 두 번 더해지므로, 배치는 "어느 날까지 반영했는지"를 따로 기록해 두고 돕니다. Oracle 에서는 MERGE 문으로 같은 일을 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "CREATE TABLE sales_month (ym CHAR(7) NOT NULL, status CHAR(1) NOT NULL, cnt INT NOT NULL, total BIGINT NOT NULL, PRIMARY KEY (ym, status))"
+mariadb shop -e "INSERT INTO sales_month $(cat ~/tune/q1.sql)"
+
+# 집계해 둔 표를 읽게 바꾼다
+```edit /root/tune/q1.sql
+-SELECT DATE_FORMAT(created_at, '%Y-%m') AS ym, status, COUNT(*) AS cnt, SUM(amount) AS total FROM orders GROUP BY ym, status ORDER BY ym, status;
++SELECT ym, status, cnt, total FROM sales_month ORDER BY ym, status;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -8   # 합 약 60
+
+# 이후 새 주문은 밤마다 어제 몫만 집계해 INSERT ... ON DUPLICATE KEY UPDATE cnt = cnt + VALUES(cnt), total = total + VALUES(total) 로 더한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

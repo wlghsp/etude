@@ -150,5 +150,76 @@ b.fill('대역 찾기의 아래쪽 끝',
        '그래서 ip_start 가 (ip - 80000, ip] 구간에 있는 항목만 ux_start 에서 읽으면 됩니다. MIN 을 쓰면 가장 좁은 폭이라 그보다 넓은 대역을 놓치고, '
        '`<` 로 쓰면 오히려 먼 대역만 남습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # ALL, Using temporary; Using filesort
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 100만
+
+# 난수를 한 번만 뽑고(r) id 가 그 번호 이상인 첫 주문을 읽는다
+```edit /root/tune/q1.sql
+-SELECT id, cust_id, amount FROM orders ORDER BY RAND() LIMIT 1;
++SELECT o.id, o.cust_id, o.amount
++FROM orders o
++JOIN (SELECT FLOOR(1 + RAND() * (SELECT MAX(id) FROM orders)) AS r) x ON o.id >= x.r
++ORDER BY o.id LIMIT 1;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 3
+for i in 1 2 3; do mariadb -N shop < ~/tune/q1.sql; done   # 매번 다른 주문
+
+# 난수는 한 번만 만들고(파생 표), MAX(id) 는 PK 끝 한 칸, id >= r 은 PK 범위의 첫 행이다.
+# id 에 빈틈이 많으면 빈틈 바로 뒤의 행이 더 자주 뽑힌다. 그럴 때는 빈틈없는 번호 열을 따로 두거나, 뽑을 후보를 미리 표로 만들어 둔다.''',
+    2: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # type index: 인덱스 전체를 훑는다, rows 20만
+mariadb shop -e "SELECT id, username FROM members WHERE username = 'User4242'"   # user4242, User4242 두 건
+
+# 인덱스를 쓰는 비교를 하나 더 넣어 후보를 좁히고, BINARY 비교로 정확히 같은 것만 남긴다
+```edit /root/tune/q2.sql
+-SELECT id, username FROM members WHERE BINARY username = 'User4242';
++SELECT id, username FROM members
++WHERE username = 'User4242' AND BINARY username = 'User4242';
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # ref ix_username
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q2.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 2
+
+# 앞 조건이 인덱스로 대소문자만 다른 후보(여기선 2건)를 찾고, BINARY 비교가 그중 정확히 같은 것만 남긴다.
+# 아이디는 늘 대소문자를 가린다면 열을 utf8mb4_bin 으로 정의해 두는 것도 방법이다(이때는 user4242 와 User4242 가 인덱스에서도 다른 값).''',
+    3: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # range ix_tag rows 33만(어림), Using temporary; Using filesort
+mariadb shop -e "SELECT tag, COUNT(*) FROM post_tags WHERE tag IN ('db', 'tuning', 'mariadb-10.6') GROUP BY tag"
+
+# 200개뿐인 mariadb-10.6 부터 읽고, 나머지 두 태그가 있는지는 글마다 확인한다
+```edit /root/tune/q3.sql
+-SELECT post_id FROM post_tags WHERE tag IN ('db', 'tuning', 'mariadb-10.6') GROUP BY post_id HAVING COUNT(*) = 3 ORDER BY post_id;
++SELECT a.post_id
++FROM post_tags a
++JOIN post_tags b ON b.post_id = a.post_id AND b.tag = 'db'
++JOIN post_tags c ON c.post_id = a.post_id AND c.tag = 'tuning'
++WHERE a.tag = 'mariadb-10.6'
++ORDER BY a.post_id;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q3.sql)"   # a ref ix_tag 200, b·c eq_ref PRIMARY
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 467
+
+# EXISTS 두 개로 써도 같다. 드문 조건부터 읽고 나머지는 키로 확인하는 것이 핵심이다.''',
+    4: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q4.sql)"   # r ALL, Range checked for each record
+mariadb shop -e "SELECT MAX(ip_end - ip_start) FROM ip_ranges"   # 79998: 대역은 8만 칸을 넘지 않는다
+
+# 시작 값에 아래쪽 끝(a.ip - 80000)도 적어 준다. 대역이 8만 칸을 넘지 않으니 빠지는 것이 없다
+```edit /root/tune/q4.sql
+-SELECT r.country, COUNT(*) FROM access_log a JOIN ip_ranges r ON a.ip BETWEEN r.ip_start AND r.ip_end GROUP BY r.country ORDER BY r.country;
++SELECT r.country, COUNT(*)
++FROM access_log a
++JOIN ip_ranges r ON r.ip_start <= a.ip AND r.ip_start > a.ip - 80000 AND a.ip <= r.ip_end
++GROUP BY r.country ORDER BY r.country;
+```
+
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q4.sql) SHOW SESSION STATUS LIKE 'Handler_read%';" | tail -7   # 수천
+
+# 아래쪽 끝이 생기면 IP 마다 ux_start 에서 많아야 대역 한두 개만 읽는다. 가장 넓은 대역이 바뀔 수 있으니 대역을 넣는 쪽에서 그 값을 함께 관리한다.
+# ORDER BY ip_start DESC LIMIT 1 을 쓰는 상관 서브쿼리는 여기서 인덱스를 위에서부터 훑는 계획이 나와 더 느렸다(EXPLAIN 으로 꼭 확인).''',
+})
+
 if __name__ == '__main__':
     preview(b)

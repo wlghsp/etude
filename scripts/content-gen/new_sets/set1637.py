@@ -162,5 +162,43 @@ b.fill('인덱스마다 읽은 행 세기',
        '`userstat` 을 켜면 MariaDB 가 표·인덱스·사용자별 통계를 모읍니다. `INDEX_STATISTICS` 는 인덱스마다 읽은 행 수, `TABLE_STATISTICS` 는 표마다 읽고 바꾼 행 수입니다. '
        '`performance_schema` 는 서버를 다시 시작해야 켜지는 별도 기능입니다. 통계는 켠 뒤부터만 쌓이므로 한 달에 한 번 도는 배치가 쓰는 인덱스까지 보려면 그만큼 오래 모아야 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''mariadb shop -e "EXPLAIN EXTENDED $(cat ~/tune/q2.sql) SHOW WARNINGS"   # from orders o join coupons k: LEFT 가 사라졌다
+# 오른쪽 표 조건이 WHERE 에 있으면 NULL 로 채운 행이 모두 걸러지므로, 옵티마이저는 내부 조인으로 바꾼다
+
+# k.used = 0 을 WHERE 에서 ON 으로 옮긴다. ON 에 두면 쿠폰이 없는 주문도 남고 코드만 비어 나온다
+```edit /root/tune/q2.sql
+-SELECT o.id, o.cust_id, k.code FROM orders o LEFT JOIN coupons k ON k.cust_id = o.cust_id WHERE o.created_at >= '2026-12-19' AND k.used = 0 ORDER BY o.id;
++SELECT o.id, o.cust_id, k.code FROM orders o LEFT JOIN coupons k ON k.cust_id = o.cust_id AND k.used = 0 WHERE o.created_at >= '2026-12-19' ORDER BY o.id;
+```
+
+mariadb shop -N -e "$(cat ~/tune/q2.sql)" | wc -l   # 1430''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    4: dict(file='/root/tune/trigger.sql', runs=['mariadb shop < ~/tune/trigger.sql'], mark='--', desc=[('채점은 UPDATE 를 트랜잭션', '고친 파일을 `mariadb shop < ~/tune/trigger.sql` 로 넣으면 트리거가 새로 만들어집니다. 채점은 UPDATE 를 트랜잭션')], hint='`SHOW CREATE TRIGGER orders_audit\\G` 로 지금 본문을 볼 수 있습니다. 트리거는 UPDATE 가 건드린 행마다 돌고, 그 안에서는 `OLD.열` 이 바뀌기 전 값, `NEW.열` 이 바뀐 뒤 값입니다. 조건은 `IF 조건 THEN ... END IF;` 로 적습니다.', end='바꾼 행마다 도는 트리거는 EXPLAIN 에 나오지 않는다. UPDATE 가 까닭 없이 느리면 SHOW TRIGGERS 를 본다', code=r'''
+DROP TRIGGER IF EXISTS orders_audit;
+DELIMITER //
+CREATE TRIGGER orders_audit AFTER UPDATE ON orders FOR EACH ROW
+BEGIN
+  #[ 상태가 바뀌었을 때만 아래 INSERT 를 하게 IF 로 시작한다. 바뀌기 전 값은 OLD.열, 바뀐 뒤 값은 NEW.열 이다
+  #> 메모만 바뀐 행은 두 값이 같으니 아래를 건너뛴다
+  IF NEW.status <> OLD.status THEN
+  #]
+    INSERT INTO order_audit (order_id, old_status, new_status, paid)
+    VALUES (NEW.id, OLD.status, NEW.status, (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE order_id = NEW.id));
+  #[ IF 를 닫는다
+  #> IF 는 END IF; 로 끝난다
+  END IF;
+  #]
+END//
+DELIMITER ;
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

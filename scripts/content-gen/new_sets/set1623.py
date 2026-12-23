@@ -105,5 +105,54 @@ b.fill('NULL 이 있어도 안전한 "없음" 조건',
        '`NOT EXISTS` 는 서브쿼리가 행을 하나라도 내는지만 보므로 NULL 이 섞여도 참·거짓이 분명합니다. `NOT IN` 은 목록에 NULL 이 하나라도 있으면 어떤 값도 참이 되지 못해 결과가 비게 됩니다. '
        '이 데이터에서 MariaDB 10.6 은 두 모양 모두 서브쿼리 결과를 임시 표로 만들어(MATERIALIZED) 대조하는 계획을 골랐습니다. 차이는 속도가 아니라 결과의 정확성입니다. Oracle 도 NULL 의미는 같고, 열이 NOT NULL 로 정의돼 있지 않으면 NOT IN 을 null-aware anti join 으로 처리합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # MATERIALIZED o index 50만
+
+# 고객을 먼저 고르고, 고른 고객마다 그 고객의 합계만 구한다
+```edit /root/tune/q1.sql
+-SELECT c.id, c.name FROM customers c WHERE c.region = 'r5' AND c.grade = 'S' AND c.id IN (SELECT o.cust_id FROM orders o GROUP BY o.cust_id HAVING SUM(o.amount) > 57000) ORDER BY c.id;
++SELECT c.id, c.name FROM customers c
++WHERE c.region = 'r5' AND c.grade = 'S'
++  AND (SELECT SUM(o.amount) FROM orders o WHERE o.cust_id = c.id) > 57000
++ORDER BY c.id;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # DEPENDENT SUBQUERY o ref ix_cust
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 6만여''',
+    2: '''mariadb shop -e "SELECT COUNT(*), COUNT(cust_id) FROM returns"   # 4만 건 중 NULL 800건
+
+# NOT IN 목록에 NULL 이 하나라도 있으면 결과가 비어 버린다. NOT EXISTS 는 NULL 에 영향받지 않는다
+```edit /root/tune/q2.sql
+-SELECT c.id, c.name FROM customers c WHERE c.region = 'r5' AND c.grade = 'S' AND c.id NOT IN (SELECT r.cust_id FROM returns r) ORDER BY c.id;
++SELECT c.id, c.name FROM customers c
++WHERE c.region = 'r5' AND c.grade = 'S'
++  AND NOT EXISTS (SELECT 1 FROM returns r WHERE r.cust_id = c.id)
++ORDER BY c.id;
+```
+
+mariadb -N shop -e "$(cat ~/tune/q2.sql)" | wc -l
+
+# NOT IN 을 그대로 쓰려면 서브쿼리에 WHERE r.cust_id IS NOT NULL 을 붙여도 된다''',
+    3: '''mariadb -N shop -e "$(cat ~/tune/q3.sql)" | head -3   # 22  101094  20 처럼 부풀었다
+
+# 주문과 반품을 함께 조인하면 주문 수 × 반품 수로 늘어난다. 고객마다 따로 세도록 서브쿼리 둘로 나눈다
+```edit /root/tune/q3.sql
+-SELECT c.id, SUM(o.amount), COUNT(r.id) FROM customers c JOIN orders o ON o.cust_id = c.id LEFT JOIN returns r ON r.cust_id = c.id WHERE c.region = 'r5' AND c.grade = 'S' GROUP BY c.id ORDER BY c.id;
++SELECT c.id,
++       (SELECT SUM(o.amount) FROM orders o WHERE o.cust_id = c.id),
++       (SELECT COUNT(*) FROM returns r WHERE r.cust_id = c.id)
++FROM customers c
++WHERE c.region = 'r5' AND c.grade = 'S'
++ORDER BY c.id;
+```
+
+mariadb -N shop -e "$(cat ~/tune/q3.sql)" | head -3   # 22  50547  2
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q3.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"
+
+# 주문·반품 전체를 GROUP BY 한 파생 표 두 개를 붙여도 값은 맞지만 고객 5만 명 몫을 다 집계해 127만여 행을 읽는다(한도 초과)''',
+})
+
 if __name__ == '__main__':
     preview(b)

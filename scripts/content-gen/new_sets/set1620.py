@@ -118,5 +118,33 @@ b.fill('함수 없이 한 달 범위 적기',
        '`>= 이달 1일 AND < 다음 달 1일` 은 시각이 붙은 값까지 정확히 한 달을 담습니다. `BETWEEN \'2026-11-01\' AND \'2026-11-30\'` 이라 쓰면 끝이 11월 30일 0시 0분이라 30일의 나머지 시간이 빠집니다. '
        '열을 함수로 감싸지 않으니 인덱스에 정렬된 created_at 값으로 바로 구간을 잡습니다. Oracle 에서 `TRUNC(created_at, \'MM\') = DATE \'2026-11-01\'` 이나 `TO_CHAR(...)` 로 비교할 때도 같은 이유로 인덱스를 못 쓰고, 같은 방법으로 고칩니다(함수 기반 인덱스를 따로 만들지 않는다면).')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # type=ALL
+
+# 열은 그대로 두고 11월의 시작과 끝을 비교 값으로 적는다. 열을 함수로 감싸면 인덱스를 쓰지 못한다
+```edit /root/tune/q1.sql
+-SELECT COUNT(*), SUM(amount) FROM orders WHERE DATE_FORMAT(created_at, '%Y-%m') = '2026-11' AND status = 'C';
++SELECT COUNT(*), SUM(amount) FROM orders
++WHERE created_at >= '2026-11-01' AND created_at < '2026-12-01' AND status = 'C';
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q1.sql)"   # range, key_len 9: status 와 created_at 둘 다 구간에
+mariadb shop -e "FLUSH STATUS; $(cat ~/tune/q1.sql) SHOW SESSION STATUS LIKE 'Handler_read%';"   # 4천여''',
+    2: '''mariadb shop -e "ANALYZE FORMAT=JSON $(cat ~/tune/q2.sql)" | grep -o '"pages_accessed": [0-9]*'   # 37만여 페이지
+mariadb shop -e "ANALYZE FORMAT=JSON SELECT SUM(amount) FROM orders WHERE status = 'B'" | grep -o '"pages_accessed": [0-9]*'   # 1천여 페이지 (풀 스캔)
+
+# FORCE INDEX 힌트를 지운다
+```edit /root/tune/q2.sql
+-SELECT SUM(amount) FROM orders FORCE INDEX (ix_status_created) WHERE status = 'B';
++SELECT SUM(amount) FROM orders WHERE status = 'B';
+```
+
+mariadb shop -e "ANALYZE FORMAT=JSON $(cat ~/tune/q2.sql)" | grep -o '"pages_accessed": [0-9]*'   # 1천여
+
+# 행의 4분의 1을 인덱스로 찾으면 12만 번 표를 찾아간다(번마다 몇 페이지). 풀 스캔은 표의 페이지를 한 번씩만 읽는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -82,5 +82,38 @@ b.fill('늦은 행 찾기(Deferred Join)',
        '안쪽 파생 표가 `id` 만 고르면 `(status, created_at)` 보조 인덱스(뒤에 PK id 가 붙음)만으로 처리되어 표를 읽지 않습니다. `memo` 나 `*` 를 고르면 다시 20만 번 표를 찾아갑니다. '
        '조인 결과의 순서는 보장되지 않으므로 바깥에 `ORDER BY` 를 다시 씁니다. 근본적으로는 OFFSET 대신 마지막으로 본 값으로 이어 읽는 keyset 페이징이 가장 싸지만, 쪽 번호로 바로 이동해야 하는 화면에서는 이 방법을 씁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb shop -e "ANALYZE FORMAT=JSON $(cat ~/tune/q1.sql)" | grep -E 'r_rows|pages_accessed'   # 20만 행, 60만 페이지
+
+# 안쪽에서 id 20개만 먼저 고르고, 그 20건만 표에서 읽는다. 안쪽은 인덱스만 읽어도 된다
+```edit /root/tune/q1.sql
+-SELECT id, cust_id, amount, created_at, memo FROM orders WHERE status = 'A' ORDER BY created_at, id LIMIT 200000, 20;
++SELECT o.id, o.cust_id, o.amount, o.created_at, o.memo
++FROM orders o
++JOIN (SELECT id FROM orders WHERE status = 'A' ORDER BY created_at, id LIMIT 200000, 20) t ON t.id = o.id
++ORDER BY o.created_at, o.id;
+```
+
+mariadb shop -e "ANALYZE FORMAT=JSON $(cat ~/tune/q1.sql)" | grep -E 'r_rows|pages_accessed'   # 안쪽은 인덱스만(Using index), 표는 20행만: 수백 페이지
+
+# 바깥 ORDER BY 가 없으면 조인 결과의 순서가 보장되지 않는다''',
+    2: '''mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # range + Using filesort
+
+# 상태마다 최신 20건씩 뽑아 합친 뒤 다시 20건을 고른다
+```edit /root/tune/q2.sql
+-SELECT id, status, created_at FROM orders WHERE status IN ('D', 'E') ORDER BY created_at DESC, id DESC LIMIT 20;
++(SELECT id, status, created_at FROM orders WHERE status = 'D' ORDER BY created_at DESC, id DESC LIMIT 20)
++UNION ALL
++(SELECT id, status, created_at FROM orders WHERE status = 'E' ORDER BY created_at DESC, id DESC LIMIT 20)
++ORDER BY created_at DESC, id DESC LIMIT 20;
+```
+
+mariadb shop -e "EXPLAIN $(cat ~/tune/q2.sql)"   # 갈래마다 ref + Using index(정렬 없음), 마지막에 40행만 정렬
+
+# 갈래마다 ORDER BY 를 쓰려면 괄호로 감싸야 한다. D·E 는 서로 겹치지 않으므로 UNION ALL''',
+})
+
 if __name__ == '__main__':
     preview(b)

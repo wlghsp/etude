@@ -98,5 +98,21 @@ b.fill('파티션 키를 바꾸며 PK 도 함께',
        '`RANGE COLUMNS (created_at)` 은 DATETIME 열을 그대로 경계 값과 비교하므로 함수 없이 날짜 문자열로 경계를 적을 수 있습니다(`RANGE (TO_DAYS(created_at))` 로도 됩니다). '
        '파티션 키는 모든 유일 키에 들어 있어야 해서 PK 를 `(id, created_at)` 으로 바꿉니다. 그러지 않으면 ERROR 1503 이 납니다. HASH·KEY 는 날짜 범위로 가지치기할 수 없고, LIST 는 값 목록으로 나눌 때 씁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''cat ~/tune/q2.sql
+
+# 쿼리마다 partitions 칸에 나온 이름을 센다
+mariadb shop -e "EXPLAIN PARTITIONS SELECT COUNT(*) FROM orders_m WHERE id = 77"
+mariadb shop -e "EXPLAIN PARTITIONS SELECT COUNT(*) FROM orders_m WHERE DATE(created_at) = '2026-12-05'"
+mariadb shop -e "EXPLAIN PARTITIONS SELECT COUNT(*) FROM orders_m WHERE created_at BETWEEN '2026-03-31' AND '2026-04-01'"
+mariadb shop -e "EXPLAIN PARTITIONS SELECT COUNT(*) FROM orders_m WHERE created_at >= '2026-12-01' AND created_at < '2026-12-08'"
+
+printf 'a 13\\nb 13\\nc 2\\nd 1\\n' > /tmp/parts.txt
+
+# a: 파티션 키(created_at)가 조건에 없다. b: 키를 함수로 감쌌다. c: 끝값 4월 1일 0시가 4월 파티션에 걸린다. d: 한 달 안의 범위다''',
+})
+
 if __name__ == '__main__':
     preview(b)

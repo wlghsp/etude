@@ -129,5 +129,50 @@ b.fill('막는 세션 찾기',
        '`INNODB_LOCK_WAITS` 는 requesting_trx_id(기다리는 쪽)와 blocking_trx_id(막는 쪽)의 짝을, `INNODB_TRX` 는 열린 트랜잭션마다 trx_id·trx_mysql_thread_id·trx_query·trx_started 를 보여 줍니다. '
        '막는 쪽의 trx_query 가 NULL 이면 문장은 끝났는데 커밋하지 않은 채 놀고 있는 세션입니다(애플리케이션 버그가 흔한 원인). `KILL 스레드` 로 끊으면 그 트랜잭션이 롤백되며 락이 풀립니다. Oracle 에서는 V$SESSION 의 BLOCKING_SESSION 열로 같은 짝을 봅니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 마지막 교착 기록은 LATEST DETECTED DEADLOCK 이라는 제목 아래에 있다
+mariadb -e "SHOW ENGINE INNODB STATUS\\G" | grep -A60 'LATEST DETECTED DEADLOCK'
+
+# (1) TRANSACTION 과 (2) TRANSACTION 에서 두 가지를 찾는다
+# - 'MariaDB thread id' 뒤의 숫자가 스레드번호다
+# - 'WAITING FOR THIS LOCK' 아래에 처음 나오는 ' 0: len 4; hex 8000000N' 의 N 이 기다리던 행의 id 다
+printf '6 1\\n5 2\\n' > /tmp/deadlock.txt
+
+# 'UPDATE ... WHERE id = 1' 을 실행하던 쪽이 id 1 행을, 'WHERE id = 2' 쪽이 id 2 행을 기다렸다. 서로 상대가 잡은 행을 기다린 것이다''',
+    2: '''mariadb shop -e 'UPDATE acct SET bal = 1000'
+(mariadb shop < ~/tune/a.sql) & (sleep 0.2; mariadb shop < ~/tune/b.sql) & wait   # ERROR 1213
+
+# b 도 a 처럼 id 1 을 먼저, id 2 를 나중에 바꾸게 순서를 맞춘다. 금액은 그대로 둔다
+```edit /root/tune/b.sql
+ START TRANSACTION;
++UPDATE acct SET bal = bal + 20 WHERE id = 1;
++DO SLEEP(1);
+ UPDATE acct SET bal = bal - 20 WHERE id = 2;
+-DO SLEEP(1);
+-UPDATE acct SET bal = bal + 20 WHERE id = 1;
+ COMMIT;
+```
+
+mariadb shop -e 'UPDATE acct SET bal = 1000'
+(mariadb shop < ~/tune/a.sql) & (sleep 0.2; mariadb shop < ~/tune/b.sql) & wait
+mariadb shop -e 'SELECT * FROM acct'   # 1010, 990
+
+# 실무에서는 바꿀 행의 id 를 정렬해 그 순서로 UPDATE 하거나, 처음에 SELECT ... ORDER BY id FOR UPDATE 로 함께 잡는다''',
+    3: EX + '''# INNODB_LOCK_WAITS 의 두 트랜잭션 번호를 INNODB_TRX 와 이어 스레드 번호로 바꿔 본다
+mariadb -e "SELECT r.trx_mysql_thread_id AS waiting, r.trx_query, b.trx_mysql_thread_id AS blocking, b.trx_started
+  FROM information_schema.INNODB_LOCK_WAITS w
+  JOIN information_schema.INNODB_TRX r ON r.trx_id = w.requesting_trx_id
+  JOIN information_schema.INNODB_TRX b ON b.trx_id = w.blocking_trx_id"
+
+# blocking 칸의 번호를 적고, 그 세션만 끊는다
+echo 'blocker 5' > /tmp/blocker.txt
+mariadb -e "KILL 5"
+
+# 기다리던 UPDATE 가 끝나 id 2 가 1005 가 된다
+mariadb shop -e "SELECT * FROM acct"''',
+})
+
 if __name__ == '__main__':
     preview(b)
