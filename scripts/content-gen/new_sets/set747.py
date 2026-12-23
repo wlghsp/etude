@@ -264,5 +264,28 @@ b.order('쓰이지 않는 인덱스를 안전하게 지우는 순서',
         ['후보 인덱스를 IGNORED 로 바꿔서 서버가 쓰지 못하게 한다', '지켜보는 동안 문제가 없으면 후보 인덱스를 DROP 한다', '인덱스 사용 통계 수집을 켠다', '쿼리 계획이 바뀌거나 느려진 조회가 없는지 평소 업무 시간 동안 지켜본다', '업무가 충분히 돌아간 뒤 통계에서 한 번도 읽히지 않은 인덱스를 후보로 뽑는다'], [2, 4, 0, 3, 1],
         '통계 켜기 → 업무가 돈 뒤 한 번도 읽히지 않은 인덱스를 후보로 뽑기 → IGNORED 로 무시(필요하면 NOT IGNORED 로 바로 되돌릴 수 있음) → 평소 업무에서 문제가 없는지 지켜보기 → DROP 입니다. 통계가 없으면 후보를 고를 수 없고, 먼저 지워 버리면 문제가 생겼을 때 되돌리려고 인덱스를 다시 만들어야 하는데 큰 표에서는 오래 걸립니다. 단, UNIQUE 제약은 통계에 읽힌 기록이 없어도 중복을 막는 일을 하므로 후보에서 뺍니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 달력에 없는 날짜를 찾는다. DATE_ADD 를 한 번 거치면 2월 30일과 00000000 도 NULL 로 나온다
+mariadb crm -e "SELECT id, zip, joined, DATE_ADD(STR_TO_DATE(joined,'%Y%m%d'), INTERVAL 0 DAY) AS d FROM members"
+
+# 원래 글자를 새 열에 모두 복사해 둔다
+mariadb crm -e 'ALTER TABLE members ADD joined_raw VARCHAR(8) NULL'
+mariadb crm -e 'UPDATE members SET joined_raw = joined'
+
+# joined 가 NULL 을 받게 한 뒤, 위에서 d 가 NULL 로 나온 행을 NULL 로 만들고 DATE 로 바꾼다
+mariadb crm -e 'ALTER TABLE members MODIFY joined VARCHAR(8) NULL'
+mariadb crm -e 'UPDATE members SET joined = NULL WHERE id IN (3, 4, 6, 7, 9)'
+mariadb crm -e 'ALTER TABLE members MODIFY joined DATE NULL'
+
+# zip 은 글자로 바꾼 다음 앞자리 0 을 채운다
+mariadb crm -e 'ALTER TABLE members MODIFY zip CHAR(5) NOT NULL'
+mariadb crm -e "UPDATE members SET zip = LPAD(zip, 5, '0')"
+mariadb crm -e 'SELECT * FROM members'
+
+# 달력에 없는 날짜가 남아 있으면 MODIFY joined DATE 는 오류로 멈춘다(엄격 모드). 엄격 모드를 풀면 NULL 이 아니라 0000-00-00 이 들어간다. STR_TO_DATE 만으로는 2월 30일을 걸러 내지 못한다(13월만 NULL)''',
+})
+
 if __name__ == '__main__':
     preview(b)

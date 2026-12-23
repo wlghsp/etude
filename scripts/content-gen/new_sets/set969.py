@@ -171,5 +171,24 @@ b.order('클러스터에 주인 노드 하나를 늘리는 순서',
         '클러스터 모드로 새 노드를 띄우고, add-node 로 붙이면 슬롯이 없는 주인이 됩니다. 그다음 reshard 로 슬롯과 그 안의 키를 옮겨 와야 일을 나눠 받고, 끝나면 check 로 16384 슬롯이 모두 맡겨졌고 옮기다 멈춘(열린) 슬롯이 없는지 봅니다. '
         '복제본까지 두려면 노드를 하나 더 띄워 add-node --cluster-slave 로 새 주인에 붙입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 키의 슬롯 번호를 구한다
+redis-cli -p 7000 cluster keyslot order:2026:777
+
+# 주인 노드마다 줄 끝에 맡은 슬롯 범위가 나온다. 위 번호가 들어가는 줄의 주소를 찾는다
+redis-cli -p 7000 cluster nodes | grep master
+
+# 슬롯 번호와 주인 주소(@ 앞까지)를 적는다
+echo 11842 > /tmp/q2.txt
+echo 127.0.0.1:7002 >> /tmp/q2.txt
+
+# -c 를 붙이면 MOVED 안내를 따라 맞는 노드로 가서 저장한다
+redis-cli -c -p 7000 set order:2026:777 paid
+
+# 클러스터 노드는 자기 슬롯이 아닌 키를 대신 처리하지 않고 'MOVED 슬롯 주소' 로 돌려보낸다. 클러스터를 지원하는 클라이언트는 슬롯 지도를 기억해 다음부터는 처음부터 맞는 노드로 보낸다''',
+})
+
 if __name__ == '__main__':
     preview(b)

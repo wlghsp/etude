@@ -119,5 +119,21 @@ b.order('느린 쿼리 폭주 대응 순서', '서비스가 갑자기 느려졌�
         ['EXPLAIN 으로 인덱스를 못 타는 원인 확인', '인덱스를 추가해 쿼리를 고침', '고친 뒤 EXPLAIN 으로 개선 확인', 'PROCESSLIST 로 폭주한 세션 확인', 'KILL QUERY 로 폭주한 쿼리 중단'], [3, 4, 0, 1, 2],
         '먼저 PROCESSLIST 로 무슨 일이 벌어지는지 보고, 서비스를 되살리기 위해 폭주한 쿼리부터 KILL QUERY 로 멈춥니다. 그다음 EXPLAIN 으로 원인(전체 훑기)을 분석하고 인덱스로 고친 뒤, 다시 EXPLAIN 으로 개선을 확인합니다. 쿼리를 멈추지 않고 분석부터 하면 그동안 서비스가 계속 느립니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    7: '''# 데이터베이스 디렉터리마다 용량을 작은 것부터 본다. 맨 아래가 가장 크다
+du -sk /var/lib/mysql/*/ | sort -n
+
+# 가장 큰 디렉터리 안을 큰 파일부터 본다. total 다음 줄이 가장 크다
+ls -lS /var/lib/mysql/archive
+
+# 두 이름을 적는다
+echo archive > /tmp/big_db.txt
+echo events_log.ibd > /tmp/big_file.txt
+
+# 어디가 큰지 모르면 du 로 위에서부터 좁혀 간다. InnoDB 는 테이블마다 .ibd 파일이 하나다''',
+})
+
 if __name__ == '__main__':
     preview(b)

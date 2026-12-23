@@ -194,5 +194,46 @@ b.order('운영 중인 Redis 설정을 안전하게 바꾸는 순서',
         ['INFO 나 실제 요청으로 원하는 대로 동작이 바뀌었는지 확인한다', 'CONFIG GET 으로 지금 값을 읽어 기록해 둔다', '점검 시간에 재시작해서 같은 값이 유지되는지 확인한다', 'CONFIG SET 으로 새 값을 적용한다', 'CONFIG REWRITE 로 설정 파일에 반영한다'], [1, 3, 0, 4, 2],
         '먼저 지금 값을 기록해 둬야 문제가 생길 때 되돌릴 수 있습니다. `CONFIG SET` 은 재시작 없이 바로 적용되니 동작을 확인하고, 마음에 들 때만 `CONFIG REWRITE` 로 파일에 남깁니다. 확인 없이 파일부터 고치면 잘못된 값이 다음 재시작 때 장애로 터집니다. 마지막으로 점검 시간에 재시작해 파일 내용이 의도대로 반영됐는지 봅니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 찾은 횟수(keyspace_hits)와 못 찾은 횟수(keyspace_misses)를 본다
+redis-cli -p 6390 info stats | grep keyspace_
+
+''' + EX + '''# 찾은 횟수 ÷ 전체 × 100 을 소수 첫째 자리까지 구한다 (계산기로 구해 echo 로 적어도 된다)
+awk 'BEGIN { printf "%.1f\\n", 876 / (876 + 278) * 100 }' > /tmp/hitrate.txt
+cat /tmp/hitrate.txt
+
+# 적중률이 낮으면 캐시가 제 역할을 못 하거나 TTL 이 너무 짧다는 신호다''',
+    2: '''# 묶음 이름 다섯 개를 알아낸다. --scan 은 조금씩 훑어서 서버를 오래 막지 않는다
+redis-cli -p 6390 --scan | cut -d: -f1 | sort | uniq -c
+
+''' + EX + '''# 묶음마다: 키 이름 앞에 'memory usage ' 를 붙여 redis-cli 에 한꺼번에 흘려 넣고, 나온 숫자를 더한다
+for g in ev sess tok geo rank; do
+  echo $g
+  redis-cli -p 6390 --scan --pattern "$g:*" | sed 's/^/memory usage /' | redis-cli -p 6390 | awk '{ s += $1 } END { print s }'
+done
+
+# 합이 가장 큰 묶음의 이름과 바이트 수를 적는다
+echo ev > /tmp/heavy.txt
+echo 189904 > /tmp/heavy_bytes.txt
+
+# 키 개수가 많은 묶음이 꼭 가장 큰 것은 아니다. redis-cli 에 명령을 줄마다 흘려 넣으면 한 연결로 처리돼 빠르다''',
+    3: '''# 지금 기준(마이크로초)과 남길 개수를 본다
+redis-cli -p 6390 config get 'slowlog*'
+
+# 기준을 10 밀리초(10000 마이크로초)로 낮추고 재현한다
+redis-cli -p 6390 config set slowlog-log-slower-than 10000
+sh /srv/lab/replay.sh
+
+# 한 건은 번호, 시각, 걸린 시간, 명령과 인자, 보낸 주소, 앱 이름 순으로 나온다
+redis-cli -p 6390 slowlog get
+
+''' + EX + '''# 걸린 시간이 유난히 큰 건의 마지막 줄이 앱 이름이다
+echo search-api > /tmp/slow_app.txt
+
+# 기준을 0 으로 두면 모든 명령이 기록돼 slowlog-max-len 만큼만 남고 범인이 밀려날 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

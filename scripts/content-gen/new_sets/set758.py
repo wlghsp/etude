@@ -193,5 +193,20 @@ b.order('데드락 사고를 분석해 고치는 순서', '서비스에서 데�
          '앱 로그에서 ERROR 1213 이 난 요청과 시각을 확인한다', '비교로 드러난 순서 차이가 없어지도록 코드를 고쳐 배포한다', '확인한 시각 부근의 데드락 구역을 `SHOW ENGINE INNODB STATUS` 에서 읽는다'], [3, 5, 1, 0, 4, 2],
         '신고 -> 기록 읽기 -> 정리 -> 코드 경로 비교 -> 수정 -> 확인 순서입니다. 데드락 기록은 최근 하나만 남으므로 오류를 확인한 직후에 읽어야 하고, 기록 없이 코드를 먼저 고치면 추측이 됩니다. 원인은 대개 두 코드가 같은 행을 다른 순서로 잠그는 것이라 순서를 통일하는 것이 가장 확실하며, 고친 뒤에는 `Innodb_deadlocks` 상태 값이 더 늘지 않는지로 효과를 확인합니다. 모든 데드락을 에러 로그에 남기려면 `innodb_print_all_deadlocks` 를 켭니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 출력이 길어서 데드락 구역만 잘라 본다
+mariadb -e 'SHOW ENGINE INNODB STATUS\\G' | sed -n '/LATEST DETECTED DEADLOCK/,/^TRANSACTIONS/p'
+
+''' + EX + '''# 맨 끝 'WE ROLL BACK TRANSACTION (2)' 의 번호가 희생된 쪽이다. 위로 올라가 '*** (2) TRANSACTION' 아래에서 셋을 읽는다
+# 계정은 'thread id' 줄의 localhost 다음, 숫자는 그 아래 UPDATE 문, 표는 'WAITING FOR THIS LOCK' 아래의 of table 다음에 있다
+echo batch > /tmp/deadlock.txt
+echo orders >> /tmp/deadlock.txt
+echo 780 >> /tmp/deadlock.txt
+
+# 'CONFLICTING WITH' 아래의 표는 상대가 이미 쥔 락이라서 답이 아니다. 서버는 가장 최근 데드락 하나만 보관한다. 모두 남기려면 innodb_print_all_deadlocks 를 켠다''',
+})
+
 if __name__ == '__main__':
     preview(b)

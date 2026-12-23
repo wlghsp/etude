@@ -384,5 +384,68 @@ b.order('옛 primary 가 살아 있을 때 replica 로 계획된 전환을 하�
         'A 에서 새 쓰기를 막고(`read_only=1`) -> 그 뒤의 마지막 GTID(`@@gtid_binlog_pos`)를 확인하고 -> B 에서 `MASTER_GTID_WAIT` 으로 그 GTID 까지 따라잡을 때까지 기다리고 -> B 의 복제를 끊고(`STOP SLAVE; RESET SLAVE ALL`) 쓰기를 받게 열고 -> A 를 B 의 replica 로 `CHANGE MASTER` 해 붙이고 -> 마지막으로 앱의 접속 주소를 B 로 바꿉니다. '
         '쓰기를 막기 전에 GTID 를 읽으면 그 뒤에 들어온 쓰기가 B 로 가지 못해 유실되고, B 가 따라잡기 전에 열면 마지막 변경이 빠진 채 새 primary 가 됩니다. 앱을 먼저 돌리면 아직 준비되지 않은 서버로 쓰기가 가고, 쓰기를 막는 `read_only` 는 SUPER 권한 계정에는 적용되지 않으니 관리 계정이 끼어들지 않게 주의해야 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# 한 시점의 덤프를 뜨면서, 그 순간의 binlog 위치도 주석으로 적게 한다
+mariadb-dump -S /tmp/r1/mysql.sock --single-transaction --master-data=2 --databases shop > /tmp/full.sql
+
+# 덤프 안에 적힌 파일 이름과 위치를 읽는다
+grep 'CHANGE MASTER' /tmp/full.sql
+
+# 새 replica 에 덤프를 넣는다
+mariadb -S /tmp/r2/mysql.sock < /tmp/full.sql
+
+''' + EX + '''# 읽은 파일 이름과 위치부터 이어서 받게 한다
+mariadb -S /tmp/r2/mysql.sock -e "CHANGE MASTER TO MASTER_HOST='127.0.0.1', MASTER_PORT=3307, MASTER_USER='repl', MASTER_PASSWORD='replpw', MASTER_LOG_FILE='binlog.000002', MASTER_LOG_POS=13558"
+mariadb -S /tmp/r2/mysql.sock -e 'START SLAVE'
+sleep 2
+
+# 두 스레드가 Yes 이고 지연이 0 인지 본다
+mariadb -S /tmp/r2/mysql.sock -e 'SHOW SLAVE STATUS\\G' | grep -E 'Running|Behind'
+
+# 덤프와 같은 순간의 위치부터 받으면 덤프에 이미 든 변경은 건너뛰고 그 뒤의 변경만 한 번씩 적용된다. 덤프를 뜬 뒤 SHOW MASTER STATUS 로 위치를 따로 읽으면 그 사이의 주문이 빠진다. --gtid 로 덤프를 떠서 MASTER_USE_GTID=slave_pos 로 잇는 방법도 같은 원리다''',
+    3: '''# replica 는 7200초(두 시간) 늦게 따라온다. 지금 보이는 것은 두 시간 전 모습이다
+mariadb -S /tmp/r2/mysql.sock -e 'SHOW SLAVE STATUS\\G' | grep SQL_Delay
+
+# primary 의 binlog 에서 사고 문장(campaign='spring')을 찾는다. 바로 위 Gtid 줄의 둘째 칸이 사고가 시작하는 위치다
+mariadb -S /tmp/r1/mysql.sock -e "SHOW BINLOG EVENTS IN 'binlog.000001'" | grep -B1 DELETE
+
+''' + EX + '''# 지연을 풀고, 사고 직전 위치까지만 따라가서 멈추게 한다
+mariadb -S /tmp/r2/mysql.sock -e 'STOP SLAVE; CHANGE MASTER TO MASTER_DELAY=0'
+mariadb -S /tmp/r2/mysql.sock -e "START SLAVE UNTIL MASTER_LOG_FILE='binlog.000001', MASTER_LOG_POS=2848"
+sleep 2
+
+# 멈춘 replica 에 사고 직전의 봄 쿠폰이 보인다
+mariadb -S /tmp/r2/mysql.sock -e "SELECT * FROM shop.coupons WHERE campaign='spring'"
+
+# 봄 쿠폰만 INSERT 문으로 뽑아 primary 에 넣는다
+mariadb-dump -S /tmp/r2/mysql.sock --no-create-info --where="campaign='spring'" shop coupons > /tmp/spring.sql
+mariadb -S /tmp/r1/mysql.sock shop < /tmp/spring.sql
+
+# 복제를 이어 간다. 사고 문장, 그 뒤의 변경, 방금 되살린 행이 차례로 적용된다
+mariadb -S /tmp/r2/mysql.sock -e 'START SLAVE'
+
+# 처음에 보인 두 시간 전 모습을 그대로 되살리면, 사고 전에 정상적으로 지운 쿠폰이 되살아나고 사용 처리가 사라진다. 그래서 UNTIL 로 사고 직전까지 진행시킨 뒤에 뽑는다''',
+    6: '''# SQL 스레드가 No 이고 지연 값은 숫자가 아니라 NULL 이다
+mariadb -S /tmp/r2/mysql.sock -e 'SHOW SLAVE STATUS\\G' | grep -E 'Running:|Behind'
+
+# 멈춘 스레드를 다시 켠다
+mariadb -S /tmp/r2/mysql.sock -e 'START SLAVE'
+
+# 원래 덤프 줄 앞에 확인 세 줄을 넣는다: 두 스레드가 Yes 이고 지연이 0 일 때만 덤프로 넘어간다
+cat /srv/backup/nightly.sh
+cat > /srv/backup/nightly.sh <<'EOF'
+#!/bin/sh
+mariadb -S /tmp/r2/mysql.sock -e 'SHOW SLAVE STATUS\\G' | grep -q 'Slave_IO_Running: Yes' || exit 1
+mariadb -S /tmp/r2/mysql.sock -e 'SHOW SLAVE STATUS\\G' | grep -q 'Slave_SQL_Running: Yes' || exit 1
+mariadb -S /tmp/r2/mysql.sock -e 'SHOW SLAVE STATUS\\G' | grep -q 'Seconds_Behind_Master: 0' || exit 1
+mariadb-dump -S /tmp/r2/mysql.sock --single-transaction shop > /srv/backup/orders.sql.tmp && mv /srv/backup/orders.sql.tmp /srv/backup/orders.sql
+EOF
+sh /srv/backup/nightly.sh; echo $?
+
+# grep -q 는 그 글자가 있으면 성공, 없으면 실패로 끝난다. NULL 을 숫자와 비교하면([ "$lag" -gt 60 ]) 오류가 나도 조건이 거짓이 되어 백업이 그대로 진행되므로, 있어야 할 글자를 찾는 쪽이 안전하다. 복제가 멈춘 밤에는 실패로 끝나고 이전 정상 백업이 남는 것이 핵심이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

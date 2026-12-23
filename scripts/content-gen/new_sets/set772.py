@@ -278,5 +278,61 @@ b.order('백업 복원 리허설의 순서',
         ['임시 DB 에 덤프를 복원한다', '임시 DB 를 지운다', '덤프 파일의 마지막에 정상 종료 표시가 있는지 본다', '복원 소요 시간과 결과를 기록한다', '임시 DB 와 운영 DB 의 표 내용을 견준다'], [2, 0, 4, 1, 3],
         '파일 끝 확인 → 임시 DB 에 복원 → 내용 견주기 → 임시 DB 삭제 → 기록 순서입니다. 끝나지 않은 덤프로 복원을 시도하면 시간만 쓰고, 복원이 끝나야 견줄 것이 생기며, 견준 뒤에야 임시 DB 를 지워도 됩니다. 행 수만이 아니라 내용까지 견줘야 글자가 깨진 백업을 놓치지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''# 백업이 끝난 시각이 파일 끝에 있다
+tail -1 /srv/backup/nightly.sql
+
+# 실수 문장 위쪽 GTID 줄의 바로 위 '# at' 숫자가 실수가 시작하는 위치다
+mariadb-binlog /var/lib/mysql/mysql-bin.000001 | grep -B8 'price = 0'
+
+# 백업을 복원한다
+mariadb shop < /srv/backup/nightly.sql
+
+''' + EX + '''# 백업이 끝난 시각부터 실수 직전 위치까지 재생한다
+mariadb-binlog --start-datetime='2026-12-23 02:28:20' --stop-position=1232 /var/lib/mysql/mysql-bin.000001 | mariadb
+mariadb shop -e 'SELECT * FROM items'
+
+# 백업이 끝난 시각 이후의 이벤트만 재생하면 백업에 이미 들어 있던 변경은 건너뛴다. 시각은 초 단위라서 백업과 같은 초에 일어난 변경이 있으면 위치로 정하는 편이 정확하다''',
+    5: '''# 백업에 물음표가 들어 있는데도 검증은 OK 라고 한다
+grep -m1 INSERT /srv/backup/nightly.sql | head -c 150
+sh /srv/backup/verify.sh /srv/backup/nightly.sql
+
+# 두 스크립트를 읽는다. 덤프는 latin1 로 뜨고 있고, 검증은 행 수(COUNT)만 견준다
+cat /srv/backup/nightly.sh /srv/backup/verify.sh
+
+# nightly.sh: latin1 을 utf8mb4 로 바꾼다 (vi 로 열어 고쳐도 된다)
+sed -i 's/latin1/utf8mb4/' /srv/backup/nightly.sh
+
+# verify.sh: 두 곳의 COUNT(*) 를 이름과 도시 전체의 해시로 바꾼다. 글자가 하나라도 다르면 값이 달라진다
+sed -i 's/COUNT(\\*)/MD5(GROUP_CONCAT(name, city ORDER BY id))/' /srv/backup/verify.sh
+
+# 고친 검증이 옛 백업을 FAIL 로 잡는지, 새 백업은 OK 인지 본다
+sh /srv/backup/verify.sh /srv/backup/nightly.sql
+sh /srv/backup/nightly.sh
+sh /srv/backup/verify.sh /srv/backup/nightly.sql
+
+# latin1 로 연결해 덤프하면 서버가 한글을 latin1 로 바꿀 수 없어 ? 로 내보낸다 (되돌릴 수 없다). 행 수는 그대로라서 개수만 견주는 검증은 통과한다''',
+    6: '''# 시작 위치: 백업 파일 주석의 MASTER_LOG_POS 숫자
+grep MASTER_LOG_POS /srv/backup/shop_nightly.sql
+
+# DROP 위쪽 GTID 줄의 바로 위 '# at' 숫자가 끝 위치다
+mariadb-binlog /var/lib/mysql/mysql-bin.000001 | grep -B8 '^DROP TABLE'
+
+# 운영 shop 대신 임시 DB rec 에 백업을 푼다
+mariadb -e 'CREATE DATABASE rec'
+mariadb rec < /srv/backup/shop_nightly.sql
+
+''' + EX + '''# shop 의 변경을 rec 에 적용하면서 DROP 직전까지 재생한다
+mariadb-binlog --rewrite-db='shop->rec' --start-position=328 --stop-position=1616 /var/lib/mysql/mysql-bin.000001 | mariadb
+
+# 되살아난 표만 운영 DB 로 옮기고 임시 DB 를 지운다
+mariadb -e 'RENAME TABLE rec.refunds TO shop.refunds; DROP DATABASE rec'
+mariadb shop -e 'SELECT * FROM refunds'
+
+# 운영 shop 에 바로 재생했다면 orders 의 변경이 두 번 적용된다. binlog 문장을 손으로 옮겨 적어도 되지만 실수하기 쉽다''',
+})
+
 if __name__ == '__main__':
     preview(b)

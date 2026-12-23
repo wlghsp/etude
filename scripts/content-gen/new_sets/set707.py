@@ -266,5 +266,22 @@ b.order('정리 작업을 이벤트로 올리는 순서',
         ['이벤트가 실제로 돈 뒤 남은 행 수로 효과를 확인한다', 'CREATE EVENT 로 하루 한 번 실행되도록 등록한다', '지울 조건을 SELECT COUNT(*) 로 먼저 세어 대상 건수를 안다', '같은 조건의 DELETE 한 문장을 직접 실행해 건수가 맞는지 본다'], [2, 3, 1, 0],
         '대상 건수 확인 → 같은 조건의 DELETE 를 손으로 실행해 검증 → CREATE EVENT 로 등록 → 이벤트가 돈 뒤 효과 확인 순서입니다. 검증되지 않은 DELETE 를 먼저 이벤트에 올리면 아무도 보지 않는 시간에 잘못 지울 수 있습니다. 등록 직후 효과를 확인해야 스케줄러가 실제로 돌았는지도 알 수 있습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''# 받은 문장을 모두 표(mysql.general_log)에 남기게 하고 4초 뒤에 끈다
+mariadb -e "SET GLOBAL log_output='TABLE'; SET GLOBAL general_log=ON"
+sleep 4
+mariadb -e 'SET GLOBAL general_log=OFF'
+
+# 계정과 문장을 본다
+mariadb -e "SELECT user_host, argument FROM mysql.general_log WHERE argument LIKE 'SELECT%' LIMIT 6"
+
+# user_host 가 batch 인 줄의 표 이름을 적는다
+echo nightly_ledger > /tmp/batch_table.txt
+
+# 일반 로그는 모든 문장을 기록해서 바쁜 서버에서는 금방 커진다. 확인이 끝나면 바로 끈다''',
+})
+
 if __name__ == '__main__':
     preview(b)

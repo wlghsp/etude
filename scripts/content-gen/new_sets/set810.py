@@ -328,5 +328,36 @@ b.order('중복 키로 멈춘 복제를 데이터가 어긋나지 않게 되살�
         '상태 출력에서 오류 번호와 멈춘 지점을 읽고 -> 멈춘 이벤트(relay log)가 넣으려던 행의 내용을 읽고 -> replica 에 있는 같은 키의 행과 견주어 -> 같은 값이면 그 거래만 건너뛰고 다르면 replica 의 행을 고치는 조치만 하고 -> 복제를 다시 시작하고 -> 마지막으로 두 서버의 표를 견줍니다. '
         '내용을 읽기 전에 건너뛰면 값이 다른 행이 틀린 채 남을 수 있고, 조치 전에 재시작하면 같은 오류로 다시 멈춥니다. 견줌은 한 이벤트가 아니라 멈출 때마다 반복되므로, 마지막 확인은 모든 이벤트가 지나간 뒤 표 전체로 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# 멈춘 이유와, relay log 의 어느 파일 어느 위치에서 멈췄는지 본다
+mariadb -S /tmp/r2/mysql.sock -e 'SHOW SLAVE STATUS\\G' | grep -E 'Last_SQL_Error:|Relay_Log_File|Relay_Log_Pos'
+
+# replica 에 지금 있는 행을 본다
+mariadb -S /tmp/r2/mysql.sock -e 'SELECT * FROM shop.accounts'
+
+''' + EX + '''# 그 위치부터 적용하지 못한 행들을 읽는다. relay log 파일은 replica 의 폴더 /tmp/r2 에 있다 (@1 은 id, @2 는 owner, @3 은 balance)
+mariadb-binlog -vv --start-position=664 /tmp/r2/relay.000002 | grep '###'
+
+# 4번과 5번은 replica 의 행과 값이 같다. 이미 들어 있으니 그 이벤트를 하나씩 건너뛴다
+mariadb -S /tmp/r2/mysql.sock -e 'STOP SLAVE; SET GLOBAL sql_slave_skip_counter=1; START SLAVE'
+sleep 1
+mariadb -S /tmp/r2/mysql.sock -e 'STOP SLAVE; SET GLOBAL sql_slave_skip_counter=1; START SLAVE'
+sleep 1
+
+# 이제 6번에서 멈춘다. replica 의 6번은 시험으로 넣은 행이라 값이 다르다. 그 행을 지우고 이벤트가 들어오게 한다
+mariadb -S /tmp/r2/mysql.sock -e 'SET sql_log_bin=0; DELETE FROM shop.accounts WHERE id=6'
+mariadb -S /tmp/r2/mysql.sock -e 'STOP SLAVE; START SLAVE'
+sleep 2
+
+# 두 스레드가 Yes 인지, 두 서버의 행이 같은지 본다
+mariadb -S /tmp/r2/mysql.sock -e 'SHOW SLAVE STATUS\\G' | grep Running:
+mariadb -S /tmp/r1/mysql.sock -e 'SELECT * FROM shop.accounts'
+mariadb -S /tmp/r2/mysql.sock -e 'SELECT * FROM shop.accounts'
+
+# 6번까지 건너뛰면 틀린 값이 남는다. 지울 때 sql_log_bin=0 은 이 삭제를 replica 의 binlog 에 남기지 않으려는 것이다. slave_exec_mode=IDEMPOTENT 로 잠시 돌려 덮어쓰게 한 뒤 STRICT 로 되돌려도 결과가 같다''',
+})
+
 if __name__ == '__main__':
     preview(b)

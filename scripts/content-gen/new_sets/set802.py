@@ -398,5 +398,32 @@ b.order('쓰기가 계속되는 큰 표에 인덱스를 추가하는 점검 순�
         '사본 만들기 → 사본에서 시험 → 열린 트랜잭션 확인 → 운영 표에 같은 문장 실행 → 쓰기 앱 확인 → 사본 정리입니다. 시험은 운영 표에 손대기 전에 끝나야 하므로 사본에서 먼저 하고, 열린 트랜잭션 확인은 ALTER 가 메타데이터 잠금을 기다리는 동안 뒤의 쿼리까지 줄이 서는 사고를 피하려는 것이라 실행 직전에 해야 값이 맞습니다. '
         '시험에서 서버가 거절하면(이 세트 6번처럼 LOCK=NONE 이 안 되는 변경) 운영 표에 실행하지 않고 점검 시간으로 미룹니다. 사본 정리는 시험·실행·확인이 모두 끝난 뒤에 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    6: '''# 일곱 문장을 읽는다
+cat /opt/lab/release/*.sql
+
+# 문장마다 새 사본(trial)을 만들고, 끝에 ALGORITHM=INPLACE, LOCK=NONE 을 붙여 돌린다. 오류가 나면 쓰기를 막는 변경이다
+mariadb ship -e 'CREATE OR REPLACE TABLE trial LIKE parcels; ALTER TABLE trial ADD COLUMN coupon_id INT NULL, ALGORITHM=INPLACE, LOCK=NONE'
+mariadb ship -e 'CREATE OR REPLACE TABLE trial LIKE parcels; ALTER TABLE trial ADD KEY k_created (created), ALGORITHM=INPLACE, LOCK=NONE'
+
+# r3, r4, r5 는 거절된다
+mariadb ship -e 'CREATE OR REPLACE TABLE trial LIKE parcels; ALTER TABLE trial MODIFY note VARCHAR(80) NOT NULL, ALGORITHM=INPLACE, LOCK=NONE'
+mariadb ship -e "CREATE OR REPLACE TABLE trial LIKE parcels; ALTER TABLE trial MODIFY status ENUM('new','lost','sent','done') NOT NULL, ALGORITHM=INPLACE, LOCK=NONE"
+mariadb ship -e 'CREATE OR REPLACE TABLE trial LIKE parcels; ALTER TABLE trial ADD FULLTEXT KEY ft_memo (memo), ALGORITHM=INPLACE, LOCK=NONE'
+
+# r6, r7 은 조용히 끝난다
+mariadb ship -e "CREATE OR REPLACE TABLE trial LIKE parcels; ALTER TABLE trial MODIFY label VARCHAR(40) NOT NULL DEFAULT 'x', ALGORITHM=INPLACE, LOCK=NONE"
+mariadb ship -e 'CREATE OR REPLACE TABLE trial LIKE parcels; ALTER TABLE trial MODIFY note VARCHAR(63) NOT NULL, ALGORITHM=INPLACE, LOCK=NONE'
+
+# 거절된 셋을 적는다
+echo r3 > /srv/lab/blocking.txt
+echo r4 >> /srv/lab/blocking.txt
+echo r5 >> /srv/lab/blocking.txt
+
+# 즉시 변경(INSTANT)이 되는 문장은 ALGORITHM=INPLACE 도 받아 주므로 한 번만 시험하면 된다. r3 과 r7 은 비슷해 보이지만 길이를 저장하는 바이트 수가 바뀌느냐로 갈린다: utf8mb4 에서 60자는 240바이트, 63자는 252바이트로 255 이하라 그대로이고, 80자는 320바이트라 표를 복사한다. ENUM 은 값을 끝에 덧붙이면 즉시 끝나지만 가운데에 끼우면 순서가 바뀌어 복사한다. FULLTEXT 인덱스는 만드는 동안 쓰기를 잠근다''',
+})
+
 if __name__ == '__main__':
     preview(b)

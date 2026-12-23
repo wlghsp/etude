@@ -204,5 +204,48 @@ b.order('LSM 엔진에 값 하나를 쓸 때 일어나는 순서',
         '쓰기는 먼저 커밋 로그에 덧붙여 꺼져도 다시 살릴 수 있게 하고, 메모리 표(memtable)에 넣으면 끝납니다. 디스크의 정렬된 파일은 메모리 표가 가득 찼을 때 한꺼번에 순차로 내려 쓰며, 이 파일은 다시 고치지 않습니다. '
         '파일이 쌓이면 백그라운드 컴팩션이 합쳐 옛 값과 툼스톤을 정리합니다. 디스크에는 덧붙이기와 순차 쓰기만 생기므로 쓰기가 빠르고, 그 값은 읽기와 컴팩션이 치릅니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 번호가 큰 파일부터 'grep "^키 "' 로 찾고, 찾으면 멈춘다. 키 뒤에 빈칸까지 적어야 user:7 이 user:70 과 섞이지 않는다
+cat > /srv/lab/lsm/get.sh <<'EOF'
+#!/bin/bash
+for n in 4 3 2 1; do
+  line=$(grep "^$1 " /srv/lab/lsm/sst-$n.sst 2>/dev/null)
+  if [ -n "$line" ]; then break; fi
+done
+value=${line#* }
+if [ -z "$line" ] || [ "$value" = "-" ]; then echo 없음; else echo "$value"; fi
+EOF
+
+# 지워진 키와 살아 있는 키를 하나씩 읽어 본다
+bash /srv/lab/lsm/get.sh user:10
+bash /srv/lab/lsm/get.sh user:107
+
+# ${line#* } 는 첫 빈칸까지 떼고 남은 값이다. 쓰기는 덧붙이기만 하므로 같은 키가 여러 파일에 있을 수 있다. 읽기는 최신부터 보고 처음 만난 값에서 멈춘다.
+# 없는 키는 모든 파일을 다 봐야 하므로 비싸다. 실제 엔진은 파일마다 블룸 필터를 두어 '이 파일에는 확실히 없다' 를 디스크를 읽지 않고 안다''',
+    2: '''cd /srv/lab/lsm
+
+# 최신 파일부터 이어 붙이고, 키마다 처음 나온 줄만 남긴다 (awk '!seen[$1]++' 는 첫 칸이 처음 나온 줄만 통과시키는 관용구다)
+cat sst-3.sst sst-2.sst sst-1.sst | awk '!seen[$1]++' > /tmp/newest.txt
+
+# 툼스톤(값이 - 인 줄)을 버리고 키 순서로 정렬한다
+grep -v ' -$' /tmp/newest.txt | LC_ALL=C sort -k1,1 > compacted.sst
+wc -l *.sst
+
+# 키마다 최신 값만 남기고 툼스톤을 버리니 파일이 작아지고, 읽기는 파일 하나만 보면 된다.
+# 가장 오래된 파일까지 모두 합쳤으므로 그보다 오래된 곳에 옛 값이 없다. 그래서 툼스톤을 버려도 된다''',
+    3: '''cd /srv/lab/lsm
+
+# 2번과 같지만 툼스톤을 버리지 않는다. 더 오래된 sst-1 에 그 키의 옛 값이 남아 있기 때문이다
+cat sst-3.sst sst-2.sst | awk '!seen[$1]++' | LC_ALL=C sort -k1,1 > sst-23.sst
+rm sst-2.sst sst-3.sst
+ls
+
+# 일부 파일만 합칠 때 툼스톤을 버리면, 더 오래된 파일에 남은 옛 값이 다시 보인다(지운 데이터 되살아남).
+# 툼스톤은 그 키의 옛 값을 가진 가장 오래된 파일까지 합쳐질 때까지 남는다. 삭제가 많은 표가 오히려 무거워지는 이유다.
+# Cassandra 는 여기에 복제본 사이의 삭제 전파까지 기다리려고 툼스톤을 일정 기간(gc_grace_seconds) 지우지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

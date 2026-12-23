@@ -60,5 +60,18 @@ b.choice('--hotkeys 가 에러를 낼 때', '특정 키에 요청이 몰리는 h
          ["접근 빈도를 기록하는 LFU 계열 `maxmemory-policy`(예: `allkeys-lfu`)에서만 `--hotkeys` 를 쓸 수 있다", "`--hotkeys` 는 `maxmemory` 한도가 설정된 서버에서만 동작하므로 `maxmemory` 값을 먼저 지정해야 한다", "LRU 계열 `maxmemory-policy`(예: `allkeys-lru`)에서만 키별 접근 시각이 기록되어 `--hotkeys` 를 쓸 수 있다", "키가 하나도 없어 집계할 대상이 없다는 뜻이라, 데이터를 채운 뒤 다시 실행하면 된다"], 0,
          "`--hotkeys` 는 키별 접근 빈도를 이용하므로 `maxmemory-policy` 가 `allkeys-lfu` 나 `volatile-lfu` 일 때만 동작합니다. `maxmemory` 한도 값이나 LRU 정책으로는 빈도가 기록되지 않습니다. 정책을 바꾸기 어려우면 `--bigkeys`·`MEMORY USAGE`·`SLOWLOG` 같은 다른 단서나 애플리케이션 쪽 호출 통계로 대신합니다. 서버가 꺼져 있으면 \"Connection refused\" 가 나옵니다.")
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    11: '''# 키마다 크기와 이름을 나란히 출력해 큰 것부터 본다
+for k in $(redis-cli --scan); do echo "$(redis-cli memory usage $k) $k"; done | sort -rn | head -3
+
+# 맨 위의 이름을 적고 지운다
+echo cart:7 > /tmp/big.txt
+redis-cli unlink cart:7
+
+# --bigkeys 는 자료형별로 가장 큰 키를 보여 주고, MEMORY USAGE 는 키 하나의 실제 바이트 수를 잰다''',
+})
+
 if __name__ == '__main__':
     preview(b)

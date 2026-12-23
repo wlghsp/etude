@@ -175,5 +175,27 @@ b.fill('복제본에 닿을 때까지 기다리기',
        ['1', '500', '0', '0.5', '5'], [0, 1],
        '`WAIT 1 500` 은 지금까지의 쓰기를 복제본 1대 이상이 받을 때까지 최대 500ms 기다리고, 받은 복제본 수를 돌려줍니다. 시간을 0 으로 주면 끝없이 기다립니다. 돌려받은 수가 1 보다 작으면 앱이 재시도하거나 실패로 처리합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 연결이 down 이다
+redis-cli -p 6395 INFO replication | grep master_link_status
+
+# primary 의 비밀번호(requirepass)와 복제본이 내는 비밀번호(masterauth)가 다르다
+grep -E 'requirepass|masterauth' /srv/lab/*.conf
+
+''' + EX + '''# 지금 도는 복제본에 primary 의 비밀번호를 알려 주고, 바뀐 설정을 파일에도 쓴다
+redis-cli -p 6395 CONFIG SET masterauth zopua40wiod2
+redis-cli -p 6395 CONFIG REWRITE
+sleep 2
+
+# 연결이 up 이고 파일도 바뀌었는지 본다
+redis-cli -p 6395 INFO replication | grep master_link_status
+grep masterauth /srv/lab/replica.conf
+
+# 복제본 로그에는 'Unable to AUTH to MASTER: -WRONGPASS invalid username-password pair' 줄이 되풀이된다.
+# CONFIG SET 은 메모리에만 바뀐다. CONFIG REWRITE 로 파일에 쓰거나 파일을 직접 고쳐야 재시작 뒤에도 남는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -277,5 +277,46 @@ b.order('문제의 UPDATE 한 문장만 건너뛰는 복구 순서',
         ['백업 파일과 binlog 에서 재생을 시작할 위치, 실수 문장의 시작·끝 위치, binlog 의 현재 끝 위치를 적어 둔다', '실수 문장의 끝 위치부터 처음 적어 둔 binlog 끝 위치까지 재생한다', 'DB 를 비우고 풀 백업을 복원한다', '백업 위치부터 실수 문장의 시작 위치 직전까지 재생한다', '표의 내용이 기대와 맞는지 확인한다'], [0, 2, 3, 1, 4],
         '위치를 먼저 알아내고 → DB 를 비우고 백업을 복원 → 백업 위치부터 실수 직전까지 재생 → 실수 다음 위치부터 끝까지 재생 → 결과 확인 순서입니다. 위치를 모르면 범위를 정할 수 없고, 복원 전에 재생하면 이미 있는 행과 부딪히며, 두 구간의 순서가 바뀌면 변경이 뒤집힌 순서로 적용되어 값이 달라집니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''# 시작 위치: 백업 파일 주석의 MASTER_LOG_POS 숫자
+grep MASTER_LOG_POS /srv/backup/full.sql
+
+# 실수 문장의 앞뒤를 본다. 위쪽 GTID 줄의 바로 위 '# at' 이 실수의 시작, 아래쪽 GTID 줄의 바로 위 '# at' 이 실수가 끝난 곳이다
+mariadb-binlog /var/lib/mysql/mysql-bin.000001 | grep -B8 -A8 'SET qty=0'
+
+# 복구 작업도 binlog 에 쌓이므로, 시작하기 전에 지금의 끝 위치(Position)를 봐 둔다
+mariadb -e 'SHOW MASTER STATUS'
+
+# 백업을 복원한다
+mariadb -e 'DROP DATABASE shop; CREATE DATABASE shop'
+mariadb shop < /srv/backup/full.sql
+
+''' + EX + '''# 백업 위치부터 실수의 시작까지, 이어서 실수가 끝난 곳부터 처음에 본 끝 위치까지 재생한다
+cd /var/lib/mysql
+mariadb-binlog --start-position=1117 --stop-position=1479 mysql-bin.000001 | mariadb
+mariadb-binlog --start-position=1641 --stop-position=2178 mysql-bin.000001 | mariadb
+mariadb shop -e 'SELECT * FROM items'
+
+# 실수 문장만 두 구간 사이에 빠진다. 끝 위치 없이 파일 끝까지 재생하면 방금 한 DROP 과 복원까지 다시 실행돼 복구가 되돌려진다''',
+    7: '''# 원본은 파이프(|) 로 이어져 있어서, 덤프가 실패해도 마지막 명령 gzip 의 성공(0)이 스크립트의 결과가 된다
+cat /srv/backup/nightly.sh
+
+# 다른 이름으로 덤프하고, 실패하면 거기서 끝낸다. 압축까지 끝난 파일만 최종 이름으로 옮긴다
+cat > /srv/backup/nightly.sh <<'EOF'
+#!/bin/sh
+mariadb-dump -ubkp -pBk-7391 --single-transaction shop > /srv/backup/new.sql || exit 1
+gzip -f /srv/backup/new.sql || exit 1
+mv /srv/backup/new.sql.gz /srv/backup/shop-latest.sql.gz
+EOF
+
+# 직접 돌려 보고 종료 코드와 압축 파일 내용을 확인한다
+/srv/backup/nightly.sh; echo $?
+zcat /srv/backup/shop-latest.sql.gz | tail -1
+
+# '|| exit 1' 은 앞 명령이 실패하면 여기서 1 로 끝내라는 뜻이다. mv 까지 가지 못한 밤에는 어제 파일이 그대로 남는다. bash 로 바꾸고 set -o pipefail 을 써도 종료 코드는 잡히지만, 최종 파일에 바로 쓰면 반쯤 쓴 파일이 남는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

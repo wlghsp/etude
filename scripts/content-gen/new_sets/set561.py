@@ -64,5 +64,22 @@ b.order('오래된 데이터를 안전하게 지우는 순서', '운영 테이�
         ['삭제가 끝난 뒤 남은 건수를 다시 확인', '지울 대상 건수를 SELECT COUNT(*) 로 먼저 확인', '삭제된 행이 0 이 될 때까지 반복', '조건에 맞는 행을 LIMIT 으로 나눠 DELETE 실행'], [1, 3, 2, 0],
         '먼저 SELECT COUNT(*) 로 대상이 의도한 범위인지 확인합니다. 그다음 LIMIT 으로 나눠 지우고, 영향받은 행이 0 이 될 때까지 반복합니다. 마지막으로 남은 건수를 확인해 기대와 같은지 검증합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    5: '''# 오래된 행이 몇 건인지 본다
+mariadb shop -e "SELECT COUNT(*) FROM orders WHERE created_at < '2025-01-01'"
+
+# 10만 건을 1만 건씩 지우면 10번이다. 한 번 더 돌려 0 이 나오는지까지 본다
+for i in 1 2 3 4 5 6 7 8 9 10 11; do
+  mariadb -N shop -e "DELETE FROM orders WHERE created_at < '2025-01-01' LIMIT 10000; SELECT ROW_COUNT()"
+done
+
+# 1건 이상 지운 횟수를 적는다
+echo 10 > /tmp/batches.txt
+
+# 작은 단위로 나누면 락과 undo 가 짧게 유지되고, 사이에 복제 지연을 살피거나 잠깐 쉴 수 있다. 실제 운영에서는 지운 행이 0 이 될 때까지 도는 스크립트로 만든다''',
+})
+
 if __name__ == '__main__':
     preview(b)

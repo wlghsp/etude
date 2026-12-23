@@ -100,5 +100,60 @@ b.choice('--stop-position 에 어떤 위치를 써야 할까', 'DELETE 의 GTID 
          ['1599 (DELETE 이벤트가 시작하는 위치)', '1725 (DELETE 이벤트가 끝나는 위치)', '0 (아무 값이나 넣어도 같다)', '어느 값을 써도 다시 지워진다'], 0,
          '1599 에 도달하면 멈추므로 DELETE 는 재생되지 않습니다. 1725 를 쓰면 DELETE 가 재생된 뒤에 멈추기 때문에 다시 모든 행이 지워집니다. 복구 전에는 반드시 임시 DB 등에서 재생 결과를 확인하는 습관을 들이세요.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''# DELETE 와 그 앞의 여덟 줄을 같이 본다
+mariadb-binlog /var/lib/mysql/mysql-bin.000001 | grep -B8 '^DELETE'
+
+''' + EX + '''# DELETE 에서 위로 올라가 GTID 가 적힌 줄을 찾고, 그 바로 위 '# at 1599' 의 숫자를 적는다
+echo 1599 > /tmp/bad_pos.txt
+
+# 이 위치를 --stop-position 에 쓰면 DELETE 는 재생되지 않는다. DELETE 바로 위의 '# at' 은 트랜잭션이 이미 시작된 뒤라서 답이 아니다''',
+    8: '''# 시작 위치: 백업 파일 주석의 MASTER_LOG_POS 숫자
+grep MASTER_LOG_POS /root/backup/full.sql
+
+# 끝 위치: DELETE 위쪽 GTID 줄의 바로 위 '# at' 숫자
+mariadb-binlog /var/lib/mysql/mysql-bin.000001 | grep -B8 '^DELETE'
+
+# 복원을 먼저 한다
+mariadb shop < /root/backup/full.sql
+
+''' + EX + '''# 두 위치 사이만 재생한다
+mariadb-binlog --start-position=1060 --stop-position=1599 /var/lib/mysql/mysql-bin.000001 | mariadb shop
+mariadb shop -e 'SELECT * FROM items'
+
+# 1) 풀 백업 복원  2) 백업 위치부터 실수 직전까지 재생. 순서가 바뀌면 안 된다''',
+    9: '''# 시작 위치: 백업 파일 주석의 MASTER_LOG_POS 숫자
+grep MASTER_LOG_POS /root/backup/full.sql
+
+# DELETE 바로 위 'server id' 가 있는 줄의 앞쪽이 실행된 시각이다 (#261223  2:28:22 는 2026-12-23 02:28:22)
+mariadb-binlog /var/lib/mysql/mysql-bin.000001 | grep -B8 '^DELETE'
+
+# 복원을 먼저 한다
+mariadb shop < /root/backup/full.sql
+
+''' + EX + '''# 시작 위치부터 DELETE 시각 직전까지 재생한다
+mariadb-binlog --start-position=1060 --stop-datetime='2026-12-23 02:28:22' /var/lib/mysql/mysql-bin.000001 | mariadb shop
+mariadb shop -e 'SELECT * FROM items'
+
+# --stop-datetime 은 그 시각 이후 이벤트를 재생하지 않는다. 같은 초에 여러 변경이 있으면 위치 방식이 더 정확하다''',
+    11: '''# 시작 위치는 첫 파일(000001) 안의 위치다
+grep MASTER_LOG_POS /root/backup/full.sql
+
+# 실수 DELETE 는 둘째 파일에 있다. 끝 위치는 GTID 줄의 바로 위 '# at' 숫자
+mariadb-binlog /var/lib/mysql/mysql-bin.000002 | grep -B8 '^DELETE'
+
+# 복원을 먼저 한다
+mariadb shop < /root/backup/full.sql
+
+''' + EX + '''# 두 파일을 순서대로 적어 이어서 재생한다
+cd /var/lib/mysql
+mariadb-binlog --start-position=1060 --stop-position=565 mysql-bin.000001 mysql-bin.000002 | mariadb shop
+mariadb shop -e 'SELECT * FROM items'
+
+# 끝 위치가 시작 위치보다 작아 보여도 괜찮다. 서로 다른 파일 안의 위치다. 복구 구간이 여러 파일에 걸치면 파일을 순서대로 모두 나열한다. 하나라도 빠지면 그 구간의 변경이 사라진다''',
+})
+
 if __name__ == '__main__':
     preview(b)

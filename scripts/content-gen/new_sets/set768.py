@@ -304,5 +304,50 @@ b.order('설정을 바꾸려고 서버를 계획해서 재시작하는 순서', 
          '`SHOW VARIABLES` 로 바꾼 값이 적용되었는지 확인한다', '`SET GLOBAL read_only=1` 로 앱의 새 쓰기를 막는다', '서버를 시작하고 에러 로그에 오류가 없는지 본다'], [4, 2, 1, 0, 5, 3],
         '새 쓰기를 먼저 막아야(`read_only`) 그 뒤에 "열린 트랜잭션이 없다"는 확인이 의미가 있고, 그 확인이 끝난 뒤 정상 종료해야 크래시 복구 없이 깔끔하게 내려갑니다. 설정 파일은 서버가 꺼진 동안 고쳐서 시작 때 읽히게 하고, 시작한 직후에는 에러 로그에서 오타나 잘못된 값 때문에 시작이 실패했거나 경고가 났는지 먼저 봅니다. 마지막으로 `SHOW VARIABLES` 로 실제 적용된 값을 확인합니다. `SET GLOBAL read_only` 는 재시작하면 설정 파일의 값으로 돌아가므로 따로 되돌릴 일이 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: '''# 지금 값과 기본값을 나란히 본다
+mariadb -e "SELECT @@sort_buffer_size, @@join_buffer_size, @@read_buffer_size, @@read_rnd_buffer_size"
+mariadbd --no-defaults --verbose --help 2>/dev/null | grep -E '^(sort|join|read|read-rnd)-buffer-size '
+
+''' + EX + '''# 기본값과 다른 하나만 기본값으로 돌린다
+mariadb -e 'SET GLOBAL sort_buffer_size=2097152'
+
+# 문제의 식으로 다시 계산한다. 1GB 는 1073741824 바이트다
+mariadb -e 'SELECT @@global.innodb_buffer_pool_size + @@global.max_connections * (@@global.sort_buffer_size + @@global.join_buffer_size + @@global.read_buffer_size + @@global.read_rnd_buffer_size) AS total'
+
+# 접속마다 잡히는 버퍼는 접속 수만큼 곱해진다. 하나를 64MB 로 키우면 접속 300개에서 약 19GB 가 된다''',
+    6: '''# 누가 무엇을 기다리는지 본다. web 의 INSERT 들이 'Waiting for backup lock' 이고, nightly_dump 는 아무 일도 안 하고(Sleep) 붙어 있다
+mariadb -e 'SHOW FULL PROCESSLIST'
+
+''' + EX + '''# 잠금을 쥔 nightly_dump 접속의 Id 를 끊는다
+mariadb -e 'KILL 9'
+
+# 기다리던 INSERT 가 사라졌는지 본다
+mariadb -e 'SHOW FULL PROCESSLIST'
+
+# 백업 도구가 FLUSH TABLES WITH READ LOCK 을 건 채 멈췄다. 이 잠금은 그 접속이 끝나야 풀린다(UNLOCK TABLES 는 같은 접속에서만 된다). 기다리던 INSERT 를 KILL 해서는 풀리지 않는다''',
+    7: '''# primary 의 지금 위치
+grep Position /srv/lab/primary.txt
+
+# replica 마다 가져온 위치(Read), 적용한 위치(Exec), 두 스레드가 도는지 본다
+grep -E '_Running:|Read_Master|Exec_Master' /srv/lab/replicas/*.txt
+
+''' + EX + '''# 분류: 스레드에 No 가 있으면 stopped, Read 가 primary 보다 한참 작으면 io, Read 는 비슷한데 Exec 가 한참 작으면 sql, 나머지는 ok
+cat > /srv/lab/diag.txt <<'EOF'
+db-r1 stopped
+db-r2 ok
+db-r3 io
+db-r4 sql
+EOF
+
+# 적용하지 못한 양은 sql 인 replica 의 Read - Exec
+echo $((760561850 - 713999919)) > /srv/lab/behind.txt
+cat /srv/lab/behind.txt
+
+# io 인 replica 는 가져온 것을 모두 적용해서 Seconds_Behind_Master 가 0 이다. 지연이 없다는 뜻이 아니라, 가져온 만큼은 따라잡았다는 뜻이다''',
+})
+
 if __name__ == '__main__':
     preview(b)
