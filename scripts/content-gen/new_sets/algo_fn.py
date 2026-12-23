@@ -19,6 +19,19 @@ def _args(s):
     return None if a is None else list(a)
 '''
 
+# 리트코드처럼 학습자가 import 없이 쓰는 이름들 (List, defaultdict, heappush, inf …). 끝의 두 줄은 덮인 이름을 되돌린다(math 의 pow, 함수 bisect)
+PRELUDE = '''import typing, collections, heapq, bisect, math, itertools, functools, operator, random, re, string
+from typing import *
+from collections import *
+from heapq import *
+from bisect import *
+from math import *
+from itertools import *
+from functools import *
+from builtins import *
+import bisect
+'''
+
 DRIVER = r'''import sys, json, os, time, linecache, traceback, collections, bisect, heapq, math, itertools, functools
 res = os.fdopen(int(sys.argv[1]), 'w')
 src = open('sol.py', encoding='utf-8').read()
@@ -27,12 +40,16 @@ linecache.cache[name] = (len(src), None, src.splitlines(True), name)
 def done(**k):
     sys.stdout.flush(); res.write(json.dumps(k)); res.flush(); os._exit(0)
 def fail(e):
+    if isinstance(e, IndentationError) and 'after function definition' in str(e.msg):
+        n = str(e.msg).rsplit(' ', 1)[-1]
+        done(why='error', err=n + '번째 줄의 함수 안쪽이 비어 있어요. 그 아래에 들여 써서 코드를 쓰고, 답은 return 으로 돌려주세요.')
     tb = e.__traceback__
     while tb and tb.tb_frame.f_code.co_filename != name: tb = tb.tb_next
     ls = traceback.format_exception(type(e), e, tb)
     done(why='error', err=''.join(ls if len(ls) < 9 else ls[:4] + ['  ...\n'] + ls[-3:])[-2000:])
 method, args = json.load(sys.stdin)
 g = {'__name__': 'solution'}
+exec(__PRELUDE__, g)
 try:
     exec(compile(src, name, 'exec'), g)
 except BaseException as e:
@@ -53,7 +70,7 @@ try:
 except (TypeError, ValueError, RecursionError):
     done(why='type', err='반환한 값의 형식(%s)을 비교할 수 없어요. 숫자, 문자열, 리스트로 반환하세요.' % type(r).__name__)
 done(got=r, rep=repr(r)[:2000], ms=ms)
-'''
+'''.replace('__PRELUDE__', repr(PRELUDE))
 
 HARNESS = r'''import os, sys, shutil, subprocess, tempfile, json, copy, resource, signal, time
 CFG = json.loads(__CFG__)
@@ -120,7 +137,7 @@ try:
         for a, w in CFG['examples']: tests.append(test('예시', a, w, CFG['limit']))
     else:
         ns, ref = {'READ': CFG['read']}, {'__name__': 'solution'}
-        exec(CFG['gen'], ns); exec(CFG['sol'], ref)
+        exec(CFG['gen'], ns); exec(CFG['prelude'] + CFG['sol'], ref)
         plan = [('예시', a, CFG['limit']) for a, _ in CFG['examples']]
         plan += [('숨은', a, CFG['limit']) for a in map(ns['_args'], ns['cases']()) if a is not None]
         if CFG['big_limit']: plan.append(('큰 입력', None, CFG['big_limit']))
@@ -192,26 +209,26 @@ class Fn:
 
     def call(self, args):
         ref = {'__name__': 'solution'}
-        exec(self.sol, ref)
+        exec(PRELUDE + self.sol, ref)
         # 인자를 JSON 으로 한 번 바꿔 채점과 같은 모양(튜플 없음)으로 부른다
         return json.loads(json.dumps(getattr(ref['Solution'](), self.method)(*json.loads(json.dumps(args)))))
 
     def cmd(self, mode):
         cfg = dict(file=self.path, method=self.method, params=self.params, driver=DRIVER, examples=self.examples, limit=LIMIT)
         if mode == 'grade':
-            cfg.update(gen=self.gen, read=self.read, sol=self.sol, big_limit=BIG_LIMIT if self.big else None, budget=10)
+            cfg.update(gen=self.gen, read=self.read, prelude=PRELUDE, sol=self.sol, big_limit=BIG_LIMIT if self.big else None, budget=10)
         h = HARNESS.replace('__CFG__', repr(json.dumps(cfg, ensure_ascii=False)))
         return (f'D=$(mktemp -d) && echo {_pack(h)} | base64 -d | gzip -dc > "$D/h.py" && python3 -I "$D/h.py" {mode}; '
                 f'rc=$?; rm -rf "$D"; exit $rc')
 
 
 def _hint(vals):
-    """값들의 타입 힌트. 리스트는 안쪽까지, 모양이 섞여 있으면 거기서 멈춘다: list[list[int]], list[list[str | int]], list[list]"""
+    """값들의 타입 힌트. 리스트는 안쪽까지, 모양이 섞여 있으면 거기서 멈춘다: List[List[int]], List[List[str | int]], List[List]"""
     kinds = {type(v) for v in vals}
     if kinds == {list}:
         inner = [x for v in vals for x in v]
         h = _hint(inner) if inner else ''
-        return f'list[{h}]' if h else 'list'
+        return f'List[{h}]' if h else 'List'
     if kinds & {list, dict} and len(kinds - {type(None)}) > 1:
         return ''
     if {int, float} <= kinds:
@@ -219,7 +236,8 @@ def _hint(vals):
     names = [n for t, n in ((str, 'str'), (int, 'int'), (float, 'float'), (bool, 'bool'), (dict, 'dict')) if t in kinds]
     if list in kinds:
         names.append(_hint([v for v in vals if v is not None]))
-    return ' | '.join(names + ['None'] * (type(None) in kinds))
+    h = ' | '.join(names)
+    return (f'Optional[{h}]' if h else 'None') if type(None) in kinds else h
 
 
 def pretty(v):
@@ -258,7 +276,7 @@ def fn(b, name, title, params, desc, limits, examples, why, hint, sol, note, gen
     sol: solution 함수를 정의한 코드(풀이 탭이자 기준 답) / note: 풀이 뒤 설명 줄들
     gen: cases()->[글], big()->글 / read: 글을 인자 튜플로 바꾸는 식(s 글, t 낱말, L 줄, I 정수로) / brute: 글을 받아 답을 찍는 느린 풀이
     show: 값 r(인자 a)을 brute 의 출력 글로 바꾸는 식 (점검에만 쓴다)
-    start: 처음 놓아 둘 코드. 느리지만 맞는 코드를 주고 고치게 하는 문제에서만 쓴다(없으면 sol 의 표시 또는 빈 함수)"""
+    start: 처음 놓아 둘 코드. 느리지만 맞는 코드를 주고 고치게 하는 문제에서만 쓴다(없으면 sol 의 표시 또는 빈 메서드)"""
     ps = [p.strip() for p in params.split(',')]
     assert len(examples) >= 2 and len(why) == len(examples), f'{name}: 예시와 설명은 2개 이상이고 수가 같아야 한다'
     clean, starter = _split(sol)
@@ -266,9 +284,9 @@ def fn(b, name, title, params, desc, limits, examples, why, hint, sol, note, gen
     if start:
         starter = start.strip('\n') + '\n'
     if starter is None:
-        zero = {list: '[]', str: "''", bool: 'False'}.get(type(F.examples[0][1]), '0')
-        starter = f'def solution({params}):\n    answer = {zero}\n    return answer\n'
-    starter = F.leet(starter)
+        starter = f'class Solution:\n    def {F.method}({F.head}) -> {F.ret}:\n        '   # 리트코드처럼 들여쓴 빈 줄만
+    else:
+        starter = F.leet(starter)
     hint, note, why = (_calls(F, x) for x in (hint, note, why))
     m = re.search(r'^def solution\((.*?)\)', clean, re.M)
     assert m and [p.split('=')[0].strip() for p in m.group(1).split(',')] == ps, f'{name}: 풀이의 인자가 {params} 와 다르다'

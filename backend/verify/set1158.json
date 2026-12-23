@@ -1,7 +1,7 @@
 {
   "setId": 1158,
   "answers": {
-    "9": "cat > /root/algo/peak_5min.py <<'EOF'\nclass Solution:\n    def peak5min(self, times: list[int]) -> list[int]:\n        best, start, j = 0, None, 0\n        for i in range(len(times)):\n            while j < len(times) and times[j] < times[i] + 300:\n                j += 1                             # 끝은 앞으로만 간다\n            if j - i > best:\n                best, start = j - i, times[i]\n        return [start, best]\nEOF",
-    "10": "cat > /root/algo/longest_ok.py <<'EOF'\nclass Solution:\n    def longestOk(self, statuses: list[int]) -> int:\n        left = bad = best = 0\n        for right, code in enumerate(statuses):\n            bad += code == 500\n            while bad > 3:                         # 조건을 다시 지킬 때까지 왼쪽을 당긴다\n                bad -= statuses[left] == 500\n                left += 1\n            best = max(best, right - left + 1)\n        return best\nEOF"
+    "9": "cat > /root/algo/peak_5min.py <<'EOF'\nclass Solution:\n    def peak5min(self, times: List[int]) -> List[int]:\n        best, start, j = 0, None, 0\n        for i in range(len(times)):\n            while j < len(times) and times[j] < times[i] + 300:\n                j += 1                             # 끝은 앞으로만 간다\n            if j - i > best:\n                best, start = j - i, times[i]\n        return [start, best]\nEOF",
+    "10": "cat > /root/algo/longest_ok.py <<'EOF'\nclass Solution:\n    def longestOk(self, statuses: List[int]) -> int:\n        left = bad = best = 0\n        for right, code in enumerate(statuses):\n            bad += code == 500\n            while bad > 3:                         # 조건을 다시 지킬 때까지 왼쪽을 당긴다\n                bad -= statuses[left] == 500\n                left += 1\n            best = max(best, right - left + 1)\n        return best\nEOF"
   }
 }

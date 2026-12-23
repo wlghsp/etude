@@ -38,7 +38,7 @@ class Harness(unittest.TestCase):
         self.assertEqual(play('class Solution:\n    def other(self, nums, k):\n        return []')[0]['why'], 'missing')
 
     def test_starter_is_class_with_type_hints(self):
-        self.assertEqual(Q['editor']['starter'], 'class Solution:\n    def half(self, nums: list[int], k: int) -> list[float]:\n        answer = []\n        return answer\n')
+        self.assertEqual(Q['editor']['starter'], 'class Solution:\n    def half(self, nums: List[int], k: int) -> List[float]:\n        ')
         F = algo_fn.Fn('sum_up', ['a'], [([[1, 'x']],)], '''
 import sys
 LIM = 3
@@ -56,7 +56,7 @@ def helper(v):
     return v
 
 class Solution:
-    def sumUp(self, a: list[list[str | int]]) -> list[list[str | int]]:
+    def sumUp(self, a: List[List[str | int]]) -> List[List[str | int]]:
         # self.sumUp(a) 를 다시 부른다
         return self.sumUp(a[1:]) + [helper(a[0])] if a else []
 ''')
@@ -65,7 +65,7 @@ class Solution:
     def test_hints(self):
         h = algo_fn._hint
         self.assertEqual([h([[]]), h([[], [1]]), h([1, None]), h([1, 2.5]), h([[[1], 'a']]), h([[1, [2]]]), h([True, 1])],
-                         ['list', 'list[int]', 'int | None', 'float', 'list', 'list', 'int | bool'])
+                         ['List', 'List[int]', 'Optional[int]', 'float', 'List', 'List', 'int | bool'])
 
     def test_example_only_answer_fails_and_shows_one_case(self):
         t = play('class Solution:\n    def half(self, nums, k):\n        return [3.0, 2.0] if nums else []')
@@ -77,6 +77,18 @@ class Solution:
         t = play('class Solution:\n    def half(self, nums, k):\n        print("보기", k)\n        return []', 'run')
         self.assertEqual([x['ok'] for x in t], [False, True])
         self.assertEqual((t[0]['rep'], t[0]['out']), ('[]', '보기 1\n'))
+
+    def test_empty_body_says_what_to_do(self):
+        t = play(Q['editor']['starter'], 'run')
+        self.assertEqual(t[0]['why'], 'error')
+        self.assertIn('2번째 줄의 함수 안쪽이 비어 있어요', t[0]['err'])
+        self.assertNotIn('Traceback', t[0]['err'])
+        t = play('class Solution:\n    def half(self, nums, k):\n        for x in nums:\n        return 1', 'run')   # 다른 문법 오류는 파이썬 글 그대로
+        self.assertIn('IndentationError', t[0]['err'])
+
+    def test_common_names_need_no_import(self):
+        t = play('class Solution:\n    def half(self, nums: List[int], k: Optional[int]) -> List[float]:\n        d = defaultdict(int); q = deque(nums); h = []; heappush(h, inf); Counter(nums); bisect_left(nums, 1); bisect.bisect_left(nums, 1); heapq.heappop(h); collections.deque(); math.gcd(4, 2); cache; accumulate\n        assert pow(2, 3, 5) == 3\n        return [x / 2 + k for x in q]')
+        self.assertTrue(all(x['ok'] for x in t), t)
 
     def test_error_points_at_learner_code(self):
         t = play('class Solution:\n    def half(self, nums, k):\n        return nums[99]', 'run')

@@ -31,7 +31,7 @@ def brute(F, text, limit):
 
 
 def too_slow(code, method, args):
-    src = 'import json, sys\na = json.load(sys.stdin)\n' + code + f'\nSolution().{method}(*a)\n'
+    src = 'import json, sys\na = json.load(sys.stdin)\n' + algo_fn.PRELUDE + code + f'\nSolution().{method}(*a)\n'
     try:
         subprocess.run(['python3', '-I', '-c', src], input=json.dumps(args), capture_output=True, text=True, timeout=SLOW)
     except subprocess.TimeoutExpired:
@@ -46,7 +46,9 @@ for n in [a for a in sys.argv[1:] if not a.startswith('--')]:
     starters = {q['editor']['file']: q['editor']['starter'] for q in m.b.Q if q.get('editor')}
     for name, F in algo_fn.FNS.items():
         diff, outs, free, cases = 0, set(), True, 0
-        st = {'__name__': 'solution'}; exec(starters[F.path], st)
+        st = {'__name__': 'solution'}
+        try: exec(algo_fn.PRELUDE + starters[F.path], st)
+        except IndentationError: st = {}   # 빈 메서드
         show = lambda r, a: str(eval(F.show, {'r': r, 'a': a, 'json': json}))
         for c in F.ns['cases']():
             a = F.ns['_args'](c)

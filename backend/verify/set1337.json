@@ -1,8 +1,8 @@
 {
   "setId": 1337,
   "answers": {
-    "8": "cat > /root/algo/read_numbers.py <<'EOF'\nclass Solution:\n    def readNumbers(self, usage: list[int]) -> list[int]:\n        total = 0\n        biggest = usage[0]\n        for x in usage:\n            total += x\n            if x > biggest:\n                biggest = x\n        return [total, biggest]\nEOF",
-    "9": "cat > /root/algo/read_lines.py <<'EOF'\nclass Solution:\n    def readLines(self, servers: list[list[str | int]]) -> list[str]:\n        answer = []\n        for name, used in servers:\n            if used >= 80:\n                answer.append(name)\n        return answer\nEOF",
-    "10": "cat > /root/algo/read_table.py <<'EOF'\nclass Solution:\n    def readTable(self, grid: list[list[int]]) -> list[list[int]]:\n        r, c = len(grid), len(grid[0])\n        row_sum = [0] * r\n        col_sum = [0] * c\n        for i in range(r):\n            for j in range(c):\n                row_sum[i] += grid[i][j]\n                col_sum[j] += grid[i][j]\n        return [row_sum, col_sum]\nEOF"
+    "8": "cat > /root/algo/read_numbers.py <<'EOF'\nclass Solution:\n    def readNumbers(self, usage: List[int]) -> List[int]:\n        total = 0\n        biggest = usage[0]\n        for x in usage:\n            total += x\n            if x > biggest:\n                biggest = x\n        return [total, biggest]\nEOF",
+    "9": "cat > /root/algo/read_lines.py <<'EOF'\nclass Solution:\n    def readLines(self, servers: List[List[str | int]]) -> List[str]:\n        answer = []\n        for name, used in servers:\n            if used >= 80:\n                answer.append(name)\n        return answer\nEOF",
+    "10": "cat > /root/algo/read_table.py <<'EOF'\nclass Solution:\n    def readTable(self, grid: List[List[int]]) -> List[List[int]]:\n        r, c = len(grid), len(grid[0])\n        row_sum = [0] * r\n        col_sum = [0] * c\n        for i in range(r):\n            for j in range(c):\n                row_sum[i] += grid[i][j]\n                col_sum[j] += grid[i][j]\n        return [row_sum, col_sum]\nEOF"
   }
 }

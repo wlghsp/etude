@@ -1,8 +1,8 @@
 {
   "setId": 1344,
   "answers": {
-    "1": "cat > /root/algo/gcd_lcm.py <<'EOF'\ndef gcd(a, b):\n    while b:\n        a, b = b, a % b\n    return a\n\nclass Solution:\n    def gcdLcm(self, a: int, b: int) -> list[int]:\n        g = gcd(a, b)\n        return [g, a // g * b]\nEOF",
-    "2": "cat > /root/algo/factorize.py <<'EOF'\nclass Solution:\n    def factorize(self, n: int) -> list[int]:\n        found = []\n        p = 2\n        while p * p <= n:\n            while n % p == 0:\n                found.append(p)\n                n //= p\n            p += 1\n        if n > 1:                          # 남은 수는 소수\n            found.append(n)\n        return found\nEOF",
+    "1": "cat > /root/algo/gcd_lcm.py <<'EOF'\ndef gcd(a, b):\n    while b:\n        a, b = b, a % b\n    return a\n\nclass Solution:\n    def gcdLcm(self, a: int, b: int) -> List[int]:\n        g = gcd(a, b)\n        return [g, a // g * b]\nEOF",
+    "2": "cat > /root/algo/factorize.py <<'EOF'\nclass Solution:\n    def factorize(self, n: int) -> List[int]:\n        found = []\n        p = 2\n        while p * p <= n:\n            while n % p == 0:\n                found.append(p)\n                n //= p\n            p += 1\n        if n > 1:                          # 남은 수는 소수\n            found.append(n)\n        return found\nEOF",
     "3": "cat > /root/algo/sieve.py <<'EOF'\nclass Solution:\n    def sieve(self, n: int) -> int:\n        alive = [True] * (n + 1)\n        alive[0] = alive[1] = False\n        for p in range(2, n + 1):\n            if p * p > n:\n                break\n            if alive[p]:\n                for m in range(p * p, n + 1, p):\n                    alive[m] = False\n        return alive.count(True)\nEOF",
     "4": "cat > /root/algo/to_base.py <<'EOF'\nDIGITS = '0123456789abcdefghijklmnopqrstuvwxyz'\n\nclass Solution:\n    def toBase(self, x: int, k: int) -> str:\n        if x == 0:\n            return '0'\n        out = []\n        while x:\n            out.append(DIGITS[x % k])\n            x //= k\n        return ''.join(reversed(out))\nEOF"
   }

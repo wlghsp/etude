@@ -24,3 +24,19 @@ test('solution 함수로 쓰던 글은 새 처음 코드 아래에 주석으로 
   assert.equal(currentDraft(starter, mine), mine)
   assert.equal(currentDraft(starter, ''), '')
 })
+
+test('손대지 않은 옛 처음 코드는 새 처음 코드로 바꾼다', () => {
+  const starter = 'class Solution:\n    def dedup(self, a: List[int]) -> int:\n        '
+  assert.equal(currentDraft(starter, 'class Solution:\n    def dedup(self, a: list[int]) -> int:\n        answer = 0\n        return answer\n'), starter)
+  assert.equal(currentDraft(starter, "def solution(a):\n    answer = ''\n    return answer\n"), starter)
+  const wrote = 'class Solution:\n    def dedup(self, a: list[int]) -> int:\n        answer = 0\n        for x in a: answer += x\n        return answer\n'
+  assert.equal(currentDraft(starter, wrote), wrote)
+  const tail = '\n\n# 전에 쓰던 코드예요.\n# print(1)\n'
+  assert.equal(currentDraft(starter, 'class Solution:\n    def dedup(self, a: list[int]) -> int:\n        answer = 0\n        return answer\n' + tail), starter + '\n' + tail)
+})
+
+test('옛 처음 코드 뒤에 쓴 코드가 있으면 그대로 두고, 긴 글에도 바로 끝난다', () => {
+  const old = 'class Solution:\n    def dedup(self, a: list[int]) -> int:\n        answer = 0\n        return answer\n'
+  const wrote = old + '#     \n'.repeat(5000) + 'x = 1\n'
+  assert.equal(currentDraft('new', wrote), wrote)
+})

@@ -1,8 +1,8 @@
 {
   "setId": 1348,
   "answers": {
-    "1": "cat > /root/algo/ring.py <<'EOF'\nclass Solution:\n    def ring(self, size: int, items: list[str]) -> list[str]:\n        buf = ['-'] * size\n        for t in range(len(items)):\n            buf[t % size] = items[t]\n        return buf\nEOF",
-    "2": "cat > /root/algo/grow_copy.py <<'EOF'\ndef copies(n, grow):\n    \"\"\"n 번 붙이는 동안 복사한 값의 수. grow(room) 은 새 칸 수를 준다\"\"\"\n    used, room, copied = 0, 1, 0\n    for _ in range(n):\n        if used == room:\n            copied += used\n            room = grow(room)\n        used += 1                      # 값 하나 붙이기\n    return copied\n\nclass Solution:\n    def growCopy(self, n: int) -> list[int]:\n        return [copies(n, lambda room: room * 2), copies(n, lambda room: room + 10)]\nEOF",
-    "3": "cat > /root/algo/chaining.py <<'EOF'\nclass Solution:\n    def chaining(self, m: int, names: list[str]) -> list[list[str]]:\n        table = [[] for _ in range(m)]\n        for name in names:\n            i = sum(ord(c) for c in name) % m\n            if name not in table[i]:\n                table[i].append(name)\n        return table\nEOF"
+    "1": "cat > /root/algo/ring.py <<'EOF'\nclass Solution:\n    def ring(self, size: int, items: List[str]) -> List[str]:\n        buf = ['-'] * size\n        for t in range(len(items)):\n            buf[t % size] = items[t]\n        return buf\nEOF",
+    "2": "cat > /root/algo/grow_copy.py <<'EOF'\ndef copies(n, grow):\n    \"\"\"n 번 붙이는 동안 복사한 값의 수. grow(room) 은 새 칸 수를 준다\"\"\"\n    used, room, copied = 0, 1, 0\n    for _ in range(n):\n        if used == room:\n            copied += used\n            room = grow(room)\n        used += 1                      # 값 하나 붙이기\n    return copied\n\nclass Solution:\n    def growCopy(self, n: int) -> List[int]:\n        return [copies(n, lambda room: room * 2), copies(n, lambda room: room + 10)]\nEOF",
+    "3": "cat > /root/algo/chaining.py <<'EOF'\nclass Solution:\n    def chaining(self, m: int, names: List[str]) -> List[List[str]]:\n        table = [[] for _ in range(m)]\n        for name in names:\n            i = sum(ord(c) for c in name) % m\n            if name not in table[i]:\n                table[i].append(name)\n        return table\nEOF"
   }
 }
