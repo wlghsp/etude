@@ -485,6 +485,8 @@ REC_SOL = ("cd /srv/prom/rules\n"
 # ---------- 4 라우팅 트리
 AM3 = '''global:
   resolve_timeout: 5m
+  smtp_smarthost: mail.example.com:587
+  smtp_from: alertmanager@example.com
 
 route:
   receiver: default-mail

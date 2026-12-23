@@ -27,7 +27,7 @@ const docs = []; for (let i = 1; i <= 30; i++) docs.push({ _id: i, v: Math.floor
 db.items.insertMany(docs, { writeConcern: { w: 'majority' } });
 '''
 
-b = SetBuilder(1694, 'MongoDB 4: 복제셋, 장애 조치, priority 0 노드, 쓰기 보장(writeConcern)',
+b = SetBuilder(1694, 'MongoDB 복제셋 1: 복제셋, 장애 조치, priority 0 노드, 쓰기 보장(writeConcern)',
                '노드 세 개짜리 MongoDB 복제셋을 다룹니다. 지금 primary 가 누구인지 찾고, primary 를 죽여 자동 장애 조치를 보고, '
                '절대 primary 가 되면 안 되는 백업용 노드를 설정하고, 노드 하나가 죽었을 때 멈춰 버리는 쓰기를 알맞은 쓰기 보장으로 고칩니다.',
                'linux-nosql', 'NoSQL·시계열', 190, 50, '🔁', DOCS, 1694)

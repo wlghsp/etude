@@ -1,0 +1,8 @@
+{
+  "setId": 1519,
+  "answers": {
+    "4": "awk '$7 != \"/healthz\" {n++; if ($9 < 500) ok++} END {v = 100 * ok / n; printf \"%.2f\\n%s\\n\", v, (v >= 99.5 ? \"yes\" : \"no\")}' /srv/lab/access.log > /tmp/sli.txt\ncat /tmp/sli.txt\n\n# 무엇을 좋은 요청으로 볼지, 무엇을 분모에서 뺄지를 먼저 글로 정해 두어야 사람마다 다른 숫자가 나오지 않는다",
+    "5": "awk '!/^#/ {v = 100 * ($2 - $3) / $2; printf \"%s %.4f\\n\", $1, v; if (min == \"\" || v < min) min = v}\n  END {n = split(\"99.0 99.5 99.9 99.95 99.99\", c, \" \"); for (i = 1; i <= n; i++) if (min >= c[i] + 0) t = c[i]; print t > \"/tmp/target.txt\"}' /srv/lab/months.txt\ncat /tmp/target.txt\n\n# 지금 실력보다 높은 목표를 세우면 첫 달부터 예산이 바닥나고 아무도 SLO 를 보지 않게 된다. 지킬 수 있는 값으로 시작해 조금씩 올린다",
+    "6": "awk '!/^#/ {bad += $3} END {left = 3000000 * 0.001 - bad; printf \"%d\\n%s\\n\", left, (left > 0 ? \"go\" : \"stop\")}' /srv/lab/december.txt > /tmp/budget.txt\ncat /tmp/budget.txt\n\n# 하루 크게 실패한 날이 예산의 대부분을 쓰는 일이 흔하다. 예산을 얼마나 빨리 쓰는지(소진 속도)로 알림을 거는 방법은 다음 세트에서 다룬다"
+  }
+}

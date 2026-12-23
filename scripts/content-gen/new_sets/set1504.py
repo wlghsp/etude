@@ -129,7 +129,7 @@ echo mysql-bin.00000$A > /var/tmp/.lab_first
 '''
 S5 = boot('FULL', KILL + OFFS)
 
-b = SetBuilder(1504, 'CDC 손연습 3: ROW 로 바꿨는데 빠지는 변경, 행을 지운 원래 SQL, 롤백해도 남는 MyISAM 변경, 이벤트 없는 TRUNCATE, 소비자 오프셋에 맞춘 binlog 정리',
+b = SetBuilder(1504, '로그 기반 CDC 손연습 2: ROW 로 바꿨는데 빠지는 변경, 행을 지운 원래 SQL, 롤백해도 남는 MyISAM 변경, 이벤트 없는 TRUNCATE, 소비자 오프셋에 맞춘 binlog 정리',
                '로그 기반 CDC 를 운영하며 만나는 binlog 의 함정을 진짜 MariaDB 로 해 봅니다. 전역 설정을 ROW 로 바꿨는데도 이미 열린 연결의 변경이 커넥터에 안 나오는 까닭을 찾고, '
                '사라진 행을 지운 원래 SQL 을 binlog 에서 찾고, 롤백해도 표와 binlog 에 남는 MyISAM 변경과 행 이벤트를 남기지 않는 TRUNCATE 를 고치고, '
                '소비자들의 오프셋을 보고 지워도 되는 binlog 만 지웁니다.',

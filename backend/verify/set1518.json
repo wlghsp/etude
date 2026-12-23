@@ -1,0 +1,8 @@
+{
+  "setId": 1518,
+  "answers": {
+    "2": "cat > /srv/es/q1.json <<'EOF'\n{\n  \"size\": 5,\n  \"query\": {\n    \"nested\": {\n      \"path\": \"items\",\n      \"query\": {\n        \"bool\": {\n          \"filter\": [\n            {\"term\": {\"items.sku\": \"A-100\"}},\n            {\"term\": {\"items.color\": \"blue\"}}\n          ]\n        }\n      }\n    }\n  }\n}\nEOF\ncurl -s -H 'Content-Type: application/json' '127.0.0.1:9200/orders-nested/_search?pretty' -d @/srv/es/q1.json | head -30\n\n# nested 질의는 품목 하나하나에 조건을 대어 보고, 두 조건을 함께 맞춘 품목이 하나라도 있는 주문을 돌려준다. 안쪽 필드 이름은 items.sku 처럼 전체 경로로 쓴다",
+    "3": "curl -s '127.0.0.1:9200/orders-nested/_mapping?pretty'\nsed -i 's/\"reviews\": {/\"reviews\": {\\n        \"type\": \"nested\",/' /srv/es/reviews-index.json\ncat /srv/es/reviews-index.json\n\n# 이미 만든 인덱스의 object 필드를 nested 로 바꿀 수는 없다. 새 매핑으로 인덱스를 만들고 _reindex 로 옮긴다",
+    "4": "cat > /srv/es/q3.json <<'EOF'\n{\n  \"size\": 0,\n  \"aggs\": {\n    \"in_items\": {\n      \"nested\": {\"path\": \"items\"},\n      \"aggs\": {\n        \"by_sku\": {\n          \"terms\": {\"field\": \"items.sku\", \"size\": 3, \"order\": {\"sold\": \"desc\"}},\n          \"aggs\": {\"sold\": {\"sum\": {\"field\": \"items.qty\"}}}\n        }\n      }\n    }\n  }\n}\nEOF\ncurl -s -H 'Content-Type: application/json' '127.0.0.1:9200/orders-nested/_search?pretty' -d @/srv/es/q3.json\n\n# nested 집계 안의 doc_count 는 주문 수가 아니라 품목 수다. 주문 수로 세려면 안쪽에 reverse_nested 집계를 두어 바깥 문서로 되돌아온다"
+  }
+}

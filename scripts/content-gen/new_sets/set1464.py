@@ -35,7 +35,7 @@ B=$(( RANDOM % 8000 + 1000 ))
 FILES = "$(sed 's#.*/##' /var/lib/mysql/mysql-bin.index)"
 DEC = "cd /var/lib/mysql && mariadb-binlog -v --base64-output=DECODE-ROWS " + FILES
 
-b = SetBuilder(1464, 'CDC·아웃박스 손연습 2: MINIMAL 이미지의 빠진 이전 값, 커넥터를 막은 큰 트랜잭션, 중간에 바뀐 스키마, GTID 오프셋, 릴레이 인덱스와 순서',
+b = SetBuilder(1464, 'CDC·아웃박스 장애 손연습: MINIMAL 이미지의 빠진 이전 값, 커넥터를 막은 큰 트랜잭션, 중간에 바뀐 스키마, GTID 오프셋, 릴레이 인덱스와 순서',
                '로그 기반 CDC 와 폴링 아웃박스를 운영하다 만나는 일을 진짜 MariaDB 로 해 봅니다. binlog 에 바뀌기 전 값이 없을 때 상태 변화를 되살리고, '
                '커넥터를 오래 붙잡은 큰 트랜잭션을 찾고, 중간에 열이 생긴 표의 변경 이벤트를 맞는 열로 읽고, GTID 로 저장된 위치를 binlog 파일·위치로 바꿉니다. '
                '아웃박스 쪽에서는 릴레이 폴링 쿼리에 맞는 인덱스를 달고, 앱 서버 시계 차이로 깨진 이벤트 순서를 바로잡습니다.',

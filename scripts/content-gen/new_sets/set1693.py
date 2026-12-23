@@ -29,7 +29,7 @@ db.orders.insertMany(orders);
 const total = o => o.items.reduce((s, it) => s + it.qty * it.price, 0);
 '''
 
-b = SetBuilder(1693, 'MongoDB 3: 집계 파이프라인, 배열 펼치기, 컬렉션 잇기, 한국 날짜로 묶기',
+b = SetBuilder(1693, 'MongoDB 집계 1: 집계 파이프라인, 배열 펼치기, 컬렉션 잇기, 한국 날짜로 묶기',
                '여러 단계를 차례로 거치는 MongoDB 집계 파이프라인으로 보고서 숫자를 만듭니다. 고객별 합계와 순위를 내고, 주문 안의 품목 배열을 펼쳐 상품별 매출을 내고, '
                '다른 컬렉션을 이어 등급별로 묶고, UTC 로 저장된 시각을 한국 날짜로 묶습니다.',
                'linux-nosql', 'NoSQL·시계열', 189, 40, '🧮', DOCS, 1693)

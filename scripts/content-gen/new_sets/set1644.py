@@ -29,7 +29,7 @@ Q2 = "SELECT id, priority, created_at FROM tickets ORDER BY priority, created_at
 Q3 = "SELECT id, title, created_at, updated_at FROM tickets ORDER BY COALESCE(updated_at, created_at) DESC LIMIT 20"
 Q4 = "SELECT id, title, due_at FROM tickets ORDER BY due_at IS NULL, due_at, id LIMIT 20"
 
-b = SetBuilder(1644, '소트·페이징 실습 4: 번호를 다 매기는 페이지, 무시된 DESC 인덱스, 식으로 정렬, NULL 을 뒤로',
+b = SetBuilder(1644, '소트·페이징 실습 5: 번호를 다 매기는 페이지, 무시된 DESC 인덱스, 식으로 정렬, NULL 을 뒤로',
                '앞 20 건만 필요한데 정렬하는 방식 때문에 표 전체를 읽는 쿼리 넷을 고칩니다. Oracle 식 ROW_NUMBER 페이지, MariaDB 10.6 이 조용히 무시하는 내림차순 인덱스, '
                '두 열 중 있는 값으로 정렬하는 식, 값 없는 행을 뒤로 보내는 정렬을 인덱스 순서로 읽게 바꿉니다.',
                'linux-db', 'SQL 튜닝', 175, 60, '↕️',

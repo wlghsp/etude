@@ -29,7 +29,7 @@ STAGES = r'''
 const stages = p => !p ? [] : [p.stage].concat(stages(p.inputStage), ...(p.inputStages || []).map(stages));
 '''
 
-b = SetBuilder(1692, 'MongoDB 2: explain 읽기, 복합 인덱스 순서(ESR), 커버드 쿼리, 부분 고유 인덱스',
+b = SetBuilder(1692, 'MongoDB 인덱스 1: explain 읽기, 복합 인덱스 순서(ESR), 커버드 쿼리, 부분 고유 인덱스',
                '느린 MongoDB 쿼리를 explain 으로 들여다보고 인덱스로 고칩니다. 전체를 훑는지(COLLSCAN), 메모리에서 정렬하는지(SORT), 문서를 몇 개나 읽는지 숫자로 확인하고, '
                '같음·정렬·범위 순서로 복합 인덱스를 만들고, 문서를 아예 읽지 않는 커버드 쿼리를 만들고, 조건에 맞는 문서에만 고유 제약을 겁니다.',
                'linux-nosql', 'NoSQL·시계열', 188, 30, '🔎', DOCS, 1692)

@@ -17,7 +17,7 @@ def retry_setup(js):
                        'mongosh --quiet lab /var/tmp/.s.js >/dev/null 2>&1 && break; [ $k -lt 10 ] || exit 1; done\nrm -f /var/tmp/.s.js\n')
 
 
-b = SetBuilder(1701, 'MongoDB 2: upsert 카운터, 배열 안 일부만 고치기, 중복 섞인 일괄 넣기, 작업 원자적으로 가져가기',
+b = SetBuilder(1701, 'MongoDB 문서 2: upsert 카운터, 배열 안 일부만 고치기, 중복 섞인 일괄 넣기, 작업 원자적으로 가져가기',
                'MongoDB 쓰기에서 자주 쓰는 네 가지 기술을 익힙니다. 없으면 만들고 있으면 더하는 upsert, 배열 안에서 조건에 맞는 원소만 고치는 arrayFilters, '
                '일부가 실패해도 나머지는 넣는 일괄 쓰기, 여러 작업자가 같은 작업을 집지 않게 하는 findOneAndUpdate 입니다.',
                'linux-nosql', 'NoSQL·시계열', 187, 25, '✍️', DOCS, 1701)

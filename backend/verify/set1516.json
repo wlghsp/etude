@@ -1,0 +1,8 @@
+{
+  "setId": 1516,
+  "answers": {
+    "2": "curl -s 127.0.0.1:8000/metrics\n{ curl -s 127.0.0.1:8000/metrics | awk '$1 == \"http_requests_in_progress\" {print $2}'\n  curl -s 127.0.0.1:8000/metrics | grep 'method=\"POST\",path=\"/cart\",code=\"500\"' | awk '{print $2}'; } > /tmp/read.txt\ncat /tmp/read.txt\n\n# 이름과 레이블 조합 하나가 시계열 하나다. Prometheus 는 이 글자를 정해진 간격(예: 15초)마다 읽어 시각과 함께 저장한다",
+    "3": "cd /srv/lab/scrapes\nall() { awk '/^http_requests_total/ {s += $2} END {print s}' $1; }\nerr() { awk '/^http_requests_total/ && /code=\"5/ {s += $2} END {print s}' $1; }\nt=$(( $(all 10-01-00.txt) - $(all 10-00-00.txt) )); e=$(( $(err 10-01-00.txt) - $(err 10-00-00.txt) ))\nawk -v t=$t -v e=$e 'BEGIN {printf \"%.1f\\n%.2f\\n\", t / 60, 100 * e / t}' > /tmp/rate.txt\ncat /tmp/rate.txt\n\n# PromQL 의 rate(http_requests_total[5m]) 이 하는 일이 바로 이것이다: 창 안에서 늘어난 만큼을 초로 나눈다(중간에 재시작해 값이 줄어든 것도 보정한다)",
+    "5": "curl -s 127.0.0.1:8000/metrics | grep 'path=\"/checkout\"'\nb() { curl -s 127.0.0.1:8000/metrics | grep 'bucket{path=\"/checkout\"' | grep -F \"le=\\\"$1\\\"\" | awk '{print $2}'; }\n{ b +Inf; echo $(( $(b +Inf) - $(b 0.5) )); echo $(( $(b 0.5) - $(b 0.1) )); } > /tmp/slow.txt\ncat /tmp/slow.txt\n\n# 평균(_sum / _count)만 보면 느린 요청이 가려진다. 버킷이 있어야 \"0.5초 안에 끝난 비율\" 이나 p95 를 구할 수 있다"
+  }
+}

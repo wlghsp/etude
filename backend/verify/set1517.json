@@ -1,0 +1,8 @@
+{
+  "setId": 1517,
+  "answers": {
+    "2": "cat > /srv/repo/.github/workflows/ci.yml <<'EOF'\nname: ci\non: [push, pull_request]\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: sh test.sh\nEOF\nrunflow push feature\nrunflow pull_request feature\n\n# checkout 을 빼면 러너에 파일이 하나도 없어 \"test.sh 를 찾을 수 없다\" 로 실패한다. on 에 pull_request 를 넣어야 합치기 전에 결과를 볼 수 있다",
+    "3": "sed -i \"s#^  deploy:#  deploy:\\n    needs: test\\n    if: github.ref == 'refs/heads/main'#\" /srv/repo/.github/workflows/ci.yml\ncat /srv/repo/.github/workflows/ci.yml\nrunflow push main\nrunflow push feature\nrunflow pull_request feature\n\n# needs 로 이은 작업은 앞 작업이 실패하면 건너뛴다. PR 에서는 github.ref 가 refs/pull/번호/merge 라 main 과 같지 않다",
+    "4": "sed -i 's/DEPLOY_TOKEN: .*/DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}/' /srv/repo/.github/workflows/ci.yml\ncat /srv/repo/.github/workflows/ci.yml\nrunflow push main\n\n# 시크릿에서 읽은 값은 로그에 *** 로 가려진다. 이미 커밋한 토큰은 파일에서 지워도 git 기록에 남으므로, 실제로는 새 토큰으로 바꾸고 옛 토큰은 못 쓰게 한다"
+  }
+}
