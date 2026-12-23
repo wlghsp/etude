@@ -67,6 +67,20 @@ export async function saveCode(containerId: string, questId: number, sessionId: 
   return r.json()
 }
 
+// 파일 편집기 문제: 실습 환경의 파일을 읽고 저장한다 (docs/specs/spec_file_editor_quests.md). file 은 문제의 files 번호
+interface LabFileTarget { containerId: string; questId: number; sessionId: string; file: number }
+async function postFile<T>(path: 'read' | 'save', body: object): Promise<T> {
+  const r = await fetch(`${BASE}/file/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) throw await requestError(r)
+  return r.json()
+}
+export const readLabFile = (t: LabFileTarget) => postFile<{ text: string; version: string }>('read', t)
+export const saveLabFile = (t: LabFileTarget, text: string, version: string) => postFile<{ version: string }>('save', { ...t, text, version })
+
 // 세트 완료 기록을 저장한다. 서버가 이 세션의 채점 기록으로 직접 확인한 뒤에만 저장하고, 같은 세션의 중복 요청은 한 번만 저장된다.
 // 새로 저장했을 때만 이번에 얻은 XP 와 레벨 변화(전·후)가 함께 온다.
 // XP 는 항목별(parts)로 온다: 기본·퍼펙트·한 번에 맞히기·복습·연속 학습·하루 3세트. gain 은 parts 의 합 (docs/specs/spec_xp_rules_v2.md)

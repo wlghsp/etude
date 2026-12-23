@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Quest } from '../types'
 import { gradeQuest, answerChoice, revealAnswer, fetchAid, GradeRequestError, saveCode, type CodeTest } from '../api/quest'
 import { codeRunErrorMessage } from '../codeRunError'
-import { solutionSteps } from '../solutionSteps'
+import { editInsertText, solutionSteps, type EditLine } from '../solutionSteps'
 import { useQuestTimer, formatClock, formatDuration } from './useQuestTimer'
 import { useCountdown } from './useCountdown'
 import type { QuestRecord } from './SetComplete'
@@ -85,6 +85,7 @@ interface Props {
     onJump?: (index: number) => void // 진행 칸을 눌러 그 문제로 바로 간다
     // 함수 문제(코드 편집기, docs/specs/spec_code_editor_quests.md): 채점 전에 저장할 편집기 글, 채점 결과를 그릴 편집기 아래 칸, 채점 중인지 알림
     getCode?: () => string
+    saveFiles?: () => Promise<string | null> // 파일 편집기 문제: 채점 전에 저장한다. 실패하면 이유
     resultSlot?: HTMLElement | null
     onGrading?: (busy: boolean) => void
     paneControl?: ReactNode // 머리 줄 오른쪽 끝에 둘 단추 (전체보기)
@@ -127,7 +128,7 @@ function successLine(attempts: number, helped: boolean, questIndex: number): str
     return ['한 번에 해냈어요! 멋져요', '깔끔해요! 이제 손에 익었어요', '바로 맞혔네요, 감이 좋아요'][questIndex % 3]!
 }
 
-export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour, hidden = false, gradeRequest = 0, leftIndices, onJump, getCode, resultSlot, onGrading, paneControl }: Props) {
+export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour, hidden = false, gradeRequest = 0, leftIndices, onJump, getCode, saveFiles, resultSlot, onGrading, paneControl }: Props) {
     const timer = useQuestTimer(sessionId, quest.id)
     const left = useCountdown(run ? run.deadlineMs : null)
     const exam = run !== null || quest.timed === true // 시작 응답 전에도 서버가 붙인 표시로 시험형을 안다
@@ -308,6 +309,9 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                 }
                 return
             }
+            // 파일 편집기 문제도 저장하지 않은 글을 먼저 저장한다
+            const fileError = await saveFiles?.() ?? null
+            if (fileError) { setResult(null); setCheckResults(null); setGradeError(fileError); return }
             // 코드 편집기 문제는 편집기 글을 먼저 실습 환경에 저장한다. 저장이 안 되면 채점하지 않는다 (옛 파일로 채점되지 않게)
             if (quest.editor) {
                 if (!getCode) throw new CodeSaveError(new Error('편집기 글을 읽을 수 없음'))
@@ -809,11 +813,13 @@ function SolutionSteps({ text }: { text: string }) {
     const copy = (i: number, command: string) => {
         void navigator.clipboard?.writeText(command).then(() => { setCopied(i); window.setTimeout(() => setCopied((c) => (c === i ? null : c)), 1500) }).catch(() => {})
     }
+    const steps = solutionSteps(text)
     return (
         <div className="space-y-3">
-        <button onClick={() => copy(-1, text)} className="rounded-md border border-outline-variant px-2 py-0.5 font-sans text-label-caps text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface">{copied === -1 ? '전체 복사됨' : '풀이 전체 복사'}</button>
+        {/* 파일을 고치는 단계가 있으면 통째로 터미널에 붙여 넣을 수 없다 */}
+        {!steps.some((s) => s.edit) && <button onClick={() => copy(-1, text)} className="rounded-md border border-outline-variant px-2 py-0.5 font-sans text-label-caps text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface">{copied === -1 ? '전체 복사됨' : '풀이 전체 복사'}</button>}
         <ol className="space-y-3">
-            {solutionSteps(text).map((step, i) => (
+            {steps.map((step, i) => (
                 <li key={i} className="space-y-1">
                     {step.note && <p className="font-sans text-body-md text-on-surface"><span className="mr-1.5 font-bold text-warning tabular-nums">{i + 1}.</span>{step.note}</p>}
                     {step.command && (
@@ -825,9 +831,33 @@ function SolutionSteps({ text }: { text: string }) {
                             </button>
                         </div>
                     )}
+                    {step.edit && <EditDiff file={step.edit.file} lines={step.edit.lines} copied={copied === i} onCopy={() => copy(i, editInsertText(step.edit!.lines))} />}
                 </li>
             ))}
         </ol>
+        </div>
+    )
+}
+
+// 파일을 고치는 단계: 어느 줄을 지우고 무엇을 넣는지 색과 기호로 보인다 (docs/specs/spec_file_editor_quests.md)
+const EDIT_LINE_STYLE = { ' ': 'text-on-surface-variant', '-': 'bg-error/10 text-error', '+': 'bg-success/15 text-on-surface' }
+function EditDiff({ file, lines, copied, onCopy }: { file: string; lines: EditLine[]; copied: boolean; onCopy: () => void }) {
+    return (
+        <div className="overflow-hidden rounded-lg border border-outline-variant bg-surface-container-lowest">
+            <div className="flex items-center gap-2 border-b border-outline-variant px-3 py-1.5">
+                <span aria-hidden className="material-symbols-outlined text-[16px] text-on-surface-variant">edit_document</span>
+                <span className="min-w-0 flex-1 break-all font-mono text-code-sm text-on-surface">{file}</span>
+                {lines.some((l) => l.op === '+') && <button onClick={onCopy} aria-label="넣을 줄 복사" className="shrink-0 rounded-md px-2 py-0.5 font-sans text-label-caps text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface">{copied ? '복사됨' : '넣을 줄 복사'}</button>}
+            </div>
+            <div className="py-1.5">
+                {lines.map((l, i) => (
+                    <div key={i} className={`flex px-3 font-mono text-code-sm ${EDIT_LINE_STYLE[l.op]}`}>
+                        <span className="w-5 shrink-0 select-none font-bold">{l.op === ' ' ? '' : l.op}</span>
+                        {l.op !== ' ' && <span className="sr-only">{l.op === '-' ? '지울 줄: ' : '넣을 줄: '}</span>}
+                        <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words">{l.text || ' '}</pre>
+                    </div>
+                ))}
+            </div>
         </div>
     )
 }

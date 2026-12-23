@@ -18,6 +18,8 @@ export interface Quest {
   first_seen?: Array<{ term: string; text: string }>
   // 함수 문제면 입출력 예와 처음 코드 (docs/specs/spec_code_editor_quests.md). 아니면 null
   editor?: { examples: CodeExample[]; starter: string } | null
+  // 파일 편집기 문제면 고칠 파일과 실행 명령 (docs/specs/spec_file_editor_quests.md). 아니면 null
+  file_editor?: { files: string[]; runs: string[] } | null
 }
 
 export interface CodeExample { input: Array<[string, string]>; output: string; why: string }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from "@xterm/addon-fit";
 import '@xterm/xterm/css/xterm.css'
@@ -8,6 +8,7 @@ import { LoadingScreen } from './LoadingScreen'
 import { elapsedLabel } from '../waitHint'
 import { currentTheme, subscribeTheme, xtermTheme } from '../theme'
 import { withCtrl, arrowKey, type Arrow } from '../terminalKeys'
+import { typeChunks } from '../terminalType'
 
 // 휴대폰 보조 키 줄 (화면 키보드에 없거나 찾기 어려운 키)
 type HelperKey = 'esc' | 'tab' | 'ctrl' | Arrow | '|' | '~'
@@ -32,10 +33,11 @@ interface Props {
     // 연결 상태가 바뀔 때 (상위의 로딩·상태 표시용). 연결을 만들지 못했거나 끊기면 'ended'
     onStatus: (status: TerminalStatus) => void
     waitHint?: string // 기다리는 동안 보여 줄 예상 시간 (실습 종류마다 다르다)
+    typeRef?: RefObject<((command: string) => void) | null> // 바깥 버튼이 명령을 대신 칠 때 부른다 (파일 편집기의 실행)
     onRetry?: () => void // 연결이 끊기거나 실패했을 때 "다시 연결" 버튼이 부른다 (환경을 새로 준비한다)
 }
 
-export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, onRetry }: Props) {
+export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, typeRef, onRetry }: Props) {
     const containerRef = useRef<HTMLDivElement>(null)
     const [loading, setLoading] = useState(true)
     const [failed, setFailed] = useState(false) // 연결이 끊겼거나 준비에 실패했다 → 다시 연결 버튼을 띄운다
@@ -203,6 +205,12 @@ export function Terminal({ questId, fontSize, onConnected, onStatus, waitHint, o
             resizeObserver.disconnect()
         }
     }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+    useEffect(() => {
+        if (!typeRef) return
+        typeRef.current = (command) => { for (const part of typeChunks(command)) sendRef.current(part); termRef.current?.scrollToBottom() }
+        return () => { typeRef.current = null }
+    }, [typeRef])
 
     // 보조 키: Ctrl 이 켜져 있었으면 끈다 (Ctrl+방향키 같은 조합은 다루지 않는다)
     const pressKey = (key: HelperKey) => {

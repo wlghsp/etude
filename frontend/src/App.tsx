@@ -3,6 +3,7 @@ import { Terminal, type TerminalStatus } from './components/Terminal'
 import { useTerminalFontSize } from './components/useTerminalFontSize'
 import { FeedbackButton } from './components/FeedbackButton'
 import { QuestPanel } from './components/QuestPanel'
+import { FilePane } from './components/FilePane'
 import { CodePane } from './components/CodePane'
 import { clearDraft, loadDraft, saveDraft } from './codeDraft'
 import { isSameGradeOrigin, type GradeOrigin } from './gradeOrigin'
@@ -119,7 +120,7 @@ function App() {
   })
   const [maximized, setMaximized] = useState<null | 'task' | 'terminal'>(null)
   // 휴대폰 폭(md 미만)에서는 문제와 터미널을 탭으로 바꿔 가며 한쪽만 크게 본다 (docs/specs/spec_mobile_quest_layout.md). 문제가 바뀌면 문제 쪽부터 보인다
-  const [mobilePane, setMobilePane] = useState<'task' | 'terminal'>('task')
+  const [mobilePane, setMobilePane] = useState<'task' | 'file' | 'terminal'>('task') // file 은 파일 편집기 문제에만 있다
   const [codeGrading, setCodeGrading] = useState(false) // 함수 문제를 채점하는 중인지
   const paneScope = `${selectedSetId}|${questIndex}`
   const [paneScopeSeen, setPaneScopeSeen] = useState(paneScope)
@@ -129,6 +130,9 @@ function App() {
   // 함수 문제 (docs/specs/spec_code_editor_quests.md): 편집기 글(문제별, 브라우저에 남긴다), 채점 결과가 그려질 칸
   const [codeResultEl, setCodeResultEl] = useState<HTMLDivElement | null>(null)
   const [codeState, setCodeState] = useState<{ questId: number; code: string } | null>(null)
+  // 파일 편집기 문제 (docs/specs/spec_file_editor_quests.md): 채점 전 저장, 실행 명령을 터미널에 치기
+  const saveFilesRef = useRef<(() => Promise<string | null>) | null>(null)
+  const typeRef = useRef<((command: string) => void) | null>(null)
   const panesRef = useRef<HTMLElement>(null)
   useEffect(() => { try { localStorage.setItem('etude.split', String(Math.round(splitPct))) } catch { /* 기억하지 못해도 화면은 그대로다 */ } }, [splitPct])
   // 처음 문제 화면에 들어온 사람에게만 둘러보기를 한 번 띄운다. 화면이 자리 잡은 뒤에 띄워야 위치를 바로 잰다
@@ -440,6 +444,7 @@ function App() {
   const containerId = conn?.key === termKey ? conn.id : ''
   const preparing = showTerminal && conn?.key !== termKey
   const codeQuest = showTerminal && quest?.editor ? quest : null
+  const fileQuest = showTerminal && quest?.file_editor ? quest : null
   const code = codeQuest ? (codeState?.questId === codeQuest.id ? codeState.code : loadDraft(user.id, codeQuest.id, codeQuest.editor!.starter)) : ''
 
   return (
@@ -482,7 +487,7 @@ function App() {
         {!showTerminal && <Snowfall behind />}
         {showTerminal && (
           <div role="tablist" aria-label="문제와 터미널 전환" className="md:hidden flex shrink-0 gap-1 rounded-xl border border-outline-variant bg-surface p-1">
-            {(['task', 'terminal'] as const).map((pane) => (
+            {(fileQuest ? ['task', 'file', 'terminal'] as const : ['task', 'terminal'] as const).map((pane) => (
               <button
                 key={pane}
                 role="tab"
@@ -492,8 +497,8 @@ function App() {
                 onClick={() => setMobilePane(pane)}
                 className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 font-sans text-label-caps transition-colors ${mobilePane === pane ? 'bg-info text-white' : 'text-on-surface-variant hover:text-on-surface'}`}
               >
-                <span className="material-symbols-outlined text-[18px]">{pane === 'task' ? 'assignment' : codeQuest ? 'code' : 'terminal'}</span>
-                {pane === 'task' ? '문제' : codeQuest ? '코드' : '터미널'}
+                <span className="material-symbols-outlined text-[18px]">{pane === 'task' ? 'assignment' : pane === 'file' ? 'edit_document' : codeQuest ? 'code' : 'terminal'}</span>
+                {pane === 'task' ? '문제' : pane === 'file' ? '파일' : codeQuest ? '코드' : '터미널'}
                 {pane === 'terminal' && <span className={`w-2 h-2 rounded-full ${TERMINAL_STATUS_VIEW[terminalStatus].dot}`} aria-label={TERMINAL_STATUS_VIEW[terminalStatus].label}></span>}
               </button>
             ))}
@@ -502,7 +507,7 @@ function App() {
         <section
           className={!showTerminal
             ? 'w-full max-w-3xl mx-auto flex flex-col bg-gradient-to-b from-accent/10 via-transparent to-transparent'
-            : `flex flex-col overflow-hidden border border-outline-variant bg-surface w-full md:w-[var(--task-w)] ${maximized === 'task' ? 'flex-1' : 'flex-1 min-h-0 md:flex-initial md:h-auto'} ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'terminal' ? 'md:hidden' : ''} ${mobilePane === 'terminal' ? 'max-md:hidden' : ''}`}
+            : `flex flex-col overflow-hidden border border-outline-variant bg-surface w-full md:w-[var(--task-w)] ${maximized === 'task' ? 'flex-1' : 'flex-1 min-h-0 md:flex-initial md:h-auto'} ${maximized ? 'rounded-none' : 'rounded-2xl'} ${maximized === 'terminal' ? 'md:hidden' : ''} ${mobilePane !== 'task' ? 'max-md:hidden' : ''}`}
           style={!showTerminal ? undefined : { '--task-w': maximized === 'task' ? '100%' : `calc(${splitPct}% - 6px)` } as CSSProperties}
         >
           {resumeNotice && !summaryOpen && (
@@ -534,7 +539,7 @@ function App() {
             <QuestPanel
               onTour={() => setTourOpen(true)}
               key={quest.id}
-              hidden={maximized === 'terminal' || mobilePane === 'terminal'}
+              hidden={maximized === 'terminal' || mobilePane !== 'task'}
               gradeRequest={gradeRequest}
               quest={quest}
               setId={selectedSetId}
@@ -548,6 +553,7 @@ function App() {
               onNext={() => goToQuest(questIndex + 1)}
               onJump={goToQuest}
               getCode={codeQuest ? () => code : undefined}
+              saveFiles={fileQuest ? async () => saveFilesRef.current?.() ?? null : undefined}
               resultSlot={codeQuest ? codeResultEl : null}
               onGrading={setCodeGrading}
               paneControl={showTerminal ? <PaneToggle active={maximized === 'task'} onClick={() => setMaximized(maximized === 'task' ? null : 'task')} /> : null}
@@ -575,7 +581,7 @@ function App() {
             <div className="h-9 border-b border-outline-variant flex items-center px-4 bg-surface justify-between shrink-0">
               <div className="flex items-center gap-4">
                 <span className="font-sans text-label-caps text-on-surface flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[16px]">{codeQuest ? 'code' : 'terminal'}</span> {codeQuest ? '파이썬 3' : '터미널'}
+                  <span className="material-symbols-outlined text-[16px]">{codeQuest ? 'code' : 'terminal'}</span> {codeQuest ? '파이썬 3' : fileQuest ? '파일과 터미널' : '터미널'}
                 </span>
               </div>
               <div className="flex items-center gap-3">
@@ -621,8 +627,25 @@ function App() {
                 />
               </div>
             )}
+            {/* 파일 편집기 문제: 위는 편집기, 아래는 터미널. 휴대폰에서는 탭으로 하나씩 본다 */}
+            {fileQuest && (
+              <div className={`min-h-0 flex-1 border-b border-outline-variant ${mobilePane === 'terminal' ? 'max-md:hidden' : ''}`}>
+                <FilePane
+                  key={`${termKey}-${fileQuest.id}`}
+                  userId={user.id}
+                  questId={fileQuest.id}
+                  containerId={containerId}
+                  sessionId={sessionId}
+                  files={fileQuest.file_editor!.files}
+                  runs={fileQuest.file_editor!.runs}
+                  onRun={(command) => { setMobilePane((p) => (p === 'file' ? 'terminal' : p)); typeRef.current?.(command.replace(/\$NS/g, `quest-${containerId.slice(0, 8)}`)) }}
+                  saveRef={saveFilesRef}
+                  fontSize={Math.max(14, termFont.fontSize)}
+                />
+              </div>
+            )}
             {/* 함수 문제에서도 터미널은 숨긴 채 연결해 둔다 (실행 환경이 터미널 연결에 묶여 있다) */}
-            <div className={codeQuest ? 'hidden' : 'contents'}>
+            <div className={codeQuest ? 'hidden' : fileQuest ? `flex min-h-0 flex-1 flex-col ${mobilePane === 'file' ? 'max-md:hidden' : ''}` : 'contents'}>
             {quest
               ? <Terminal
                   key={termKey}
@@ -630,6 +653,7 @@ function App() {
                   fontSize={termFont.fontSize}
                   onConnected={(id) => setConn({ key: termKey, id })}
                   waitHint={waitHint(sandboxType)}
+                  typeRef={typeRef}
                   onRetry={() => setResetKey(k => k + 1)}
                   onStatus={(status) => {
                     // 실습 환경을 기다린 끝에 연결되면 짧은 준비 완료 소리 (금방 붙은 연결은 조용히)

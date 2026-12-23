@@ -5,10 +5,16 @@ import type { Quest, QuestSet } from '../types.js'
 import { visibleSet } from './visibility.js'
 import { firstSeenFor } from './first-seen.js'
 import { parseCodeEditor, runTests, type CodeTest } from './code-run.js'
+import { parseFileEditor } from './file-edit.js'
 
 function publicEditor(raw: unknown) {
   const e = parseCodeEditor(raw)
   return e ? { examples: e.examples, starter: e.starter } : null
+}
+
+function publicFileEditor(raw: unknown) {
+  const e = parseFileEditor(raw)
+  return e ? { files: e.files, runs: e.runs } : null
 }
 
 export async function execCheck(container: Docker.Container, cmd: string[], timeoutMs = 15000): Promise<boolean> {
@@ -125,6 +131,7 @@ export async function getQuests(questSetId: number): Promise<Quest[]> {
     // 조건의 이름만 내보낸다. 채점 명령(cmd)은 학습자에게 보내지 않는다.
     check_labels: parseChecks(checks)?.map((c) => c.label) ?? null,
     first_seen: firstSeen.get(r.id) ?? [],
+    file_editor: publicFileEditor(code_editor), // 파일 편집기 문제 (docs/specs/spec_file_editor_quests.md)
     editor: publicEditor(code_editor), // 코드 편집기 문제 (docs/specs/spec_code_editor_quests.md). 파일 경로와 실행 명령은 빼고 보낸다
   })) as Quest[]
 }

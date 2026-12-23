@@ -2,7 +2,7 @@
 //   backend/node_modules/.bin/tsx --tsconfig frontend/tsconfig.app.json --test frontend/src/solutionSteps.test.ts
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { solutionSteps } from './solutionSteps.ts'
+import { editInsertText, solutionSteps } from './solutionSteps.ts'
 
 test('주석 줄은 바로 다음 명령의 설명이 되고, 명령은 한 줄씩 단계가 된다', () => {
     assert.deepEqual(solutionSteps('# 목록 보기\nls -l\n\n# 지우기\nrm a.txt'), [
@@ -71,4 +71,14 @@ test("여러 줄에 걸친 작은따옴표 인자(세트 735 2번의 kubectl pat
 test("하이픈이 든 heredoc 끝 표시(<<'END-SQL')도 끝까지 한 단계다", () => {
     const sol = "mariadb <<'END-SQL'\nSELECT 1;\nEND-SQL\necho ok"
     assert.deepEqual(solutionSteps(sol).map((s) => s.command), ["mariadb <<'END-SQL'\nSELECT 1;\nEND-SQL", 'echo ok'])
+})
+
+test('```edit 블록은 고칠 파일과 전후 줄을 담은 한 단계고, 앞의 주석이 이유가 된다', () => {
+    const steps = solutionSteps('# 3개까지 넣는다\n```edit /srv/lab/rag.py\n \n x = 1  # 주석\n-TOP_K = 1\n+if a:\n+    TOP_K = 3\n+\n```\npython3 /srv/lab/rag.py "a"\n\n# 정리')
+    assert.deepEqual(steps[0], { note: '3개까지 넣는다', command: '', edit: { file: '/srv/lab/rag.py', lines: [
+        { op: ' ', text: '' }, { op: ' ', text: 'x = 1  # 주석' }, { op: '-', text: 'TOP_K = 1' },
+        { op: '+', text: 'if a:' }, { op: '+', text: '    TOP_K = 3' }, { op: '+', text: '' },
+    ] } })
+    assert.deepEqual(steps.slice(1), [{ note: '', command: 'python3 /srv/lab/rag.py "a"' }, { note: '정리', command: '' }])
+    assert.equal(editInsertText(steps[0]!.edit!.lines), 'if a:\n    TOP_K = 3\n')
 })

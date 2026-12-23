@@ -29,4 +29,6 @@ export interface Quest {
   first_seen: Array<{ term: string; text: string }>
   // 함수 문제의 공개 값 (docs/specs/spec_code_editor_quests.md). 파일 경로와 실행 명령은 보내지 않는다. 편집기 문제가 아니면 null
   editor: { examples: Array<{ input: Array<[string, string]>; output: string; why: string }>; starter: string } | null
+  // 파일 편집기 문제의 고칠 파일과 실행 명령 (docs/specs/spec_file_editor_quests.md). 아니면 null
+  file_editor: { files: string[]; runs: string[] } | null
 }
