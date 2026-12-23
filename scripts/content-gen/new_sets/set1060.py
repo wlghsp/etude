@@ -61,5 +61,19 @@ b.fill('서버 이름만 한 줄에 하나씩 뽑기',
        ['value', 'table', 'Name', 'Status'], [0, 2],
        '`-f value` 는 테두리·머리글 없이 값만 내고, `-c Name` 은 그 열만 고릅니다. `-f table` 은 기본 표 형식이고, `-c Status` 는 이름이 아니라 상태를 뽑습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''openstack server stop app1
+sleep 3
+openstack server list
+
+# app1 이 SHUTOFF 가 되었으면 ID 만 뽑아 적는다
+openstack server show app1 -f value -c id > /tmp/app1_id.txt
+cat /tmp/app1_id.txt
+
+# -f value 는 값만, -f json 은 jq 로 고르기 좋은 형식이다. 스크립트에서는 이름보다 ID 를 쓰면 같은 이름이 둘일 때도 헷갈리지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

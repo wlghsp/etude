@@ -60,5 +60,22 @@ b.order('로드밸런서 구성', 'LB 를 만들어 멤버로 서버를 붙이�
         ['멤버의 상태가 ONLINE 인지 확인한다', '풀에 서버를 멤버로 추가한다', '로드밸런서를 만들고 ACTIVE 를 기다린다', '멤버를 담을 풀을 만든다'], [2, 3, 1, 0],
         '로드밸런서를 만들고 ACTIVE 가 되길 기다린 뒤, 풀을 만들고, 멤버를 추가하고, 마지막에 멤버 상태를 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cat /tmp/members.log
+
+# 마지막 칸이 ONLINE 이 아닌 멤버의 이름을 한 줄에 하나씩 적는다
+printf 'web-b\\nweb-d\\n' > /tmp/bad_members.txt
+
+# web-b 는 ERROR(헬스 체크 실패), web-d 는 NO_MONITOR(헬스 모니터가 없어 상태를 모름)다. NO_MONITOR 는 문제가 아니지만 장애를 감지하지 못한다는 뜻이다''',
+    3: '''cat /tmp/qos.log
+
+# bandwidth_limit 줄의 Max Kbps 를 1000 으로 나눈다
+echo $(( 50000 / 1000 )) > /tmp/mbps.txt
+
+# 50000 kbps = 50 Mbit/s 다. egress 는 VM 에서 나가는 방향의 제한이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

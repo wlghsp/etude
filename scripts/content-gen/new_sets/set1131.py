@@ -175,5 +175,63 @@ b.nt('resize 가 안 될 때 같은 IP 로 큰 서버 다시 만들기',
               'ss = {s.id: s.name for s in c.compute.servers()}\n'
               'print("ok" if f[0] not in ss and ss.get(f[5]) == "web1" and sorted(ss.values()) == ["app1", "web1"] else "no")\n') + ' 2>/dev/null | grep -qx ok')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''openstack server list
+
+# 서버마다 이름과 호스트 이름을 견준다
+for s in prd-api-04 prd-cache-04 prd-db-07 prd-web-03; do openstack server show $s -c name -c OS-EXT-SRV-ATTR:hostname; done
+
+# 호스트 이름이 서버 이름과 다른 서버만 맞춘다
+openstack server set --hostname prd-cache-04 prd-cache-04
+openstack server set --hostname prd-db-07 prd-db-07
+openstack server set --hostname prd-web-03 prd-web-03
+for s in prd-api-04 prd-cache-04 prd-db-07 prd-web-03; do openstack server show $s -c name -c OS-EXT-SRV-ATTR:hostname; done
+
+# 호스트 이름은 서버를 만들 때 이름에서 정해진다(DB_Primary.01 → db-primary-01 처럼 호스트 이름에 맞게 바뀐다). 이름을 바꿔도 따라오지 않는다
+# --hostname 은 마이크로버전 2.90 이상에서 쓴다. 바꾼 값은 메타데이터 서비스에 반영되고, 게스트 OS 안에 적용하는 일은 게스트의 도구(cloud-init 등)가 한다''',
+    2: EX + '''# 공개 키의 지문을 구해 목록의 Fingerprint 와 견준다. 콜론만 빼면 같은 값이다
+awk '{print $2}' /root/leaked.pub | base64 -d | md5sum
+openstack keypair list
+
+# c23d9710800308e40102908641e737fe 와 같은 것은 lee-laptop 이다. 그 키로 만든 서버를 찾는다
+openstack server list --key-name lee-laptop
+openstack keypair delete lee-laptop
+
+# 위에 나온 서버 이름을 적는다
+```edit /tmp/affected.txt
++batch1
++web1
+```
+
+# 키페어를 지워도 이미 만든 서버 안의 authorized_keys 는 그대로다. 찾은 서버에는 rebuild --key-name 이나 서버 안에서 키를 바꾸는 일이 이어져야 한다
+# 키 파일 끝의 설명(user@host)은 아무나 바꿀 수 있어 근거가 안 된다. 키 본문이나 지문으로 맞춘다''',
+    3: EX + '''openstack server list
+
+# legacy-net 만 있는 서버에는 app-net 을 먼저 붙인다
+openstack server add network batch1 app-net
+
+# legacy-net 이 있는 서버에서 모두 뗀다
+openstack server remove network batch1 legacy-net
+openstack server remove network db1 legacy-net
+openstack server remove network web1 legacy-net
+sleep 3
+openstack network delete legacy-net
+openstack server list
+
+# Neutron 은 서버 포트가 남은 네트워크를 지우지 않는다(DHCP 포트처럼 네트워크 자신의 포트는 함께 지워진다)
+# 서버를 지우지 않고 NIC 를 떼고 붙일 수 있다. 다만 서버 안에서는 기본 경로가 그 NIC 를 향했다면 연결이 끊기니, 실제 서버에서는 새 NIC 를 먼저 붙이고 확인한 뒤 뗀다''',
+    4: EX + '''openstack server show app1 -c addresses -c properties -c tags
+
+# 주소, 속성, 태그를 적어 둔 뒤 지우고 그대로 넣어 다시 만든다
+openstack server delete --wait app1
+openstack server create --flavor m1.small --image cirros --nic net-id=app-net,v4-fixed-ip=10.20.0.131 --property team=payments --property cost_center=cc-5814 --tag tier-1 --wait app1
+openstack server show app1 -c flavor -c addresses -c properties -c tags
+
+# 같은 주소를 쓰려면 옛 서버를 먼저 지워 주소를 풀어야 한다. 그 사이 서비스가 끊기니 실제로는 점검 시간에 한다
+# 미리 포트를 따로 만들어 서버에 붙여 두었다면(--port) 서버를 지워도 포트와 주소가 남아 새 서버에 그대로 붙일 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

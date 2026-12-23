@@ -409,5 +409,113 @@ b.fill('환경 파일을 주는 옵션',
        'openstack stack create -t app.yaml {0} env.yaml --parameter db_password=... wiki', ['-e', '-t', '-f', '--wait'], [0],
        '-e(--environment) 로 환경 파일을 주고, 여러 번 줄 수 있습니다. -f 는 출력 형식, --wait 는 스택이 끝날 때까지 기다리는 옵션입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/lab/heat/ticket.txt; head -20 /srv/lab/heat/app.yaml
+
+# 월과 일이 바뀐 날짜를 고친다
+```edit /srv/lab/heat/app.yaml
+-heat_template_version: 2018-31-08
++heat_template_version: 2018-08-31
+```
+
+# type 과 같은 들여쓰기로 constraints 를 넣는다. 허용 값은 목록으로, 범위는 min 과 max 로 적는다
+```edit /srv/lab/heat/app.yaml
+   flavor:
+     type: string
++    constraints:
++      - allowed_values: [c1.medium, r1.large, c1.large]
+```
+
+```edit /srv/lab/heat/app.yaml
+   data_size:
+     type: number
++    constraints:
++      - range: { min: 20, max: 500 }
+```
+
+head -24 /srv/lab/heat/app.yaml
+
+# heat_template_version 은 Heat 가 아는 날짜(또는 rocky 같은 이름)여야 한다. 2018-31-08 처럼 월·일이 바뀐 값은 모르는 버전이라 템플릿 전체가 거부된다
+# allowed_values 는 목록 밖 값을, range 는 min·max 를 벗어난 수를 스택을 만들기 전에 막는다. range 의 경계는 포함이고, 문자열 길이는 length 제약으로 건다
+# 기본값도 제약을 지켜야 한다. 기본 flavor 가 허용 목록에 없으면 값을 안 준 사용자의 요청이 늘 실패한다''',
+    2: EX + '''cat /srv/lab/heat/ticket.txt /srv/lab/heat/app.yaml
+
+# 기본값 줄을 지우고 hidden: true 를 넣는다
+```edit /srv/lab/heat/app.yaml
+     description: board DB 비밀번호
+-    default: changeme863
++    hidden: true
+```
+
+# 비밀번호를 내보내는 출력을 지운다
+```edit /srv/lab/heat/app.yaml
+-  db_hint:
+-    description: 처음 로그인할 때 쓸 DB 비밀번호
+-    value: { get_param: db_password }
+```
+
+grep -A4 'db_password:$' /srv/lab/heat/app.yaml; sed -n '/^outputs:/,$p' /srv/lab/heat/app.yaml
+
+# hidden: true 는 stack show 같은 조회에서 값을 가린다(템플릿 파일 속 값까지 숨기지는 않는다). 그래서 기본값으로 적어 두면 안 된다
+# 기본값이 없으면 스택을 만들 때 --parameter db_password=… 로 꼭 주어야 한다. 출력은 스택을 볼 수 있는 사람이면 stack output show 로 볼 수 있으니 비밀 값을 내보내지 않는다''',
+    3: EX + '''cat /srv/lab/heat/ticket.txt /srv/lab/heat/app.yaml
+
+# 네트워크 이름 대신, 템플릿이 만든 포트를 get_resource 로 가리킨다
+```edit /srv/lab/heat/app.yaml
+       networks:
+-        - network: { get_param: net }
++        - port: { get_resource: docs_port }
+```
+
+# get_resource 는 포트의 ID 를 준다. 주소는 get_attr 로 fixed_ips 의 첫 항목(0)에서 ip_address 를 꺼낸다
+```edit /srv/lab/heat/app.yaml
+-    value: { get_resource: docs_port }
++    value: { get_attr: [docs_port, fixed_ips, 0, ip_address] }
+```
+
+grep -A1 'networks:' /srv/lab/heat/app.yaml; sed -n '/^outputs:/,$p' /srv/lab/heat/app.yaml
+
+# get_resource 는 같은 템플릿의 리소스를 가리키며 그 ID 로 풀린다. 이렇게 이으면 Heat 는 포트를 먼저 만들고 서버를 만든다(의존 관계가 생긴다)
+# network 를 주면 Nova 가 포트를 새로 만들어, 템플릿에 만든 포트(보안 그룹·고정 주소를 걸 곳)는 아무 데도 붙지 않는다
+# get_attr 는 리소스의 속성을 읽는다. 포트의 fixed_ips 는 목록이라 [포트, fixed_ips, 0, ip_address] 처럼 경로를 이어 첫 항목의 주소를 꺼낸다
+# 출력에 get_resource 를 쓰면 주소가 아니라 포트 ID 가 나온다''',
+    4: EX + '''cat /srv/lab/heat/ticket.txt; grep -A5 '_data:$' /srv/lab/heat/app.yaml
+
+# deletion_policy 는 properties 안이 아니라 type 과 같은 높이에 적는다. 티켓이 볼륨을 남기라고 하면 Retain, 스냅숏을 뜨고 지우라고 하면 Snapshot 을 적는다. 이 예시는 뒤의 경우다
+```edit /srv/lab/heat/app.yaml
+   blog_data:
+     type: OS::Cinder::Volume
++    deletion_policy: Snapshot
+     properties:
+       size: { get_param: data_size }
+-      deletion_policy: Keep
+```
+
+grep -A5 '_data:$' /srv/lab/heat/app.yaml
+
+# deletion_policy 는 type·properties 와 같은 높이의 리소스 속성이다. properties 안에 쓰면 그 리소스 타입이 모르는 속성이라 검증에서 실패한다
+# 허용 값은 Delete(기본)·Retain·Snapshot 이다. Retain 은 실제 볼륨을 그대로 남기고, Snapshot 은 지우기 전에 스냅숏을 뜬다(지원하는 리소스만)
+# Retain 으로 남은 볼륨은 이제 스택 밖 자원이라 따로 지우지 않으면 비용·쿼터를 계속 쓴다''',
+    5: EX + '''cat /srv/lab/heat/ticket.txt; ls /srv/lab/heat; grep 'type:' /srv/lab/heat/app.yaml
+
+# 사용자 타입을 구현 파일에 잇고, 기본값 두 개를 적는다. 비밀번호는 넣지 않는다
+```edit /srv/lab/heat/env.yaml
++resource_registry:
++  "Lab::Chat::Server": chat_server.yaml
++
++parameter_defaults:
++  flavor: m1.small
++  data_size: 80
+```
+
+# 스택은 이렇게 만든다(여기서는 Heat 가 없어 실행하지 않는다). 비밀번호는 환경 파일에 두지 않고 명령에서 준다
+#   openstack stack create -t app.yaml -e env.yaml --parameter db_password='…' 스택이름
+# resource_registry 는 템플릿이 쓰는 타입 이름을 다른 템플릿 파일(또는 다른 타입)에 잇는다. 클라이언트가 그 파일을 읽어 함께 보낸다
+# parameter_defaults 는 메인 템플릿과 중첩 템플릿 모두의 같은 이름 파라미터에 기본값을 준다. parameters 섹션은 메인 템플릿의 값만 정한다
+# 환경 파일에 모르는 섹션 이름(예: parameter_default)을 쓰면 Heat 가 거부한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

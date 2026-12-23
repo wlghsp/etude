@@ -134,5 +134,32 @@ b.choice('VIP 를 위해 포트 보안을 꺼도 될까',
          ['보안 그룹도 함께 꺼져 모든 트래픽이 들어오고, 위조 주소로도 보낼 수 있게 된다', 'VIP 가 오히려 동작하지 않게 된다', '플로팅 IP 를 더는 붙일 수 없다', '포트 보안은 관리자만 끌 수 있어 오류가 난다'], 0,
          '포트 보안을 끄면 주소 위조 방지와 보안 그룹이 함께 꺼져, 그 포트는 어떤 주소로든 보내고 무엇이든 받습니다. 필요한 주소만 허용 주소 쌍으로 더하면 보안 그룹은 그대로 둔 채 VIP 만 허용할 수 있습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''openstack security group rule create --protocol tcp --dst-port 3306 --remote-group web-sg db-sg
+openstack security group rule list db-sg --ingress
+
+# Port Range 가 3306:3306 이고 Remote Security Group 이 None 인 줄이 옛 규칙이다. 그 ID 로 지운다
+openstack security group rule delete 7911b6e3-a1c9-49d5-a7b2-8b5d57bd0a8b
+openstack security group rule list db-sg --ingress
+
+# 원격 그룹 규칙은 그 그룹이 붙은 포트들의 주소를 Neutron 이 따라가며 허용한다. 서버가 늘고 줄어도 규칙을 고칠 필요가 없다
+# rule list 는 원격 그룹 규칙의 IP Range 도 0.0.0.0/0 으로 보여 주니 Remote Security Group 열을 함께 본다''',
+    3: EX + '''openstack port create --network app-net --fixed-ip subnet=app-sub,ip-address=10.30.0.100 vip
+
+# 두 서버의 포트 ID 를 찾는다
+openstack port list --server lb1
+openstack port list --server lb2
+
+# 찾은 포트마다 허용 주소를 더한다
+openstack port set --allowed-address ip-address=10.30.0.100 c905b37a-f555-4cfd-8823-d60638b12030
+openstack port set --allowed-address ip-address=10.30.0.100 3261fe2f-4eca-4e8f-8bbe-44abfc68961d
+openstack port show c905b37a-f555-4cfd-8823-d60638b12030 -c allowed_address_pairs
+
+# 허용 주소 쌍은 '이 포트가 이 주소로도 보낼 수 있다' 는 예외다. 포트 보안을 끄면 보안 그룹까지 꺼져 위험하다
+# VIP 를 바깥에서 쓰려면 플로팅 IP 를 vip 포트에 붙인다''',
+})
+
 if __name__ == '__main__':
     preview(b)

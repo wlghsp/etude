@@ -119,5 +119,22 @@ b.choice('shelve 하면 쿼터가 돌아올까',
          ['쿼터를 Nova DB 의 인스턴스로 세는 기본 설정에서는 내린 서버도 RAM·vCPU 를 계속 쓴 것으로 센다', 'shelve 가 실패해서 서버가 아직 하이퍼바이저에 있다', 'limits 값은 하루에 한 번만 갱신된다', 'SHELVED_OFFLOADED 서버는 쿼터를 두 배로 쓴다'], 0,
          '내린 서버는 계산 호스트의 자원은 비우지만, 쿼터 집계는 따로입니다. Nova 는 기본적으로 쿼터 사용량을 자기 DB 의 인스턴스로 세서, 하이퍼바이저에서 내린 SHELVED_OFFLOADED 서버도 vCPU·RAM 을 쓴 것으로 칩니다. Placement 로 세도록(count_usage_from_placement) 바꾸면 내린 서버의 vCPU·RAM 은 빠집니다. 어느 쪽이든 인스턴스 수는 남습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''openstack server rescue --image rescue-img web1
+sleep 3
+openstack server show web1 -c status
+
+# RESCUE 가 보이면 끝낸다. 아직이면 몇 초 뒤 다시 본다
+openstack server unrescue web1
+sleep 3
+openstack server show web1 -c status
+openstack server event list web1
+
+# rescue 는 구조용 이미지로 부팅하고 원래 디스크를 두 번째 디스크로 붙여 준다. 그 안에서 원래 디스크를 마운트해 고친다
+# --image 를 빼면 서버를 만든 이미지로 부팅한다. 원래 디스크가 망가졌을 때를 대비해 구조용 이미지를 따로 둔다''',
+})
+
 if __name__ == '__main__':
     preview(b)

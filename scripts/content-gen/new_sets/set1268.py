@@ -210,5 +210,74 @@ b.nt('가상 크기를 보고 이미지에 최소 디스크 적기',
              'good = set(ims) == set(want) and all(ims[k].min_disk == int(g) and ims[k].min_disk == -(-ims[k].virtual_size // 1073741824) for k, g in want.items())\n'
              'print("ok" if good else "no")\n'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /root/deploy.conf
+openstack image list --long -c ID -c Name -c Status -c Size
+
+# deploy.conf 에 적힌 ID 의 기록에 파일을 채운다
+openstack image stage --file /root/app-2027.raw d8198bba-1201-479c-835f-19b13818d6fb
+openstack image import --method glance-direct d8198bba-1201-479c-835f-19b13818d6fb
+sleep 5
+openstack image show d8198bba-1201-479c-835f-19b13818d6fb -c status -c size
+
+# 크기가 0 인 다른 app-2027 을 지운다
+openstack image delete 3632062c-d447-41b5-895d-22e4131e893b
+openstack image list
+
+# 이 클라우드의 openstackclient 는 --file 없이 image create 를 하면 빈 데이터를 올려 내용이 없는 0바이트 active 이미지를 만든다
+# queued 기록에 데이터를 넣는 길이 stage + import 다. import 는 비동기라 바로 active 가 되지 않는다
+# 다 되면 os_hash_value 가 파일의 sha512 와 같아진다: sha512sum /root/app-2027.raw''',
+    2: EX + '''openstack image list
+
+# 내 이미지마다 속성 이름과 태그를 본다
+for i in batch-2027 db-2027 web-2027; do openstack image show $i -f json | jq -c '[.name, (.properties | keys), .tags]'; done
+
+# build_ 로 시작하는 속성과 ci-tmp 태그만, 있는 이미지에서 지운다
+openstack image unset --property build_host --property build_job --property build_token --tag ci-tmp batch-2027
+openstack image unset --property build_host --property build_token db-2027
+openstack image unset --property build_job --property build_token --tag ci-tmp web-2027
+for i in batch-2027 db-2027 web-2027; do openstack image show $i -f json | jq -c '[.name, (.properties | keys), .tags]'; done
+
+# 이름이 build_ 로 시작하는 키만 지운다. prebuild_check 처럼 가운데에 build 가 든 키는 남긴다
+# 다시 올리면 ID 가 바뀌고 그 이미지로 만든 서버의 image 칸과 어긋난다. 속성만 고칠 때는 image set/unset 을 쓴다
+# 새어 나간 토큰은 속성을 지워도 이미 본 사람이 있을 수 있으니, 실제로는 토큰을 폐기하고 새로 발급한다''',
+    3: EX + '''cat /root/offboard.txt
+openstack image list --long -c Name -c Visibility
+
+# private 이미지는 멤버가 안 보이니 잠깐 shared 로 바꾼다
+openstack image set --shared ml-base
+
+# 이미지마다 멤버를 보고, 떠난 팀의 ID 가 있으면 뺀다
+for i in app-tool etl-tool ml-base report-base; do echo $i; openstack image member list $i; done
+openstack image remove project etl-tool 3197a63af4399a52c7550c3d728da689
+openstack image remove project ml-base 3197a63af4399a52c7550c3d728da689
+openstack image remove project report-base 3197a63af4399a52c7550c3d728da689
+
+# 원래 private 였던 이미지와 이제 멤버가 없는 이미지를 private 로 둔다
+openstack image set --private ml-base
+openstack image set --private report-base
+openstack image list --long -c Name -c Visibility
+
+# --private 로 바꾸면 멤버가 안 보일 뿐 기록은 지워지지 않는다. 다시 --shared 로 바꾸면 옛 멤버가 그대로 돌아온다(이 클라우드에서 확인)
+# 그래서 공유를 끊을 때는 remove project 로 멤버 기록을 지운다. private 는 공유할 상대가 아예 없을 때 쓰는 마무리다''',
+    4: EX + '''openstack image list
+
+# size 는 파일 크기고 virtual_size 가 게스트가 보는 디스크 크기다. 내 이미지마다 virtual_size 를 GB 로 바꿔 본다
+for i in build-vm gpu-base tools-raw win-test; do echo "$i $(openstack image show $i -f value -c virtual_size | awk '{print $1 / 1024 / 1024 / 1024}')"; done
+
+# 나온 값을 정수로 올려 적는다
+openstack image set --min-disk 2 build-vm
+openstack image set --min-disk 5 gpu-base
+openstack image set --min-disk 1 tools-raw
+openstack image set --min-disk 4 win-test
+for i in build-vm gpu-base tools-raw win-test; do openstack image show $i -c name -c virtual_size -c min_disk; done
+
+# qcow2 는 쓰지 않은 블록을 파일에 담지 않아 size 가 작다. 디스크 크기는 virtual_size 다. raw 는 둘이 같다
+# 이 실습 클라우드는 가짜 하이퍼바이저라 virtual_size 가 플레이버 디스크보다 커도 서버를 만들어 준다. 실제 하이퍼바이저에서는 보통 서버 생성 중에 실패한다
+# min_disk 를 적어 두면 Nova 가 서버를 만들기 전에 400 으로 막아, 너무 작은 플레이버를 고른 실수를 바로 알려 준다''',
+})
+
 if __name__ == '__main__':
     preview(b)

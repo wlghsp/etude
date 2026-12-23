@@ -172,5 +172,62 @@ b.nt('이름에서 os_distro·os_version 채우기',
               'ok = len(m) == 4 and all(str(prop(i, "os_distro")) == i.name.split("-")[0] and str(prop(i, "os_version")) == i.name.split("-")[1] for i in m)\n'
               'print("ok" if ok else "no")\n') + ' 2>/dev/null | grep -qx ok')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /root/golden.sha256
+openstack image save --file /tmp/a.img app-v1-a
+openstack image save --file /tmp/b.img app-v1-b
+openstack image save --file /tmp/c.img app-v1-c
+sha256sum /tmp/a.img /tmp/b.img /tmp/c.img
+
+# 지문이 같은 것은 app-v1-a 다. 목록에서 그 ID 를 보고 적은 뒤 나머지를 지운다
+openstack image list
+echo 2d40948e-618a-4781-a8cb-ef2d2fdfffda > /tmp/good.txt
+openstack image delete app-v1-b app-v1-c
+
+# 빌드 서버와 Glance 가 쓰는 해시 종류가 다르면 내려받아 직접 계산하는 수밖에 없다
+# 이미지 ID 는 다시 올리면 바뀌니, 맞는 것을 남기고 나머지를 지운다(다시 올리지 않는다)''',
+    2: EX + '''cat /root/hw.txt
+openstack image set --property hw_rng_model=virtio --property hw_qemu_guest_agent=no --property hw_disk_bus=virtio --min-ram 1024 db-base
+openstack image show db-base -c properties -c min_ram
+
+# Nova 는 서버를 만들 때 이미지의 hw_* 속성을 읽어 가상 디스크 버스·NIC 모델·게스트 에이전트 채널을 정한다
+# 플레이버 extra spec 과 겹치면 플레이버 쪽이 우선이거나 충돌로 거절되니, 이미지 쪽에는 '이 OS 가 필요한 것' 만 둔다''',
+    3: EX + '''# 최근에 만든 것이 맨 위에 나온다
+openstack image list --tag golden --property os_distro=ubuntu --sort created_at:desc
+
+# 첫 줄의 ID 로 서버를 만든다
+openstack server create --flavor m1.tiny --image 26eacd88-8a11-495e-9af1-1a21368d6677 --network app-net --wait app
+openstack server show app -c image
+
+# --tag·--sort·--limit 은 Glance 서버가 처리하지만 --property 는 openstackclient 가 받은 결과에서 거른다
+# 그래서 --limit 1 을 붙이면 서버가 '최신 golden 하나' 만 주고, 그게 ubuntu 가 아니면 빈 결과가 나온다. 여기서는 모두 받아 첫 줄을 고른다
+# 같은 이름의 이미지가 여럿일 수 있으니 서버를 만들 때는 ID 를 쓴다''',
+    5: EX + '''# 지우기 전에 원래 값을 보고 파일을 받아 둔다
+openstack image show legacy-app
+mkdir -p /root/backup
+openstack image save --file /root/backup/legacy-app.img legacy-app
+ls -l /root/backup
+
+# 지우고 같은 값으로 다시 올린다
+openstack image delete legacy-app
+openstack image create --file /root/backup/legacy-app.img --disk-format raw --container-format bare --property team=team-b --property os_distro=rocky --min-ram 256 legacy-app
+
+# 다시 올리면 ID 가 새로 생긴다. 그 이미지로 만든 서버의 image 칸은 옛 ID 를 가리키니, 되살릴 일이 있으면 ID 를 쓰는 곳도 고친다
+# 내용이 같으면 checksum(MD5)·os_hash_value 가 같으니 백업이 온전한지 이것으로 확인한다''',
+    6: EX + '''openstack image list
+
+# 이름의 첫 칸이 배포판, 둘째 칸이 버전이다
+openstack image set --property os_distro=debian --property os_version=12 debian-12-cache
+openstack image set --property os_distro=rocky --property os_version=9.4 rocky-9.4-db
+openstack image set --property os_distro=ubuntu --property os_version=22.04 ubuntu-22.04-web
+openstack image set --property os_distro=ubuntu --property os_version=24.04 ubuntu-24.04-ci
+openstack image list --long -c Name -c Properties
+
+# 이름은 사람이 읽으라고 있고, 도구는 속성을 읽는다. 이름에만 정보가 있으면 자동화가 그 정보를 못 쓴다
+# os_distro 값은 libosinfo 의 짧은 이름(ubuntu·rocky·debian)을 쓰는 것이 관례다''',
+})
+
 if __name__ == '__main__':
     preview(b)

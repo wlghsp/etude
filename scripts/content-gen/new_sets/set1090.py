@@ -163,5 +163,91 @@ b.nt('서버가 사라진 뒤 남은 포트 정리하기',
               'ok = not orph and all(i in pd for i in keep) and len(sv) == 2 and all(pd[i].device_owner == "compute:nova" and pd[i].device_id in sv for i in live) and len([p for p in ps if not (p.device_owner or "").startswith("network:")]) == 3\n'
               'print("ok" if ok else "no")\n') + ' 2>/dev/null | grep -qx ok')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /root/cmd.txt
+openstack --debug $(cat /root/cmd.txt) 2>&1 | grep '^REQ: curl'
+
+# 요청 주소마다 호스트 뒤의 포트 번호를 본다. 카탈로그에서 그 포트를 쓰는 서비스의 Type 을 찾는다
+openstack catalog list
+
+# 포트가 5001 과 8774 였다면 identity 와 compute 다. 내 화면에 나온 포트의 서비스를 알파벳순으로 한 줄에 하나씩 적는다
+echo compute > /tmp/services.txt
+echo identity >> /tmp/services.txt
+
+# server list 는 이미지 이름을 보여 주려고 Glance 도 부른다. --debug 로 보면 '이 명령이 느린 이유'와 '이 오류가 어느 서비스에서 왔는지'가 보인다
+# 토큰 응답 본문에 카탈로그 주소가 모두 찍히므로 REQ 줄만 골라야 한다''',
+    2: EX + '''cat /root/needed.txt
+openstack extension list --network -f value -c Alias | sort
+
+# 요구 목록에서 위 결과에 없는 것만 적는다. tag 와 standard-attr-tag 처럼 비슷한 이름은 다른 확장이다
+printf '%s\\n' dns-integration segment trunk > /tmp/missing.txt
+cat /tmp/missing.txt
+
+# 같은 OpenStack 이라도 배포마다 켠 확장이 다르다. trunk·qos 같은 기능은 확장이 없으면 API 가 404 를 준다
+# 도구를 붙이기 전에 extension list 로 확인하면 '왜 404 지' 를 미리 막는다''',
+    3: EX + '''cat /root/ids.txt
+
+# 목록마다 ID 칸을 보고 위 ID 가 어디에 있는지 찾는다
+openstack server list
+openstack network list
+openstack port list
+openstack security group list
+openstack image list
+
+# 찾은 종류를 ID 옆에 적는다
+```edit /tmp/kinds.txt
++2a597b95-b1c1-4213-bfb3-9b5fb406cbcb server
++cdeefa5f-3964-4645-8ef1-d292d955f264 image
++b3ed6dbb-2377-42dd-af20-4f157dec723d security-group
++24fd3810-ca29-418f-aff4-c05a186b294f network
++d0431486-3916-4cc7-8db8-70e3eb3d1113 port
+```
+
+# 자원 하나가 나오면 '어느 서비스 것인가' 부터 가린다. 서버는 Nova, 네트워크·포트·보안 그룹은 Neutron, 이미지는 Glance
+# 서버 ID 와 그 서버의 포트 ID 는 다르다. 포트의 device_id 가 서버 ID 다''',
+    4: EX + '''cat /root/fip.txt
+openstack floating ip show 198.18.2.235 -c port_id
+openstack port show fff6ee86-dac9-488e-a0b3-2d1edc717bbc -c device_id
+openstack server show fa267df6-d9bc-4a79-957a-b26c2a4b2ff3 -c name
+
+echo 'web1 fff6ee86-dac9-488e-a0b3-2d1edc717bbc' > /tmp/fip_owner.txt
+
+# 유동 IP 는 서버가 아니라 포트에 붙는다. 서버에 NIC 가 둘이면 어느 포트인지까지 알아야 막거나 옮길 수 있다
+# server list 의 Networks 칸에도 주소가 보이지만, 포트 ID 는 Neutron 을 따라가야 나온다''',
+    5: EX + '''cat /root/res.txt
+openstack quota show --compute
+openstack quota show --network
+
+# 이름마다 값이 None 이 아닌 쪽의 서비스를 적는다
+```edit /tmp/res_service.txt
++ports network
++instances compute
++security_groups network
++floating_ips network
++key-pairs compute
+```
+
+# 인스턴스·코어·램·키페어는 Nova, 네트워크·포트·유동 IP·라우터·보안 그룹은 Neutron 이 센다
+# quota show --compute 의 floating_ips·networks 는 옛 nova-network 시절 이름만 남은 것(None)이다''',
+    6: EX + '''openstack server list -c ID -c Name
+
+# 서버마다 붙은 포트를 보고, compute:nova 포트 전체와 비교한다
+for s in $(openstack server list -f value -c Name); do openstack port list --server $s -c ID; done
+openstack port list --device-owner compute:nova -c ID -c Status
+
+# 어느 서버에도 붙지 않은 포트의 주인 정보를 비우고 지운다
+openstack port set --device-owner "" --device "" 7f3d782e-e087-4112-8785-e97468b45f3f
+openstack port delete 7f3d782e-e087-4112-8785-e97468b45f3f
+openstack port set --device-owner "" --device "" 99450429-ac56-4f6a-92bd-707220facc31
+openstack port delete 99450429-ac56-4f6a-92bd-707220facc31
+openstack port list
+
+# 서버는 Nova, 포트는 Neutron 이 따로 저장한다. 두 서비스 사이 일이 중간에 끊기면 한쪽에만 흔적이 남는다
+# 지우기 전에 반드시 '주인이 정말 없는지' 를 다른 서비스(Nova)에 물어 확인한다. 살아 있는 서버의 포트를 비우면 그 서버의 네트워크가 끊긴다
+# Nova 가 쓰는 포트를 함부로 못 지우게 막는 정책이 있어 주인 정보를 먼저 비운다(운영에서는 보통 관리자가 지운다)''',
+})
+
 if __name__ == '__main__':
     preview(b)

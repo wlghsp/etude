@@ -68,5 +68,23 @@ b.order('컴퓨트 호스트 점검 절차', '컴퓨트 호스트 하나를 점�
         ['점검을 마치고 컴퓨트 서비스를 다시 활성화한다', '그 호스트의 컴퓨트 서비스를 비활성화해 새 서버를 막는다', '호스트 위 서버를 다른 호스트로 라이브 마이그레이션한다', '호스트에 서버가 남아 있지 않은지 확인하고 점검한다'], [1, 2, 3, 0],
         '새 서버 배치를 막은 뒤 기존 서버를 옮기고, 비었는지 확인하고 점검하고, 끝나면 서비스를 다시 켭니다. 서버가 있는 채로 호스트를 끄면 중단이 생깁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''cat /tmp/image_show.log
+
+# status 와 size 줄의 값을 적는다
+echo queued > /tmp/status.txt
+echo 0 > /tmp/size.txt
+
+# queued 에 size 0 이면 이미지 메타데이터만 만들어지고 데이터 업로드가 시작되지 않았거나 중단되었다. 업로드가 실패하면 killed 가 된다. active 가 되어야 서버를 만들 수 있다''',
+    4: '''cat /tmp/hypervisors.log
+
+# enabled 이고 up 인 호스트 가운데(지금 있는 comp-b 는 빼고) 마지막 칸의 사용 메모리가 가장 적은 곳을 고른다
+echo comp-a.example > /tmp/dest.txt
+
+# comp-c 는 사용 메모리가 가장 적지만 disabled 라 받을 수 없다. comp-a 로 옮긴다. 실제로는 스케줄러가 고르게 두는 것도 가능하지만 대상 지정이 필요하면 --host 를 준다''',
+})
+
 if __name__ == '__main__':
     preview(b)

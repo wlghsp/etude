@@ -145,7 +145,7 @@ b.nt('유출된 키를 서버를 지우지 않고 바꾸기',
 # 6 속성 정리
 b.nt('서버 속성을 규칙대로 정리하기',
      '비용 정산 규칙이 바뀌었습니다. 이 프로젝트의 모든 서버에 대해\n\n- 임시로 붙였던 속성 `temp` 는 모두 없앱니다.\n- 속성 `owner` 가 없는 서버에는 `owner=team-a` 를 붙입니다. 이미 `owner` 가 있는 서버는 원래 값을 그대로 둡니다.',
-     '`openstack server list --long -c Name -c Properties` 로 지금 속성을 봅니다. `openstack server unset --property temp 서버`, `openstack server set --property owner=team-a 서버`. 서버마다 `openstack server show 서버 -f json -c properties | jq` 로 owner 가 있는지 봅니다.',
+     '`openstack server list --long -c Name -c Properties` 로 지금 속성을 봅니다. `openstack server unset --property temp 서버`, `openstack server set --property owner=team-a 서버`. `Properties` 칸에 `owner` 가 없는 서버에만 붙이면 됩니다.',
      "for s in $(openstack server list -f value -c ID); do\n"
      "  p=$(openstack server show $s -f json -c properties)\n"
      "  printf '%s\\n' \"$p\" | jq -e '.properties | has(\"temp\")' >/dev/null && openstack server unset --property temp $s\n"
@@ -168,6 +168,39 @@ b.nt('서버 속성을 규칙대로 정리하기',
               'ss = [c.compute.get_server(s.id) for s in c.compute.servers()]\n'
               'ok = len(ss) == 4 and all("temp" not in s.metadata and s.metadata.get("owner") == own.get(s.id, "team-a") and s.metadata.get("env") == "dev" for s in ss)\n'
               'print("ok" if ok else "no")\n') + ' 2>/dev/null | grep -qx ok')])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cat /root/spec.txt
+
+# 요구서의 값을 그대로 넣는다
+openstack server create --flavor m1.small --image cirros --nic net-id=app-net,v4-fixed-ip=10.20.0.57 --config-drive true --property role=db-report --wait db
+openstack server show db -c addresses -c config_drive -c properties -c flavor
+
+# config drive 는 메타데이터(키, user-data, 속성)를 작은 디스크로 붙여 준다. 메타데이터 서비스(169.254.169.254)가 없는 망에서 쓴다
+# 고정 IP 는 서버를 만들 때 --nic 의 v4-fixed-ip 로 주거나, 포트를 먼저 만들어 --port 로 붙인다''',
+    4: EX + '''openstack server list --status ERROR -c Name -c Flavor
+
+# 이름과 플레이버를 본 뒤 지우고, 같은 값으로 app-net 에 다시 만든다
+openstack server delete --wait api2 web1
+openstack server create --flavor m1.tiny --image cirros --network app-net --wait api2
+openstack server create --flavor m1.small --image cirros --network app-net --wait web1
+openstack server list
+
+# 지우기 전에 사양(이름·플레이버)을 보아 두어야 같은 서버를 다시 만들 수 있다
+# ERROR 서버도 인스턴스·코어·RAM 쿼터를 차지한다. 새로 만들기가 쿼터로 막히면 실패한 것부터 지운다''',
+    6: EX + '''openstack server list --long -c Name -c Properties
+
+# temp 가 있는 서버에서는 지우고, owner 가 없는 서버에만 붙인다
+openstack server unset --property temp cache
+openstack server unset --property temp web
+openstack server set --property owner=team-a cache
+openstack server list --long -c Name -c Properties
+
+# 속성(property, 메타데이터)은 서버에 붙는 키=값이라 정산·담당자·용도 표시에 쓴다. 태그와 달리 값이 있다
+# 있는 값을 덮어쓰지 않도록 '없을 때만' 붙이는 조건이 중요하다''',
+})
 
 if __name__ == '__main__':
     preview(b)

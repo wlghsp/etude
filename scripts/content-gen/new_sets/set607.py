@@ -73,5 +73,42 @@ b.order('API 로 서버 목록 얻기', 'curl 로 직접 서버 목록을 얻는
         ['토큰을 `X-Auth-Token` 헤더에 실어 compute 엔드포인트의 `/servers` 를 요청한다', '카탈로그에서 compute 서비스의 엔드포인트 주소를 찾는다', 'Keystone 에 인증 요청을 보내 토큰과 카탈로그를 받는다', '응답 JSON 에서 서버 이름과 ID 를 읽는다'], [2, 1, 0, 3],
         '먼저 Keystone 에서 토큰과 카탈로그를 받고, 카탈로그에서 compute 엔드포인트를 찾아, 토큰을 헤더에 실어 요청하고, 응답 JSON 을 읽습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 문제에 적힌 값마다 "export 이름=값" 한 줄이다. export 가 있어야 openstack 명령(자식 프로세스)이 이 값을 받는다
+```edit /tmp/openrc
++export OS_AUTH_URL=http://ctrl.example.com:5000/v3
++export OS_USERNAME=demo
++export OS_PROJECT_NAME=demo
++export OS_USER_DOMAIN_NAME=Default
++export OS_PROJECT_DOMAIN_NAME=Default
+```
+
+. /tmp/openrc && env | grep ^OS_
+
+# 비밀번호는 openrc 에 평문으로 두지 않는다. read -s OS_PASSWORD; export OS_PASSWORD 처럼 실행할 때 입력하거나 clouds.yaml 과 비밀 관리 도구를 쓴다. 파일 권한도 600 으로 둔다''',
+    2: '''cat /tmp/token.log
+
+# expires 줄의 값을 그대로 옮긴다
+echo 2026-11-20T12:00:00+0000 > /tmp/expires.txt
+
+# 만료되면 다시 token issue 로 새로 받는다. 장시간 스크립트는 토큰을 매번 받거나 만료 전에 갱신한다. 토큰 값(id)은 비밀번호와 같으므로 로그에 남기지 않는다''',
+    3: '''cat /tmp/catalog.log
+
+# nova 아래의 public 주소를 옮긴다
+echo http://ctrl.example.com:8774/v2.1 > /tmp/nova_url.txt
+
+# 카탈로그는 토큰을 받을 때 함께 오는 서비스 주소록이다. 서비스마다 public·internal·admin 엔드포인트가 있다. CLI 는 이 카탈로그로 주소를 찾아 호출한다''',
+    6: '''cat /tmp/servers.json
+
+# 서버 이름만 정렬해 적고, 몇 줄인지 센다
+grep -o '"name": "[^"]*"' /tmp/servers.json | cut -d'"' -f4 | sort > /tmp/names.txt
+wc -l < /tmp/names.txt > /tmp/count.txt
+cat /tmp/count.txt /tmp/names.txt
+
+# 실제로는 jq '.servers[].name' 같은 도구를 쓴다. 응답은 사용자가 속한 프로젝트의 서버만 보여 준다. 관리자는 all_tenants 옵션으로 전체를 본다''',
+})
+
 if __name__ == '__main__':
     preview(b)

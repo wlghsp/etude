@@ -26,7 +26,7 @@ NET = 'n = net("app-net", "10.20.0.0/24")\n'
 # 1 JSON 보고서
 b.nt('서버 목록을 CSV 로 뽑기',
      '주간 보고에 서버 목록을 넣으려 합니다. 이 프로젝트의 모든 서버를 `/tmp/servers.csv` 에 **이름순으로** 한 줄에 하나씩 `이름,상태,플레이버,고정IP` 꼴로 적으세요. 머리글 줄은 없습니다. 예: `api-1,ACTIVE,m1.small,10.20.0.12`',
-     '`openstack server list -f json` 은 서버마다 `Name`·`Status`·`Flavor`·`Networks` 를 줍니다. `Networks` 는 `{"app-net": ["10.20.0.12"]}` 꼴이라 jq 로 `.Networks[][0]` 처럼 꺼냅니다. `jq -r \'.[] | "\\(.Name),…"\'` 로 줄을 만들고 `sort` 합니다.',
+     '`openstack server list --sort-column Name` 의 표를 보고 옮겨 적으면 됩니다. 스크립트로 뽑는다면 `openstack server list -f json` 이 서버마다 `Name`·`Status`·`Flavor`·`Networks` 를 주는 것을 씁니다. `Networks` 는 `{"app-net": ["10.20.0.12"]}` 꼴이라 jq 로 `.Networks[][0]` 처럼 꺼냅니다. `jq -r \'.[] | "\\(.Name),…"\'` 로 줄을 만들고 `sort` 합니다.',
      "openstack server list -f json | jq -r '.[] | \"\\(.Name),\\(.Status),\\(.Flavor),\\(.Networks[][0])\"' | sort > /tmp/servers.csv\n"
      "cat /tmp/servers.csv\n\n"
      "# 표(-f table)를 awk 로 자르면 열 너비·빈칸에 따라 깨진다. 스크립트에서는 -f json(또는 -f value -c)을 쓴다\n"
@@ -51,7 +51,7 @@ b.nt('서버 목록을 CSV 로 뽑기',
 b.nt('태그로 CI 가 남긴 임시 자원 한 번에 정리하기',
      'CI 가 시험할 때 만든 서버에는 태그 `ci-temp` 가 붙고, 떼어 둔 포트는 이름이 `ci-port-` 로 시작합니다. CI 가 정리를 못 하고 죽어서 이것들이 남았습니다.\n\n'
      '`ci-temp` 태그가 붙은 서버와, 서버에 붙지 않은 `ci-port-…` 포트를 모두 지우세요. 다른 서버와 포트(예: `keep-vip`)는 그대로 둡니다.',
-     '`openstack server list --tags ci-temp -f value -c ID` 로 지울 서버 ID 만 뽑아 `xargs openstack server delete --wait` 로 넘깁니다. 포트는 `openstack port list -f json` 에서 이름으로 거릅니다. 이름이 아니라 ID 로 넘기면 이름이 겹쳐도 안전합니다.',
+     '`openstack server list --tags ci-temp` 로 지울 서버를 봅니다. `openstack server delete --wait` 와 `openstack port delete` 는 이름이나 ID 를 여러 개 받습니다. 포트는 `openstack port list` 에서 이름과 상태를 보고 고르고, 이름이 겹치면 ID 로 지웁니다.',
      "openstack server list --tags ci-temp -f value -c ID | xargs -r openstack server delete --wait\n"
      "openstack port list -f json | jq -r '.[] | select(.Name | startswith(\"ci-port-\")) | .ID' | xargs -r openstack port delete\n"
      "openstack server list; openstack port list -c Name -c 'Fixed IP Addresses'\n\n"
@@ -86,10 +86,13 @@ b.nt('여러 번 돌려도 결과가 같은 생성 스크립트',
      "# 이름은 유일하지 않으니, 확인한 뒤 만드는 사이에 다른 작업이 끼면 둘이 생길 수 있다. 한 파이프라인만 돌게 한다",
      ospy('c.network.create_network(name="svc-net")\n'),
      [chk('서브넷이 없어지면 스크립트가 다시 만들고, 두 번 돌려도 svc-net·svc-sub 가 하나씩이다',
-          'openstack subnet delete svc-sub >/dev/null 2>&1; bash /root/ensure-net.sh >/dev/null 2>&1 && bash /root/ensure-net.sh >/dev/null 2>&1 && '
-          + sdk('ns = [x for x in c.network.networks(name="svc-net")]\n'
-                'ss = [x for x in c.network.subnets(name="svc-sub")]\n'
-                'print("ok" if len(ns) == 1 and len(ss) == 1 and ss[0].network_id == ns[0].id and ss[0].cidr == "10.60.0.0/24" else "no")\n') + ' | grep -qx ok')])
+          # 명령을 하나씩 띄우면 12초를 넘어 15초 제한에 걸리기 쉽다. 지우기·두 번 실행·확인을 파이썬 하나로 한다
+          sdk('import subprocess\n'
+              'for x in c.network.subnets(name="svc-sub"):\n    c.network.delete_subnet(x)\n'
+              'rc = [subprocess.run(["bash", "/root/ensure-net.sh"], capture_output=True).returncode for i in range(2)]\n'
+              'ns = [x for x in c.network.networks(name="svc-net")]\n'
+              'ss = [x for x in c.network.subnets(name="svc-sub")]\n'
+              'print("ok" if rc == [0, 0] and len(ns) == 1 and len(ss) == 1 and ss[0].network_id == ns[0].id and ss[0].cidr == "10.60.0.0/24" else "no")\n') + ' | grep -qx ok')])
 
 # 4 여러 대 한 번에
 b.nt('같은 설정의 서버를 한 번에 여러 대 만들기',
@@ -130,6 +133,56 @@ b.choice('스크립트에서 이름 대신 ID 를 쓰는 이유',
          'OpenStack 에서 유일함이 보장되는 것이 무엇인지 생각해 보세요.',
          ['서버 이름은 겹칠 수 있어 같은 이름이 둘이면 명령이 실패하거나 엉뚱한 서버를 고를 수 있다', 'ID 로 부르면 쿼터를 덜 쓴다', '이름으로는 서버를 지울 수 없다', 'ID 를 쓰면 토큰이 필요 없다'], 0,
          '서버·네트워크·포트 이름은 유일하지 않아 같은 이름이 생길 수 있고, 그러면 이름으로 부르는 명령은 "More than one … exists" 로 멈춥니다. ID(UUID)는 유일하므로 만들 때 받은 ID 를 저장해 두고 씁니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''openstack server list --sort-column Name
+
+# 표를 보고 한 줄에 하나씩 이름,상태,플레이버,고정IP 를 옮겨 적는다
+```edit /tmp/servers.csv
++api-2,SHUTOFF,m1.small,10.20.0.126
++batch,ACTIVE,m1.tiny,10.20.0.188
++web-1,ACTIVE,m1.small,10.20.0.211
+```
+
+# 서버가 많으면 openstack server list -f json 을 jq 로 다듬어 뽑는다
+# 표(-f table)를 awk 로 자르면 열 너비·빈칸에 따라 깨진다. 스크립트에서는 -f json(또는 -f value -c)을 쓴다
+# 네트워크가 여러 개인 서버는 Networks 칸에 주소도 여러 개 나온다. 보고서에 어느 주소를 적을지 먼저 정한다''',
+    2: EX + '''openstack server list --tags ci-temp
+openstack port list -c ID -c Name -c Status
+
+# 태그가 붙은 서버와 이름이 ci-port- 로 시작하는 포트를 지운다
+openstack server delete --wait ci-run-1 ci-run-2
+openstack port delete ci-port-1 ci-port-2 ci-port-3
+openstack server list
+openstack port list -c Name -c Status
+
+# 스크립트로 만들 때는 이름 대신 ID 를 뽑아 xargs 로 넘긴다. 이름이 겹쳐도 안전하다
+# 자동화가 만든 자원에는 태그(또는 이름 규칙)를 붙여 두면, 실패해도 나중에 골라 지울 수 있다
+# xargs -r 은 넘길 것이 없을 때 명령을 아예 돌리지 않는다(빈 delete 오류 방지)''',
+    3: '''```edit /root/ensure-net.sh
++#!/bin/bash
++# 없을 때만 만든다. show 가 실패하면 없는 것이다
++openstack network show svc-net > /dev/null 2>&1 || openstack network create svc-net
++openstack subnet show svc-sub > /dev/null 2>&1 || openstack subnet create --network svc-net --subnet-range 10.60.0.0/24 svc-sub
+```
+
+chmod +x /root/ensure-net.sh; /root/ensure-net.sh
+openstack network list; openstack subnet list
+
+# '있으면 두고 없으면 만든다'(멱등)여야 파이프라인을 다시 돌려도 안전하다. Heat·Terraform 같은 도구가 이 일을 대신해 준다
+# 이름은 유일하지 않으니, 확인한 뒤 만드는 사이에 다른 작업이 끼면 둘이 생길 수 있다. 한 파이프라인만 돌게 한다''',
+    5: EX + '''openstack server delete web
+openstack server list
+
+# 이름이 web 인 두 줄 가운데 ERROR 인 것의 ID 로 지우고, ACTIVE 인 것의 ID 로 이름을 바꾼다
+openstack server delete --wait 133be5ba-205b-4c9a-9f40-42452d23f8e7
+openstack server set --name web-main 59d304db-8a53-45be-ab8b-8d78291fa568
+openstack server list
+
+# Nova 는 서버 이름이 유일하지 않다. 스크립트는 만들 때 받은 ID 를 저장해 두고 ID 로 다루는 것이 안전하다''',
+})
 
 if __name__ == '__main__':
     preview(b)

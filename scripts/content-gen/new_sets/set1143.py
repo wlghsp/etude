@@ -215,5 +215,75 @@ b.nt('배포 서버를 만든 순서로 골라 최신 2대만 남기기',
           ok(LIVE + 'bid = open("/var/tmp/.lab_rel").read().split("\\n")[1]\n'
              'print("ok" if [s.status for s in ss if s.id == bid] == ["ACTIVE"] and [s.name for s in ss if s.name == "bastion"] == ["bastion"] else "no")\n'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''openstack server list --long -c Name -c Status -c Properties
+
+# 1번부터 하나씩 켠다. ACTIVE 가 보인 뒤에 다음 서버를 켠다. 아직이면 몇 초 뒤 다시 본다
+openstack server start cache2
+sleep 3
+openstack server show cache2 -c status
+
+openstack server start api2
+sleep 3
+openstack server show api2 -c status
+
+openstack server start db7
+sleep 3
+openstack server show db7 -c status
+
+openstack server start web7
+sleep 3
+openstack server list
+
+# 스크립트로 옮길 때는 -f json 으로 받아 jq 로 거른다. -f value 는 Properties 칸을 {'boot_order': '2'} 처럼 파이썬 사전 모양으로 주어 다루기 번거롭다
+# server start 는 요청만 받고 바로 돌아온다. ACTIVE 가 된 것은 상태로 확인해야 하고, 서비스가 실제로 준비됐는지는 서버 안의 확인(헬스 체크)이 따로 필요하다''',
+    2: EX + '''openstack server list
+openstack server list --locked
+
+# 풀기 전에 잠금 사유를 적어 둔다
+openstack server show db1 -c locked_reason
+openstack server show web1 -c locked_reason
+openstack server unlock db1 web1
+
+# 모두 재부팅한다
+for s in api2 db1 web1 web2; do openstack server reboot --wait $s; done
+
+# 적어 둔 사유로 다시 잠근다
+openstack server lock --reason 'DB 이전 중 2026-12' db1
+openstack server lock --reason '법무 보존 요청' web1
+openstack server list --locked
+
+# 잠금은 권한이 아니라 실수 방지 장치라 주인도 막힌다. 풀었다가 사유를 잃어버리면 왜 잠갔는지 아무도 모르게 되니, 풀기 전에 기록해 둔다
+# --wait 는 상태가 다시 ACTIVE 가 될 때까지 기다린다. 실제 서버에서는 하나씩(또는 몇 대씩) 재부팅해 서비스가 다 같이 끊기지 않게 한다''',
+    3: EX + '''openstack server group list --long
+
+# Members 가 빈 그룹을 지우고 새 그룹을 만든다
+openstack server group delete db-ha
+openstack server group create --policy affinity cache-aff
+
+# 새 그룹의 ID 를 넣어 서버 두 대를 만든다
+G=$(openstack server group show cache-aff -f value -c id)
+openstack server create --flavor m1.tiny --image cirros --network app-net --hint group=$G --wait cache1
+openstack server create --flavor m1.tiny --image cirros --network app-net --hint group=$G --wait cache2
+openstack server group list --long
+
+# 서버 그룹 수와 그룹당 서버 수는 프로젝트 쿼터(server_groups, server_group_members)다. openstack quota show 로 본다
+# affinity 는 반드시 같은 호스트에 둔다. 그 호스트에 자리가 없으면 다른 호스트로 가지 않고 만들기가 실패한다(No valid host). soft-affinity 는 '되도록' 같은 호스트다''',
+    4: EX + '''openstack server list
+
+# 서버마다 만든 시각을 본다
+for s in rel-1e73 rel-673a rel-84f4 rel-a857; do openstack server show $s -c name -c created; done
+
+# 가장 늦은 두 대를 남기고 나머지를 지운다
+openstack server delete --wait rel-84f4 rel-1e73
+openstack server list
+
+# updated 는 이름·설명·속성을 바꾸거나 켜고 끄기만 해도 바뀐다. changes-since 거르기도 updated 기준이라 '오래된 서버' 를 고를 때는 created 를 본다
+# 지운 직후 몇 초 동안은 server list 에 DELETED 로 남아 보일 수 있다. 잠시 뒤 다시 보면 사라진다
+# 서버가 많아 openstack server list --name 으로 거를 때는 정규식이라는 점을 기억한다. 'rel-' 만 주면 이름 중간에 rel- 이 든 서버도 걸린다. ^ 로 앞에 붙여 고른다''',
+})
+
 if __name__ == '__main__':
     preview(b)

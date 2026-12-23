@@ -293,5 +293,69 @@ b.nt('스토리지 망에서 게이트웨이 빼고 MTU 올리기',
              '    good = good and ",".join(sorted(i["ip_address"] for p in c.network.ports(device_id=sid) for i in p.fixed_ips)) == ips\n'
              'print("ok" if good else "no")\n'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /root/license.dat /root/clients.txt
+openstack server show lic1 -c addresses
+
+# 호스트 ID FA163EEC4E06 를 두 글자씩 콜론으로 나누고 소문자로 쓴 것이 MAC 이다
+openstack server delete --wait lic1
+openstack port create --network app-net --mac-address fa:16:3e:ec:4e:06 --fixed-ip subnet=app-sub,ip-address=10.20.0.183 lic-port
+openstack server create --flavor m1.tiny --image cirros --port lic-port --wait lic1
+openstack port list --server lic1
+
+# 서버를 먼저 만들고 port set --mac-address 로 바꾸려 하면 403 이다. MAC 은 포트를 만들 때만 고를 수 있다
+# 같은 망에 같은 MAC 의 포트가 이미 있으면 409(in use)다. 다음에 다시 만들 일이 있으면 포트를 서버와 따로 두고(--port) 그 포트를 다시 쓴다
+# --port 로 붙인 포트는 서버를 지워도 남는다. Nova 가 만든 포트(--network)는 서버와 함께 지워진다''',
+    2: EX + '''cat /root/pxe-request.txt
+openstack port list --server node5
+openstack port list --server node4
+
+# 찾은 포트 두 개에 같은 옵션을 넣는다
+openstack port set --extra-dhcp-option name=bootfile-name,value=grubx64.efi --extra-dhcp-option name=tftp-server,value=10.40.0.2 --extra-dhcp-option name=server-ip-address,value=10.40.0.2 b70da572-4479-4890-b38b-5bd5183c9e41
+openstack port set --extra-dhcp-option name=bootfile-name,value=grubx64.efi --extra-dhcp-option name=tftp-server,value=10.40.0.2 --extra-dhcp-option name=server-ip-address,value=10.40.0.2 039a78f5-de59-490b-9537-30279cf68b08
+openstack port show b70da572-4479-4890-b38b-5bd5183c9e41 -c extra_dhcp_opts
+openstack port show 039a78f5-de59-490b-9537-30279cf68b08 -c extra_dhcp_opts
+
+# dnsmasq 기준으로 server-ip-address 는 DHCP 응답의 next-server 칸, tftp-server 는 66번 옵션이다. 펌웨어에 따라 보는 칸이 달라 둘 다 넣어 두는 편이 안전하다
+# 옵션은 포트마다 붙는다. 망 전체에 넣는 기능이 아니라서 설치할 서버 포트에만 넣고, 설치가 끝나면 디스크로 부팅하게 바꾼다
+# openstack CLI 에는 옵션 하나를 지우는 명령이 없다(값 없이 주면 400). 지우려면 API 로 opt_value 를 null 로 보낸다''',
+    3: EX + '''cat /root/dns-change.txt
+openstack security group rule list dns-sg --ingress
+
+# 위 규칙 세 개를 새 그룹에 그대로 만들고, 업스트림의 응답을 받는 규칙을 하나 더한다
+openstack security group create --stateless dns-sl
+openstack security group rule create --ingress --protocol udp --dst-port 53 --remote-ip 10.33.0.0/24 dns-sl
+openstack security group rule create --ingress --protocol tcp --dst-port 53 --remote-ip 10.33.0.0/24 dns-sl
+openstack security group rule create --ingress --protocol tcp --dst-port 22 --remote-ip 10.0.0.0/24 dns-sl
+openstack security group rule create --ingress --protocol udp --dst-port 32768:60999 --remote-ip 10.98.153.229/32 dns-sl
+
+# dns1 의 포트에서 그룹을 한 번에 바꿔 끼운다
+openstack port list --server dns1
+openstack port set --no-security-group --security-group dns-sl 18938a15-eebe-4622-8cc8-fb626fb7fa23
+openstack port show 18938a15-eebe-4622-8cc8-fb626fb7fa23 -c security_group_ids
+
+# security group set --stateless dns-sg 는 포트가 쓰는 중이라 409 다. port set --security-group dns-sl 만 하면 dns-sg(stateful)와 섞여 409 다
+# stateful 그룹에서는 dns1 이 먼저 보낸 질의의 응답을 연결 추적이 알아서 들여보낸다. stateless 에서는 그 응답도 규칙으로 열어야 한다
+# 클라이언트에게 보내는 응답은 나가는 규칙(기본: 어디로든)이 맡는다. 나가는 규칙을 좁히면 응답 길까지 함께 막힌다''',
+    4: '''cat /root/stor-plan.txt
+openstack subnet show stor-sub -c gateway_ip
+openstack network show stor-net -c mtu
+
+# 라우터에서 떼고 게이트웨이를 없앤다
+openstack router remove subnet edge stor-sub
+openstack subnet set --gateway none stor-sub
+
+# 9000 은 거절된다. 오류에 나온 최댓값 maximum is 1450 으로 정한다
+openstack network set --mtu 9000 stor-net
+openstack network set --mtu 1450 stor-net
+openstack network show stor-net -c mtu
+
+# VXLAN 같은 오버레이 망은 터널 머리말 몫을 빼므로 최대 MTU 가 물리 망보다 작다. 9000 을 받지 않으면 오류가 알려 주는 최대값을 쓴다
+# 게이트웨이가 없는 서브넷은 라우터에 다시 붙일 수 없다(400 must have a gateway IP). 라우터를 먼저 떼고 게이트웨이를 없애는 순서다
+# 망의 MTU 는 Neutron 의 기록이다. DHCP 로 MTU 를 알려 주는 구성이라면 서버는 주소를 다시 받을 때 새 값을 쓴다. 양쪽 서버의 MTU 가 같아야 큰 패킷이 오간다''',
+})
+
 if __name__ == '__main__':
     preview(b)

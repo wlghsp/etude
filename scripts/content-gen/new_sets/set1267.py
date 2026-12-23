@@ -94,7 +94,7 @@ b.nt('곧 만료되는 애플리케이션 자격 갈아 끼우기',
      '`openstack application credential list -c Name -c Roles -c "Expires At"` 로 만료 시각을 봅니다(UTC). '
      '14일 뒤 시각은 `date -u -d "+14 days" +%FT%T`, 90일 넘는 만료는 `--expiration "$(date -u -d "+120 days" +%FT%T)"` 처럼 줍니다. '
      '역할은 `application credential show 이름 -f json` 의 `Roles` 에서 이름을 읽어 `--role` 로 하나씩 넘깁니다. '
-     '새 ID 와 secret 은 만들 때 한 번만 보이니 `-f json` 으로 받아 두세요. clouds.yaml 은 옛 ID·secret 두 줄만 바꾸면 됩니다.',
+     'secret 은 만들 때 한 번만 보이니 `-f json` 으로 받아 두세요. clouds.yaml 은 옛 ID·secret 두 줄만 바꾸면 됩니다.',
      "openstack application credential list -c Name -c Roles -c 'Expires At'\n"
      "L=$(date -u -d '+14 days' +%FT%T); E=$(date -u -d '+120 days' +%FT%T)\n"
      "openstack application credential list -f json | jq -r --arg L \"$L\" '.[] | select(.\"Expires At\" != null and .\"Expires At\" < $L) | .Name' > /tmp/soon.txt\n"
@@ -301,6 +301,86 @@ b.nt('기준 시각 전에 만든 자원만 정리하기',
      ospy(CLEAN),
      [chk('기준 시각 전에 만든 자원이 모두 지워졌다', ok(CLEANCHK + 'print("ok" if not any(x in have for x in l[0].split()) else "no")\n')),
       chk('기준 시각 뒤에 만든 자원은 그대로다', ok(CLEANCHK + 'print("ok" if l[1].split() and all(x in have for x in l[1].split()) else "no")\n'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''date -u
+openstack application credential list
+cat /root/ci/clouds.yaml
+
+# Expires At 이 14일 안인 자격은 report-bot 이다. 둘이면 아래를 자격마다 한 번씩 한다
+# 새 자격은 역할을 옛것과 같게, 만료는 120일 뒤로 준다. list 의 Roles 가 reader 하나면 --role reader 만 쓴다
+# 이때 나오는 Secret 은 다시 볼 수 없으니 화면에 둔 채로 이어서 한다
+openstack application credential create --role reader --role member --expiration "$(date -u -d '+120 days' +%FT%T)" report-bot-v2
+
+# clouds.yaml 의 report-bot 항목에서 두 줄을 새 ID 와 Secret 으로 바꾼다
+```edit /root/ci/clouds.yaml
+   report-bot:
+     auth_type: v3applicationcredential
+     auth:
+       auth_url: http://10.250.0.1:5001/v3
+-      application_credential_id: c3e05f78cb414753a6875b424d2f896f
+-      application_credential_secret: 옛_secret
++      application_credential_id: 7d1f0a93b2c84e56a1d0c7e94b3f6a25
++      application_credential_secret: 새_secret
+```
+
+# 새 자격으로 인증되는 것을 본 뒤에 옛 자격을 지운다
+OS_CLIENT_CONFIG_FILE=/root/ci/clouds.yaml openstack --os-cloud report-bot token issue -c expires
+openstack application credential delete c3e05f78cb414753a6875b424d2f896f
+openstack application credential list
+
+# 애플리케이션 자격은 secret 을 바꿀 수 없다. 새로 만들고, 설정을 옮기고, 새 것으로 인증되는 것을 본 뒤에 옛 것을 지운다(끊김 없는 교체)
+# 이 환경에서 10분 뒤 만료되는 자격으로 받은 토큰은 만료 시각이 자격 만료와 같았다. 만료가 가까운 자격은 긴 작업 도중에 끊길 수 있다
+# 만료 없는 자격은 편하지만 새어도 스스로 끝나지 않는다. 정기 점검에서 만료가 가까운 것과 만료가 없는 것을 함께 본다''',
+    2: EX + '''cat /root/approved.txt
+openstack application credential list
+
+# Unrestricted 가 True 인 자격과 승인 목록에 없는 자격을 지운다
+openstack application credential delete mon-reader
+openstack application credential delete ci-cache
+
+# 지운 것 가운데 승인된 자격은 같은 이름과 역할로 다시 만든다. --unrestricted 를 붙이지 않는다
+openstack application credential create --role reader mon-reader -f json > /root/rotated.json
+chmod 600 /root/rotated.json
+openstack application credential list
+
+# 보통(restricted) 자격으로 자격을 더 만들려 하면 403 'not allowed for managing additional application credentials' 로 막힌다
+# unrestricted 자격은 그 제한이 없어서, 새면 공격자가 자기 자격을 만들어 둘 수 있다. 이 환경에서는 부모를 지워도 그 자격이 남아 인증되었다
+# 그래서 유출 대응은 '그 자격 지우기' 로 끝내지 않고, 승인 목록과 맞춰 모르는 자격을 모두 지운다. unrestricted 는 꼭 필요할 때만 쓴다''',
+    3: EX + '''openstack usage show
+openstack server list
+openstack token issue -c project_id
+openstack catalog show compute
+
+# 서버별 기록은 Compute API 에 직접 묻는다. 주소와 프로젝트 ID 는 위에서 옮기고, start 에는 오늘에서 7일 전 날짜를 적는다
+T=$(openstack token issue -f value -c id)
+curl -s -H "X-Auth-Token: $T" "http://10.250.0.1:8774/v2.1/os-simple-tenant-usage/bc6de727600645e78c34feb3f2a2339f?start=2026-12-16T00:00:00&detailed=1" | jq '.tenant_usage.server_usages[] | {instance_id, name, state, ended_at}'
+
+# state 가 terminated 이고 서버 목록에 없는 ID 를 적는다
+```edit /tmp/gone.txt
++8b465cf3-6376-4312-ac1f-bd0c10760878
++cd829b01-26a7-4aeb-8376-1fad85a2f7d7
+```
+
+# Nova 사용량 기록은 기간 안에 살아 있던 서버를 지워진 것까지 셈한다(state terminated, ended_at 에 지운 시각). server list 는 지금 있는 것만 보여 준다
+# 지우고 같은 이름으로 다시 만든 서버는 이름으로 비교하면 놓친다. 청구·감사는 항상 ID 로 맞춘다''',
+    4: EX + '''cat /root/ticket.txt
+
+# 먼저 지울 목록만 보고, 맞으면 지운다
+openstack project cleanup --auth-project --created-before 2026-12-23T14:37:52 --dry-run
+openstack project cleanup --auth-project --created-before 2026-12-23T14:37:52 --auto-approve
+
+# 키페어는 목록에 없으니 만든 시각을 직접 보고 기준 시각보다 앞선 것을 지운다
+openstack keypair list
+for k in bravo tango; do openstack keypair show $k -c name -c created_at; done
+openstack keypair delete bravo
+
+# project cleanup 은 서로 얽힌 자원(서버에 붙은 유동 IP, 게이트웨이·인터페이스가 걸린 라우터, 그 서브넷)도 명령 하나로 지웠다
+# --created-before·--updated-before 로 시각을 거르고, --skip-resource 로 종류를 뺄 수 있다. 지우기 전에 늘 --dry-run 으로 목록부터 본다
+# 키페어처럼 사용자에 속한 것은 프로젝트 정리에 들어가지 않으니 따로 챙긴다(이 환경의 openstack 10.3.1 에서 확인)''',
+}, no_run=[1])
 
 if __name__ == '__main__':
     preview(b)

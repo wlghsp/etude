@@ -140,5 +140,45 @@ b.choice('잠금과 보호의 차이',
          ['openstack server delete prod-db 로 지우기', 'openstack server show prod-db 로 정보 보기', 'openstack server list 에서 보기', 'openstack server event list prod-db 로 기록 보기'], 0,
          '잠긴 서버는 지우기·끄기·다시 굽기 같은 상태를 바꾸는 동작이 409 로 거절됩니다. 보기·목록·기록 읽기는 그대로 됩니다. 잠금은 잠근 사람이나 관리자가 풉니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''openstack server list --long -c Name -c Properties
+
+# Properties 에 env='prod' 가 있는 서버마다 태그를 단다
+openstack server set --tag prod app2
+openstack server set --tag prod app3
+openstack server list --tags prod
+
+# 속성(metadata)은 키=값이라 서버 안(메타데이터 서비스)에서도 읽히고, 태그는 이름표라 목록을 거르는 데(--tags, --not-tags) 쓴다''',
+    3: EX + '''openstack server show app1 -c status -c flavor
+openstack server event list app1
+
+# Action 이 resize 인 줄의 Request ID 로 자세히 본다
+openstack server event show app1 req-44b1310b-ea94-4cde-aa30-44cf29fe9249
+
+# 요청 ID 와 message 칸의 값을 적는다
+echo req-44b1310b-ea94-4cde-aa30-44cf29fe9249 > /tmp/resize_req.txt
+echo Error > /tmp/resize_result.txt
+
+# resize 는 비동기라 명령은 요청을 받기만 하고 끝난다. 실패하면 서버는 원래대로 남고 기록은 이벤트에만 있다
+# 여기서는 cold_migrate 가 Error: 옮겨 갈 다른 계산 호스트가 없다(호스트 하나, 같은 호스트 resize 허용 안 함). 관리자는 이 요청 ID 로 로그를 찾는다''',
+    5: '''openstack server show db-b -c status -c fault
+
+# fault 의 message 를 옮겨 적는다
+echo 'No valid host was found. There are not enough hosts available.' > /tmp/db-b_fault.txt
+
+# 새 그룹을 만들고 두 서버를 지운 뒤 그 그룹에 넣어 다시 만든다
+openstack server delete --wait db-a db-b
+openstack server group create --policy soft-anti-affinity db-ha2
+G=$(openstack server group show db-ha2 -f value -c id)
+openstack server create --flavor m1.tiny --image cirros --network app-net --hint group=$G --wait db-a
+openstack server create --flavor m1.tiny --image cirros --network app-net --hint group=$G --wait db-b
+openstack server group show db-ha2 -c policy -c members
+
+# anti-affinity 는 조건을 못 지키면 만들지 않는다(No valid host). 호스트가 적은 곳에서는 soft-anti-affinity 로 '되도록' 흩어 놓는다
+# 그룹은 만든 뒤에 바꿀 수 없어 새 그룹을 만들고 서버를 다시 만든다''',
+})
+
 if __name__ == '__main__':
     preview(b)

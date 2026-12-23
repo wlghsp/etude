@@ -142,5 +142,104 @@ b.nt('토큰 응답에서 내 역할 읽기',
      [chk('토큰의 역할 이름을 모두 적었다',
           '[ "$(grep -v "^ *$" /tmp/roles.txt | sort)" = "$(' + sdk('print(chr(10).join(sorted(c.session.auth.get_access(c.session).role_names)))\n') + ')" ]')])
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/root/fast.sh', runs=['sh /root/fast.sh'], desc=[('를 쓰세요. 처음에', '를 완성하세요. 처음에')], code=r'''
+#!/bin/sh
+# 토큰을 한 번만 받아 여러 명령에 쓴다
+. /root/openrc
+
+#[ 토큰과 프로젝트 ID 를 한 번에 받아 tk_id, tk_project_id 변수로 만든다
+#> openstack token issue -f shell -c id -c project_id --prefix tk_ 는 tk_id="…" 꼴로 찍는다. eval "$(명령)" 이 그것을 변수로 만든다
+eval "$(openstack token issue -f shell -c id -c project_id --prefix tk_)"
+#]
+
+# 비밀번호 인증에 쓰던 값을 비운다. 남아 있으면 토큰 대신 비밀번호로 다시 인증한다
+export OS_CLOUD=
+unset OS_USERNAME OS_PASSWORD OS_PROJECT_NAME OS_USER_DOMAIN_NAME OS_PROJECT_DOMAIN_NAME
+
+#[ 토큰 인증에 쓸 환경 변수 셋을 export 한다: OS_AUTH_TYPE, OS_TOKEN, OS_PROJECT_ID
+#> 인증 방식은 v3token 이고, 나머지 둘은 위에서 받은 변수다. OS_AUTH_URL 은 openrc 가 이미 넣어 두었다
+export OS_AUTH_TYPE=v3token
+export OS_TOKEN=$tk_id
+export OS_PROJECT_ID=$tk_project_id
+#]
+
+openstack server list -f value -c Name
+openstack network list -f value -c Name
+'''),
+    2: dict(file='/root/health.sh', runs=['sh /root/health.sh'], desc=[('를 쓰세요. 카탈로그의', '를 완성하세요. 카탈로그의')], code=r'''
+#!/bin/sh
+# 카탈로그의 public 주소마다 응답하는지 본다
+openstack catalog list -f json | jq -r '.[] | .Type as $t | .Endpoints[] | select(.interface == "public") | "\($t) \(.url)"' | sort |
+while read t u; do
+  # t 는 서비스 종류, u 는 주소다
+  #[ 주소 $u 를 3초 안에 불러 HTTP 상태 코드만 code 에 담는다
+  #> curl -s -o /dev/null -w '%{http_code}' 가 코드만 찍는다. 시간 제한은 --max-time 이다. 닿지 않으면 000 이 나온다
+  #| code=0
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$u")
+  #]
+  #[ code 가 200 이상 400 미만이면 "$t OK", 아니면 "$t FAIL" 을 찍는다
+  #> 셸에서 수 비교는 [ "$code" -ge 200 ] 과 [ "$code" -lt 400 ] 이다. 둘을 && 로 잇는다
+  if [ "$code" -ge 200 ] && [ "$code" -lt 400 ]; then
+    echo "$t OK"
+  else
+    echo "$t FAIL"
+  fi
+  #]
+done
+'''),
+})
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''cat /root/errors.log
+openstack catalog list
+
+# 오류 주소의 포트와 같은 포트를 쓰는 서비스를 적는다
+```edit /tmp/blame.txt
++E1 image
++E2 network
++E3 compute
+```
+
+# 409·403 같은 코드는 어느 서비스든 쓴다. 누가 거절했는지는 요청 주소(포트)가 알려 준다
+# 담당 서비스를 알아야 맞는 로그(nova-api·glance-api·neutron-server)를 찾고 맞는 쿼터·정책을 본다''',
+    5: EX + '''openstack server list --tags pci
+
+# 나온 서버마다 포트를 찾는다. 포트가 둘인 서버도 있을 수 있다
+openstack port list --server api
+openstack port list --server card
+
+# 찾은 포트마다 태그를 붙인다
+openstack port set --tag pci 1c835e15-277f-460a-8b06-446ed47da4c0
+openstack port set --tag pci 578e6a4a-5c1d-4d67-a84a-8aab662f54e4
+openstack port list --tags pci
+
+# Nova 태그는 Nova DB 에, Neutron 태그는 Neutron DB 에 있다. 한쪽에 붙인다고 다른 쪽이 따라오지 않는다
+# 도구가 어느 서비스의 자원을 읽는지 확인하고 그쪽에 표시를 남긴다''',
+    6: '''cat /root/openrc
+
+# 본문에 자격을 채워 보내는 스크립트를 쓴다. 비밀번호는 openrc 의 변수로 넣는다
+```edit /root/token.sh
++. /root/openrc
++curl -s -X POST "$OS_AUTH_URL/auth/tokens" -H 'Content-Type: application/json' -d @- <<END
++{"auth": {
++  "identity": {"methods": ["password"],
++    "password": {"user": {"name": "$OS_USERNAME", "password": "$OS_PASSWORD", "domain": {"name": "Default"}}}},
++  "scope": {"project": {"name": "$OS_PROJECT_NAME", "domain": {"name": "Default"}}}
++}}
++END
+```
+
+sh /root/token.sh | jq '.token.roles'
+sh /root/token.sh | jq -r '.token.roles[].name' | sort > /tmp/roles.txt; cat /tmp/roles.txt
+
+# 토큰 응답에는 역할·만료 시각·카탈로그가 다 들어 있다. 각 서비스는 이 역할로 정책(policy)을 판단한다
+# reader 는 읽기만, member 는 자기 프로젝트 자원을 바꿀 수 있다. admin 이 없으니 role assignment list 가 403 이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -318,5 +318,64 @@ b.fill('표에서 한 칸만 꺼내기',
        "`awk -F'|'` 는 `|` 를 구분자로 칸을 나눕니다. 줄이 `|` 로 시작하므로 `$1` 은 빈 칸, `$2` 가 Field, `$3` 이 Value 입니다. "
        "값 앞뒤의 공백은 `gsub(/ /, \"\", $3)` 로 지웁니다. `-F':'` 는 시각·attachments 안의 `:` 에서도 잘라 칸이 어긋납니다.")
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/cinder/ticket.txt /srv/cinder/server-list.txt
+
+# 서버 ci-05 의 ID 를 표에서 찾아, 그 ID 가 적힌 볼륨과 바로 뒤의 장치 이름을 본다
+grep -o "f7d2103f-e2b1-4cf6-b299-f8a004af0fdb[^}]*" /srv/cinder/volumes/*.txt
+
+# 줄마다 앞의 파일 이름이 볼륨이고, device 가 장치 이름이다
+printf 'es-data-22 /dev/vdb\\nlogs-09 /dev/vdc\\n' > /tmp/attached.txt
+
+# attachments 의 연결 하나에는 server_id 와 device 가 함께 있다. 멀티어태치 볼륨은 서버마다 연결이 하나씩 있어서, 서버마다 장치 이름이 다를 수 있다
+# 서버를 다시 만든 뒤 openstack server add volume 서버 볼륨 --device 로 붙여도 게스트가 꼭 그 이름을 쓰는 것은 아니니, 서버 안에서는 UUID·레이블로 마운트한다''',
+    2: EX + '''grep '^2)' /srv/cinder/ticket.txt
+grep volume_id /srv/cinder/backups/es-data-17-1207.txt
+
+# 같은 볼륨의 백업만 골라 시각과 전체·증분 여부를 본다. 파일 이름 끝이 날짜라 시각 순으로 나온다
+cd /srv/cinder/backups; grep 'created_at\\|is_incremental' $(grep -l ccda79b8-37a6-4700-a0fd-fa13e3531a44 *.txt)
+
+# es-data-17-1207 에서 위로 올라가며 is_incremental 이 False 인 전체 백업까지 모은다. 전체 백업부터 차례로 적는다
+printf 'es-data-17-1205\\nes-data-17-1207\\n' > /tmp/chain.txt
+
+# 증분 백업은 직전 백업(부모)과 달라진 부분만 담는다. 복원할 때는 Cinder 가 사슬을 따라가며 맞춰 주므로 명령은 openstack volume backup restore 백업 볼륨 하나지만, 부모가 없으면 복원할 수 없다
+# 그래서 Cinder 는 has_dependent_backups 가 True 인 백업(자식이 있는 백업)을 지우지 않는다. 사슬을 지울 때는 가장 새 증분부터 지운다''',
+    3: EX + '''grep 'properties\\|description' /srv/cinder/types/*.txt
+
+# properties 에 multiattach='<is> True' 가 있는 타입의 이름을 적는다. 설명에 적힌 말은 설정이 아니다
+echo bronze > /tmp/ma_type.txt
+
+# 멀티어태치는 볼륨 타입의 extra spec multiattach='<is> True' 로만 켠다. '<is> False' 이거나 없으면 보통 볼륨이다
+# 만든 뒤에는 openstack volume create --type 타입 --size 크기 이름 으로 볼륨을 만들고, volume show 의 multiattach 가 True 인지 본다
+# 서버 두 대가 함께 쓰려면 클러스터 파일시스템처럼 동시 쓰기를 다루는 방식이 필요하다. ext4·xfs 를 두 서버가 함께 마운트하면 깨진다''',
+    4: EX + '''grep '^4)' /srv/cinder/ticket.txt
+
+# 요청한 볼륨마다 상태(migstat)를 본다
+cd /srv/cinder/volumes; for v in app-data-14 mysql-data-28 pg-data-22 redis-aof-25; do echo "$v $(grep -o 'migstat *| [A-Za-z]*' $v.txt)"; done
+
+# success 는 끝난 것, error 는 다시 요청할 것이다. migrating 은 어느 쪽에도 넣지 않는다
+printf 'app-data-14\\nmysql-data-28\\n' > /tmp/mig_done.txt
+printf 'redis-aof-25\\n' > /tmp/mig_retry.txt
+
+# 실패한 볼륨은 원래 백엔드에 그대로 남는다(host 가 바뀌지 않음). 원인은 cinder-volume 로그에서 보고 고친 뒤 다시 요청한다
+# 끝난 볼륨은 os-vol-mig-status-attr:name_id 에 백엔드에서 쓰는 새 이름의 바탕 ID 가 들어간다. 볼륨 ID 자체는 바뀌지 않아 서버의 연결은 그대로다
+# 다시 요청할 때는 관리자가 openstack volume migrate --host 목적지백엔드 볼륨 을 쓴다''',
+    5: EX + '''grep '^5)' /srv/cinder/ticket.txt; cat /srv/cinder/volume-list.txt
+
+# 티켓의 볼륨 가운데 in-use 에는 --force 를 붙이고, available 에는 붙이지 않는다. error 는 줄을 쓰지 않는다. 볼륨 수에 따라 줄 수가 달라진다
+```edit /tmp/backup.sh
++openstack volume backup create git-repo-02
++openstack volume backup create redis-aof-10
++openstack volume backup create --force mysql-data-23
++openstack volume backup create --force nfs-home-29
+```
+
+# force 없이는 available 볼륨만 백업된다. in-use 볼륨에 --force 를 주면 백업은 되지만 쓰는 중에 뜬 것이라 충돌 일관성(전원을 뽑았을 때와 같은 상태)이다
+# 앱 일관성이 필요하면 서버 안에서 쓰기를 멈추거나(fsfreeze·DB 잠금) 볼륨을 떼고 백업한다
+# error 볼륨은 백업보다 원인부터 본다(cinder-volume 로그, openstack volume show 의 상태)''',
+})
+
 if __name__ == '__main__':
     preview(b)

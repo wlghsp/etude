@@ -222,8 +222,8 @@ b.nt('무게대로라면 장치마다 파티션이 몇 개여야 하나',
      '여기서는 무게 비율만 계산합니다. '
      f'`plan.txt` 대로 무게를 바꾸고 장치를 더한 뒤의 **모든 장치(새 장치 포함)** 에 대해 원하는 파티션 수를 계산해 `{R}/want.txt` 에 '
      '`id 원하는수` 를 한 줄씩 적으세요. 수는 소수 둘째 자리까지 적습니다(예: `3 1365.33`). 줄 순서는 상관없습니다.',
-     '표에서 id 는 1번째, weight 는 7번째 열입니다(헤더 줄과 둘째 줄의 `N partitions` 는 빼야 합니다). 바뀐 무게 목록을 파일로 만든 뒤 '
-     'awk 로 합계를 먼저 구하고(`NR == FNR`) 같은 파일을 다시 읽으며 나누면 됩니다.',
+     '표에서 id 는 1번째, weight 는 7번째 열입니다(헤더 줄과 둘째 줄의 `N partitions` 는 빼야 합니다). 바뀐 무게 목록을 `id 무게` 꼴의 파일로 만들어 두세요. '
+     '`awk \'{t += $2} END {print t}\' 파일` 로 합계를 먼저 구하고, 그 합계를 식에 넣어 줄마다 계산하면 됩니다. 소수 둘째 자리는 `printf "%.2f"` 로 찍습니다.',
      SOL2, gen(G2),
      [chk('저장한 장치별 파티션 수가 맞다', pl(C2))])
 
@@ -278,7 +278,7 @@ b.nt('큰 파일을 세그먼트로 나눠 SLO 매니페스트 쓰기',
      '```\n[\n  {"path": "/backups_segments/<파일이름>/<세그먼트>", "etag": "<세그먼트의 md5 16진수>", "size_bytes": <세그먼트 바이트 수>},\n  ...\n]\n```\n\n'
      '`path` 는 `/컨테이너/객체` 형식이고, `size_bytes` 는 따옴표 없는 정수로 적습니다. 공백·줄바꿈 배치는 자유입니다. 원본 파일은 그대로 둡니다.',
      '`split -b 크기 -d 파일 접두어` 는 파일을 같은 크기로 자르고 이름 끝에 00, 01… 을 붙이며, `split -a 6` 처럼 주면 번호를 6자리로 늘립니다. '
-     '각 세그먼트의 md5 는 `md5sum`, 바이트 수는 `stat -c %s` 로 얻고, `for` 반복으로 JSON 한 항목씩 `printf` 하면 됩니다. 마지막 항목 뒤에는 쉼표가 없어야 합니다.',
+     '각 세그먼트의 md5 는 `md5sum`, 바이트 수는 `stat -c %s` 로 얻어, 세그먼트마다 한 줄씩 매니페스트에 옮겨 적습니다. 마지막 항목 뒤에는 쉼표가 없어야 합니다.',
      SOL3, gen(G3),
      [chk('매니페스트가 JSON 목록이고 항목마다 path·etag·size_bytes 만 있다', pl(C3, 'shape')),
       chk('path 가 backups_segments 컨테이너의 세그먼트를 가리킨다', pl(C3, 'path')),
@@ -424,6 +424,120 @@ b.fill('장치 무게 바꾸기',
        '장치를 더하거나 레플리카 수를 바꾸는 하위 명령과 헷갈리지 마세요.',
        'swift-ring-builder /etc/swift/object.builder {0} d3 6000', ['set_weight', 'set_replicas', 'add', 'remove'], [0],
        'set_weight 는 검색 값(d3 은 id 3)으로 고른 장치의 무게를 바꿉니다. 파티션은 다음 rebalance 때부터 새 무게를 따라 옮겨 갑니다.')
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/ring/part.sh', runs=['cat /srv/lab/ring/known.txt', '. /srv/lab/ring/known.txt; bash /srv/lab/ring/part.sh "$account" "$container" "$object"'], hint='`known.txt` 의 `hash` 는 해시할 문자열을 맞게 만들었을 때 나오는 MD5 전체입니다. 스크립트가 낸 번호가 `partition` 과 다르면 `printf \'%s\' "$path" | md5sum` 을 찍어 견줘 보세요. 셸 산술은 `$(( 0x16진수 >> 칸수 ))` 처럼 16진수를 바로 읽습니다.', code=r'''
+#!/bin/bash
+# 사용: part.sh 계정 컨테이너 객체  -> 파티션 번호
+C=/etc/swift/swift.conf
+prefix=$(sed -n 's/^swift_hash_path_prefix *= *//p' $C)
+suffix=$(sed -n 's/^swift_hash_path_suffix *= *//p' $C)
+parts=$(sed -n '2s/ partitions.*//p' /srv/lab/ring/object.txt)
+
+# P: 파티션 수를 2 로 몇 번 나누면 1 이 되는지 (2048 이면 11)
+P=0; n=$parts
+while [ $n -gt 1 ]; do n=$((n / 2)); P=$((P + 1)); done
+
+#[ 해시할 문자열을 만든다: 접두어/계정/컨테이너/객체 다음에 접미어를 바로 붙인다. 계정은 $1, 컨테이너는 $2, 객체는 $3
+#> 변수 이름 바로 뒤에 / 나 $ 가 오므로 ${ } 로 감싸지 않아도 된다. 접미어 앞에는 / 가 없다
+#| path=
+path="$prefix/$1/$2/$3$suffix"
+#]
+# MD5 의 앞 8자리(16진수). printf 는 줄바꿈을 붙이지 않는다
+h=$(printf '%s' "$path" | md5sum | cut -c1-8)
+
+#[ 32비트 수 h 에서 위의 P 비트만 남긴 수(파티션 번호)를 찍는다. 셸 계산식 $(( )) 의 >> 를 쓰고, 16진수에는 0x 를 붙인다
+#> 오른쪽으로 (32 - P) 비트 밀면 위의 P 비트만 남는다
+echo $(( 0x$h >> (32 - P) ))
+#]
+'''),
+})
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cat /srv/lab/ring/plan.txt /srv/lab/ring/object.txt
+
+# 장치마다 "id 무게" 를 한 줄씩 적는다. plan.txt 대로 1번의 무게는 8000 으로 바꾸고, 새 장치 6번(8000)을 더한다
+```edit /srv/lab/ring/weights.txt
++0 8000
++1 8000
++2 8000
++3 6000
++4 6000
++5 4000
++6 8000
+```
+
+# 무게의 합
+awk '{t += $2} END {print t}' /srv/lab/ring/weights.txt
+
+# 원하는 수 = 파티션 수 4096 x 레플리카 3 x 무게 / 합계 48000
+awk '{printf "%s %.2f\\n", $1, 4096 * 3 * $2 / 48000}' /srv/lab/ring/weights.txt > /srv/lab/ring/want.txt
+cat /srv/lab/ring/want.txt
+
+# 링 빌더는 "파티션 수 × 레플리카 수" 개의 자리를 무게 비율대로 나눈 값을 장치가 원하는 수로 본다. 표의 balance 는 지금 가진 수가 그 값에서 몇 % 벗어났는지다
+# 장치 하나의 무게만 바꿔도 합계가 바뀌어 모든 장치의 몫이 달라진다. rebalance 는 이 목표에 가깝게 옮기되 min_part_hours 때문에 한 번에 다 옮기지 않는다
+# 새 장치에 한꺼번에 많은 파티션이 몰리면 복제 트래픽이 커지므로, 현장에서는 무게를 몇 번에 나눠 올리기도 한다''',
+    3: EX + '''cd /srv/lab/slo; ls -l
+mkdir -p backups_segments/git-20260123.tar
+
+# 1MiB 씩 자른다. 이름 끝에 00, 01, ... 이 붙는다
+split -b 1048576 -d git-20260123.tar backups_segments/git-20260123.tar/
+
+# 조각마다 md5 와 크기를 본다. 이 값들을 매니페스트에 옮긴다
+md5sum backups_segments/git-20260123.tar/*
+stat -c '%n %s' backups_segments/git-20260123.tar/*
+
+# 조각 하나에 한 줄씩, 이어 붙일 순서대로 적는다. 마지막 줄에는 쉼표가 없다. 파일 크기에 따라 조각 수가 달라진다
+```edit /srv/lab/slo/manifest.json
++[
++  {"path": "/backups_segments/git-20260123.tar/00", "etag": "5bdcd9c6ad4ed885ddf6c4e454827403", "size_bytes": 1048576},
++  {"path": "/backups_segments/git-20260123.tar/01", "etag": "a09260bf9ff1ac73a28134939eaf7878", "size_bytes": 1048576},
++  {"path": "/backups_segments/git-20260123.tar/02", "etag": "a5a0dfdee6b0a286967303caa3d4253b", "size_bytes": 1048576},
++  {"path": "/backups_segments/git-20260123.tar/03", "etag": "5e12466d47f38b15f8c0b2ad35421974", "size_bytes": 1048576},
++  {"path": "/backups_segments/git-20260123.tar/04", "etag": "211126b2e8b061e0ea97bf9945af2d62", "size_bytes": 999720}
++]
+```
+
+python3 -m json.tool /srv/lab/slo/manifest.json
+
+# 실제로는 세그먼트를 각각 PUT 한 뒤, 이 JSON 을 ?multipart-manifest=put 을 붙여 backups/파일이름 으로 PUT 한다. 프록시는 세그먼트마다 etag·크기를 대조하고 다르면 거부한다
+# python-swiftclient 는 swift upload --use-slo -S 1048576 backups 파일이름 한 번으로 나누기·세그먼트 올리기·매니페스트까지 해 준다(세그먼트 컨테이너 기본 이름이 backups_segments)
+# 매니페스트 순서가 곧 내려받을 때 이어 붙이는 순서다. 매니페스트를 지워도 세그먼트는 남으니 ?multipart-manifest=delete 로 함께 지운다''',
+    4: EX + '''cat /srv/lab/expire/request.txt /srv/lab/expire/colleague_put.txt
+
+# 한국 시각을 유닉스 시각으로 바꾼다. 한국 시각이라는 뜻으로 +09:00 을 붙인다
+date -d '2027-11-28 12:00 +09:00' +%s
+echo 'X-Delete-At: 1827370800' > /srv/lab/expire/headers.txt
+
+# 동료의 요청이 도착한 시각(Date)에 X-Delete-After 의 초를 더한다
+date -d 'Tue, 06 Jan 2026 03:40:28 GMT' +%s
+echo $(( 1767670828 + 7819200 )) > /srv/lab/expire/colleague.txt
+
+# 프록시는 X-Delete-After 를 받으면 요청 시각을 더해 X-Delete-At 으로 바꿔 저장한다. 그래서 재시도·지연된 요청은 그만큼 늦게 지워진다
+# 정해진 날짜에 지워야 하면 X-Delete-At 을 쓴다. 시각이 지나면 객체는 바로 404 가 되고, 실제 파일은 object-expirer 가 돌 때 지운다''',
+    5: EX + '''cat /srv/lab/policy/README /srv/lab/policy/stat.txt /etc/swift/swift.conf
+head -2 /srv/lab/policy/object*.txt
+
+# gold: 통째로 3 벌 복사한다(object.txt 의 replicas)
+# silver: 통째로 2 벌 복사한다(object-1.txt 의 replicas)
+# cold: 조각을 만드는 정책이다. 바이트 x (데이터 4 + 패리티 2) / 4
+rm -f /srv/lab/policy/raw.txt
+echo "gold $(( 725525349274 * 3 ))" >> /srv/lab/policy/raw.txt
+echo "silver $(( 263365211531 * 2 ))" >> /srv/lab/policy/raw.txt
+echo "cold $(( 552619127977 * (4 + 2) / 4 ))" >> /srv/lab/policy/raw.txt
+cat /srv/lab/policy/raw.txt
+
+# 새 정책 archive 의 레플리카 자리에는 조각 수(8 + 3 = 11)를 적는다
+echo 'swift-ring-builder /etc/swift/object-3.builder create 11 11 2' > /srv/lab/policy/create.txt
+
+# EC 링도 replicas 칸을 쓰지만 그 수는 조각 수(k+m)다. 링의 replicas 를 그대로 곱하면 EC 정책의 사용량을 k 배 부풀린다
+# Swift 는 EC 정책의 링 replicas 가 (k+m) × ec_duplication_factor 와 정확히 같지 않으면 그 링을 읽지 않는다
+# 4+2 는 원본의 1.5배로 조각 2개를 잃어도 읽을 수 있고, 3복제는 3배로 사본 2개를 잃어도 읽을 수 있다. 대신 EC 는 읽고 쓸 때 계산이 더 든다''',
+}, no_run=[2])
 
 if __name__ == '__main__':
     preview(b)

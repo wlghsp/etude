@@ -121,7 +121,7 @@ b.nt('이미지를 지우기 전에 쓰는 서버 찾기',
 # 6 용량 합계
 b.nt('내 프로젝트 이미지가 쓰는 용량 세기',
      '이미지 저장 한도(50MB)에 얼마나 남았는지 보려 합니다. **이 프로젝트가 가진**(공용 `cirros` 같은 남의 이미지는 빼고) 이미지들의 크기를 모두 더해 바이트 수를 `/tmp/used_bytes.txt` 에 숫자만 적으세요.',
-     '`openstack image list --long -f json` 의 `Project` 가 내 프로젝트 ID 인 것만 고릅니다. 내 프로젝트 ID 는 `openstack token issue -f value -c project_id` 입니다. jq 로 `Size` 를 더합니다.',
+     '`openstack image list --long` 에서 `Project` 가 내 프로젝트 ID 인 것만 고릅니다. 내 프로젝트 ID 는 `openstack token issue -c project_id` 로 봅니다. 고른 줄의 `Size` 를 `echo $((수 + 수))` 로 더합니다.',
      "p=$(openstack token issue -f value -c project_id)\n"
      "openstack image list --long -f json | jq --arg p $p '[.[] | select(.Project == $p) | .Size] | add' > /tmp/used_bytes.txt\n"
      "cat /tmp/used_bytes.txt\n\n"
@@ -131,6 +131,52 @@ b.nt('내 프로젝트 이미지가 쓰는 용량 세기',
             'c.image.create_image(name="tools", filename="/tmp/.t", disk_format="raw", container_format="bare", wait=True)\n') + ' && echo $(( $(stat -c %s /tmp/.s) + 3000000 )) > /var/tmp/.lab_sum && rm -f /tmp/.s /tmp/.t',
      [chk('합계가 맞다',
           'p=$(openstack token issue -f value -c project_id) && [ "$(tr -d " \\n" < /tmp/used_bytes.txt)" = "$(openstack image list --long -f json | jq --arg p "$p" \'[.[] | select(.Project == $p) | .Size] | add\')" ] && [ "$(tr -d " \\n" < /tmp/used_bytes.txt)" = "$(cat /var/tmp/.lab_sum)" ]')])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''# QFI 로 시작하지 않으면 qcow2 가 아니라 raw 다
+head -c 4 /root/app.img | od -c
+
+# 실패한 app 이미지가 남아 있으면 그 ID 로 지운다. 여기서는 없다
+openstack image list
+
+openstack image create --disk-format raw --container-format bare --file /root/app.img app
+openstack image list
+
+# 형식을 속인 이미지는 하이퍼바이저가 엉뚱하게 해석해 부팅이 안 되거나, 호스트 파일을 읽게 만드는 공격에 쓰인다. 그래서 Glance 가 업로드 때 검사한다
+# 실패한 업로드는 queued 이미지로 남을 수 있으니 목록에서 확인해 지운다''',
+    4: EX + '''openstack image list
+
+# 이미지마다 os_version 을 본다
+for i in ubuntu-a ubuntu-b ubuntu-c ubuntu-d; do echo $i; openstack image show $i -f json | grep os_version; done
+
+# 18.04 와 20.04 인 이미지에 태그를 달고 숨긴다
+openstack image set --tag deprecated --hidden ubuntu-b
+openstack image set --tag deprecated --hidden ubuntu-d
+openstack image list
+openstack image list --hidden
+
+# 숨긴 이미지(os_hidden)는 목록에서만 빠진다. 지우면 그 이미지로 만든 서버를 rebuild·evacuate 할 때 문제가 생길 수 있다''',
+    5: EX + '''openstack server list --image old-base
+openstack server list --image tmp-build
+openstack server list --image test-img
+
+# 서버가 나온 이미지는 tmp-build 뿐이다. 나머지를 지우고, 나온 서버 이름을 적는다
+openstack image delete old-base test-img
+echo svc-a > /tmp/users.txt
+echo svc-b >> /tmp/users.txt
+
+# Glance 는 이미지를 쓰는 서버가 있어도 지우게 둔다. 지우기 전 확인은 운영자 몫이다''',
+    6: EX + '''openstack token issue -c project_id
+openstack image list --long -c Name -c Size -c Project
+
+# Project 가 내 프로젝트 ID 와 같은 줄의 Size 만 더한다
+echo $((2097300 + 3000000)) > /tmp/used_bytes.txt
+cat /tmp/used_bytes.txt
+
+# Glance 의 사용자 저장 한도는 그 프로젝트가 가진 이미지 크기의 합으로 센다. 공유받은 이미지·공용 이미지는 세지 않는다''',
+})
 
 if __name__ == '__main__':
     preview(b)

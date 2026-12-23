@@ -31,7 +31,7 @@ NET = 'n = net("app-net", "10.20.0.0/24")\n'
 b.nt('카탈로그로 서비스별 포트 찾기',
      '방화벽 담당자가 "이 클라우드의 API 가 어떤 포트를 쓰는지" 묻습니다. 카탈로그에서 서비스 종류(type)별 **public 주소의 포트 번호**를 찾아 `/tmp/ports.txt` 에 `종류 포트` 꼴로 한 줄에 하나씩, 종류 이름순으로 적으세요. 예: `compute 8774`\n\n'
      '카탈로그의 모든 서비스(identity, image, network, compute, placement 등)를 빠짐없이 적습니다.',
-     '`openstack catalog list -f json` 은 서비스마다 `Type` 과 `Endpoints` 를 줍니다. public 주소의 `://호스트:포트/…` 에서 포트만 떼어 냅니다. jq 로 줄을 만들고 `sort` 합니다.',
+     '`openstack catalog list` 는 서비스마다 `Type` 과 `Endpoints` 를 보여 줍니다. public 주소의 `://호스트:포트/…` 에서 포트만 적으면 됩니다. 종류 이름의 알파벳 순서로 적으세요.',
      "openstack catalog list\n"
      "openstack catalog list -f json | jq -r '.[] | .Type as $t | .Endpoints[] | select(.interface == \"public\") | \"\\($t) \\(.url | capture(\":(?<p>[0-9]+)(/|$)\").p)\"' | sort > /tmp/ports.txt\n"
      "cat /tmp/ports.txt\n\n"
@@ -123,6 +123,66 @@ b.choice('버전 문서를 토큰 없이 읽을 수 있는 이유',
          '클라이언트가 인증하기 전에 알아야 하는 것이 무엇일지 생각해 보세요.',
          ['클라이언트가 인증 전에 어떤 API 버전을 쓸지 정할 수 있게 하려고', '버전 문서에 비밀이 없어서 일부러 보안을 끈 실수다', '버전 문서는 Keystone 이 대신 응답하기 때문이다', '토큰 없이 부르면 관리자 권한으로 처리되기 때문이다'], 0,
          '버전 문서(version discovery)는 클라이언트가 어떤 API 버전·마이크로버전을 쓸 수 있는지 먼저 알아내라고 공개되어 있습니다. 자원(/servers 등)은 토큰이 있어야 하고, 없으면 401 입니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''openstack catalog list
+
+# 서비스마다 public 주소의 콜론 뒤 숫자를 종류 이름순으로 적는다
+echo 'compute 8774' > /tmp/ports.txt
+echo 'identity 5001' >> /tmp/ports.txt
+echo 'image 9292' >> /tmp/ports.txt
+echo 'network 9696' >> /tmp/ports.txt
+echo 'placement 8778' >> /tmp/ports.txt
+cat /tmp/ports.txt
+
+# identity(Keystone)·compute(Nova)·network(Neutron)·image(Glance)·placement 는 서로 다른 웹 서비스라 포트가 다르다
+# 운영 클라우드는 보통 한 주소(443) 뒤에 프록시로 경로를 나눠 두기도 한다. 그래도 카탈로그가 정답이다''',
+    2: '''openstack catalog show compute
+
+# public 주소를 curl 로 부른다. version 이 최대, min_version 이 최소다
+curl -s http://10.250.0.1:8774/v2.1/ | jq .version
+
+echo 2.104 > /tmp/nova_max.txt
+echo 2.1 > /tmp/nova_min.txt
+
+# 마이크로버전은 같은 /v2.1 주소에서 요청 머리글 OpenStack-API-Version: compute 2.xx 로 고른다. 높을수록 새 기능·새 필드가 생긴다
+# 클라이언트와 서버가 함께 지원하는 가장 높은 버전을 쓰는 것이 보통이다(openstackclient 가 알아서 협상한다)''',
+    3: '''sh /root/tag-release.sh api release-42
+
+# 2.26 이상이 필요하다고 나온다. 스크립트가 2.1 로 고정해 둔 줄을 고친다
+```edit /root/tag-release.sh
+-export OS_COMPUTE_API_VERSION=2.1   # 옛 도구와 맞춘다며 누군가 고정해 둠
++export OS_COMPUTE_API_VERSION=2.26   # 서버 태그는 2.26 부터 쓸 수 있다
+```
+
+sh /root/tag-release.sh api release-42
+openstack server show api -c tags
+
+# 서버 태그는 Nova 2.26 에서 생겼다. 마이크로버전을 낮게 고정하면 그 뒤에 생긴 기능·필드를 쓰지 못한다
+# 고정은 결과 모양이 바뀌면 깨지는 스크립트를 지키려고 하는 것이니, 필요한 기능의 최소 버전으로 맞춘다''',
+    4: '''openstack server stop web1
+openstack server event list web1
+
+# Action 이 stop 인 줄의 Request ID 를 뽑아 적는다. 표에서 복사해 echo 로 적어도 된다
+openstack server event list web1 -f value -c 'Request ID' -c Action | grep stop | cut -d' ' -f1 > /tmp/stop_req.txt
+cat /tmp/stop_req.txt
+openstack server show web1 -c status
+
+# 요청 ID 는 API 서비스가 요청마다 붙이고 그 서비스의 로그 모든 줄에 함께 찍힌다. 관리자는 이 ID 하나로 nova-api·conductor·compute 로그를 이어 찾는다
+# 다른 서비스로 넘어가는 요청은 global request id 로 이어진다''',
+    5: EX + '''openstack port list --server db1
+openstack server show db1 -c image
+
+# 포트 표의 ID 와 MAC Address, image 줄의 괄호 안 ID 를 적는다
+echo d9ee9a64-becb-47eb-83ea-c64330f80f5b > /tmp/db1_port.txt
+echo fa:16:3e:3b:97:c9 > /tmp/db1_mac.txt
+echo fd4ea889-70a0-4288-a39e-270ccc9b6b96 > /tmp/db1_image.txt
+
+# 서버를 만들면 Nova 가 Glance 에서 이미지를 받고, Neutron 에 포트를 만들게 한다(device_owner compute:nova). Placement 는 자원을 예약한다
+# 서버가 이상하면 이 연결을 따라 각 서비스의 자원 상태를 함께 본다''',
+})
 
 if __name__ == '__main__':
     preview(b)

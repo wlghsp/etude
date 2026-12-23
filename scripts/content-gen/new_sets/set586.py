@@ -74,7 +74,7 @@ b.nt('스냅샷 먼저 지우기', '`data-c` 볼륨에 딸린 스냅샷의 이�
      S86, joined('/tmp/snap_del.txt', [chk('스냅샷 삭제 명령이다', 'grep -Eq "^[[:space:]]*openstack volume snapshot delete( --force)? snap-c1[[:space:]]*$" /tmp/snap_del.txt')]))
 # 4
 b.nt('내려간 컴퓨트 서비스', '`/tmp/services.log` 는 `openstack compute service list` 의 출력입니다. `State` 가 `down` 인 서비스의 **호스트 이름**을 `/tmp/down_host.txt` 에 저장하세요. (이름만)',
-     '`State` 열 값이 down 인 줄에서 호스트 열을 뽑고 공백을 정리하세요.',
+     '`State` 열 값이 down 인 줄의 호스트 열을 보고 적으세요.',
      "cat /tmp/services.log\ngrep ' down ' /tmp/services.log | awk -F'|' '{gsub(/ /,\"\",$4); print $4}' > /tmp/down_host.txt\ncat /tmp/down_host.txt\n\n# Updated At 이 약 두 시간 전이라 서비스가 응답을 멈췄다. 그 호스트의 서비스·로그(큐 연결)를 확인한다. 호스트가 죽었다면 위의 서버를 옮겨야(evacuate) 한다",
      S86, [chk('저장한 값이 맞다', '[ "$(cat /tmp/down_host.txt)" = comp-b.example ]')])
 # 5
@@ -104,6 +104,41 @@ b.fill('스택 이벤트 목록', 'Heat 스택 `mystack` 의 생성 중 **일어
 b.order('호스트 장애 복구 순서', '장애 신고를 받아 어느 호스트인지부터 특정해야 합니다. 컴퓨트 호스트 하나가 장애를 일으켜 그 위 서버를 다른 호스트로 옮겨야 하는 상황에서 안전한 순서로 놓으세요.', '각 단계는 앞 단계의 결과를 근거로 진행합니다.',
         ['원래 호스트가 정말 꺼져 있는지 확인한다', '서버를 다른 호스트로 evacuate 한다', '컴퓨트 서비스 목록에서 down 인 호스트를 확인한다', '옮긴 서버가 ACTIVE 이고 접속되는지 확인한다'], [2, 0, 1, 3],
         '서비스 목록으로 장애 호스트를 정한 뒤 그 호스트의 실제 전원 상태를 확인하고(두 곳에서 동시에 실행되지 않도록), evacuate 한 다음 마지막으로 서버가 정상인지 확인합니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cat /tmp/volumes.log
+
+# 상태가 error 인 볼륨의 이름을 적는다
+echo data-b > /tmp/bad_volume.txt
+
+# error 는 작업이 실패한 상태다. reset-state 는 관리자 도구라 상태만 바꿀 뿐 원인을 고치지 못한다''',
+    2: '''cat /tmp/vol_del.log
+
+# 메시지 끝의 dependent snapshots 앞에 있는 수를 적는다
+echo 1 > /tmp/deps.txt
+
+# (volume delete --purge 는 스냅샷까지 함께 지운다.) 스냅샷이 있는 볼륨은 지울 수 없다. 스냅샷을 먼저 지운 뒤 볼륨을 지운다. 상태만 보고 force 로 지우려 하지 않는다''',
+    4: '''cat /tmp/services.log
+
+# State 가 down 인 줄의 호스트를 적는다
+echo comp-b.example > /tmp/down_host.txt
+
+# Updated At 이 약 두 시간 전이라 서비스가 응답을 멈췄다. 그 호스트의 서비스·로그(큐 연결)를 확인한다. 호스트가 죽었다면 위의 서버를 옮겨야(evacuate) 한다''',
+    5: '''cat /tmp/auth.log
+
+# "not authorized"(권한이 없다) 줄의 괄호 안 코드를 적는다
+echo 403 > /tmp/code.txt
+
+# 401 은 토큰이 없거나 만료됐다는 뜻(다시 로그인), 403 은 인증은 됐지만 거부(역할 부족, 쿼터 초과 등)라는 뜻이라 메시지를 구분해 읽는다. identity:create_user 는 관리자 권한이 필요한 작업이다''',
+    6: '''cat /tmp/events.log
+
+# CREATE_FAILED 두 줄 가운데 stack 이 아닌 줄의 리소스 이름을 적는다
+echo server1 > /tmp/failed_res.txt
+
+# 스택의 실패는 결과이고 원인은 개별 리소스(server1)의 reason(플레이버 없음)에 있다. 템플릿의 플레이버 이름을 고치거나 플레이버를 만든다''',
+})
 
 if __name__ == '__main__':
     preview(b)

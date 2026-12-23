@@ -135,5 +135,69 @@ b.nt('서버마다 명령을 부르는 느린 보고서 고치기',
       chk('openstack 명령은 많아야 한 번 부른다',
           '[ "$(grep -v "^ *#" /root/report.sh | grep -o "openstack " | wc -l)" -le 1 ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''openstack server list
+
+# 서버마다 role- 태그와 주소를 본다
+for s in delta kilo oscar tango; do openstack server show $s -c name -c tags -c addresses; done
+
+# 역할별로 이름과 주소를 옮겨 적는다
+```edit /root/inventory.ini
++[cache]
++tango ansible_host=10.20.0.164
++[db]
++kilo ansible_host=10.20.0.158
++[web]
++delta ansible_host=10.20.0.84
++oscar ansible_host=10.20.0.60
+```
+
+# 서버 목록을 손으로 옮겨 적으면 서버가 바뀔 때마다 어긋난다. 실제로는 Ansible 의 openstack 동적 인벤토리 플러그인이 같은 일을 매번 API 로 한다''',
+    2: '''cat /root/export-rules.sh
+sh /root/export-rules.sh
+
+# 한 번 부르고 끝나던 줄을, next 링크가 없을 때까지 그 주소를 다시 부르는 반복문으로 바꾼다
+```edit /root/export-rules.sh
+-curl -s -H "X-Auth-Token: $T" "$N/v2.0/security-group-rules?limit=5&fields=id" | jq -r '.security_group_rules[].id'
++u="$N/v2.0/security-group-rules?limit=5&fields=id"
++while [ -n "$u" ]; do
++  r=$(curl -s -H "X-Auth-Token: $T" "$u")
++  echo "$r" | jq -r '.security_group_rules[].id'
++  u=$(echo "$r" | jq -r '.security_group_rules_links[]? | select(.rel == "next") | .href')
++done
+```
+
+sh /root/export-rules.sh
+
+# 목록 API 는 대개 한 번에 다 주지 않는다(서버 설정 max_limit, 요청한 limit). 첫 페이지만 읽는 스크립트는 자원이 적을 때는 맞다가 늘어나면 조용히 일부를 빠뜨린다
+# openstack 명령과 SDK 는 next 링크를 알아서 따라간다. 직접 REST 를 부를 때만 챙기면 된다''',
+    3: EX + '''date +%s
+openstack server list --long -c Name -c Properties
+
+# expires_at 이 지금 시각보다 작은 서버만 지운다. expires_at 이 없는 서버는 남긴다
+openstack server delete --wait ci-104 ci-105
+openstack server list
+
+# 정리 스크립트는 '지울 것' 을 좁게 고른다. 속성이 없는 자원까지 지우면 다른 팀 서버가 사라진다
+# 지우기 전에 목록을 파일로 남겨 두면, 잘못 지웠을 때 무엇이 사라졌는지 바로 안다''',
+    4: '''cat /root/report.sh
+sh /root/report.sh
+
+# 서버마다 부르던 반복문을 목록 한 번으로 바꾼다. 칸이 이름, 상태, 플레이버 순서로 나오니 awk 로 순서를 바꾼다
+```edit /root/report.sh
+-for s in $(openstack server list -f value -c Name | sort); do
+-  echo "$s $(openstack server show $s -f json -c flavor | jq -r .flavor.name) $(openstack server show $s -f value -c status)"
+-done
++openstack server list --long -f value -c Name -c Status -c Flavor | awk '{print $1, $3, $2}' | sort
+```
+
+time sh /root/report.sh
+
+# 목록 한 번 + 항목마다 상세 조회(N+1 호출)는 항목이 늘수록 느려지고 API 에도 부담이다. 목록에 필요한 칸이 있으면 목록 한 번으로 끝낸다
+# -c 로 고른 칸은 표의 칸 순서(Name, Status, Flavor)로 나오니 원하는 순서로 다시 배열한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

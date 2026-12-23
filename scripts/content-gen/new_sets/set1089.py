@@ -96,7 +96,7 @@ DESIRED = "worker-a\nworker-b\nworker-c\n"
 b.nt('원하는 서버 목록에 맞추기',
      '`/root/desired.txt` 에 있어야 할 작업 서버 이름이 적혀 있습니다. 지금 프로젝트의 `worker-` 로 시작하는 서버를 이 목록에 맞추세요.\n\n'
      '- 목록에 있는데 없는 서버는 만듭니다(`m1.tiny`, `cirros`, `app-net`).\n- 목록에 없는 `worker-` 서버는 지웁니다.\n- 이미 있는 목록의 서버는 다시 만들지 않습니다.\n- `worker-` 로 시작하지 않는 서버(`gateway`)는 건드리지 않습니다.',
-     '`comm` 으로 두 정렬된 목록을 비교합니다: `comm -23 원함 지금` 은 만들 것, `comm -13 원함 지금` 은 지울 것입니다. 지금 목록은 `openstack server list -f value -c Name | grep \'^worker-\' | sort`.',
+     '`/root/desired.txt` 와 `openstack server list --sort-column Name` 을 나란히 보고 만들 것과 지울 것을 고릅니다. 많을 때는 정렬한 두 목록을 `comm` 으로 비교합니다: `comm -23 원함 지금` 은 만들 것, `comm -13 원함 지금` 은 지울 것입니다. 지금 목록은 `openstack server list -f value -c Name | grep \'^worker-\' | sort`.',
      "openstack server list -f value -c Name | grep '^worker-' | sort > /tmp/now.txt\nsort /root/desired.txt > /tmp/want.txt\n"
      "comm -23 /tmp/want.txt /tmp/now.txt | while read s; do openstack server create --flavor m1.tiny --image cirros --network app-net --wait $s; done\n"
      "comm -13 /tmp/want.txt /tmp/now.txt | xargs -r openstack server delete --wait\n"
@@ -128,6 +128,74 @@ b.nt('플레이버별 서버 개수 세기',
           'for s in ss:\n    c.compute.wait_for_server(s, interval=0.5)\n'),
      [chk('플레이버별 개수가 맞다',
           '[ "$(grep -v "^$" /tmp/flavor_count.txt | tr -s " " | tr "\\n" "|")" = "$(openstack server list -f value -c Flavor | sort | uniq -c | awk \'{print $2, $1}\' | tr "\\n" "|")" ]')])
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/root/wait-ready.sh', runs=['openstack server list', 'sh /root/wait-ready.sh $(openstack server list --status ACTIVE -f value -c Name); echo "종료 코드 $?"', 'sh /root/wait-ready.sh $(openstack server list --status ERROR -f value -c Name); echo "종료 코드 $?"'], desc=[('실행할 수 있는 스크립트 `/root/wait-ready.sh 서버이름` 을 쓰세요.', '스크립트 `/root/wait-ready.sh 서버이름` 을 완성하세요.')], hint='상태는 `openstack server show 이름 -f value -c status` 가 한 단어로 줍니다. `case` 의 갈래마다 말을 찍고 `exit 코드` 로 끝냅니다. 어느 갈래에도 걸리지 않으면 1초 쉬고 다시 봅니다.', code=r'''
+#!/bin/sh
+# 사용: wait-ready.sh 서버이름   ACTIVE 면 ready(0), ERROR 면 failed(1), 60초가 넘으면 timeout(2)
+i=0
+while [ $i -lt 60 ]; do
+  #[ 이름이 $1 인 서버의 상태를 값만 받아 s 에 담는다
+  #> openstack server show 이름 -f value -c status 가 ACTIVE 같은 한 단어를 준다
+  #| s=
+  s=$(openstack server show "$1" -f value -c status)
+  #]
+  case "$s" in
+    #[ ACTIVE 이면 ready 를 찍고 0 으로, ERROR 이면 failed 를 찍고 1 로 끝낸다
+    #> 갈래 하나는 상태) echo 말; exit 코드;; 꼴로 적는다
+    ACTIVE) echo ready; exit 0;;
+    ERROR) echo failed; exit 1;;
+    #]
+  esac
+  sleep 1
+  i=$((i + 1))
+done
+#[ 60초가 지나도 끝나지 않았다. timeout 을 찍고 2 로 끝낸다
+#> 반복문을 빠져나왔다는 것은 어느 갈래에도 걸리지 않았다는 뜻이다
+echo timeout
+exit 2
+#]
+'''),
+})
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''```edit /root/report.py
++import openstack
++c = openstack.connect()
++for s in sorted(c.compute.servers(), key=lambda s: s.name):
++    print(s.name, s.status)
+```
+
+/opt/osc/bin/python /root/report.py
+
+# 파이썬 한 번 기동 + 인증 한 번으로 여러 API 를 부르니, 명령을 여러 번 부르는 셸 스크립트보다 훨씬 빠르다
+# 학습자 이미지의 openstacksdk 는 openstackclient 와 같은 가상 환경(/opt/osc)에 있다''',
+    4: '''# 태그와 상태로 거르면 켤 서버만 나온다
+openstack server list --tags autostart --status SHUTOFF
+
+# 같은 조건에서 ID 만 뽑아 한꺼번에 켠다. 표를 보고 이름을 하나씩 적어도 된다
+openstack server start $(openstack server list --tags autostart --status SHUTOFF -f value -c ID)
+sleep 3
+openstack server list
+
+# 태그와 상태로 거르면 '무엇을 켤지' 목록을 스크립트에 적어 둘 필요가 없다. 새 서버에 태그만 붙이면 된다''',
+    5: EX + '''cat /root/desired.txt
+openstack server list
+
+# 목록에만 있는 서버는 만들고, 목록에 없는 worker- 서버는 지운다
+openstack server create --flavor m1.tiny --image cirros --network app-net --wait worker-b
+openstack server create --flavor m1.tiny --image cirros --network app-net --wait worker-c
+openstack server delete --wait worker-x
+openstack server list
+
+# 서버가 많으면 두 목록을 정렬해 comm 으로 비교한다
+# '원하는 상태' 를 적어 두고 지금 상태와의 차이만 고치는 방식(reconcile)이 Heat·Terraform·쿠버네티스의 기본 생각이다
+# 여러 번 돌려도 결과가 같고, 이미 맞는 서버는 건드리지 않는다''',
+})
 
 if __name__ == '__main__':
     preview(b)

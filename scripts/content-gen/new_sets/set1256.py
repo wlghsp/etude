@@ -249,5 +249,84 @@ b.nt('이름이 같은 보안 그룹 중 서버에 붙은 것 찾기',
           ok('l = open("/var/tmp/.lab_sg").read().split("\\n")\n'
              'print("ok" if sorted(r.id for r in c.network.security_group_rules(security_group_id=l[1])) == sorted(l[2].split()) else "no")\n'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# ci 로 세 명령을 해 본다
+export OS_CLIENT_CONFIG_FILE=/root/ci/clouds.yaml OS_CLOUD=ci
+openstack server list
+openstack network list
+openstack image list
+cat /root/ci/clouds.yaml
+
+# 서비스 하나에만 걸리는 _interface, _endpoint_override 줄을 지운다
+```edit /root/ci/clouds.yaml
+     identity_api_version: 3
+-    compute_interface: internal
+-    image_endpoint_override: http://10.250.0.1:9393
+```
+
+for c in server network image; do OS_CLIENT_CONFIG_FILE=/root/ci/clouds.yaml OS_CLOUD=ci openstack $c list; done
+
+# 인증(Keystone)은 auth_url 로 가고, 그 뒤 서비스 주소는 토큰과 함께 받은 카탈로그에서 서비스·interface·region 으로 고른다
+# 그래서 token issue 는 되는데 서비스 하나만 실패할 수 있다. server list 는 이미지 이름을 채우려고 Glance 도 불러서 이미지 설정이 틀리면 함께 실패한다
+# internal 주소는 클라우드 안쪽(서비스끼리) 쓰는 주소라 바깥 CI 에서는 닿지 않는 경우가 많다''',
+    2: '''cat /root/report.sh
+sh /root/report.sh
+
+# 버전을 2.73 으로 올려야 잠금 사유가 나온다. 그러면 Nova 의 /images 와 /os-security-groups 는 404 가 되니 Glance 와 Neutron 에 묻는 명령으로 바꾼다
+```edit /root/report.sh
+-V="OpenStack-API-Version: compute 2.1"
++V="OpenStack-API-Version: compute 2.73"
+```
+```edit /root/report.sh
+-curl -s -H "X-Auth-Token: $T" -H "$V" "$N/images" | jq -r '.images[].name' | sort
++openstack image list -f value -c Name | sort
+```
+```edit /root/report.sh
+-curl -s -H "X-Auth-Token: $T" -H "$V" "$N/os-security-groups" | jq -r '.security_groups[].name' | sort
++openstack security group list -f value -c Name | sort
+```
+
+sh /root/report.sh
+
+# 처음 Nova 는 이미지·네트워크·보안 그룹·유동 IP 를 직접 다루거나 대신 불러 주었다. 지금 그 자원의 주인은 Glance·Neutron 이고,
+# Nova 의 대리 API 는 2.36 부터 404 다. 2.35 이하로 묶어 두면 계속 되지만, 그러면 그 뒤에 생긴 필드(locked_reason 2.73 등)를 못 받는다
+# 마이크로버전을 올릴 때는 새 필드만 보지 말고 사라지는 API 도 함께 확인한다(Compute API 마이크로버전 기록)''',
+    3: EX + '''grep OS_TOKEN /root/ci-job.log | cut -c1-80
+openstack catalog show identity
+
+# job 마다 토큰을 꺼내 Keystone 에 묻는다. 200 이면 살아 있고 404 면 이미 폐기됐다
+M=$(openstack token issue -f value -c id)
+for j in 4861 4871 4489 4158; do T=$(grep "job=$j .*OS_TOKEN=" /root/ci-job.log | sed 's/.*OS_TOKEN=//'); curl -s -o /dev/null -w "$j %{http_code}\\n" -H "X-Auth-Token: $M" -H "X-Subject-Token: $T" http://10.250.0.1:5001/v3/auth/tokens; done
+
+# 200 이 나온 job 번호를 먼저 적는다. 폐기하고 나면 모두 404 라 구별할 수 없다
+```edit /tmp/alive.txt
++4871
++4489
++4158
+```
+
+# 적어 둔 job 의 토큰을 폐기한다
+openstack token revoke $(grep 'job=4871 .*OS_TOKEN=' /root/ci-job.log | sed 's/.*OS_TOKEN=//')
+openstack token revoke $(grep 'job=4489 .*OS_TOKEN=' /root/ci-job.log | sed 's/.*OS_TOKEN=//')
+openstack token revoke $(grep 'job=4158 .*OS_TOKEN=' /root/ci-job.log | sed 's/.*OS_TOKEN=//')
+
+# 토큰은 Keystone 이 발급하고, Nova·Neutron·Glance 는 받은 토큰을 Keystone 에 물어 검증한 뒤 그 결과를 잠시 캐시해 둔다
+# 이 환경에서는 폐기 직후에도 한 번 받아 본 토큰을 Nova·Neutron·Glance 가 약 5분 동안 200 으로 받아 주었다. 그래서 '서비스에 해 보니 된다' 로는 판단할 수 없다
+# 같은 까닭으로 폐기한 직후 몇 분은 그 토큰이 다른 서비스에서 통할 수 있다. 자격 자체가 새었다면 애플리케이션 자격을 지우고 새로 만든다(이 문제는 토큰만 새었다)''',
+    4: EX + '''openstack security group list
+openstack port list --server app1
+
+# 이름이 web 인 그룹이 둘이다. app1 의 포트에 붙은 그룹의 ID 를 본다
+openstack port show cd49860b-ada0-4af0-870f-0f48c383001a -c security_group_ids
+
+openstack security group rule create --ingress --protocol tcp --dst-port 8080 --remote-ip 10.0.0.0/8 293c2cee-b06c-4137-86e2-a7d5c342c48b
+openstack security group rule list 293c2cee-b06c-4137-86e2-a7d5c342c48b
+
+# 보안 그룹의 주인은 Neutron 이고 포트에 ID 로 붙는다. Nova 의 server show 는 이름만 옮겨 보여 준다
+# 이름은 겹칠 수 있으니 스크립트·자동화에서는 ID 로 다룬다. 같은 이름을 만든 쪽을 찾으면 하나는 이름을 바꿔 두는 것이 좋다''',
+}, no_run=[3])
+
 if __name__ == '__main__':
     preview(b)

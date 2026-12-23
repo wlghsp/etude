@@ -243,5 +243,78 @@ b.nt('정리 스크립트에 미리 보기(--dry-run) 넣기',
       chk('서버는 하나도 지워지지 않았다',
           '[ "$(openstack server list -f value -c ID | sort)" = "$(cat /var/tmp/.lab_all)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''jq '.id, .description' /root/backup/sg-web.json
+jq -c '.rules[] | select(.direction == "ingress") | [.ethertype, .protocol, .port_range_min, .port_range_max, .remote_ip_prefix, .remote_group_id]' /root/backup/sg-web.json
+
+openstack security group create web --description 'web tier 22'
+
+# 줄마다 규칙을 하나씩 만든다. 원격 그룹이 옛 web 의 ID(4a4e79d7-47f7-49ac-a146-38df5b3549b1)인 규칙은 web 으로 적는다
+openstack security group rule create --ethertype IPv4 --protocol tcp --dst-port 7946:7946 --remote-group web web
+openstack security group rule create --ethertype IPv4 --protocol tcp --dst-port 22:22 --remote-ip 198.51.100.0/26 web
+openstack security group rule create --ethertype IPv4 --protocol tcp --dst-port 8200:8290 --remote-ip 10.20.0.0/24 web
+openstack security group rule create --ethertype IPv4 --protocol tcp --dst-port 9100:9100 --remote-group 06577111-e3b2-407f-bc6e-1eb69e51150f web
+openstack security group rule create --ethertype IPv4 --protocol tcp --dst-port 80:80 --remote-ip 0.0.0.0/0 web
+openstack security group rule create --ethertype IPv4 --protocol tcp --dst-port 443:443 --remote-ip 0.0.0.0/0 web
+openstack security group rule create --ethertype IPv6 --protocol tcp --dst-port 443:443 --remote-ip ::/0 web
+openstack security group rule create --ethertype IPv4 --protocol icmp --remote-ip 0.0.0.0/0 web
+openstack security group rule list web --ingress
+
+# 백업 JSON 에는 옛 ID 가 박혀 있다. 자기 자신을 가리키는 원격 그룹은 새 ID 로 바꿔야 하고, 다른 그룹을 가리키는 것은 그 그룹이 살아 있을 때만 그대로 쓸 수 있다
+# 서버에 붙어 있던 보안 그룹은 지워지지 않는다(409). 붙어 있지 않던 그룹이라 지워졌고, 되살린 뒤 서버에 다시 붙이는 일은 따로 해야 한다''',
+    2: EX + '''# 그룹마다 들어오는 규칙을 ID, 프로토콜, 포트 처음과 끝, 원격 주소, 원격 그룹 순서로 본다
+for g in $(openstack security group list -f value -c ID); do openstack security group show $g -f json | jq -c '.rules[] | select(.direction == "ingress") | [.id, .protocol, .port_range_min, .port_range_max, .remote_ip_prefix, .remote_group_id]'; done
+
+# 원격 그룹이 null 이고 원격 주소가 어디서나(또는 null)이며, 프로토콜이 tcp 나 null 이고, 포트가 22 나 3306 을 품거나 null 인 줄을 고른다
+openstack security group rule delete 4a6bd613-c9ca-4eed-8f0e-d091bfdfdca7 cbe247bd-ac67-4f94-a1bc-2bc94ad88589 f1a9a413-aada-43ed-83a0-4bc355c19fed fb90cae8-d4c7-4015-bff2-08a9bce89329
+
+# 지운 규칙의 ID 를 적는다
+```edit /tmp/removed.txt
++4a6bd613-c9ca-4eed-8f0e-d091bfdfdca7
++cbe247bd-ac67-4f94-a1bc-2bc94ad88589
++f1a9a413-aada-43ed-83a0-4bc355c19fed
++fb90cae8-d4c7-4015-bff2-08a9bce89329
+```
+
+# 포트 하나만 보면 20:25 처럼 범위로 연 규칙, 프로토콜·포트가 비어 있는(모두 허용) 규칙을 놓친다. 1:65535 로 만든 규칙은 포트가 null 로 저장된다
+# API 로 원격 주소 없이 만든 규칙은 null 이지만 뜻은 '어디서나' 다. 표에 0.0.0.0/0 으로 보이는 원격 그룹 규칙은 반대로 그 그룹 안에서만 허용한다''',
+    3: EX + '''openstack server list --long -c Name -c Status -c Flavor -c Properties
+openstack flavor list
+
+# ERROR 서버를 빼고 팀마다 대수와 RAM, 디스크를 더해 적는다. team 이 없으면 none 이다
+```edit /tmp/usage.csv
++team,servers,ram_mb,disk_gb
++ads,1,512,1
++none,1,512,1
++search,1,1024,2
+```
+
+# 서버가 많으면 두 목록을 -f json 으로 받아 jq 의 group_by 로 묶는다
+# 서버 목록에는 플레이버 이름만 있다. 크기는 플레이버 목록을 한 번 받아 이름으로 이어 붙인다(서버마다 flavor show 를 부르면 느리다)
+# group_by 는 키 순서로 정렬해 묶으니 팀 이름순이 저절로 맞는다''',
+    4: '''cat /root/cleanup.sh
+openstack server list --long -c Name -c Status -c Properties
+
+# 이름에 ci 가 들어 있는지로 고르던 것을 속성 owner 로 고르고, --dry-run 이면 이름만 찍는다
+```edit /root/cleanup.sh
+-for id in $(openstack server list --status SHUTOFF -f value -c ID -c Name | grep ci | cut -d" " -f1); do
+-  openstack server delete "$id"
++for name in $(openstack server list --status SHUTOFF --long -f json | jq -r '.[] | select(.Properties.owner == "ci") | .Name'); do
++  if [ "$1" = --dry-run ]; then
++    echo "would delete $name"
++  else
++    openstack server delete "$name"
++  fi
+ done
+```
+
+sh /root/cleanup.sh --dry-run
+
+# 이름 규칙은 누구나 어길 수 있다(ci-dashboard 는 CI 가 아닌 팀 서버일 수 있고, CI 서버 이름에 ci 가 없을 수도 있다). 지울 대상은 속성·태그로 고른다
+# 지우는 스크립트는 미리 보기를 먼저 돌려 목록을 확인한 뒤 실제로 돌린다. 미리 보기와 실제 실행은 같은 고르기 코드를 써야 둘이 어긋나지 않는다''',
+}, no_run=[4])
+
 if __name__ == '__main__':
     preview(b)

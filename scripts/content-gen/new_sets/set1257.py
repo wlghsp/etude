@@ -322,5 +322,112 @@ b.nt('다시 해도 되는 실패(409·503)에만 물러서며 다시 시도하�
       chk('409 가 계속되면 5번 시도하고 실패 코드와 오류 메시지를 남긴다',
           fake(['409']) + f'{{ {DL} sh /root/retry.sh $d/fake 2>$d/err; [ $? != 0 ]; }} && grep -q "ConflictException: 409" $d/err && ' + gaps('0.2 0.4 0.8 1.6') + '; rc=$?; rm -rf $d; exit $rc')])
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    4: dict(file='/root/retry.sh', runs=["RETRY_DELAYS='0.2 0.4' sh /root/retry.sh openstack security group delete no-such-group; echo rc=$?", 'RETRY_DELAYS=\'0.2 0.4\' sh /root/retry.sh sh -c \'echo "ConflictException: 409: in use" >&2; exit 1\'; echo rc=$?'], desc=[('지금 `retry.sh` 는 무엇이든 1초마다 5번 다시 하는데', '예전 `retry.sh` 는 무엇이든 1초마다 5번 다시 해서'), ('지저분합니다.', '지저분했습니다. 그래서 새로 쓰고 있습니다.'), ('가 다음처럼 동작하게 고치세요', '가 다음처럼 동작하게 완성하세요')], code=r'''
+#!/bin/sh
+# 사용법: sh /root/retry.sh 명령 [인자...]  409, 503 에만 기다렸다가 다시 한다
+err=$(mktemp)
+
+#[ 기다릴 시간을 차례로 돈다: RETRY_DELAYS 의 값(없으면 1 2 4 8) 뒤에 last 를 붙인다
+#> ${이름:-기본값} 은 변수가 비었을 때 기본값을 쓴다. 지금은 last 뿐이라 한 번만 해 보고 끝난다
+#| for d in last; do
+for d in ${RETRY_DELAYS:-1 2 4 8} last; do
+#]
+  # 명령을 돌리며 오류를 파일로 받고, 그대로 다시 보여 준다
+  "$@" 2>"$err"
+  rc=$?
+  cat "$err" >&2
+
+  # 성공했거나 마지막 시도면 끝낸다
+  [ $rc = 0 ] && break
+  [ "$d" = last ] && break
+
+  #[ $err 파일에서 grep -E 로 "Exception: 상태코드:" 꼴을 찾아, 409 나 503 이 아니면 break 로 끝낸다
+  #> 오류는 "ConflictException: 409: …" 꼴이다. grep -qE 'Exception: (409|503):' 가 못 찾으면 || 뒤가 돈다. 숫자만 찾으면 주소 속 409 에도 걸린다
+  grep -qE 'Exception: (409|503):' "$err" || break
+  #]
+  echo "retry.sh: 종료 코드 $rc, ${d}초 뒤 다시 시도" >&2
+  sleep "$d"
+done
+rm -f "$err"
+exit $rc
+'''),
+})
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''openstack network show blue-net -c description
+openstack subnet show blue-sub -c cidr -c gateway_ip -c allocation_pools -c dns_nameservers -c host_routes -c enable_dhcp
+openstack router show blue-rtr -c external_gateway_info -c interfaces_info
+
+# 위 값에서 blue 대역 10.45.90 만 10.45.91 로 바꿔 넣는다. DNS 와 경로의 목적지는 그대로 둔다
+openstack network create green-net --description 'blue env 405'
+openstack subnet create --network green-net --subnet-range 10.45.91.0/24 --gateway 10.45.91.254 --allocation-pool start=10.45.91.20,end=10.45.91.119 --dns-nameserver 1.1.1.1 --dns-nameserver 10.0.1.53 --host-route destination=172.24.0.0/16,gateway=10.45.91.250 --no-dhcp green-sub
+
+openstack router create green-rtr
+openstack router set --external-gateway public green-rtr
+openstack router add subnet green-rtr green-sub
+
+# 키페어는 공개 키를 파일로 내보내 새 이름으로 등록한다
+openstack keypair show --public-key blue-key > /tmp/key.pub
+openstack keypair create --public-key /tmp/key.pub green-key
+openstack subnet show green-sub -c cidr -c gateway_ip -c allocation_pools -c host_routes
+
+# 내보낸 JSON 은 서버가 정한 값(ID, revision_number, created_at)까지 담는다. 다시 만들 때는 사람이 정한 설정만 골라 옮긴다
+# 할당 풀을 안 주면 서브넷 전체가 풀이 되고, 게이트웨이를 안 주면 .1 이 된다. 원본이 기본값이 아니면 빠뜨리기 쉽다
+# 개인 키는 OpenStack 에 없다. 같은 키페어는 공개 키로만 옮길 수 있고, 개인 키는 원래 가진 사람이 그대로 쓴다''',
+    2: EX + '''cat /root/ci-ro.json
+mkdir -p /root/ci
+
+# secret 만 담은 secure.yaml 을 만든다. 편집기로 네 줄을 적어도 된다
+printf 'clouds:\\n  ci:\\n    auth:\\n      application_credential_secret: %s\\n' "$(jq -r .secret /root/ci-ro.json)" > /root/ci/secure.yaml
+chmod 600 /root/ci/secure.yaml
+
+# secret 을 뺀 나머지는 clouds.yaml 에 적는다
+```edit /root/ci/clouds.yaml
++clouds:
++  ci:
++    auth_type: v3applicationcredential
++    auth:
++      auth_url: http://10.250.0.1:5001/v3
++      application_credential_id: 3fbf67f37dc845d3aa9cb3f761335d19
++    region_name: RegionOne
++    interface: public
++    identity_api_version: 3
+```
+
+OS_CLIENT_CONFIG_FILE=/root/ci/clouds.yaml OS_CLIENT_SECURE_FILE=/root/ci/secure.yaml OS_CLOUD=ci openstack server list
+
+# 서버 목록이 나왔으면 넘겨받은 자격 파일을 지운다
+rm -f /root/ci-ro.json
+
+# clouds.yaml 과 secure.yaml 은 프로필 이름으로 합쳐진다. 설정은 리뷰하고 저장소에 두고, 비밀만 CI 의 비밀 저장소에서 파일로 넣어 준다
+# secure.yaml 이 없으면 'Missing value application_credential_secret' 오류가 난다. 자격 파일을 넘겨받은 뒤에는 남겨 두지 않는다''',
+    3: '''cat /root/add-vip.sh
+
+# 읽을 때 revision_number 도 받아 If-Match 로 보내고, 거절되면 읽기부터 다시 한다
+```edit /root/add-vip.sh
++for try in 1 2 3 4 5; do
+ cur=$(curl -s -H "X-Auth-Token: $T" "$N/v2.0/ports/$P")
++rev=$(echo "$cur" | jq -r .port.revision_number)
+```
+```edit /root/add-vip.sh
+-curl -s -o /dev/null -X PUT -H "X-Auth-Token: $T" -H "Content-Type: application/json" -d "$body" "$N/v2.0/ports/$P"
++code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H "X-Auth-Token: $T" -H "If-Match: revision_number=$rev" -H "Content-Type: application/json" -d "$body" "$N/v2.0/ports/$P")
++[ "$code" = 200 ] && exit 0
++echo "try $try: HTTP $code"
++done
++exit 1
+```
+
+sh /root/add-vip.sh 10.40.0.10; openstack port show lb-port -c allowed_address_pairs
+
+# 읽고-고치고-통째로 쓰는 갱신은 그사이 끼어든 변경을 지운다. 낡은 revision_number 의 PUT 은 거절되니 다시 읽어 합치면 된다(낙관적 잠금)
+# openstack port set --allowed-address 도 안에서 목록을 읽어 통째로 쓰니 같은 경쟁이 생길 수 있다''',
+}, no_run=[2, 3])
+
 if __name__ == '__main__':
     preview(b)

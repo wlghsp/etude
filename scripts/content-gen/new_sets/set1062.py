@@ -65,5 +65,18 @@ b.fill('ERROR 서버의 실패 이유만 보기',
        ['value', 'table', 'fault', 'status'], [0, 2],
        '`-f value -c fault` 는 실패 코드·시각·메시지만 보여 줍니다. `-c status` 는 ERROR 라는 상태만 알려 줄 뿐 이유는 없습니다. `-f table` 은 표 테두리와 머리글이 붙습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''openstack limits show --absolute
+
+# max_total_ram_size 2560 에서 total_ram_used 1024 을 뺀다
+echo $((2560 - 1024)) > /tmp/ram_left.txt
+cat /tmp/ram_left.txt
+
+# openstack quota show --usage 로도 상한과 쓰는 양을 함께 볼 수 있다(서비스별 표). Nova 쪽만 한 번에 보려면 limits show --absolute 가 간단하다
+# 남은 RAM 을 m1.small(1024MB) 로 나누면 그 플레이버로 몇 대 더 만들 수 있는지 나온다(vCPU·인스턴스 수 상한도 함께 본다)''',
+})
+
 if __name__ == '__main__':
     preview(b)

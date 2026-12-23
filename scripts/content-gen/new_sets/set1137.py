@@ -246,5 +246,58 @@ b.nt('쓰고 있는 망에 IPv6 더하기',
              'and r.protocol == "tcp" and r.port_range_min == 443 and r.port_range_max == 443 and r.remote_ip_prefix in ("::/0", None) and not r.remote_group_id]\n'
              'print("ok" if rs else "no")\n'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''openstack server show web4 -c status -c fault
+cat /root/ip-plan.txt
+openstack subnet show app-sub -c allocation_pools
+
+# 계획의 서버 자동 할당 범위 10.20.0.10-168 로 통째로 바꾼다
+openstack subnet set --no-allocation-pool --allocation-pool start=10.20.0.10,end=10.20.0.168 app-sub
+
+# ERROR 서버를 지우고 다시 만든다
+openstack server delete --wait web4
+openstack server create --flavor m1.tiny --image cirros --network app-net --wait web4
+openstack server list
+
+# subnet set --allocation-pool 만 주면 범위가 하나 더 붙는다. 10.20.0.13-끝 처럼 겹치지 않게 더해도 결과 주소 집합은 같다
+# 범위를 줄여도 이미 나간 주소(범위 밖에 남는 주소)는 그대로다. 새로 나가는 주소만 새 범위에서 고른다
+# ERROR 서버는 주소를 받지 못해 실패한 것이라 범위를 넓혀도 저절로 살아나지 않는다. 지우고 다시 만든다''',
+    2: EX + '''cat /root/egress-policy.txt
+openstack security group rule list db-sg --egress
+
+# 어디로든 나가는 기본 규칙 두 개를 지우고, 정책의 두 곳만 연다
+openstack security group rule delete 3b87db6d-0ea5-4c67-9567-55ee8585bfed a1032dac-53a1-4d73-9fb1-3a5081f74c05
+openstack security group rule create --egress --protocol tcp --dst-port 8888 --remote-ip 10.99.172.27/32 db-sg
+openstack security group rule create --egress --protocol udp --dst-port 53 --remote-ip 10.98.51.121/32 db-sg
+openstack security group rule list db-sg
+
+# 보안 그룹은 상태를 기억한다(stateful). 들어온 연결(3306)에 대한 응답은 나가는 규칙이 없어도 나간다. 나가는 규칙은 서버가 먼저 거는 연결에만 걸린다
+# 나가는 규칙을 모두 지우면 서버가 먼저 거는 연결은 하나도 못 나간다. 기본 규칙은 IPv4·IPv6 두 개라 둘 다 지워야 한다''',
+    3: EX + '''cat /root/ids-alert.txt
+
+# MAC 으로 포트를, 포트의 device_id 로 서버를 찾는다
+openstack port list --mac-address fa:16:3e:1f:50:13
+openstack port show 8fd5b4b5-35bc-49d2-8ccb-e05d0790bd48 -c device_id
+openstack server show beb56227-c428-4d34-a826-9e40fb9b57ee -c name
+
+echo api2 > /tmp/suspect.txt
+openstack port set --disable 8fd5b4b5-35bc-49d2-8ccb-e05d0790bd48
+openstack port show 8fd5b4b5-35bc-49d2-8ccb-e05d0790bd48 -c admin_state_up
+
+# server remove network 이나 port delete 는 포트와 주소를 없앤다. 끄기(--disable)는 포트·주소·보안 그룹 기록을 남긴 채 그 NIC 만 멈춘다
+# 서버를 지우면 디스크·메모리 증거도 사라진다. 조사가 끝날 때까지 서버는 남기고, 필요하면 server lock 으로 다른 사람이 못 건드리게 한다''',
+    4: EX + '''cat /root/ipv6-plan.txt
+openstack subnet create --network app-net --ip-version 6 --subnet-range fd47:e55f:21d1:ae::/64 --ipv6-ra-mode slaac --ipv6-address-mode slaac app-v6
+openstack router add subnet edge app-v6
+openstack security group rule create --ethertype IPv6 --protocol tcp --dst-port 443 --remote-ip ::/0 web-sg
+openstack port list --server web1
+
+# SLAAC 주소는 MAC 에서 나온다(EUI-64). MAC fa:16:3e:6f:ce:f0 이면 끝 64비트가 f816:3eff:fe6f:cef0 이다
+# 서버 안에서 주소를 실제로 만들려면 라우터 광고가 필요해 라우터에 서브넷을 붙인다. 서버 OS 가 IPv6 를 켜 두어야 한다
+# 보안 그룹의 IPv4 규칙은 IPv6 에 걸리지 않는다. 0.0.0.0/0 로 열어 둔 443 이 있어도 IPv6 443 은 따로 연다''',
+})
+
 if __name__ == '__main__':
     preview(b)

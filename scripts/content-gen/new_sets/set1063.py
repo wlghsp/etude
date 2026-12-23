@@ -124,5 +124,31 @@ b.choice('삭제와 비활성화',
          ['이미지를 deactivate 해서 새 서버 생성과 내려받기만 막는다', '이미지를 바로 지운다', '이미지를 protected 로 바꾼다', '이미지 visibility 를 shared 로 바꾼다'], 0,
          'deactivate 는 이미지를 남긴 채 새 서버 생성과 내려받기를 막고, 이미 돌고 있는 서버에는 영향이 없습니다. 지우면 조사할 원본이 사라지고, protected 는 삭제만 막을 뿐 새 서버 생성은 막지 못합니다. shared 는 공개 범위 설정이라 관계없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''openstack image save --file /tmp/app-v3.raw app-v3
+openstack image show app-v3 -f json | grep os_hash
+sha512sum /root/candidates/*
+
+# os_hash_value 가 0a94e5a6bccf… 로 시작한다. 같은 해시가 나온 파일의 이름을 적는다
+echo a.raw > /tmp/match.txt
+
+# checksum 열은 예전부터 있던 md5 다. 위조를 막는 확인에는 os_hash_value(sha512) 를 쓴다. 값만 뽑기: openstack image show app-v3 -f json | jq -r .properties.os_hash_value
+# openstack image save 는 받으면서 해시를 비교해 다르면 'checksum mismatch' 로 멈춘다''',
+    5: EX + '''openstack image set --deactivate api-2026-12
+openstack image create --file /root/api-fixed.raw --disk-format raw --container-format bare api-2026-12b
+
+# 413 은 저장 한도를 넘었다는 뜻이다. 목록에서 tmp- 로 시작하는 이미지를 찾는다
+openstack image list --long -c Name -c Size -c Status
+
+# 찾은 이미지를 지우고 다시 올린다
+openstack image delete tmp-build-1 tmp-build-2
+openstack image create --file /root/api-fixed.raw --disk-format raw --container-format bare api-2026-12b
+
+# deactivated 이미지로 서버를 만들면 400 'Image ... is not active.' 이미 돌고 있는 서버에는 영향이 없다
+# 한도는 프로젝트의 모든 이미지 크기를 더해 본다. 413 으로 실패한 업로드의 이미지 기록은 남지 않는다(이 실습 환경에서 확인). 혹시 queued 로 남으면 지운다''',
+})
+
 if __name__ == '__main__':
     preview(b)

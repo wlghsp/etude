@@ -64,5 +64,41 @@ b.order('이미지에서 VM 까지', 'Ceph 백엔드에서 이미지를 올려 �
         ['볼륨에서 VM 을 부팅한다', '이미지를 raw 로 변환한다', '이미지 스냅샷을 복제해 볼륨을 만든다', 'Glance 에 이미지를 올린다'], [1, 3, 2, 0],
         '이미지를 raw 로 변환해 Glance 에 올리면 RBD 이미지와 스냅샷이 만들어지고, 이를 복제해 볼륨을 만든 뒤 그 볼륨으로 VM 을 부팅합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cat /tmp/rbd_info.log
+
+# parent 는 풀/이미지@스냅숏 모양이다. / 와 @ 사이를 적는다
+echo 9f8e7d6c-aaaa-bbbb-cccc-0123456789ab > /tmp/parent.txt
+
+# 부모가 있다는 것은 데이터를 복사하지 않고 Glance 이미지의 스냅샷을 CoW 로 복제했다는 뜻이다. overlap 이 부모와 공유하는 크기다''',
+    2: '''cat /tmp/ceph_df.log
+
+# USED 칸의 수가 가장 큰 풀을 적는다
+echo volumes > /tmp/big_pool.txt
+
+# volumes 풀이 가장 크다. USED 는 STORED 의 복제 배수만큼 커진다(3복제면 3배)''',
+    4: '''# 이미지가 어디 있는지 다른 서비스에 알려 주어야 복사 없이 복제본을 만든다. 그래서 show_image_direct_url 을 True 로 바꾼다
+# 저장소 목록 앞에 rbd 를 더하고 기본 저장소를 rbd 로 바꾼다. 이미지를 어느 풀에 둘지도 적는다
+```edit /tmp/glance-api.conf
+ [DEFAULT]
+-show_image_direct_url = False
++show_image_direct_url = True
+ 
+ [glance_store]
+-stores = file,http
+-default_store = file
++stores = rbd,file,http
++default_store = rbd
+ filesystem_store_datadir = /var/lib/glance/images
++rbd_store_pool = images
+```
+
+cat /tmp/glance-api.conf
+
+# 실제로는 rbd_store_user(예: glance)와 rbd_store_ceph_conf 도 지정하고 서비스를 재시작한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

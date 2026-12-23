@@ -60,5 +60,23 @@ b.order('임시 URL 공유 절차', '임시 URL 로 파일을 공유하는 올�
         ['받는 사람이 URL 로 토큰 없이 내려받는다', '계정에 임시 URL 키를 설정한다', '경로·시간·키로 임시 URL 을 만든다', '완성된 URL 을 받는 사람에게 전달한다'], [1, 2, 3, 0],
         '먼저 계정 키를 설정하고, 그 키로 서명한 URL 을 만들어 전달하면, 받는 사람이 유효 시간 안에 토큰 없이 내려받습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cat /tmp/stat.log
+
+# Read ACL: 뒤의 값을 그대로 옮긴다. * 가 파일 이름으로 바뀌지 않게 따옴표로 감싼다
+echo '.r:*,.rlistings' > /tmp/read_acl.txt
+
+# .r:* 는 모든 Referer(익명 포함)의 읽기 허용, .rlistings 는 목록 조회 허용이다. 즉 인증 없이 누구나 오브젝트를 읽고 목록도 볼 수 있다''',
+    3: '''cat /tmp/tempurl.log
+
+# temp_url_expires= 뒤의 수(초)를 @ 뒤에 붙이면 date 가 날짜로 바꿔 준다. -u 는 UTC 다
+date -u -d @$(grep -o 'temp_url_expires=[0-9]*' /tmp/tempurl.log | cut -d= -f2) '+%Y-%m-%d %H:%M:%S' > /tmp/expires.txt
+cat /tmp/expires.txt
+
+# 이 시각이 지나면 URL 은 서명이 맞아도 거부된다. 서명에는 메서드·만료 시각·경로가 들어 있어 바꾸면 무효가 된다''',
+})
+
 if __name__ == '__main__':
     preview(b)

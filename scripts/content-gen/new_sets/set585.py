@@ -86,7 +86,7 @@ b.nt('콘솔 로그에서 DHCP 실패', '`/tmp/console.log` 는 부팅한 인스
      S85, [chk('요청 수가 맞다', '[ "$(cat /tmp/discover_cnt.txt)" = 3 ]'), chk('메타데이터 주소다', '[ "$(cat /tmp/meta_ip.txt)" = 169.254.169.254 ]')])
 # 6
 b.nt('죽은 DHCP 에이전트', '`/tmp/agents.log` 는 `openstack network agent list` 의 출력입니다. `Alive` 열이 `:-)` 이면 살아 있고 `XXX` 이면 응답이 끊긴 에이전트입니다. **`Alive` 가 `XXX` 인 에이전트가 있는 호스트 이름**을 `/tmp/dead_host.txt` 에 저장하세요.',
-     '표는 `|` 로 구분됩니다. `XXX` 가 있는 줄에서 호스트 열을 뽑고 공백을 정리하세요.',
+     '표는 `|` 로 구분됩니다. `XXX` 가 있는 줄의 호스트 열을 보고 적으세요.',
      "cat /tmp/agents.log\ngrep 'XXX' /tmp/agents.log | awk -F'|' '{gsub(/ /,\"\",$4); print $4}' > /tmp/dead_host.txt\ncat /tmp/dead_host.txt\n\n# 그 호스트의 DHCP 에이전트가 죽어 이 호스트를 쓰는 네트워크의 인스턴스가 주소를 못 받는다. 서비스 재시작과 로그를 확인한다. 다른 호스트의 DHCP 에이전트가 살아 있어도 해당 네트워크 담당이 아닐 수 있다",
      S85, [chk('저장한 값이 맞다', '[ "$(cat /tmp/dead_host.txt)" = network-b.example ]')])
 # 7
@@ -105,6 +105,38 @@ b.fill('쿼터 확인', '프로젝트 `demo` 의 현재 **한도**를 확인하�
 b.order('인스턴스 접속 불가 점검 순서', '플로팅 IP 로 SSH 접속이 안 되는 인스턴스를 점검합니다. 인스턴스 자체에서 시작해 바깥(외부 주소) 쪽으로 거슬러 올라가는 순서로 놓으세요.', '각 확인은 앞 확인이 통과해야 의미가 있습니다.',
         ['보안 그룹에 SSH 허용 규칙이 있는지 본다', '콘솔 로그로 인스턴스가 IP 를 받고 부팅을 마쳤는지 본다', '서버 상태가 ACTIVE 인지 확인한다', '플로팅 IP 와 라우터(게이트웨이) 연결을 확인한다'], [2, 1, 0, 3],
         '인스턴스 자체(ACTIVE 상태)에서 시작해, 인스턴스 내부(콘솔 로그의 부팅·IP), 인스턴스를 감싼 방화벽(보안 그룹), 마지막으로 바깥 경로(플로팅 IP·라우터) 순서로 거슬러 올라갑니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cat /tmp/server_show.log /tmp/hypervisors.log
+
+# flavor 줄의 괄호 안 ram= 이 필요한 RAM 이고, 하이퍼바이저 표에서 남은 RAM 이 가장 큰 값을 고른다
+echo 16384 > /tmp/need_ram.txt
+echo 8192 > /tmp/max_free.txt
+
+# 실제 스케줄링은 Placement 와 오버커밋 비율(ram_allocation_ratio)까지 본다. 16384 > 8192 라서 어떤 호스트에도 들어가지 못한다. 스케줄러가 조건에 맞는 호스트를 못 찾으면 No valid host 가 난다. 더 작은 플레이버를 쓰거나 호스트를 늘린다''',
+    2: '''cat /tmp/quota_err.log
+
+# for 다음 말이 자원 이름, used 다음 수가 지금 쓰는 양이다
+echo cores > /tmp/quota_res.txt
+echo 20 > /tmp/quota_used.txt
+
+# 쿼터 초과도 HTTP 403 으로 오지만 메시지가 권한 오류와 다르다. 프로젝트의 vCPU(cores) 한도 20 을 이미 다 썼다. 불필요한 인스턴스를 정리하거나 관리자가 한도를 늘린다(quota set). 현재 값은 quota show 로 확인한다''',
+    5: '''cat /tmp/console.log
+grep -c 'sending discover' /tmp/console.log > /tmp/discover_cnt.txt
+
+# 끝부분의 http:// 뒤에 있는 주소를 적는다
+echo 169.254.169.254 > /tmp/meta_ip.txt
+
+# 응답이 없어 포기했다(no lease). 인스턴스가 네트워크를 못 받으니 메타데이터(키 주입 등)도 실패한다. DHCP 에이전트 상태를 확인한다. 169.254.169.254 는 메타데이터 서비스의 고정 주소다''',
+    6: '''cat /tmp/agents.log
+
+# Alive 칸이 XXX 인 줄의 호스트를 적는다
+echo network-b.example > /tmp/dead_host.txt
+
+# 그 호스트의 DHCP 에이전트가 죽어 이 호스트를 쓰는 네트워크의 인스턴스가 주소를 못 받는다. 서비스 재시작과 로그를 확인한다. 다른 호스트의 DHCP 에이전트가 살아 있어도 해당 네트워크 담당이 아닐 수 있다''',
+})
 
 if __name__ == '__main__':
     preview(b)

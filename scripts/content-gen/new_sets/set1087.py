@@ -150,7 +150,7 @@ b.nt('플로팅 IP 쿼터에 막혔을 때 남은 주소 돌려주기',
 # 6 남은 쿼터
 b.nt('남은 쿼터 계산하기',
      '자동화가 포트를 한꺼번에 만들기 전에 여유가 있는지 확인하려 합니다. 이 프로젝트에서 **포트**와 **보안 그룹 규칙**을 각각 몇 개 더 만들 수 있는지(한도 − 사용 중) 계산해 `/tmp/left.txt` 에 `ports 개수`, `security_group_rules 개수` 두 줄로 적으세요.',
-     '`openstack quota show --usage` 는 자원마다 Limit(한도)와 In Use(사용 중)를 보여 줍니다. `-f json` 으로 받아 jq 로 `Limit - ."In Use"` 를 계산합니다.',
+     '`openstack quota show --usage` 는 자원마다 Limit(한도)와 In Use(사용 중)를 보여 줍니다. `ports` 와 `security_group_rules` 줄의 Limit 에서 In Use 를 뺍니다. 셸에서는 `echo $((100 - 7))` 처럼 계산합니다.',
      "openstack quota show --usage\n"
      "openstack quota show --usage -f json | jq -r '.[] | select(.Resource == \"ports\" or .Resource == \"security_group_rules\") | \"\\(.Resource) \\(.Limit - .\"In Use\")\"' > /tmp/left.txt\n"
      "cat /tmp/left.txt\n\n"
@@ -164,6 +164,45 @@ b.nt('남은 쿼터 계산하기',
      [chk('남은 포트·규칙 수가 맞다',
           '[ "$(grep -v "^$" /tmp/left.txt | tr -s " " | sort | tr "\\n" "|")" = "$(openstack quota show --usage -f json | jq -r \'.[] | select(.Resource == "ports" or .Resource == "security_group_rules") | "\\(.Resource) \\(.Limit - ."In Use")"\' | sort | tr "\\n" "|")" ] && '
           'grep -q "^ports " /tmp/left.txt && grep -q "^security_group_rules " /tmp/left.txt')])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''openstack network create new-net
+
+# 409 Quota exceeded 가 난다. Subnets 칸이 빈 네트워크를 찾는다
+openstack network list
+
+# 포트도 없는지 보고 지운다
+openstack port list --network old-test
+openstack network delete old-test
+openstack network create new-net
+
+# Neutron 쿼터 초과는 409 다(Nova 의 서버 쿼터 초과는 403). 쿼터를 늘리는 것은 관리자 일이라, 먼저 안 쓰는 자원을 정리한다
+# 서브넷이나 포트가 남은 네트워크는 지우기 전에 그것들을 먼저 지워야 한다''',
+    5: EX + '''openstack floating ip create public
+
+# 409 Quota exceeded 가 난다. Fixed IP Address 가 None 인 주소를 찾아 돌려준다
+openstack floating ip list
+openstack floating ip delete 198.18.0.229
+
+# 새로 받은 주소를 web2 에 붙인다
+IP=$(openstack floating ip create public -f value -c floating_ip_address)
+openstack server add floating ip web2 $IP
+openstack floating ip list
+
+# 붙이지 않은 플로팅 IP 도 쿼터를 차지하고, 운영 클라우드에서는 요금이 붙기도 한다. 쓰지 않는 주소는 돌려준다
+# 돌려준 주소는 다른 프로젝트가 가져갈 수 있어 다시 받는다는 보장이 없다. 고객이 쓰는 주소는 함부로 돌려주지 않는다''',
+    6: EX + '''openstack quota show --usage
+
+# ports 와 security_group_rules 줄에서 Limit 에서 In Use 를 뺀다
+echo "ports $((20 - 3))" > /tmp/left.txt
+echo "security_group_rules $((30 - 10))" >> /tmp/left.txt
+cat /tmp/left.txt
+
+# 보안 그룹을 하나 만들면 기본 나가는 규칙 두 개(IPv4·IPv6)가 함께 생겨 규칙 쿼터도 줄어든다
+# 서버 하나는 포트 하나를 쓰고, 라우터 인터페이스·DHCP 도 포트다''',
+})
 
 if __name__ == '__main__':
     preview(b)
