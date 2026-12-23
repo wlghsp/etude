@@ -232,5 +232,71 @@ b.fill('Lua 스크립트를 Redis 안에서 한 번에 돌리는 명령',
        '`EVAL 스크립트 키수 키... 인자...` 는 Lua 스크립트를 Redis 안에서 돌리고, 도는 동안 다른 명령이 끼어들지 않아 "확인하고 쓰기" 가 한 번에 일어납니다. 지금 `ver` 가 12 면 1, 아니면 0 을 돌려줍니다. '
        '`MULTI`·`EXEC` 은 명령 묶음의 시작과 끝이고 스크립트를 받지 않습니다. `WATCH 키` 는 키가 바뀌면 다음 `EXEC` 을 취소하게 해 같은 조건부 쓰기를 만들 수 있지만, 읽은 값을 보고 계산하는 동안 연결을 붙잡고 있어야 해 `redis-cli` 한 줄로는 쓰기 어렵습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 서버의 시계 대신 이 서비스가 세는 번호(이름.n 파일)를 쓴다. 받은 메시지의 번호가 더 크면 거기에 맞추고, 일마다 1 을 올린다
+```edit /srv/lab/d2/node.sh
+ me=$1; cmd=$2; shift 2
+-n=$($D/clock $me)   # 지금은 이 서버의 시계를 번호로 쓴다
++cur=$(cat $D/$me.n)
++if [ "$cmd" = recv ] && [ "$1" -gt "$cur" ]; then cur=$1; fi
++n=$((cur + 1)); echo $n > $D/$me.n
+ case $cmd in
+```
+
+for x in a b c; do echo 0 > /srv/lab/d2/$x.n; : > /srv/lab/d2/log.$x; done
+m=$(/srv/lab/d2/node.sh a send 주문); /srv/lab/d2/node.sh b recv $m 재고차감; sort -n /srv/lab/d2/log.a /srv/lab/d2/log.b
+
+# 서버마다 시계가 달라 시각으로는 '받기' 가 '보내기' 보다 앞설 수 있다. 램포트 번호는 받을 때 보낸 번호보다 크게 맞춰, 원인이 결과보다 늘 작은 번호를 갖는다''',
+    3: '''# 발급 시각과 만료 시각을 볼 때 60초의 여유를 준다. 여유를 주는 대신 수명이 600초보다 긴 토큰은 거절한다
+```edit /srv/lab/d3/verify.sh
+ u=$(echo "$1" | cut -d. -f1); iat=$(echo "$1" | cut -d. -f2); exp=$(echo "$1" | cut -d. -f3)
+-if [ "$iat" -gt "$now" ]; then echo "reject future"; exit 1; fi
+-if [ "$now" -gt "$exp" ]; then echo "reject expired"; exit 1; fi
++if [ $((exp - iat)) -gt 600 ]; then echo "reject lifetime"; exit 1; fi
++if [ "$iat" -gt $((now + 60)) ]; then echo "reject future"; exit 1; fi
++if [ "$now" -gt $((exp + 60)) ]; then echo "reject expired"; exit 1; fi
+ echo "ok $u"
+```
+
+n=$(/srv/lab/d3/clock); /srv/lab/d3/verify.sh "kim.$((n + 30)).$((n + 630))"
+
+# 다른 서버가 찍은 시각을 내 시계와 견줄 때는 두 시계의 어긋남만큼 허용 오차를 둔다. 수명처럼 같은 서버가 찍은 두 시각끼리의 비교는 시계 차이와 상관없다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/d1/addtag.sh', runs=['for t in x1 x2 x3 x4; do /srv/lab/d1/addtag.sh $t & done; wait; redis-cli -p 6433 hget doc:7 tags'], hint="Lua 에서 해시의 한 칸은 `redis.call('HGET', KEYS[1], '칸이름')` 으로 읽고, 같은지는 `==` 로 봅니다. 셸에서 `[ 조건 ] && exit 0` 은 조건이 맞을 때만 끝냅니다. 끝나지 않으면 `while` 의 처음으로 돌아갑니다.", desc=[('시각이 늦은 쓰기가 이겨도, 모두 같은 옛 목록을 읽고 고쳤기 때문입니다', '모두 같은 옛 목록을 읽고 고친 뒤 서로 덮어썼기 때문입니다'), ('`ts`(지금 규칙이 쓰는 시각) 칸이', '`ts`(예전 규칙이 쓰던 시각, 이제 쓰지 않습니다) 칸이')], code=r'''
+#!/bin/sh
+# 문서 7 에 태그 하나를 붙인다. 여러 서버가 동시에 돌린다. 사용: addtag.sh 태그
+R="redis-cli -p 6433"
+# Redis 안에서 한 번에 도는 Lua. KEYS[1] = 문서, ARGV[1] = 내가 읽은 ver, ARGV[2] = 새 태그 목록
+#[ 쓸 조건을 COND 에 Lua 로 적는다: KEYS[1] 의 ver 칸(HGET)이 ARGV[1] 과 같을 때
+#> 읽은 뒤 아무도 쓰지 않았을 때만 쓴다. 비교와 쓰기가 Redis 안에서 한 번에 일어나 그 사이에 끼어들 수 없다
+#| COND="true"
+COND="redis.call('HGET', KEYS[1], 'ver') == ARGV[1]"
+#]
+LUA="if $COND then
+  redis.call('HSET', KEYS[1], 'tags', ARGV[2], 'ver', tonumber(ARGV[1]) + 1)
+  return 1
+end
+return 0"
+
+while :; do
+  out=$($R hmget doc:7 ver tags)                       # 첫 줄 ver, 둘째 줄 tags
+  ver=$(echo "$out" | sed -n 1p); cur=$(echo "$out" | sed -n 2p)
+  new=$(/srv/lab/d1/tagger "$cur" "$1")
+  ok=$($R eval "$LUA" 1 doc:7 "$ver" "$new")           # 썼으면 1, 아니면 0
+  #[ ok 가 1 일 때만 끝낸다. 0 이면 그대로 두어 처음(읽기)부터 다시 하게 한다
+  #> 0 은 읽은 뒤에 다른 서버가 먼저 썼다는 뜻이다. 새 목록을 다시 읽어 거기에 붙인다
+  #| exit 0
+  [ "$ok" = 1 ] && exit 0
+  #]
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

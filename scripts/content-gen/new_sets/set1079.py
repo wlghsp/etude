@@ -136,5 +136,80 @@ b.fill('앞 실행이 돌고 있으면 바로 끝내기',
        ['-n', '-w 300', '-x', '-u'], [0],
        '`flock -n` 은 잠금을 못 잡으면 바로 실패로 끝납니다. `-w 300` 은 300초까지 기다리므로 실행이 줄줄이 밀릴 수 있고, `-x` 는 배타 잠금(기본값)이라 기다리는 동작은 그대로이며, `-u` 는 잠금을 푸는 옵션입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 잠금 파일을 열어(9번) 잠가 본다. 앞 실행이 쥐고 있으면 기다리지 않고(-n) 0 으로 끝낸다. 스크립트가 끝나면 잠금은 저절로 풀린다
+```edit /srv/lab/run.sh
+ # cron 이 5분마다 부르는 정산 배치. 가끔 5분보다 오래 걸린다
++exec 9>/var/lock/settle.lock
++flock -n 9 || exit 0
+ echo "start $$" >> /srv/out/settle.log
+```
+
+cat /srv/lab/run.sh
+/srv/lab/run.sh & sleep 0.3; /srv/lab/run.sh; echo $?; wait; cat /srv/out/settle.log
+
+# 잠금 파일을 '있으면 건너뜀' 으로 직접 만들면 배치가 죽었을 때 파일이 남아 영영 안 돈다. flock 은 프로세스가 끝나면 커널이 풀어 준다''',
+    2: '''# 쓰는 동안은 임시 파일에 쓰고, 다 쓴 뒤 mv 로 이름을 바꾼다
+```edit /srv/lab/report.sh
+ # 매출 보고서를 만든다. 다른 팀이 수시로 /srv/out/report.csv 를 읽어 간다
+-out=/srv/out/report.csv
++final=/srv/out/report.csv; out=/srv/out/.report.csv.tmp
+ echo 'store,amount' > $out
+ for i in $(seq 1 20); do echo "s$i,$((i * ${BASE:-100}))" >> $out; [ -n "$SLOW" ] && sleep 0.05; done
+-exit 0
++mv "$out" "$final"
+```
+
+cat /srv/lab/report.sh; /srv/lab/report.sh; cat /srv/out/report.csv | head -3
+
+# 읽는 쪽이 있는 파일은 제자리에서 고쳐 쓰지 않는다. 임시 파일에 다 쓰고 rename 으로 바꾸면 읽는 쪽은 옛 파일 아니면 새 파일만 본다''',
+    3: '''# for 로 하나씩 돌리지 말고 xargs 로 한 번에 4개씩(-P 4) 나눠 돌린다. -n 1 은 한 번에 파일 하나를 넘긴다
+```edit /srv/lab/all.sh
+ mkdir -p /srv/out/done
+-for f in /srv/lab/in/*.csv; do /srv/lab/process.sh "$f"; done
++ls /srv/lab/in/*.csv | xargs -P 4 -n 1 /srv/lab/process.sh
+```
+
+time /srv/lab/all.sh; ls /srv/out/done | wc -l
+
+# 기다림이 대부분인 작업은 나눠 돌리면 시간이 거의 나눈 수만큼 준다. 동시 수는 상대(API, DB)가 견딜 만큼으로 묶어야 한다. 끝없이 늘리면 상대를 쓰러뜨린다''',
+    4: '''# 2초가 넘으면 끊고(timeout 2), 성공했을 때만 ok 를 적는다. 실패하거나 끊기면 fail 과 종료 코드 1 을 남긴다
+```edit /srv/lab/nightly.sh
+ # 밤 배치 실행기. 결과를 /srv/out/status 에 남기면 감시가 아침에 본다
+-/srv/lab/sync.sh
+-echo "ok $(date +%s)" > /srv/out/status
++if timeout 2 /srv/lab/sync.sh; then
++  echo "ok $(date +%s)" > /srv/out/status
++else
++  echo "fail $(date +%s)" > /srv/out/status
++  exit 1
++fi
+```
+
+HANG=5 /srv/lab/nightly.sh; echo $?; cat /srv/out/status
+
+# 끝나지 않는 배치는 실패한 배치보다 위험하다. 실패는 알림이 가지만 멈춤은 조용하다. 모든 외부 호출과 배치 전체에 시간 제한을 두고, 감시는 '마지막 성공 시각' 이 오래되면 울리게 한다''',
+    5: '''# 모두 쓴 뒤에 _SUCCESS 라는 빈 파일을 만든다
+```edit /srv/lab/export.sh
+ done
++touch $d/_SUCCESS
+ exit 0
+```
+
+# 폴더가 있는지가 아니라 _SUCCESS 가 있는지를 본다
+```edit /srv/lab/load.sh
+ d=/srv/out/orders
+-[ -d $d ] || { echo 'not ready'; exit 2; }
++[ -f $d/_SUCCESS ] || { echo 'not ready'; exit 2; }
+ cat $d/part-*.csv | wc -l
+```
+
+SLOW=1 /srv/lab/export.sh & sleep 0.3; /srv/lab/load.sh; wait; /srv/lab/load.sh
+
+# 여러 파일로 된 출력은 rename 한 번으로 바꿀 수 없으니 '다 끝났다' 는 표시를 마지막에 둔다(Hadoop·Spark 의 _SUCCESS). 읽는 쪽은 표시만 보고 판단한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

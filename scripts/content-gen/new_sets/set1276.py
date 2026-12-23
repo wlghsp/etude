@@ -282,5 +282,107 @@ b.nt('가격 수정 두 건이 겹치자 캐시에 옛 가격이 한 시간 남�
           f'grep -q \'^\\$DB -e "UPDATE products SET price = \\$new WHERE id = \\$id" || exit 1$\' {L}/set_price.sh && grep -q \'^sleep "\\${{DELAY:-0}}"\' {L}/set_price.sh'),
       chk('읽기 스크립트는 그대로다', f"[ \"$(md5sum < {L}/price.sh | cut -d' ' -f1)\" = {md5_of(READ4)} ]")])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''# 키를 만드는 줄을 세 값(category, sort, page)이 정해진 뒤로 옮기고, 질의 문자열 대신 그 세 값으로 만든다
+```edit /srv/lab/search.sh
+ q="$1"
+-key="search:$q"
+-v=$($R get "$key")
+-if [ -n "$v" ]; then printf '%s\\n' "$v"; exit 0; fi
+ param() { printf '%s\\n' "$q" | tr '&' '\\n' | sed -n "s/^$1=//p" | head -1; }
+```
+
+```edit /srv/lab/search.sh
+ case "$pg" in ''|*[!0-9]*|0) pg=1;; esac
++key="search:c=$c:s=$s:p=$pg"                 # 결과를 정하는 값만, 기본값을 채운 뒤
++v=$($R get "$key")
++if [ -n "$v" ]; then printf '%s\\n' "$v"; exit 0; fi
+ v=$($DB -e "SELECT id, name, price FROM products WHERE category = $c ORDER BY $s, id LIMIT 5 OFFSET $(( (pg - 1) * 5 ))") || exit 1
+```
+
+redis-cli -p 6476 flushall; while read q; do /srv/lab/search.sh "$q" >/dev/null; done < /srv/lab/requests.txt; redis-cli -p 6476 dbsize; redis-cli -p 6476 info stats | grep keyspace_
+
+# 캐시 키는 응답을 바꾸는 입력만으로, 정해진 모양(순서·기본값·대소문자)으로 만든다. 빠뜨리면 남의 결과가 섞이고, 더 넣으면 적중률이 떨어진다.
+# CDN 의 캐시 키 설정에서 질의 문자열 중 일부만 키에 넣는 것도 같은 생각이다''',
+    4: '''# 새 가격을 캐시에 넣는 대신 지운다
+```edit /srv/lab/set_price.sh
+ sleep "${DELAY:-0}"     # 검색 색인 갱신 같은 뒤처리. 가끔 1초쯤 걸린다
+-$R set price:$id "$new" EX 3600 >/dev/null     # 캐시도 새 가격으로 (write-through)
++$R del price:$id >/dev/null     # 값을 넣지 않고 지운다. 다음 읽기가 DB 에서 채운다
+```
+
+cat /srv/lab/set_price.sh
+DELAY=1 /srv/lab/set_price.sh 7 1111 & sleep 0.3; /srv/lab/set_price.sh 7 2222; wait; mariadb -N c76 -e 'SELECT price FROM products WHERE id = 7'; /srv/lab/price.sh 7
+
+# write-through 로 캐시에 값을 넣으면, 겹친 두 쓰기의 DB 순서(A→B)와 캐시 순서(B→A)가 뒤바뀌어 옛 값이 TTL 동안 남는다.
+# 쓰기 때 지우면(delete-on-write) 캐시에는 늘 DB 에서 읽은 값만 들어간다. 지운 직후 느린 읽기가 옛 값을 넣는 경쟁은 남으므로 TTL·버전·지연 삭제로 함께 막는다.
+# 쓰기 쪽이 DB 를 다시 읽어 SET 하는 방법도 이 재현은 통과하지만, 다시 읽은 뒤 SET 하기 전에 다른 쓰기가 끼면 또 어긋난다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/prices.sh', runs=["sh /var/tmp/.lab_c76_prep1.sh; /srv/lab/prices.sh $(cat /srv/lab/page.txt) | head -3; redis-cli -p 6476 info commandstats | grep -E 'cmdstat_(get|mget):'"], desc=[('그래서 한 페이지에', '원래 스크립트로는 한 페이지에')], hint='여러 키를 한 번에 읽는 명령은 `redis-cli MGET 키 키 ...` 이고, `$(cat 파일)` 로 파일의 키를 모두 넘길 수 있습니다. DB 는 `$DB -e "SELECT ... WHERE id IN ($miss)"` 로 묻습니다. 여러 줄의 `SET` 은 `awk \'{print "SET ..."}\' 파일 | redis-cli` 처럼 표준 입력으로 보냅니다.', code=r'''
+#!/bin/sh
+# 목록 페이지용 가격 조회. 사용: prices.sh 상품번호...   출력: "번호 가격" 한 줄씩, 받은 순서대로
+R="redis-cli -p 6476"
+DB="mariadb -N -ushop -pS3cret c76"
+t=$(mktemp -d)
+printf '%s\n' "$@" > $t/ids                          # 받은 번호, 한 줄에 하나
+sed 's/^/price:/' $t/ids > $t/keys                   # 키 이름 price:번호
+
+#[ $t/keys 의 키를 MGET 한 번으로 읽어 $t/cached 에 담는다
+#> MGET 은 키 순서대로 값을 주고, 없는 키 자리에는 빈 줄을 준다. 120번 묻던 것이 한 번이 된다
+#| : > $t/cached
+$R mget $(cat $t/keys) > $t/cached
+#]
+paste -d' ' $t/ids $t/cached > $t/pairs              # "번호 가격". 캐시에 없으면 가격 자리가 비어 있다
+miss=$(awk 'NF == 1 {print $1}' $t/pairs | paste -sd, -)   # 빠진 번호를 쉼표로 이은 것 (예: 3,8,15)
+
+: > $t/db
+if [ -n "$miss" ]; then
+  #[ 빠진 번호의 id 와 price 를 WHERE id IN ($miss) 로 한 번에 읽어 $t/db 에 담는다
+  #| :
+  $DB -e "SELECT id, price FROM products WHERE id IN ($miss)" > $t/db
+  #]
+  #[ $t/db 의 줄마다 "SET price:번호 가격 EX 300" 을 awk 로 만들어 redis-cli 에 파이프로 한꺼번에 보낸다
+  #> redis-cli 는 표준 입력으로 들어온 명령을 한 연결로 차례차례 보낸다
+  awk '{print "SET price:" $1, $2, "EX 300"}' $t/db | $R >/dev/null
+  #]
+fi
+# 받은 순서대로 찍는다. 가격이 빠진 줄은 DB 에서 읽은 값으로 채운다
+awk 'FILENAME == ARGV[1] {p[$1] = $2; next} NF == 1 {print $1, p[$1]; next} {print}' $t/db $t/pairs
+rm -rf $t
+'''),
+    2: dict(file='/srv/lab/price.sh', runs=['/srv/lab/price.sh 7; redis-cli -p 6476 get p:7', '/srv/lab/price.sh 7 >/dev/null; redis-cli -p 6476 set p:7 "1 $(redis-cli -p 6476 get p:7 | cut -d\' \' -f2)" EX 3600; mariadb -e \'ALTER USER shop@localhost ACCOUNT LOCK\'; /srv/lab/price.sh 7; echo rc=$?; mariadb -e \'ALTER USER shop@localhost ACCOUNT UNLOCK\'   # 기한이 지난 값 + DB 점검: 낡은 가격, rc=0'], code=r'''
+#!/bin/sh
+# 상품 가격 조회. 사용: price.sh 상품번호
+R="redis-cli -p 6476"
+DB="mariadb -N -ushop -pS3cret c76"
+id=$1; now=$(date +%s); old=
+v=$($R get p:$id)                    # 캐시 값은 "갱신기한 가격"
+if [ -n "$v" ]; then
+  set -- $v                          # $1 = 갱신기한, $2 = 가격
+  #[ 지금(now)이 갱신기한 전이면 가격을 찍고 끝낸다(종료 코드 0)
+  if [ "$now" -lt "$1" ]; then echo "$2"; exit 0; fi
+  #]
+  old=$2                             # 기한이 지났어도 버리지 않고 들고 있는다
+fi
+if p=$($DB -e "SELECT price FROM products WHERE id = $id" 2>/dev/null) && [ -n "$p" ]; then
+  #[ p:$id 에 "갱신기한 가격" 을 넣는다. 갱신기한은 지금 + 60, 보관 만료(EX)는 3600
+  #> 새로 가져올 때(60초)와 버릴 때(1시간)를 따로 정한다
+  $R set p:$id "$((now + 60)) $p" EX 3600 >/dev/null
+  #]
+  echo "$p"; exit 0
+fi
+#[ DB 에 닿지 못했다. 들고 있는 낡은 가격(old)이 있으면 찍고 0 으로 끝낸다
+if [ -n "$old" ]; then echo "$old"; exit 0; fi
+#]
+exit 1
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

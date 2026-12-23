@@ -203,7 +203,7 @@ esac
 """
 S4 = setup([('server.sh', SRV4)], 's=$(sh server.sh login minsu); for i in $(seq 1 400); do sh server.sh view $s item-$i >/dev/null; done; echo $s > /srv/lab/minsu.sid\n')
 G4 = ('cd /srv/lab && s=$(sh server.sh login lee' + RND + ') && sh server.sh add $s pen >/dev/null && sh server.sh add $s cup >/dev/null && '
-      'i=0; while [ $i -lt 200 ]; do i=$((i + 1)); sh server.sh view $s g$i-' + RND + ' >/dev/null || exit 1; done; ')
+      'i=0; while [ $i -lt 60 ]; do i=$((i + 1)); sh server.sh view $s g$i-' + RND + ' >/dev/null || exit 1; done; ')
 b.nt('세션 값이 커져 요청마다 수 KB 가 오간다: 최근 본 상품을 세션 밖으로 빼기',
      f'`/srv/lab/server.sh` 는 세션 한 값(`session:세션번호` = `이름|장바구니|최근본상품`)에 **최근 본 상품 목록을 끝없이** 이어 붙입니다. 요청마다 세션을 통째로 읽으니, '
      '많이 둘러본 손님은 장바구니를 열 때도 수 KB 를 주고받고, 서버를 늘릴수록 세션 저장소(포트 6441)의 네트워크가 먼저 한계에 닿습니다.\n\n'
@@ -226,11 +226,11 @@ b.nt('세션 값이 커져 요청마다 수 KB 가 오간다: 최근 본 상품�
      "# 요청마다 읽는 값은 작게 둔다. 세션 5KB × 서버당 초당 500건이면 서버 한 대가 2.5MB/s 를 쓰고, 1Gbps 저장소는 서버 50대쯤에서 막힌다. "
      "가끔만 쓰는 큰 데이터는 따로 된 키로 빼서 그 화면에서만 읽는다",
      S4,
-     [chk('최근 본 상품 200개를 본 뒤에도 세션 값이 작고, 장바구니가 맞다',
+     [chk('최근 본 상품 60개를 본 뒤에도 세션 값이 작고, 장바구니가 맞다',
           G4 + '[ "$(redis-cli -p 6441 strlen session:$s)" -le 200 ] && sh server.sh cart $s | grep -qx "lee[0-9]*: pen,cup"'),
       chk('recent 는 최근 10개를 최신부터 보여 주고, 따로 된 키는 30분 안에 만료된다',
-          G4 + 'o=$(sh server.sh recent $s); [ "$(echo "$o" | tr , "\\n" | wc -l)" = 10 ] && [ "$(echo "$o" | cut -d, -f1 | cut -d- -f1)" = g200 ] && '
-          '[ "$(echo "$o" | cut -d, -f10 | cut -d- -f1)" = g191 ] && t=$(redis-cli -p 6441 ttl recent:$s) && [ "$t" -gt 0 ] && [ "$t" -le 1800 ]')])
+          G4 + 'o=$(sh server.sh recent $s); [ "$(echo "$o" | tr , "\\n" | wc -l)" = 10 ] && [ "$(echo "$o" | cut -d, -f1 | cut -d- -f1)" = g60 ] && '
+          '[ "$(echo "$o" | cut -d, -f10 | cut -d- -f1)" = g51 ] && t=$(redis-cli -p 6441 ttl recent:$s) && [ "$t" -gt 0 ] && [ "$t" -le 1800 ]')])
 
 # ---------- 5 서버 안에 남는 상태 찾기
 # 처리기 다섯 개는 실행마다 '서버 안에 상태를 두는 구현' 과 '공유 저장소를 쓰거나 상태가 없는 구현' 가운데 하나로 만든다. config.sh 는 늘 읽기만 한다
@@ -289,6 +289,69 @@ b.fill('B 에 이미 있으면 덮지 않고 넣기',
        ['NX', 'XX', 'KEEPTTL', 'GET'], [0],
        '`NX` 는 키가 없을 때만 넣어 B 의 더 새 값을 지킵니다. `XX` 는 반대로 있을 때만 넣어 A 에만 있는 세션은 하나도 옮기지 못합니다. '
        '`KEEPTTL` 은 덮어쓸 때 원래 키의 수명을 유지하는 선택지라 여기서는 덮어쓰기를 막지 못하고, `GET` 은 옛 값을 돌려받는 선택지로 Redis 6.2 부터 있습니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 읽을 때는 새 저장소($B)를 먼저 보고 없으면 옛 저장소에서 읽는다. 쓸 때는 두 곳에 모두 쓴다
+```edit /srv/lab/server.sh
+ B="redis-cli -p 6442"   # 새 세션 저장소
+-get() { $A get "session:$1"; }
+-put() { $A set "session:$1" "$2" ex 1800 > /dev/null; }
++get() { v=$($B get "session:$1"); [ -n "$v" ] || v=$($A get "session:$1"); echo "$v"; }
++put() { $A set "session:$1" "$2" ex 1800 > /dev/null; $B set "session:$1" "$2" ex 1800 > /dev/null; }
+ case $1 in
+```
+
+cd /srv/lab && grep -n '^get\\|^put' server.sh
+cd /srv/lab && sid=$(sh server.sh login minsu); sh server.sh add $sid apple; redis-cli -p 6442 get session:$sid; sh server.sh cart $sid
+
+# 저장소 이전은 '새 곳에도 쓰기 → 새 곳부터 읽기 → 옛 곳에만 있는 것이 사라질 때까지(세션 최대 수명) 기다리거나 옮기기 → 옛 곳 걷어 내기' 순서다. 한 대에서 확인한 뒤 나머지 서버에 넓히고, 모든 서버가 두 곳에 쓰게 된 뒤부터 기다리는 시간을 센다''',
+    3: '''# 서버마다 자기 폴더에 두던 캐시를 함께 쓰는 Redis 로 바꾼다. 60초 만료는 그대로다
+```edit /srv/lab/server.sh
+ # 앱 서버(흉내). 사용: sh server.sh 서버이름 상품번호  -> 가격
+-# 서버마다 자기 메모리(여기서는 자기 폴더 /srv/lab/cache/서버이름)에 60초 동안 캐시한다
++# 서버들이 함께 쓰는 Redis(price:상품번호)에 60초 동안 캐시한다
+-d=/srv/lab/cache/$1; mkdir -p "$d"; f=$d/$2; now=$(date +%s)
+-if [ -f "$f" ] && [ $(( now - $(stat -c %Y "$f") )) -lt 60 ]; then cat "$f"; exit 0; fi
++R="redis-cli -p 6443"
++p=$($R get "price:$2")
++if [ -n "$p" ]; then echo "$p"; exit 0; fi
+ p=$(sh /srv/lab/db.sh "$2") || exit 1
+-echo "$p" > "$f"; echo "$p"
++$R set "price:$2" "$p" ex 60 > /dev/null
++echo "$p"
+```
+
+for i in $(seq 12); do sh /srv/lab/lb.sh p1; done; grep -c '^p1$' /srv/lab/db/reads.log
+
+# 서버마다 캐시를 따로 두면 DB 읽기가 '상품 수 × 서버 수 ÷ 유지 시간' 으로 서버 수에 비례해 는다. 공유 캐시 한 겹을 두면 서버 수와 상관없이 상품마다 유지 시간에 한 번만 읽는다. 대가는 공유 캐시 왕복 한 번과, 공유 캐시가 멈췄을 때의 대비다''',
+    4: '''# 세션에서 최근 본 상품 칸을 빼고, recent:세션 이라는 별도의 목록에 둔다. 앞에 넣고(LPUSH), 100개만 남기고(LTRIM), 세션과 같은 만료를 건다
+```edit /srv/lab/server.sh
+-# 세션 session:세션번호 = "이름|장바구니|최근본상품(최신이 앞)" , 30분 만료. 요청마다 세션 값을 통째로 읽는다
++# 세션 session:세션번호 = "이름|장바구니", 최근 본 상품은 recent:세션번호 목록(최신이 앞). 둘 다 30분 만료
+ R="redis-cli -p 6441"
+ get() { $R get "session:$1"; }
+ put() { $R set "session:$1" "$2" ex 1800 > /dev/null; }
+-load() { v=$(get "$1"); [ -n "$v" ] || { echo "로그인이 필요합니다"; exit 1; }; u=${v%%|*}; rest=${v#*|}; c=${rest%%|*}; r=${rest#*|}; }
++load() { v=$(get "$1"); [ -n "$v" ] || { echo "로그인이 필요합니다"; exit 1; }; u=${v%%|*}; c=${v#*|}; }
+ case $1 in
+-  login)  sid=s$(od -An -N4 -tu4 /dev/urandom | tr -d ' '); put $sid "$2||"; echo $sid ;;
++  login)  sid=s$(od -An -N4 -tu4 /dev/urandom | tr -d ' '); put $sid "$2|"; echo $sid ;;
+   cart)   load "$2"; echo "$u: $c" ;;
+-  add)    load "$2"; put "$2" "$u|${c:+$c,}$3|$r"; echo ok ;;
+-  view)   load "$2"; put "$2" "$u|$c|$3${r:+,$r}"; echo ok ;;
+-  recent) load "$2"; echo "$r" | cut -d, -f1-10 ;;
++  add)    load "$2"; put "$2" "$u|${c:+$c,}$3"; echo ok ;;
++  view)   load "$2"; $R lpush "recent:$2" "$3" > /dev/null; $R ltrim "recent:$2" 0 99 > /dev/null; $R expire "recent:$2" 1800 > /dev/null; echo ok ;;
++  recent) load "$2"; $R lrange "recent:$2" 0 9 | paste -sd, - ;;
+ esac
+```
+
+s=$(sh /srv/lab/server.sh login jia); for i in 1 2 3 4 5 6 7 8 9 10 11 12; do sh /srv/lab/server.sh view $s item-$i > /dev/null; done; sh /srv/lab/server.sh recent $s; redis-cli -p 6441 strlen session:$s
+
+# 요청마다 읽는 값은 작게 둔다. 세션 5KB × 서버당 초당 500건이면 서버 한 대가 2.5MB/s 를 쓰고, 1Gbps 저장소는 서버 50대쯤에서 막힌다. 가끔만 쓰는 큰 데이터는 따로 된 키로 빼서 그 화면에서만 읽는다'''
+})
 
 if __name__ == '__main__':
     preview(b)

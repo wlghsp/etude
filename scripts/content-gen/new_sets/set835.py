@@ -143,5 +143,41 @@ b.fill('이름을 숫자로 바꿔 복제본 고르기', '사용자 이름으로
        'n=$(( $(printf %s "$1" | {0} | cut -d" " -f1) % 2 + 1 ))', ['cksum', 'shuf', 'wc -c', 'sort'], [0],
        '`cksum` 은 입력을 숫자 하나(체크섬)로 바꿔, 같은 이름이면 언제나 같은 숫자를 냅니다. `shuf` 는 무작위로 섞어 매번 달라지고, `wc -c` 는 글자 수라 길이가 같은 이름이 모두 한쪽으로 몰립니다. `sort` 는 숫자를 만들지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 이 사용자가 마지막으로 쓴 지 10초가 안 됐으면 주 저장소에서 읽는다
+```edit /srv/lab/r1/list.sh
+ SRC=$D/replica
++[ $(( $(date +%s) - $(cat $D/last_write_$1 2>/dev/null || echo 0) )) -lt 10 ] && SRC=$D/primary
+ cat $SRC/comments.txt
+```
+
+/srv/lab/r1/post.sh mina 안녕; /srv/lab/r1/list.sh mina
+
+# 방금 쓴 사람만 잠깐 주 DB 에서 읽으니, 주 DB 에 더해지는 읽기는 '최근에 쓴 사람' 만큼이다. 10초는 복제 지연보다 넉넉하게 잡은 값이다''',
+    2: '''# 복제본이 마지막으로 맞춘 시각(synced_at)이 30초보다 오래됐으면 주 저장소에서 읽는다
+```edit /srv/lab/r2/list.sh
+ SRC=$D/replica
++[ $(( $(date +%s) - $(cat $D/replica/synced_at) )) -gt 30 ] && SRC=$D/primary
+ cat $SRC/comments.txt
+```
+
+/srv/lab/r2/list.sh jun
+
+# 복제가 밀린 동안은 읽기가 모두 주 DB 로 가므로 주 DB 가 그 부하를 버틸 수 있는지도 봐야 한다. 실제 DB 에서는 복제 지연 값(Seconds_Behind_Master 등)을 이 시각 대신 쓴다''',
+    3: '''# 무작위로 고르지 말고 사용자 이름의 체크섬으로 고른다. 같은 사용자는 늘 같은 복제본을 본다
+```edit /srv/lab/r3/list.sh
+ D=/srv/lab/r3
+-n=$(( $(od -An -N1 -tu1 /dev/urandom) % 2 + 1 ))     # 1 또는 2 를 무작위로 고른다
++n=$(( $(printf %s "$1" | cksum | cut -d" " -f1) % 2 + 1 ))
+ SRC=$D/replica$n
+```
+
+for i in 1 2 3 4 5; do /srv/lab/r3/list.sh mina | tail -n 1; done
+
+# 같은 사람은 같은 복제본을 보니 한 번 본 댓글이 사라지지 않는다. 그 복제본이 빠지면 다른 복제본으로 옮겨 가며 잠깐 뒤로 갈 수 있다'''
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -176,5 +176,58 @@ b.fill('원본에서 늘 계산되는 열',
        ['STORED', 'DEFAULT', 'NOT NULL', 'AUTO_INCREMENT'], [0],
        '`AS (식) STORED` 는 행을 쓸 때 식을 계산해 저장하는 생성 열입니다(`VIRTUAL` 은 읽을 때 계산). 생성 열에는 값을 직접 넣을 수 없어 앱이 어긋나게 채울 길이 없습니다. `DEFAULT` 는 처음 값만 정할 뿐 원본이 바뀌어도 따라가지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 새 표(daily_sales_new)에 만든 뒤 RENAME 으로 한순간에 바꾼다. 대시보드는 옛 표나 새 표를 볼 뿐 빈 표를 보지 않는다
+```edit /srv/lab/rebuild.sh
+ # 밤마다 일별 매출 요약 표를 처음부터 다시 만든다. 대시보드가 수시로 daily_sales 를 읽는다
+-mariadb shop -e 'TRUNCATE TABLE daily_sales'
++mariadb shop -e 'DROP TABLE IF EXISTS daily_sales_new, daily_sales_old; CREATE TABLE daily_sales_new LIKE daily_sales'
+ sleep ${SLOW:-0}   # 큰 집계가 오래 걸리는 것을 흉내 낸다(지우지 마세요)
+-mariadb shop -e 'INSERT INTO daily_sales SELECT DATE(ordered_at), SUM(amount), COUNT(*) FROM orders GROUP BY DATE(ordered_at)'
++mariadb shop -e 'INSERT INTO daily_sales_new SELECT DATE(ordered_at), SUM(amount), COUNT(*) FROM orders GROUP BY DATE(ordered_at)'
++mariadb shop -e 'RENAME TABLE daily_sales TO daily_sales_old, daily_sales_new TO daily_sales; DROP TABLE daily_sales_old'
+```
+
+SLOW=2 /srv/lab/rebuild.sh & sleep 1; mariadb shop -e 'SELECT COUNT(*) FROM daily_sales'; wait
+
+# 읽는 쪽이 있는 표를 비우고 채우면 그 사이가 드러난다. 옆에 새로 만들어 이름을 바꾸면 읽는 쪽은 옛 표 아니면 새 표만 본다. 파일의 임시 파일 + mv 와 같은 생각이다''',
+    4: '''# "보다 큰" 을 "크거나 같은" 으로 바꿔 마지막 초를 한 번 더 가져온다. REPLACE 라 같은 행을 다시 넣어도 결과가 같다
+```edit /srv/lab/sync.sh
+ wm=$(cat /srv/lab/wm.txt)
+-mariadb shop -e "REPLACE INTO search_docs SELECT id, name, price FROM products WHERE updated_at > '$wm'"
+-new=$(mariadb -N shop -e "SELECT IFNULL(MAX(updated_at), '$wm') FROM products WHERE updated_at > '$wm'")
++mariadb shop -e "REPLACE INTO search_docs SELECT id, name, price FROM products WHERE updated_at >= '$wm'"
++new=$(mariadb -N shop -e "SELECT IFNULL(MAX(updated_at), '$wm') FROM products WHERE updated_at >= '$wm'")
+ echo "$new" > /srv/lab/wm.txt
+```
+
+grep -n '>=' /srv/lab/sync.sh
+mariadb shop -e "SET @w = (SELECT MAX(updated_at) FROM products); INSERT INTO products VALUES (99999, 'late', 1, @w)"
+/srv/lab/sync.sh; mariadb shop -e 'SELECT * FROM search_docs WHERE id = 99999'
+
+# 시각 워터마크는 '그 시각까지는 다 왔다' 는 약속인데, 커밋 순서와 시각 순서가 다르면 깨진다. 경계를 겹쳐(>= 또는 몇 초 되돌아가기) 다시 가져오고 쓰기를 멱등으로 하거나, 아예 DB 변경 기록(binlog)을 따라간다. (시각, id) 커서는 같은 시각을 나눠 읽는 데 쓰는 것이라, 늦게 커밋된 작은 id 행은 여전히 놓친다''',
+    5: '''# 행을 지우지 말고 지운 시각(deleted_at)을 적는다. updated_at 도 바꿔야 동기화가 이 변경을 본다
+```edit /srv/lab/delete.sh
+ # 상품 삭제. 사용: delete.sh 상품번호
+-mariadb shop -e "DELETE FROM products WHERE id = $1"
++mariadb shop -e "UPDATE products SET deleted_at = NOW(), updated_at = NOW() WHERE id = $1"
+```
+
+# 지우지 않은 상품만 넣고, 지운 표시가 있는 상품은 검색용 표에서 지운다
+```edit /srv/lab/sync.sh
+ wm=$(cat /srv/lab/wm.txt)
+-mariadb shop -e "REPLACE INTO search_docs SELECT id, name, price FROM products WHERE updated_at >= '$wm'"
++mariadb shop -e "REPLACE INTO search_docs SELECT id, name, price FROM products WHERE updated_at >= '$wm' AND deleted_at IS NULL;
++  DELETE s FROM search_docs s JOIN products p ON p.id = s.id WHERE p.updated_at >= '$wm' AND p.deleted_at IS NOT NULL"
+ new=$(mariadb -N shop -e "SELECT IFNULL(MAX(updated_at), '$wm') FROM products WHERE updated_at >= '$wm'")
+```
+
+/srv/lab/delete.sh 7; /srv/lab/sync.sh; mariadb shop -e 'SELECT COUNT(*) FROM search_docs WHERE id = 7; SELECT deleted_at FROM products WHERE id = 7'
+
+# 증분 동기화는 '없어진 것' 을 볼 수 없다. 삭제도 변경으로 남기면(소프트 삭제, 묘비 행) 따라가는 쪽이 지울 수 있다. 원본 행은 보관 기간이 지나면 따로 정리한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

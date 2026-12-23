@@ -71,8 +71,7 @@ b.nt('느린 요청에서 진짜로 시간을 쓴 서비스 찾기',
      '(`trace`, `span`, `parent`(최상위는 빈 문자열), `service`, `start_ms`, `dur_ms`).\n\n'
      '그 trace 에서 **자기 시간(self time)** 이 가장 긴 서비스를 찾아 `/tmp/slow.txt` 에 `서비스 자기시간ms` 형식으로 한 줄 쓰세요(예: `order 1234`). '
      '자기 시간은 그 span 의 `dur_ms` 에서 **바로 아래 자식 span 들의 `dur_ms` 합**을 뺀 값입니다. 이 서비스들은 자식을 차례로 부르므로 자식끼리 겹치지 않습니다.',
-     '이 이미지에는 jq 가 없고 python3 가 있습니다. `python3 -c` 로 `json.loads` 해서 그 trace 의 span 만 고르고, 부모별로 자식 `dur_ms` 를 더합니다. '
-     '가장 긴 `dur_ms` 는 늘 맨 위(gateway)입니다. 바깥 span 은 안쪽 시간을 모두 품으므로 길다고 범인이 아닙니다.',
+     '`grep trace번호 /srv/obs/spans.jsonl` 로 그 trace 의 span 만 보면 몇 줄 안 됩니다. 줄마다 `parent` 에 적힌 번호가 어느 줄의 `span` 인지 따라가며 자식의 `dur_ms` 를 빼세요. 가장 긴 `dur_ms` 는 늘 맨 위(gateway)입니다. 바깥 span 은 안쪽 시간을 모두 품으므로 길다고 범인이 아닙니다.',
      "T=$(grep -o 'trace=[0-9a-f]*' /srv/obs/alert.txt | cut -d= -f2)\n"
      "python3 - \"$T\" <<'EOF' | tee /tmp/slow.txt\nimport json, sys\nt = sys.argv[1]\n"
      "sp = [s for s in map(json.loads, open('/srv/obs/spans.jsonl')) if s['trace'] == t]\n"
@@ -205,6 +204,82 @@ b.nt('깜빡이는 오류율 알림, 규칙을 바꾸면 호출이 몇 번으로
      "# 경계 근처에서 울렸다 꺼졌다 반복하지 않는다. 대가는 진짜 장애도 5분 늦게 안다는 것이라, 심각한 수준은 짧은 지속 시간의 다른 규칙으로 따로 잡는다",
      setup(G4),
      [chk('두 규칙의 호출 횟수를 맞게 적었다', f'[ {first_line("/tmp/pages.txt")} = "$(cat /srv/.lab_pages)" ]')])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/obs/alert.txt
+
+# 알림에 적힌 trace 의 span 만 본다
+grep dd4af3b154f8f1a4 /srv/obs/spans.jsonl
+
+# span 마다 parent 에 그 span 의 번호가 적힌 줄(바로 아래 자식)을 찾아 dur_ms 를 뺀다
+# fraud(b9e4c518): 1384 = 1384. 다른 서비스의 자기 시간은 이보다 훨씬 짧다
+echo 'fraud 1384' > /tmp/slow.txt
+
+# trace 화면의 막대 길이(dur)는 바깥 span 일수록 길다. 범인은 '자식에게 넘기지 않고 스스로 쓴 시간' 이 긴 곳이다
+# 자식을 동시에 부르는 서비스라면 자식 합이 아니라 자식 구간의 합집합을 빼야 한다''',
+    2: EX + '''cat /srv/obs/disk_info.txt
+
+# 10분에 한 줄이니 한 시간에 6줄이다. 마지막 줄과, 12시간 전(72줄 앞)의 줄을 본다
+tail -1 /srv/obs/disk_used.csv
+tail -73 /srv/obs/disk_used.csv | head -1
+
+# 시간당 증가량 = (마지막 - 12시간 전) / 12,  남은 시간 = (디스크 크기 - 마지막) / 시간당 증가량
+awk 'BEGIN { up = (373904069828 - 335115241158) / 12; print (536870912000 - 373904069828) / up }' > /tmp/full_hours.txt
+cat /tmp/full_hours.txt
+
+# Prometheus 의 predict_linear(node_filesystem_avail_bytes[6h], 24*3600) < 0 이 같은 계산이다
+# 고정 임계값(90%)은 천천히 차는 디스크엔 너무 일찍, 빨리 차는 디스크엔 너무 늦게 울린다. '몇 시간 뒤 찬다' 로 알리면 대응할 시간이 보인다''',
+    3: '''# 로그 파일이 없거나 5분 동안 요청이 20건 미만이면 OK 대신 UNKNOWN 과 종료 코드 3 을 낸다
+```edit /srv/obs/check_pay.sh
+ #!/bin/sh
+-# 결제 API 5xx 비율 감시 (1분마다 실행). 최근 5분 요청 중 5xx 가 2% 이상이면 CRITICAL
++# 최근 5분 5xx 비율. 요청이 너무 적거나 로그가 없으면 '모른다(UNKNOWN)' 로 알린다
+ L=/srv/obs/access.log; now=$(date +%s)
+-awk -v now=$now '$1 >= now - 300 { n++; if ($2 >= 500) e++ } END { r = n ? 100 * e / n : 0; printf "%s %.1f%% (%d/%d)\\n", (r >= 2 ? "CRITICAL" : "OK"), r, e, n; exit (r >= 2 ? 2 : 0) }' $L 2>/dev/null
++[ -f $L ] || { echo "UNKNOWN: no log $L"; exit 3; }
++awk -v now=$now '$1 >= now - 300 { n++; if ($2 >= 500) e++ }
++END { if (n < 20) { printf "UNKNOWN: only %d requests in 5m\\n", n; exit 3 }
++      r = 100 * e / n; printf "%s %.1f%% (%d/%d)\\n", (r >= 2 ? "CRITICAL" : "OK"), r, e, n; exit (r >= 2 ? 2 : 0) }' $L
+```
+
+sh /srv/obs/check_pay.sh; echo $?
+
+# '나쁜 신호가 없다' 와 '좋은 신호가 있다' 는 다르다. 지표·로그가 끊기면 모든 비율 알림이 조용해지므로,
+# 데이터가 없는 것 자체를 알림으로 만든다(Prometheus 의 absent(), 최소 요청 수 조건)''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    4: dict(file='/srv/obs/pages.sh', runs=['sh /srv/obs/pages.sh > /tmp/pages.txt; cat /tmp/pages.txt'], run=True, hint='awk 의 조건문은 `if (조건) 할일; else 할일` 이고, 여러 일을 하려면 `{ }` 로 묶습니다. 1 올리기는 `hi++` 입니다. 처음 쓰는 변수는 0 으로 칩니다.', code=r'''
+#!/bin/sh
+# 규칙 A 와 B 로 호출이 몇 번 울리는지 센다. 출력: "A횟수 B횟수"
+awk -F, 'NR > 1 {
+    x = $2 + 0                        # 이번 분의 오류율(%)
+    # 규칙 A: p 는 바로 앞 분의 오류율
+    #[ 이번 분이 2 를 넘고 앞 분은 2 이하였으면 a 를 1 올린다
+    if (x > 2 && p <= 2) a++
+    #]
+    p = x
+    # 규칙 B: ring 이 0 이면 정상, 1 이면 울리는 중. hi 와 lo 는 연속으로 넘은(내려간) 분의 수
+    if (ring == 0) {
+      #[ x 가 2 를 넘으면 hi 를 1 올리고 아니면 0 으로. hi 가 5 가 되면 b 를 1 올리고 ring = 1, lo = 0
+      #> 한 분이라도 2 이하로 내려오면 처음부터 다시 센다
+      if (x > 2) hi++; else hi = 0
+      if (hi == 5) { b++; ring = 1; lo = 0 }
+      #]
+    } else {
+      #[ x 가 1 미만이면 lo 를 1 올리고 아니면 0 으로. lo 가 3 이 되면 ring = 0, hi = 0
+      if (x < 1) lo++; else lo = 0
+      if (lo == 3) { ring = 0; hi = 0 }
+      #]
+    }
+  }
+  END { print a + 0, b + 0 }' /srv/obs/error_rate.csv
+'''),
+})
 
 if __name__ == '__main__':
     preview(b)

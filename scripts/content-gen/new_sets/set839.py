@@ -127,5 +127,27 @@ b.order('느린 화면을 고치는 순서', '2번 실습처럼 느린 화면 �
         ['고친 뒤 같은 방법으로 다시 재서 줄었는지 확인한다', '단계마다 걸리는 시간을 잰다', '단계의 성격에 맞는 도구(캐시, 큐, 타임아웃)를 고른다', '가장 큰 몫을 차지하는 단계를 고른다'], [1, 3, 2, 0],
         '먼저 재야 가장 큰 몫이 어디인지 알고, 고칠 단계가 정해져야 그 단계의 성격에 맞는 도구를 고를 수 있습니다. 다시 재는 것은 고친 뒤에만 할 수 있고, 처음과 같은 방법으로 재야 비교가 됩니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# 원본 앞에 60초 캐시를 두고, 조회수는 큐에 넣어 나중에 쓰고, 리뷰는 0.5초만 기다린다
+```edit /srv/lab/k2/page.sh
+ R="redis-cli -p 6398"
+-p=$($D/db.sh "$1")
+-$D/views.sh "$1"
+-r=$($D/reviews.sh "$1")
++p=$($R get "product:$1")
++if [ -z "$p" ]; then p=$($D/db.sh "$1"); $R set "product:$1" "$p" EX 60 >/dev/null; fi
++$R lpush views:queue "$1" >/dev/null
++r=$(timeout 0.5 $D/reviews.sh "$1") || r='잠시 후 다시 확인해 주세요'
+ echo "$p"
+```
+
+nohup /srv/lab/k2/views_worker.sh >/dev/null 2>&1 &
+time /srv/lab/k2/page.sh 101; time /srv/lab/k2/page.sh 101; sleep 1; cat /srv/lab/k2/views/101
+
+# 원본 조회는 캐시가 맡고(만료 60초가 '60초 안에 반영' 의 상한), 응답과 상관없는 조회수 쓰기는 큐로 빼고, 다른 팀의 리뷰는 타임아웃과 기본값으로 격리했다. 어느 도구를 쓸지는 단계의 성격(다시 읽어도 되는 값인가, 응답이 기다려야 하는 일인가, 내가 통제하지 못하는 의존인가)이 정한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

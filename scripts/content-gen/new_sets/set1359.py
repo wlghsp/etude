@@ -278,5 +278,97 @@ b.fill('존재하는 번호 집합에 들어 있는지 묻기',
        f'redis-cli -p {PORT} {{0}} product:ids 42', ['SISMEMBER', 'SMEMBERS', 'SCARD', 'EXISTS'], [0],
        '`SISMEMBER 키 값` 은 값이 집합에 있으면 1, 없으면 0 을 돌려줍니다. `SMEMBERS` 는 집합 전체를 돌려줘 큰 집합에서는 느리고, `SCARD` 는 원소 수, `EXISTS` 는 키(집합 자체)가 있는지만 알려 줍니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 읽을 때는 복사본 0~3 중 하나를 무작위로 고르고, 가격을 바꿀 때는 네 개를 모두 지운다
+```edit /srv/lab/app.sh
+ get)
+-  v=$($R get product:$id)
++  k=product:$id:$(shuf -i 0-3 -n 1)         # 복사본 하나를 무작위로
++  v=$($R get $k)
+   if [ -z "$v" ]; then
+     v=$($D/db.sh $id) || exit 1
+-    $R set product:$id "$v" EX 60 >/dev/null
++    $R set $k "$v" EX 60 >/dev/null
+   fi
+```
+
+```edit /srv/lab/app.sh
+   printf '%s\\n' "$3" > $D/db/$id
+-  $R del product:$id >/dev/null ;;
++  $R del product:$id:0 product:$id:1 product:$id:2 product:$id:3 >/dev/null ;;   # 복사본을 모두 지운다
+ esac
+```
+
+for i in $(seq 40); do /srv/lab/app.sh get 7; done | sort | uniq -c; for i in 0 1 2 3; do redis-cli -p 6359 ttl product:7:$i; done
+
+# 복사본 키는 이름이 달라 Cluster 에서 서로 다른 슬롯(샤드)에 흩어진다. 대가는 메모리 N 배와, 바꿀 때 N 개를 모두 지워야 한다는 것.
+# 복사본이 따로 채워지므로 잠깐 서로 다른 값이 보일 수 있다(만료 안의 낡은 값을 받아들일 때만 쓴다). 앱 서버 안의 1초 로컬 캐시도 같은 목적의 방법이다''',
+    3: '''# 캐시를 보기 전에, 있는 상품 번호의 집합(product:ids)에 이 번호가 있는지 먼저 묻는다. 집합이 사라졌으면(exists 가 0) 거르지 않고 통과시킨다
+```edit /srv/lab/app.sh
+ id=$1
++if [ "$($R exists product:ids)" = 1 ] && [ "$($R sismember product:ids $id)" = 0 ]; then
++  echo 없음; exit 2                       # 없는 번호는 DB 앞에서 끝낸다
++fi
+ v=$($R get p:$id)
+```
+
+: > /srv/lab/calls.log; for i in 5 77 123456 999998; do /srv/lab/app.sh $i; done; wc -l < /srv/lab/calls.log
+
+# 번호 공간이 넓고 무작위면 '없음' 캐시는 키만 쌓이고 적중하지 않는다. 존재하는 번호 목록(이번처럼 집합, 수가 아주 많으면 블룸 필터)으로 먼저 거른다.
+# 목록이 사라졌을 때 모두 막으면(fail-closed) 정상 상품까지 안 보이므로, 이 경우는 거르기를 건너뛰고(fail-open) 목록을 다시 채운다''',
+    4: EX + '''# 어떤 묶음이 있는지 본다
+redis-cli -p 6359 --scan | cut -d: -f1 | sort | uniq -c
+
+# 묶음마다 남은 시간(TTL)이 같은 키가 가장 많이 몇 개인지 본다. 200 에 가까운 묶음이 몰린 묶음이다
+for p in $(redis-cli -p 6359 --scan | cut -d: -f1 | sort -u); do echo "$p $(redis-cli -p 6359 --scan --pattern "$p:*" | sed 's/^/TTL /' | redis-cli -p 6359 | sort | uniq -c | sort -rn | head -1)"; done
+
+# 그 묶음의 키마다 지금 남은 시간에 0~300 의 무작위 수를 더해 다시 건다
+for k in $(redis-cli -p 6359 --scan --pattern 'review:*'); do redis-cli -p 6359 expire $k $(( $(redis-cli -p 6359 ttl $k) + RANDOM % 301 )) > /dev/null; done
+redis-cli -p 6359 --scan --pattern 'review:*' | sed 's/^/TTL /' | redis-cli -p 6359 | sort | uniq -c | sort -rn | head -3
+
+# 값을 다시 쓰지 않고 EXPIRE 로 만료만 옮기면 캐시를 비우지 않고 몰림을 미리 흩뜨릴 수 있다. 남은 시간을 줄이지 않고 늘리기만 하면 지금보다 일찍 비는 키가 생기지 않는다.
+# 근본 해결은 채우는 쪽(배치)이 처음부터 TTL 에 무작위 값을 더하는 것이다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/lab/check.sh', runs=['sh /srv/lab/check.sh; redis-cli -p 6359 set a 1 >/dev/null; for i in 1 2 3; do redis-cli -p 6359 get a >/dev/null; done; redis-cli -p 6359 get nokey >/dev/null; sh /srv/lab/check.sh; echo rc=$?'], desc=[('스크립트 `/srv/lab/check.sh` 를 만드세요.', '스크립트 `/srv/lab/check.sh` 를 완성하세요.')], hint='`echo "$info" | awk -F: \'$1 == "이름" {print $2}\'` 로 값 하나를 꺼냅니다. 늘어난 만큼은 `$((이번 - 지난번))` 입니다. 셸의 `[ ]` 는 소수를 비교하지 못하니 `적중 * 100 < 전체 * 90` 처럼 정수끼리 비교합니다.', code=r'''
+#!/bin/sh
+# 캐시 점검. 1분마다 부른다. 사용: sh check.sh
+R="redis-cli -p 6359"
+S=/srv/lab/last.txt                                  # 지난번 점검의 세 값
+info=$($R info stats | tr -d '\r')                   # "이름:값" 이 한 줄에 하나씩
+
+#[ info 에서 keyspace_hits, keyspace_misses, evicted_keys 의 값을 h, m, e 에 담는다(awk -F:)
+#> awk -F: 는 줄을 콜론으로 나눈다. 첫 칸이 이름, 둘째 칸이 값이다
+#| h=0; m=0; e=0
+h=$(echo "$info" | awk -F: '$1 == "keyspace_hits" {print $2}')
+m=$(echo "$info" | awk -F: '$1 == "keyspace_misses" {print $2}')
+e=$(echo "$info" | awk -F: '$1 == "evicted_keys" {print $2}')
+#]
+
+h0=0; m0=0; e0=0
+[ -f $S ] && read h0 m0 e0 < $S                      # 지난번 값. 처음이면 모두 0
+echo "$h $m $e" > $S                                 # 이번 값은 다음 점검이 쓴다
+
+#[ 지난번 뒤에 늘어난 만큼을 dh(적중), dm(실패), de(쫓겨난 키)에 담는다
+#> 누적값을 그대로 쓰면 몇 주치 숫자에 묻혀 방금 떨어진 적중률이 보이지 않는다
+#| dh=$h; dm=$m; de=$e
+dh=$((h - h0)); dm=$((m - m0)); de=$((e - e0))
+#]
+ratio=$(awk -v h=$dh -v m=$dm 'BEGIN {printf "%.1f", (h + m) ? h * 100 / (h + m) : 100}')
+
+st=OK; rc=0
+#[ de 가 0 보다 크거나 적중률이 90 미만이면 st=ALERT, rc=1 로 바꾼다. 소수 비교 대신 dh * 100 과 (dh + dm) * 90 을 비교한다
+if [ $de -gt 0 ] || [ $((dh * 100)) -lt $(((dh + dm) * 90)) ]; then st=ALERT; rc=1; fi
+#]
+echo "$st hit_ratio=$ratio evicted=$de"
+exit $rc
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

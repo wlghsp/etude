@@ -161,5 +161,45 @@ b.fill('그 점수는 빼고 더 작은 점수만', f'1번 실습처럼 커서 �
        'Redis 의 점수 범위에서 값 앞에 `(` 를 붙이면 그 값은 빼고(열린 구간) 셉니다. `(1700000000123 -inf` 는 "1700000000123 보다 작은 모든 점수" 입니다. 기호 없이 쓰면 그 값도 포함해 이미 본 마지막 글이 다음 쪽에 또 나옵니다. '
        '`[` 는 ZRANGEBYLEX 같은 사전순 범위에서 "포함" 을 뜻하고 점수 범위에서는 오류(`min or max is not a float`)이며, `<`·`!` 는 따옴표로 감싸 넘기면 점수로 읽지 못해 같은 오류가 납니다(감싸지 않으면 셸이 `<` 를 리다이렉트로 읽습니다).')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 몇 번째인지 대신 마지막으로 본 글의 점수(시각)를 커서로 쓴다. 괄호 ( 는 그 점수를 빼고 그보다 작은 것부터라는 뜻이다
+```edit /srv/lab/p1/page.sh
+ R="redis-cli -p 6496"
+-c=${1:-0}
+-$R zrevrange feed $c $((c + 4)) withscores | paste -d' ' - - | awk -v c=$c '{print $1; n++} END{if (n == 5) print "next", c + 5}'
++c=${1:-+inf}
++$R zrevrangebyscore feed "($c" -inf withscores limit 0 5 | paste -d' ' - - | awk '{print $1; n++; s = $2} END{if (n == 5) print "next", s}'
+```
+
+c=$(/srv/lab/p1/page.sh | tail -1 | cut -d' ' -f2); redis-cli -p 6496 zadd feed 9999999999999 new1 >/dev/null; /srv/lab/p1/page.sh $c; redis-cli -p 6496 zrem feed new1
+
+# 쪽 번호는 "앞에서 몇 개 건너뛸지" 라서 그 사이 앞에 글이 늘거나 줄면 밀리거나 당겨진다. 마지막으로 본 값보다 뒤를 달라고 하면 앞쪽이 바뀌어도 이어진다''',
+    2: '''# 커서에 시각과 글 번호를 함께 넣고, 시각이 같으면 글 번호가 더 작은 것부터 읽는다
+```edit /srv/lab/p2/page.sh
+ F=/srv/lab/p2/posts.txt
+-c=${1:-9999999999}
+-awk -v t=$c '$1 < t' $F | head -5 | awk '{print $2; n++; t = $1} END{if (n == 5) print "next", t}'
++t=9999999999; i=0
++[ -n "$1" ] && { t=${1%%:*}; i=${1#*:}; }
++awk -v t=$t -v i=$i '$1 < t || ($1 == t && $2 < i)' $F | head -5 | awk '{print $2; n++; c = $1 ":" $2} END{if (n == 5) print "next", c}'
+```
+
+/srv/lab/p2/page.sh; /srv/lab/p2/page.sh $(/srv/lab/p2/page.sh | tail -1 | cut -d' ' -f2)
+
+# 정렬 값이 같은 글끼리의 순서를 유일한 값(글번호)으로 정하고, 커서에 둘을 함께 넣어야 쪽 경계의 동점 글이 빠지거나 겹치지 않는다''',
+    3: '''# ID 에 서버 번호 자리를 넣는다. 순번이 12비트(4096), 서버 번호가 10비트라 시각에는 4096 x 1024 = 4194304 를 곱한다
+```edit /srv/lab/p3/newid.sh
+ seq=$(( $($R incr seq:$S) % 4096 ))
+-echo $(( ms * 4096 + seq ))
++echo $(( ms * 4194304 + S * 4096 + seq ))
+```
+
+tail -1 /srv/lab/p3/newid.sh; SERVER=1 /srv/lab/p3/newid.sh; SERVER=2 /srv/lab/p3/newid.sh
+
+# 여러 서버가 묻지 않고 ID 를 만들려면, 서버마다 겹치지 않는 자리(서버 번호)를 ID 안에 둔다. 앞자리가 시각이라 ID 순서는 만든 순서와 대략 같다. 유닉스 밀리초를 그대로 2^22 배 하면 2039년쯤 64비트를 넘으니, 실제로는 서비스 시작 시각 같은 기준을 빼서 쓴다'''
+})
+
 if __name__ == '__main__':
     preview(b)

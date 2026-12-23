@@ -244,5 +244,61 @@ b.nt('서버 하나만 옛 가격을 보여 준다: 끊긴 무효화 구독 살�
           '[ "$(redis-cli -p 7820 publish cache:inval $k)" = 3 ] || exit 1; i=0; while ls /srv/cache/*/$k >/dev/null 2>&1 && [ $i -lt 20 ]; do sleep 0.1; i=$((i+1)); done; '
           '! ls /srv/cache/*/$k >/dev/null 2>&1')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 차례로 나누는 대신, 붙은 연결이 가장 적은 서버로 보낸다
+```edit /srv/haproxy/haproxy.cfg
+ backend ws
+-    balance roundrobin
++    balance leastconn
+     server a 127.0.0.1:7811
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+
+# 확인: c 를 잠깐 빼고 8개를 a·b 에 붙여 둔 뒤 c 를 넣고 4개를 더 연다 → 4개 모두 c
+echo 'disable server ws/c' | socat stdio /run/haproxy.sock; perl /srv/lab/hold.pl 7810 8 6 > /tmp/old.txt & sleep 1.5; echo 'enable server ws/c' | socat stdio /run/haproxy.sock; perl /srv/lab/hold.pl 7810 4 0; wait
+
+# roundrobin 은 연결이 얼마나 오래 남는지 모른다. 요청이 짧으면 고르게 나뉘지만, 몇 시간 가는 연결은 먼저 붙은 서버에 쌓인다
+# leastconn 은 지금 연결 수를 보고 고르므로 새 서버가 다른 서버만큼 찰 때까지 새 연결을 먼저 받는다''',
+    2: '''# backend 에 서버 d 를 더한다
+```edit /srv/haproxy/haproxy.cfg
+     server c 127.0.0.1:7813
++    server d 127.0.0.1:7814
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+pgrep -a haproxy                # 옛 프로세스는 붙은 연결 9개를 들고 남아 있다
+perl /srv/lab/hold.pl 7810 4 0  # 새 연결은 새 프로세스가 받아 d 에도 간다
+cat /srv/lab/closed.log         # 비어 있어야 한다
+
+# 옛 프로세스는 마지막 연결이 끝날 때까지 남는다. 몇 시간짜리 연결이면 global 의 hard-stop-after 로 끝나는 시각을 정하고,
+# 그때는 끊긴 손님이 한꺼번에 몰리지 않게 클라이언트가 무작위로 늦춰 다시 붙게 한다''',
+    3: EX + '''# 파일마다 세 서버의 해시를 비교한다. 두 개는 같고 하나만 다른 파일을 찾는다 (node.env 는 원래 다 다르다)
+for f in app.yml features.env limits.conf node.env; do md5sum /srv/app/*/conf/$f; echo; done
+
+# 다른 서버와 줄 단위로 비교해 보고, 서버와 파일 이름을 적는다
+diff /srv/app/a/conf/limits.conf /srv/app/b/conf/limits.conf
+echo 'b limits.conf' > /tmp/drift.txt
+cp /srv/app/a/conf/limits.conf /srv/app/b/conf/limits.conf
+
+# 서버를 늘리면 '같아야 하는 것' 과 '서버마다 달라야 하는 것' 을 나눠 둔다. 같은 것은 한 곳(이미지·설정 저장소)에서 배포하고 서버에서 손으로 고치지 않는다''',
+    4: EX + '''/srv/app/show.sh
+redis-cli -p 7820 pubsub numsub cache:inval            # 2: 셋 중 하나가 듣고 있지 않다
+redis-cli -p 7820 client list | grep -o 'name=cachesub-[a-z]*'
+
+# 목록에 이름이 없는 서버의 구독을 다시 띄운다
+/srv/app/start-sub.sh c
+sleep 0.5; redis-cli -p 7820 pubsub numsub cache:inval  # 3
+
+# 놓친 무효화를 한 번 더 보낸다
+redis-cli -p 7820 publish cache:inval product:42        # 3 (받은 구독자 수)
+/srv/app/show.sh
+
+# Pub/Sub 무효화는 그 순간 듣고 있던 서버에만 닿는다. 구독이 끊겼다 붙는 서버는 다시 붙을 때 로컬 캐시를 통째로 비우거나,
+# 캐시에 짧은 TTL 을 둬서 무효화를 놓쳐도 오래 틀리지 않게 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

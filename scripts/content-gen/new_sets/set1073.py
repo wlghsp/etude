@@ -81,7 +81,7 @@ b.nt('이미지라며 올라왔지만 내용이 다른 파일 가려내기',
      '`/srv/lab/uploads/` 에는 사용자가 올린 프로필 사진(`.jpg`, `.png`)이 있습니다. 확장자만 보고 받았더니 HTML·압축 파일 등이 섞였습니다. 이 서버에는 `file` 명령이 없습니다.\n\n'
      '파일의 **첫 바이트**가 확장자와 맞지 않는 파일을 모두 `/srv/lab/quarantine/` 으로 옮기고(이름 그대로), 옮긴 파일 이름을 이름 순으로 한 줄에 하나씩 `/tmp/bad.txt` 에 쓰세요.\n\n'
      '- JPEG 는 `ff d8 ff` 로, PNG 는 `89 50 4e 47` 로 시작합니다.',
-     '`od -An -tx1 -N4 파일` 은 첫 4바이트를 16진수로 보여 줍니다(`tr -d \' \'` 로 공백을 빼면 `ffd8ffe0` 같은 모양). 확장자별로 기대하는 앞부분과 비교하는 반복문을 쓰세요.',
+     '`od -An -tx1 -N4 파일` 은 첫 4바이트를 16진수로 보여 줍니다(`tr -d \' \'` 로 공백을 빼면 `ffd8ffe0` 같은 모양). 확장자별로 기대하는 앞부분과 비교하세요. `for f in *; do echo "$f $(od -An -tx1 -N4 "$f")"; done` 이면 한눈에 볼 수 있습니다.',
      "cd /srv/lab/uploads\nfor f in *; do\n  h=$(od -An -tx1 -N4 \"$f\" | tr -d ' \\n')\n  case \"$f\" in\n    *.jpg) case $h in ffd8ff*) continue ;; esac ;;\n    *.png) case $h in 89504e47) continue ;; esac ;;\n  esac\n  mv \"$f\" ../quarantine/ && echo \"$f\"\ndone | sort > /tmp/bad.txt\ncat /tmp/bad.txt\n\n"
      "# 확장자와 Content-Type 은 올리는 쪽이 마음대로 정한다. 서버는 내용의 첫 바이트(매직 넘버)로 형식을 확인하고, 이미지라면 다시 인코딩해 저장하며, 사용자 파일은 다른 도메인에서 내려준다",
      S2,
@@ -155,6 +155,34 @@ b.fill('첫 바이트를 16진수로 보기',
        'od -An -t{0} -N4 photo.jpg',
        ['x1', 'd1', 'c', 'o2'], [0],
        '`od -tx1` 은 1바이트씩 16진수로, `-N4` 는 앞 4바이트만, `-An` 은 앞의 주소 칸을 뺍니다. JPEG 는 `ff d8 ff`, PNG 는 `89 50 4e 47` 로 시작합니다. `xxd -l 4` 나 `head -c 4 | od -tx1` 도 같은 일을 합니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# sign.sh 와 같은 방법으로 서명을 다시 계산해, 주소에 붙은 서명과 다르면 거절한다
+```edit /srv/lab/verify.sh
+ if [ -z "$e" ] || [ "$e" -lt "$(date +%s)" ]; then echo denied; exit 1; fi
++want=$(printf '%s|%s' "$p" "$e" | openssl dgst -sha256 -hmac "$(cat /srv/lab/secret)" | awk '{print $NF}')
++if [ "$s" != "$want" ]; then echo denied; exit 1; fi
+ echo ok
+```
+
+cat /srv/lab/verify.sh
+u=$(/srv/lab/sign.sh /files/report.pdf 60); /srv/lab/verify.sh "$u"; /srv/lab/verify.sh "$(echo $u | sed 's#report#salary#')"
+
+# 서명된 주소(S3 presigned URL 등)는 경로·만료·권한을 서명에 함께 묶어, 하나라도 바꾸면 서명이 맞지 않게 한다. 비교는 실제 서비스에서는 시간 차가 새지 않는 상수 시간 비교를 쓴다''',
+    2: EX + '''cd /srv/lab/uploads
+
+# 파일마다 이름 옆에 첫 4바이트를 찍는다
+for f in *; do echo "$f $(od -An -tx1 -N4 "$f")"; done
+
+# .jpg 인데 ff d8 ff 로 시작하지 않거나, .png 인데 89 50 4e 47 로 시작하지 않는 파일을 골라 옮긴다
+mv dhkpfm.jpg gczcsg.jpg igdkzs.png lgdgag.jpg najdww.png seborm.jpg /srv/lab/quarantine/
+ls /srv/lab/quarantine > /tmp/bad.txt
+cat /tmp/bad.txt
+
+# 확장자와 Content-Type 은 올리는 쪽이 마음대로 정한다. 서버는 내용의 첫 바이트(매직 넘버)로 형식을 확인하고, 이미지라면 다시 인코딩해 저장하며, 사용자 파일은 다른 도메인에서 내려준다''',
+})
 
 if __name__ == '__main__':
     preview(b)

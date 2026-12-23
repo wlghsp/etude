@@ -205,5 +205,21 @@ b.nt('밀린 작업 큐가 다 빠지는 시간 구하기',
      [chk('큐가 다 빠지는 시간(분, 올림)이 맞다',
           '[ -s /srv/.lab6 ] && e=$(cat /srv/.lab6) && a=$(grep -o "[0-9][0-9]*" /tmp/q6.txt 2>/dev/null | head -1) && [ "$a" = "$e" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''# 단계마다 평균 시간을 본다. 요청이 300개이니 합을 300 으로 나눈다
+awk '{s[$2] += $3} END {for (k in s) print k, s[k] / 300}' /srv/lab/spans.txt
+
+# 한 요청의 평균 응답 시간
+awk '{t += $3} END {print t / 300}' /srv/lab/spans.txt
+
+# render 가 가장 길고, 평균 응답 270.68 - 200 = 70.68 를 올림하면 71 이다
+echo 'render 71' > /tmp/q5.txt
+
+# 전체에서 차지하는 몫이 작은 단계는 0 으로 만들어도 거의 안 빨라진다(암달의 법칙). 먼저 가장 큰 몫을 줄인다
+# 평균 대신 p95 로 목표를 세우면 계산이 달라진다. 느린 꼬리는 대개 한 단계(DB 잠금, GC)에서 온다''',
+})
+
 if __name__ == '__main__':
     preview(b)

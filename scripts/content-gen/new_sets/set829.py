@@ -129,5 +129,33 @@ b.order('운영 중인 서비스에 서버를 하나 더 붙이는 순서', '세
         ['분산기 서버 목록에 d 를 올린다', '요청이 d 까지 고르게 나뉘는지 확인한다', 'd 가 같은 세션 저장소를 보게 설정한다', 'd 에 직접 요청을 보내 로그인·장바구니가 되는지 확인한다'], [2, 3, 0, 1],
         '새 서버가 같은 세션 저장소를 보게 설정하고, 분산기 없이 직접 불러 동작을 확인한 다음에 목록에 올립니다. 목록에 올린 뒤에는 실제로 요청이 나뉘는지 봅니다. 확인 전에 목록에 올리면 손님 요청이 준비 안 된 서버로 갑니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 세션을 둘 곳을 이 서버의 폴더에서 공유 저장소(redis)로 바꾼다
+```edit /srv/lab/s1/server.sh
+ D=/srv/lab/s1
+-STORE=local          # 세션을 둘 곳: local(이 서버의 폴더) 또는 redis(모든 서버가 함께 보는 공유 저장소)
++STORE=redis          # 세션을 둘 곳: local(이 서버의 폴더) 또는 redis(모든 서버가 함께 보는 공유 저장소)
+ R="redis-cli -p 6394"
+```
+
+sid=$(/srv/lab/s1/lb.sh login minsu); for i in 1 2 3 4; do /srv/lab/s1/lb.sh cart $sid; done
+
+# 세션이 서버 밖(공유 저장소)에 있으니 어느 서버가 받아도 같은 세션을 읽는다''',
+    3: '''# 부가 기능(최근 본 화면 기록)이 실패해도 상품 목록은 보여 주게, 실패를 무시한다(|| true)
+```edit /srv/lab/s3/server.sh
+ products() {
+-  $R lpush "recent:$sid" products >/dev/null 2>&1 || return 1     # 최근 본 화면 기록(부가 기능)을 공유 저장소에 남긴다
++  $R lpush "recent:$sid" products >/dev/null 2>&1 || true     # 최근 본 화면 기록(부가 기능)을 공유 저장소에 남긴다
+   echo "[$name] 오늘의 상품: 키보드, 마우스, 모니터"
+```
+
+redis-cli -p 6394 shutdown nosave; /srv/lab/s3/lb.sh products; /srv/lab/s3/lb.sh products
+redis-server --port 6394 --save '' --daemonize yes
+
+# 있으면 좋은 부가 기능(최근 본 기록)의 실패가 본 기능(상품 목록)을 깨뜨리지 않게 하면, 저장소가 멈출 때 멈추는 범위가 그만큼 줄어든다'''
+})
+
 if __name__ == '__main__':
     preview(b)

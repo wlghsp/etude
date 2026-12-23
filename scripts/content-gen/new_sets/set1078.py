@@ -87,7 +87,7 @@ def exp3(word, group):
 b.nt('동의어 사전으로 검색 넓히기: k8s 로 찾아도 kubernetes 문서까지',
      '`/srv/lab/search.sh 단어` 는 그 단어가 든 문서 번호를 냅니다. 사용자가 `k8s` 로 찾으면 `kubernetes` 라고 쓴 문서가 안 나온다는 불만이 많습니다. 동의어 사전 `/srv/lab/synonyms.txt` 는 한 줄이 한 묶음입니다(같은 줄의 단어는 같은 뜻).\n\n'
      '`search.sh` 를 고쳐서 찾는 단어가 사전의 어느 묶음에 있으면 **그 묶음의 단어 중 하나라도 든 문서**를 모두 내게 하세요. 사전에 없는 단어는 지금처럼 그 단어만 찾습니다. 문서 번호는 **겹치지 않게** 한 줄에 하나씩 냅니다.',
-     '`awk` 에서 사전을 먼저 읽어(`NR==FNR`) 찾는 단어가 든 줄의 단어들을 `want[단어]=1` 로 모읍니다. 사전에 없으면 `want[w]=1` 하나만 둡니다. 그다음 문서를 읽으며 어느 단어든 `want` 에 있으면 번호를 출력하고 `next` 합니다.',
+     '`grep -w 단어 사전파일` 이 그 단어가 든 묶음 한 줄을 줍니다. 없으면 그 단어 하나만 씁니다. `grep -wE "k8s|kubernetes|kube" 파일` 은 셋 가운데 하나라도 든 줄을 찾으니, 묶음의 공백을 `tr` 로 `|` 로 바꿔 넣으면 됩니다. 문서 번호는 줄의 첫 칸이라 `cut -d" " -f1` 로 뽑습니다.',
      "cat > /srv/lab/search.sh <<'EOF'\n#!/bin/sh\nawk -v w=\"$1\" 'NR == FNR {for (i = 1; i <= NF; i++) if ($i == w) for (j = 1; j <= NF; j++) want[$j] = 1; next}\n"
      "  FNR == 1 {want[w] = 1}\n  {for (i = 2; i <= NF; i++) if ($i in want) {print $1; next}}' /srv/lab/synonyms.txt /srv/lab/docs.txt\nEOF\n"
      "/srv/lab/search.sh k8s | wc -l; /srv/lab/search.sh kubernetes | wc -l; /srv/lab/search.sh disk | wc -l\n\n"
@@ -135,6 +135,85 @@ b.fill('권한은 순위 전에',
        '{"query": {"bool": {"must": {"match": {"body": "incident"}}, "{0}": {"terms": {"team": ["ops", "data"]}}}}}',
        ['filter', 'should', 'must_not', 'boost'], [0],
        '`filter` 절은 조건에 맞지 않는 문서를 빼되 점수에는 관여하지 않습니다. 권한 조건을 여기에 두면 순위 계산 전에 걸러져 상위 N 이 볼 수 있는 문서로 채워집니다. `should` 는 점수를 올릴 뿐 거르지 않고, `must_not` 은 반대로 그 팀을 뺍니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 금칙어를 빼고(grep -vxF -f), 검색어마다 횟수를 세어(uniq -c) 많은 순으로 앞 5개를 준다. 가운데 awk 는 "횟수<탭>검색어" 로 모양만 바꾼다
+```edit /srv/lab/suggest.sh
+ # 자동 완성. 사용: suggest.sh 앞글자 → 후보를 한 줄에 하나씩
+-grep "^$1" /srv/lab/queries.log | sort -u | head -5
++T=$(printf '\\t')
++grep "^$1" /srv/lab/queries.log | grep -vxF -f /srv/lab/blocked.txt | sort | uniq -c \\
++  | awk '{c = $1; $1 = ""; sub(/^ /, ""); print c "\\t" $0}' | sort -t"$T" -k1,1nr -k2,2 | head -5 | cut -f2
+```
+
+/srv/lab/suggest.sh red; /srv/lab/suggest.sh k
+
+# 자동 완성은 '입력한 사람들이 실제로 많이 찾은 것' 을 보여 줄 때 쓸모가 있다. 금칙어·개인정보가 섞인 검색어는 빼고, 실제 서비스에서는 미리 집계한 결과를 캐시해 둔다''',
+    3: '''# 사전에서 찾는 단어가 든 줄(같은 뜻 묶음)을 꺼낸다. 없으면 그 단어 하나만 쓴다. 단어 사이를 | 로 바꾸면 "이 가운데 아무거나" 를 찾는 grep 이 된다
+```edit /srv/lab/search.sh
+ # 단어 하나로 찾아 문서 번호를 작은 순으로. 사용: search.sh 단어
+-awk -v w="$1" '{for(i=2;i<=NF;i++) if($i==w){print $1; next}}' /srv/lab/docs.txt
++words=$(grep -w -- "$1" /srv/lab/synonyms.txt || echo "$1")
++grep -wE -- "$(echo "$words" | tr ' ' '|')" /srv/lab/docs.txt | cut -d' ' -f1
+```
+
+/srv/lab/search.sh k8s | wc -l; /srv/lab/search.sh kubernetes | wc -l; /srv/lab/search.sh disk | wc -l
+
+# 검색 엔진은 색인할 때나 찾을 때 동의어를 펼친다. 찾을 때 펼치면 사전을 바꿔도 다시 색인할 필요가 없다. 묶음이 너무 넓으면(예: 'server' 와 'instance') 엉뚱한 문서가 섞이니 사전을 좁게 관리한다''',
+    4: '''# 상위 10개를 뽑은 뒤 거르지 말고, 이 사용자의 팀이 볼 수 있는 문서만 센 다음에 상위 10개를 뽑는다
+```edit /srv/lab/search.sh
+ # 사용: search.sh 사용자 단어 → 상위 10개 문서 번호(그 단어가 많이 나온 순, 같으면 번호 작은 순)
+-awk -v w="$2" '{c=0; for(i=3;i<=NF;i++) if($i==w) c++; if(c>0) print $1, c}' /srv/lab/docs.txt | sort -k2,2nr -k1,1n | head -10 | cut -d' ' -f1 > /tmp/.top
+-teams=$(grep "^$1 " /srv/lab/members.txt | cut -d' ' -f2-)
+-for d in $(cat /tmp/.top); do t=$(awk -v d=$d '$1==d {print $2}' /srv/lab/docs.txt); for x in $teams; do [ "$x" = "$t" ] && echo $d; done; done
++teams=" $(grep "^$1 " /srv/lab/members.txt | cut -d' ' -f2-) "
++awk -v w="$2" -v T="$teams" 'index(T, " " $2 " ") {c = 0; for (i = 3; i <= NF; i++) if ($i == w) c++; if (c > 0) print $1, c}' /srv/lab/docs.txt \\
++  | sort -k2,2nr -k1,1n | head -10 | cut -d' ' -f1
+```
+
+/srv/lab/search.sh mina incident; /srv/lab/search.sh jun salary | wc -l
+
+# 권한 필터를 상위 N 뒤에 걸면 결과가 비고, 페이지마다 개수가 들쭉날쭉하며, 개수로 남의 문서 존재를 짐작할 수도 있다. 검색 엔진에서는 권한 조건을 질의의 filter 로 넣어 순위 계산 전에 거른다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/tfidf.sh', runs=['sh /srv/lab/tfidf.sh redis timeout > /tmp/top3.txt; cat /tmp/top3.txt'], run=True, hint='awk 의 배열은 `배열[이름]++` 으로 1씩 셉니다. `이름 in 배열` 은 그 칸이 있는지 보고, 앞에 `!` 를 붙이면 반대입니다. awk 의 `log` 는 자연로그입니다.', code=r'''
+#!/bin/sh
+# TF-IDF 로 순위를 매겨 상위 3개 문서 번호를 찍는다. 사용: sh tfidf.sh 단어 단어 ...
+awk -v q="$*" '
+  BEGIN { nq = split(q, Q, " ") }          # 질의 단어 Q[1], Q[2], ...
+  {
+    N++; ids[N] = $1                       # 문서 수 N 과 문서 번호
+    delete seen                            # 이 문서에서 이미 본 단어(문서마다 비운다)
+    for (i = 2; i <= NF; i++) {            # 둘째 칸부터 단어
+      #[ 이 문서($1)에서 단어 $i 가 나온 횟수 tf[$1, $i] 를 1 올린다
+      tf[$1, $i]++
+      #]
+      #[ 이 문서에서 처음 본 단어면(seen 에 없으면) seen 에 적고 df[$i] 를 1 올린다
+      #> df 는 나온 횟수가 아니라 단어가 든 문서의 수라, 문서마다 한 번만 센다
+      if (!($i in seen)) { seen[$i] = 1; df[$i]++ }
+      #]
+    }
+  }
+  END {
+    for (j = 1; j <= N; j++) {
+      s = 0                                # 문서 ids[j] 의 점수
+      for (k = 1; k <= nq; k++) {
+        w = Q[k]
+        #[ df[w] 가 0 보다 크면 s 에 tf[ids[j], w] x ln(N / df[w]) 를 더한다. awk 의 자연로그는 log()
+        #> 거의 모든 문서에 있는 단어는 N / df 가 1 에 가까워 log 가 0 에 가깝다
+        if (df[w] > 0) s += tf[ids[j], w] * log(N / df[w])
+        #]
+      }
+      if (s > 0) print ids[j], s
+    }
+  }' /srv/lab/docs.txt | sort -k2,2gr -k1,1n | head -3 | cut -d' ' -f1
+'''),
+})
 
 if __name__ == '__main__':
     preview(b)

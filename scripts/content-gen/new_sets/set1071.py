@@ -154,5 +154,54 @@ b.fill('헤더 값마다 세는 stick-table',
        ['string', 'req.hdr(X-Api-Key)', 'ip', 'src', 'integer'], [0, 1],
        '`type string len 64` 는 64바이트까지의 문자열을 키로 쓰는 표이고, `req.hdr(X-Api-Key)` 는 요청의 그 헤더 값을 꺼냅니다. `type ip` 와 `src` 는 보내는 IP 를 키로 써서 NAT 뒤 사용자들을 한 명으로 셉니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 세는 기준을 IP(src)에서 X-Api-Key 헤더로 바꾼다. 표에 담는 키의 종류도 글자(string)로 바꾼다
+```edit /srv/haproxy/haproxy.cfg
+ backend per_client
+-    stick-table type ip size 10k expire 10s store http_req_rate(10s)
++    stick-table type string len 64 size 10k expire 10s store http_req_rate(10s)
+ 
+```
+
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
+-    http-request track-sc0 src table per_client
++    http-request track-sc0 req.hdr(X-Api-Key) table per_client
+     http-request deny deny_status 429 if { sc_http_req_rate(0) gt 10 }
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+for i in $(seq 15); do curl -s -o /dev/null -w '%{http_code} ' -H 'X-Api-Key: a' http://127.0.0.1:8080/; done; echo
+curl -s -o /dev/null -w '%{http_code}\\n' -H 'X-Api-Key: b' http://127.0.0.1:8080/
+
+# IP 한도는 NAT·프록시 뒤의 여러 사람을 한 명으로 센다. 로그인 전이면 IP, 로그인 뒤면 사용자·API 키처럼 '누구' 를 가장 잘 나타내는 값으로 센다.
+# 헤더가 없는 요청은 키가 비어 따로 세지지 않으니, 실제로는 키 없는 요청을 먼저 401 로 막거나 IP 한도를 함께 둔다''',
+    2: '''# 상태가 429 인 응답에 Retry-After 헤더를 붙인다. HAProxy 가 스스로 만든 응답이라 http-response 가 아니라 http-after-response 로 붙인다
+```edit /srv/haproxy/haproxy.cfg
+     http-request deny deny_status 429 if { sc_http_req_rate(0) gt 10 }
++    http-after-response set-header Retry-After 10 if { status 429 }
+     default_backend app
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+for i in $(seq 12); do curl -s -o /dev/null -w '%{http_code} ' -H 'X-Api-Key: a' http://127.0.0.1:8080/; done; echo
+curl -si -H 'X-Api-Key: a' http://127.0.0.1:8080/ | head -5
+
+# Retry-After 는 초 수(또는 날짜)로 다시 와도 되는 때를 알린다. 클라이언트는 이 값에 무작위 지연(jitter)을 더해 한꺼번에 다시 오지 않게 한다''',
+    3: '''# 추천 주소이고 backend 에 붙은 연결이 4개 이상이면 바로 503 으로 거절한다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
++    http-request deny deny_status 503 if { path_beg /recommend } { be_conn(app) ge 4 }
+     default_backend app
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+for i in 1 2 3 4 5 6; do curl -s -o /dev/null http://127.0.0.1:8080/pay & done; sleep 0.5; curl -s -o /dev/null -w 'recommend %{http_code} %{time_total}s\\n' http://127.0.0.1:8080/recommend; curl -s -o /dev/null -w 'pay %{http_code} %{time_total}s\\n' http://127.0.0.1:8080/pay; wait
+
+# 과부하 때 모든 요청을 똑같이 기다리게 하면 중요한 요청까지 늦어진다. 덜 중요한 요청을 먼저, 빨리 거절해(load shedding) 남은 자원을 중요한 요청에 쓴다'''
+})
+
 if __name__ == '__main__':
     preview(b)

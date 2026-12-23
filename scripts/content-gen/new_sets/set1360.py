@@ -301,5 +301,103 @@ b.fill('남은 시간을 요청 헤더로 붙이기',
        'curl -s {0} 1.2 {1} "X-Deadline-Ms: 1200" http://127.0.0.1:9380/stock', ['-m', '-H', '-d', '-o'], [0, 1],
        '`-m 초` (`--max-time`)는 연결부터 응답까지 전체 시간 한도이고 소수 초도 받습니다. `-H "이름: 값"` 은 요청 헤더를 붙입니다. `-d` 는 요청 본문을 보내고(POST 가 됩니다), `-o` 는 응답을 파일로 저장합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 한도 확인이 안 되면(n 이 비었음) 알림만 남기고 통과시킨다. 권한 확인은 1초까지만 기다리고, 0(허용)과 1(거절)이 아닌 결과는 확인하지 못한 것이니 막는다
+```edit /srv/lab/g1/gate.sh
+ u=$1; c=$2
+-# 1) 한도 확인: 사용자마다 1분에 100번
+ n=$($R incr rl:$u 2>/dev/null)
+-if [ -z "$n" ]; then echo 503; exit 1; fi
+-[ "$n" = 1 ] && $R expire rl:$u 60 >/dev/null
+-if [ "$n" -gt 100 ]; then echo 429; exit 1; fi
+-# 2) 권한 확인: 이 사용자가 이 고객 정보를 볼 수 있는가
+-$D/authz.sh $u $c
+-if [ $? = 1 ]; then echo 403; exit 1; fi
++if [ -n "$n" ]; then
++  [ "$n" = 1 ] && $R expire rl:$u 60 >/dev/null
++  if [ "$n" -gt 100 ]; then echo 429; exit 1; fi
++else
++  echo '한도 확인 불가: 통과시킴' >&2          # fail-open: 잠깐 한도가 없어도 뒤가 버틴다
++fi
++timeout 1 $D/authz.sh $u $c; rc=$?
++if [ $rc = 1 ]; then echo 403; exit 1; fi
++if [ $rc != 0 ]; then echo 503; exit 1; fi      # fail-closed: 확인 못 하면 막는다
+ echo 200
+```
+
+sh /srv/lab/g1/lab.sh redis down; /srv/lab/g1/gate.sh $(cat /srv/lab/g1/acl); sh /srv/lab/g1/lab.sh redis up
+sh /srv/lab/g1/lab.sh authz down; /srv/lab/g1/gate.sh $(cat /srv/lab/g1/acl); sh /srv/lab/g1/lab.sh authz ok
+
+# 통과의 피해(잠깐 한도 없음)가 막힘의 피해(모든 사용자 거절)보다 작으면 열어 두고, 통과의 피해(남의 고객 정보 유출)가 크면 닫는다.
+# 열어 둔 동안은 로그·지표로 알리고, 뒤 서버가 이미 한도 근처라면 서버 안의 단순한 지역 한도를 대신 쓴다''',
+    2: EX + '''grep -H '^TRIES=' /srv/lab/g2/web.sh /srv/lab/g2/api.sh /srv/lab/g2/dal.sh
+echo down > /srv/lab/g2/db.mode; : > /srv/lab/g2/calls.log; /srv/lab/g2/web.sh r1; wc -l < /srv/lab/g2/calls.log > /srv/lab/g2/answer.txt; cat /srv/lab/g2/answer.txt
+
+# 맨 위 계층의 재시도를 없앤다(1번만 부른다)
+```edit /srv/lab/g2/web.sh
+ # 웹 계층. 사용: web.sh 요청번호   아래 계층이 실패하면 다시 부른다
+-TRIES=4
++TRIES=1
+ i=0
+```
+
+# 가운데 계층도 한 번만 부른다
+```edit /srv/lab/g2/api.sh
+ # API 계층. 사용: api.sh 요청번호   아래 계층이 실패하면 다시 부른다
+-TRIES=4
++TRIES=1
+ i=0
+```
+
+# DB 에 가장 가까운 층만 재시도하게 3번으로 둔다
+```edit /srv/lab/g2/dal.sh
+ # 데이터 접근 계층. 사용: dal.sh 요청번호   아래 계층이 실패하면 다시 부른다
+-TRIES=2
++TRIES=3
+ i=0
+```
+
+echo down > /srv/lab/g2/db.mode; : > /srv/lab/g2/calls.log; /srv/lab/g2/web.sh r2; wc -l < /srv/lab/g2/calls.log
+echo flaky > /srv/lab/g2/db.mode; /srv/lab/g2/web.sh r3; echo ok > /srv/lab/g2/db.mode
+
+# 3 계층이 3 번씩이면 3 × 3 × 3 = 27 배가 된다. DB 가 잠깐 느려진 순간 부하가 수십 배로 불어나 회복을 막는다.
+# 재시도는 한 층에만 두고, 위층은 아래층의 실패를 그대로 전한다''',
+    3: '''# 재고를 부르기 직전에, 2000ms 에서 지금까지 쓴 시간을 뺀 남은 마감(left)을 구한다. 그만큼만 기다리고(-m 은 초 단위라 1000 으로 나눈다) 헤더로도 알려 준다
+```edit /srv/lab/g3/order.sh
+ D=/srv/lab/g3
+-start=$(($(date +%s%N)/1000000))                 # 시작 시각(ms)
+-sleep $(cat $D/work.sec)                          # 주문 정보 읽기. 날마다 0.3~0.9초
+-s=$(curl -s -m 3 "http://127.0.0.1:9380/stock?order=$1") || { echo "재고 확인 실패"; exit 1; }
++start=$(($(date +%s%N)/1000000))
++sleep $(cat $D/work.sec)
++left=$((2000 - ($(date +%s%N)/1000000 - start)))   # 남은 마감(ms)
++if [ $left -le 0 ]; then echo "재고 확인 실패"; exit 1; fi
++sec=$(awk -v l=$left 'BEGIN{printf "%.3f", l / 1000}')
++s=$(curl -s -m $sec -H "X-Deadline-Ms: $left" "http://127.0.0.1:9380/stock?order=$1") || { echo "재고 확인 실패"; exit 1; }
+ echo "주문 $1 $s"
+```
+
+/srv/lab/g3/order.sh a1; tail -1 /srv/lab/g3/seen.log
+echo slow > /srv/lab/g3/stock.mode; s=$(date +%s%N); /srv/lab/g3/order.sh a2; echo $(( ($(date +%s%N) - s) / 1000000 ))ms; echo fast > /srv/lab/g3/stock.mode
+
+# 고정 타임아웃은 앞에서 쓴 시간을 모른다. 남은 마감을 넘기면 각 단계가 '전체 마감' 안에서만 기다리고,
+# 받은 쪽도 남은 시간이 자기 처리 시간보다 짧으면 일을 시작하지 않고 바로 포기할 수 있다(gRPC 의 deadline 전파와 같은 생각)''',
+    4: '''# 실패율을 보기 전에 요청이 20건 이상인지 먼저 본다
+```edit /srv/lab/g4/call.sh
+ n=$1; f=$2
+-if [ $n -gt 0 ] && [ $((f * 100 / n)) -ge 50 ]; then
++if [ $n -ge 20 ] && [ $((f * 100 / n)) -ge 50 ]; then
+   echo "503 브레이커 열림"; exit 1
+```
+
+grep -n '^if \\[ \\$n' /srv/lab/g4/call.sh
+now=$(date +%s); for i in 1 2 3; do echo "$now fail"; done > /srv/lab/g4/results; /srv/lab/g4/call.sh
+
+# 표본이 작으면 실패율은 우연에 크게 흔들린다. 최소 요청 수를 채운 뒤에만 비율로 판단한다.
+# 대가로 요청이 적은 시간대의 장애는 늦게 감지되므로 그 시간대 알림은 따로 건다'''
+})
+
 if __name__ == '__main__':
     preview(b)

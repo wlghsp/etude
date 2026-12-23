@@ -251,5 +251,128 @@ b.order('주기적으로 원본이 튀는 시각이 캐시 만료 때문인지 �
 
 b.use_case = '인기 상품 만료나 배포 직후에 원본이 몰려 느려질 때, 원본 호출 수를 재 보고 몰림을 줄이는 방법을 직접 적용할 수 있어요.'
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# 만료를 600초로 똑같이 주지 말고 540~719초로 흩뜨린다. 번호로 계산하면 다시 돌려도 같은 값이 나온다
+```edit /srv/lab/t2/warm.sh
+ #!/bin/sh
+-# 새벽 배치: 상품 300개를 캐시에 미리 채운다 (값은 설명을 위해 단순하게 value-번호)
++# 만료를 540초에 0~179초를 더해 흩뜨린다 (키 번호로 계산해도 되고 난수여도 된다)
+ i=1
+-while [ $i -le 300 ]; do echo "SET item:$i value-$i EX 600"; i=$((i+1)); done | redis-cli -p 6391 >/dev/null
++while [ $i -le 300 ]; do echo "SET item:$i value-$i EX $((540 + (i * 7) % 180))"; i=$((i+1)); done | redis-cli -p 6391 >/dev/null
+```
+
+/srv/lab/t2/warm.sh; for i in 1 2 3 4 5; do redis-cli -p 6391 ttl item:$i; done
+
+# 키 300개가 같은 초에 만료되면 그 순간 300건의 원본 조회가 겹칩니다. 만료 시간에 작은 편차(지터)를 더하면 같은 일이 수백 초에 걸쳐 나뉩니다.''',
+    3: '''# 원본을 부르기 전에 "없다" 는 기록(miss:번호)이 있는지 보고, 원본이 2(없음)로 끝나면 그 기록을 30초만 남긴다
+```edit /srv/lab/t3/app.sh
+ if [ -n "$v" ]; then echo "$v"; exit 0; fi
+-v=$($D/backend.sh "$id") || exit $?
++# 없다는 기록이 있으면 원본을 부르지 않고 바로 2 로 끝난다
++[ "$($R exists miss:$id)" = 1 ] && { echo "no such item" >&2; exit 2; }
++v=$($D/backend.sh "$id"); rc=$?
++if [ $rc -eq 2 ]; then $R set miss:$id 1 EX 30 >/dev/null; exit 2; fi   # 없다는 기록은 짧게(30초) 남긴다
++[ $rc -ne 0 ] && exit $rc
+ $R set item:$id "$v" EX 300 >/dev/null
+```
+
+for i in 1 2 3 4 5; do /srv/lab/t3/app.sh 9999; done; grep -c 9999 /srv/lab/t3/calls.log   # 1
+
+# 없다는 기록(음수 캐시)은 값 캐시보다 훨씬 짧게 둡니다. 길게 두면 나중에 생긴 상품이 그 시간 동안 안 보입니다. 값처럼 보이는 문자열을 item 키에 넣지 않고 별도 키로 두면 헷갈리지 않습니다.''',
+    5: '''# 기록에서 /item/ 줄의 상품 번호만 뽑아 많이 나온 순으로 8개를 고르고, app.sh 를 한 번씩 불러 캐시를 채운다
+```edit /srv/lab/t5/warmup.sh
++#!/bin/sh
++for id in $(grep -o 'GET /item/[0-9]*' /srv/lab/t5/access.log | sed 's|.*/||' | sort | uniq -c | sort -rn | head -8 | awk '{print $2}'); do
++  /srv/lab/t5/app.sh "$id" >/dev/null &
++done
++wait
+```
+
+chmod +x /srv/lab/t5/warmup.sh; /srv/lab/t5/warmup.sh; cat /srv/lab/t5/calls.log | sort -n   # 상위 8개가 한 번씩
+
+# 로그에서 가장 많이 나오는 줄은 /health 같은 상품이 아닌 경로입니다. /item/ 줄만 걸러 세어야 합니다. 상품 번호를 스크립트에 적어 두면 다음 배포에는 인기 상품이 달라져 있습니다.'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/t1/app.sh', runs=['redis-cli -p 6391 flushall; : > /srv/lab/t1/calls.log; for i in $(seq 12); do /srv/lab/t1/app.sh 7 & done; wait; wc -l < /srv/lab/t1/calls.log   # 1'], hint='여러 요청이 동시에 와도 하나만 성공하는 표시는 `redis-cli SET 키 값 NX EX 초` 로 남깁니다. 잡으면 `OK` 가, 이미 있으면 빈 줄이 나옵니다. 표시를 지우는 명령은 `DEL 키` 입니다.', code=r'''
+#!/bin/sh
+# 상품 상세 조회: 캐시에 있으면 그대로, 없으면 원본에서 가져와 60초 캐시한다
+D=/srv/lab/t1
+R="redis-cli -p 6391"
+id="$1"
+i=0
+while [ $i -lt 100 ]; do
+  v=$($R get item:$id)
+  if [ -n "$v" ]; then echo "$v"; exit 0; fi
+  #[ "가져오는 중" 표시 lock:item:$id 를 잡아 본다. SET 에 NX(없을 때만)와 EX 10(10초 뒤 저절로 사라짐)을 붙인다
+  #> NX 는 여러 요청이 동시에 와도 한 요청만 OK 를 받는다. EX 가 있으면 잡은 요청이 중간에 죽어도 10초 뒤 풀린다
+  #| got=OK
+  got=$($R set lock:item:$id 1 NX EX 10)
+  #]
+  if [ "$got" = OK ]; then                 # 표시를 잡은 요청만 여기로 온다
+    v=$($R get item:$id)                   # 그 사이 다른 요청이 채웠는지 다시 본다
+    if [ -z "$v" ]; then
+      if v=$($D/backend.sh "$id"); then
+        $R set item:$id "$v" EX 60 >/dev/null
+      else
+        #[ 원본이 실패했다. 다음 요청이 바로 다시 해 보게 표시를 지운다
+        $R del lock:item:$id >/dev/null
+        #]
+        exit 1
+      fi
+    fi
+    #[ 다 채웠으니 표시를 지운다
+    $R del lock:item:$id >/dev/null
+    #]
+    echo "$v"; exit 0
+  fi
+  #[ 표시를 못 잡은 요청은 0.2초 쉬고 처음(캐시 읽기)으로 돌아간다
+  #> 원본을 직접 부르지 않고 캐시가 채워지기를 기다린다
+  #| exit 1
+  sleep 0.2
+  #]
+  i=$((i + 1))
+done
+exit 1
+'''),
+    4: dict(file='/srv/lab/t4/app.sh', runs=['/srv/lab/t4/app.sh 7; redis-cli -p 6391 expire item:7 4; time /srv/lab/t4/app.sh 7; sleep 2; redis-cli -p 6391 get item:7; redis-cli -p 6391 ttl item:7   # 바로 옛 값, 2초 뒤 새 값과 긴 만료'], hint='남은 시간은 `redis-cli TTL 키` 로 읽습니다. 셸에서 함수나 명령 뒤에 `&` 를 붙이면 뒤에서 돌고, 앞의 흐름은 기다리지 않습니다. 하나만 일하게 하는 표시는 `SET 키 값 NX EX 초` 로 잡습니다(잡으면 `OK`).', code=r'''
+#!/bin/sh
+# 상품 상세 조회: 캐시에 있으면 그대로, 없으면 원본에서 가져와 60초 캐시한다
+D=/srv/lab/t4
+R="redis-cli -p 6391"
+id="$1"
+
+refresh() {     # 원본에서 가져와 캐시를 새로 채운다
+  #[ lock:item:$id 표시를 SET ... NX EX 10 으로 잡는다. OK 가 아니면 return 으로 그만둔다
+  #> 동시에 여러 요청이 불러도 표시를 잡은 하나만 원본을 부른다
+  [ "$($R set lock:item:$id 1 NX EX 10)" = OK ] || return
+  #]
+  if v=$($D/backend.sh "$id"); then $R set item:$id "$v" EX 60 >/dev/null; fi
+  $R del lock:item:$id >/dev/null
+}
+
+v=$($R get item:$id)
+if [ -n "$v" ]; then
+  #[ item:$id 의 남은 만료 시간(초)을 t 에 담는다(TTL)
+  #| t=60
+  t=$($R ttl item:$id)
+  #]
+  #[ t 가 0 이상 10 미만이면 refresh 를 뒤에서(&) 돌린다. 입출력은 </dev/null >/dev/null 2>&1 로 끊는다
+  #> 뒤에서 돌리면 응답이 원본의 1초를 기다리지 않는다. 출력을 끊지 않으면 부른 쪽이 refresh 가 끝날 때까지 기다릴 수 있다
+  if [ "$t" -ge 0 ] && [ "$t" -lt 10 ]; then refresh </dev/null >/dev/null 2>&1 & fi
+  #]
+  echo "$v"; exit 0
+fi
+v=$($D/backend.sh "$id") || exit 1
+$R set item:$id "$v" EX 60 >/dev/null
+echo "$v"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

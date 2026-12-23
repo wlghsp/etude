@@ -282,5 +282,123 @@ b.nt('경로마다 본문 크기 한도 걸기(413)',
           '[ "$(' + post('/upload', '/tmp/2m.bin') + ')" = 200 ] && [ "$(' + post('/upload/photo', '/tmp/11m.bin') + ')" = 413 ]'),
       chk('설정이 올바르다', f'haproxy -c -q -f {C}')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# map 파일에서 키의 한도를 찾아 두고(없으면 5), 요청 수에서 한도를 뺀 값이 0 보다 크면 거절한다
+```edit /srv/haproxy/haproxy.cfg
+     http-request track-sc0 req.hdr(X-Api-Key) table per_key
+-    http-request deny deny_status 429 if { sc_http_req_rate(0) gt 10 }
++    http-request set-var(txn.limit) req.hdr(X-Api-Key),map(/srv/haproxy/limits.map,5)
++    http-request deny deny_status 429 if { sc_http_req_rate(0),sub(txn.limit) gt 0 }
+     default_backend app
+```
+
+grep -A3 track-sc0 /srv/haproxy/haproxy.cfg
+haproxy -c -q -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1
+for i in $(seq 25); do curl -s -o /dev/null -w '%{http_code}\\n' -H 'X-Api-Key: k-acme' http://127.0.0.1:8080/; done | sort | uniq -c
+for i in $(seq 8); do curl -s -o /dev/null -w '%{http_code}\\n' -H 'X-Api-Key: trial' http://127.0.0.1:8080/; done | sort | uniq -c
+
+# X-Api-Key 가 없는 요청은 추적되지 않아 한도를 받지 않는다. 실제로는 키 없는 요청을 먼저 401 로 막는다
+# 고객별 값을 설정에 박지 않고 map 파일로 빼면 설정을 고치지 않고 고객을 더할 수 있다(관리 소켓의 add map 으로는 다시 읽기 없이도 바뀐다)
+# 한도를 비용이 아니라 건수로만 세면 무거운 요청과 가벼운 요청이 같게 센다. 필요하면 경로마다 표를 나눈다''',
+    3: '''# X-Plan 이 paid 인 요청의 우선순위를 높인다. 숫자가 작을수록 줄에서 먼저 나간다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
++    http-request set-priority-class int(-10) if { req.hdr(X-Plan) -m str paid }
+     default_backend app
+```
+
+haproxy -c -q -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid); sleep 1
+curl -s -o /dev/null http://127.0.0.1:8080/ & sleep 0.2; for i in 1 2 3 4; do curl -s -o /dev/null -w 'free %{time_total}\\n' http://127.0.0.1:8080/ & sleep 0.05; done; sleep 0.2; curl -s -o /dev/null -w 'paid %{http_code} %{time_total}\\n' -H 'X-Plan: paid' http://127.0.0.1:8080/; wait
+
+# 우선순위는 줄 안의 순서만 바꾼다. 유료 요청이 계속 몰리면 무료 요청은 timeout queue 까지 밀릴 수 있다(굶주림)
+# 그래서 우선순위와 함께 무료 쪽 한도나 줄 길이 제한을 둔다. set-priority-offset 은 '몇 밀리초 앞으로' 처럼 시간으로 당긴다''',
+    4: '''# IP 마다 지금 붙은 연결 수(conn_cur)를 세는 표를 만들고, 2개를 넘으면 429 로 거절한다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
++    http-request track-sc0 src table per_ip
++    http-request deny deny_status 429 if { sc_conn_cur(0) gt 2 }
+     default_backend app
+```
+
+```edit /srv/haproxy/haproxy.cfg
+     server s1 127.0.0.1:9003 maxconn 50
++
++backend per_ip
++    stick-table type ip size 10k expire 30s store conn_cur
+```
+
+haproxy -c -q -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1
+for i in 1 2 3 4; do curl -s -o /dev/null -w '%{http_code} ' http://127.0.0.1:8080/ & sleep 0.05; done; wait; echo
+
+# 초당 요청 수 한도는 느린 요청을 오래 붙잡는 클라이언트를 못 막는다. 동시 연결 수는 서버 자리를 직접 지킨다
+# 같은 NAT 뒤 사람들은 한 IP 로 보이니 값을 너무 작게 잡지 않는다. 로그인 뒤라면 사용자 단위로 센다''',
+    5: '''# 요청 헤더를 다 보낼 때까지 5초만 기다린다
+```edit /srv/haproxy/haproxy.cfg
+     timeout client 30s
++    timeout http-request 5s
+     timeout server 30s
+```
+
+haproxy -c -q -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1
+(printf 'GET / HTTP/1.1\\r\\nHost: x\\r\\n'; sleep 8) | timeout 7 nc 127.0.0.1 8080 | head -1
+
+# 느린 연결 수백 개면 연결 자리(maxconn)가 바닥난다. 헤더 시간 제한, IP 당 연결 수 한도, 앞단 버퍼링을 함께 쓴다
+# 본문을 천천히 보내는 공격은 option http-buffer-request 와 같이 timeout http-request 로 잡는다''',
+    6: '''# content-length 헤더의 값을 경로마다 다른 한도(바이트)와 비교한다. 1MB 는 1048576, 10MB 는 10485760 이다
+```edit /srv/haproxy/haproxy.cfg
+     bind *:8080
++    http-request deny deny_status 413 if !{ path_beg /upload } { req.hdr_val(content-length) gt 1048576 }
++    http-request deny deny_status 413 if { path_beg /upload } { req.hdr_val(content-length) gt 10485760 }
+     default_backend app
+```
+
+haproxy -c -q -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1
+for f in 2m 11m; do for p in /api /upload; do echo "$f $p $(curl -s -o /dev/null -w '%{http_code}' --data-binary @/tmp/$f.bin http://127.0.0.1:8080$p)"; done; done
+
+# 앞단에서 헤더만 보고 거절하면 큰 본문을 받지도 않는다(curl 은 Expect: 100-continue 로 먼저 묻는다)
+# Content-Length 없이 chunked 로 보내는 본문은 이 조건에 걸리지 않으니, 서버(앱)에도 최대 본문 크기를 꼭 둔다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/retry.sh', runs=['curl -s http://127.0.0.1:9005/reset; /srv/retry.sh http://127.0.0.1:9005/order; echo " rc=$?"; cat /srv/.hits'], hint='여러 값 중 하나인지는 `case $code in 429|503) ;; *) exit 1 ;; esac` 로 가릅니다. 헤더 값은 `tr -d \'\\r\' < /tmp/h.txt | awk -F\': *\' \'tolower($1)=="retry-after"{print $2}\'` 로 꺼냅니다. 소수 계산은 `awk -v b=$back \'BEGIN {print b * 2}\'` 처럼 합니다(`sleep 0.4` 처럼 소수도 됩니다).', end='실패하자마자 다시 보내면 붐비는 서버를 더 누른다. 서버가 알려 준 시간(Retry-After)을 지키고, 없으면 기다리는 시간을 두 배씩 늘린다\n여러 클라이언트가 같은 순간에 다시 오지 않게 기다리는 시간에 작은 무작위 값(jitter)을 더하면 더 좋다', code=r'''
+#!/bin/sh
+# 사용법: /srv/retry.sh URL   200 이면 본문을 찍고 0 으로 끝난다
+url=$1; n=1
+back=0.2                       # 다음에 기다릴 시간(초)
+while :; do
+  # 응답 헤더는 /tmp/h.txt, 본문은 /tmp/b.txt 에 받는다
+  code=$(curl -s -D /tmp/h.txt -o /tmp/b.txt -w '%{http_code}' "$url")
+  [ "$code" = 200 ] && { cat /tmp/b.txt; exit 0; }
+  #[ 429 와 503 이 아니면 다시 보내지 않고 바로 1 로 끝낸다
+  #> 400 처럼 요청이 틀린 실패는 다시 보내도 똑같다
+  case $code in 429|503) ;; *) exit 1 ;; esac
+  #]
+  [ $n -ge 5 ] && exit 1       # 처음을 포함해 5번까지만
+  #[ /tmp/h.txt 에서 Retry-After 의 값을 ra 에 담는다(줄 끝의 \r 은 tr -d 로 지운다). 없으면 0
+  #| ra=0
+  ra=$(tr -d '\r' < /tmp/h.txt | awk -F': *' 'tolower($1) == "retry-after" {print $2}')
+  ra=${ra:-0}
+  #]
+  #[ ra 와 back 중 더 큰 값을 w 에 담는다. 소수라 awk 로 비교한다
+  #| w=0
+  w=$(awk -v r=$ra -v b=$back 'BEGIN {print (r > b ? r : b)}')
+  #]
+  sleep $w
+  #[ back 을 두 배로 늘린다(awk 로 계산)
+  back=$(awk -v b=$back 'BEGIN {print b * 2}')
+  #]
+  n=$((n + 1))
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

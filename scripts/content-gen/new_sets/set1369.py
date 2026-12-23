@@ -242,5 +242,62 @@ b.fill('받던 요청을 마치게 하며 HAProxy 다시 읽기',
        '`-sf 옛PID` 는 새 프로세스가 듣기 시작한 뒤 옛 프로세스에게 "새 연결은 그만 받고 하던 것을 마치고 끝나라" 고 알립니다. '
        '`-st` 는 옛 프로세스를 바로 끝내 진행 중인 요청이 끊깁니다. `-c` 는 설정 검사만 하고 띄우지 않고, `-q` 는 출력을 줄이는 옵션입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 문법 검사만으로는 빈 파일도 통과한다. 파일이 있는지, 크기가 16384바이트 이하인지, server 줄이 2개 이상인지도 본다
+```edit /srv/lab/check.sh
+ # 생성기가 만든 설정 파일을 서버에 올려도 되는지 검사한다. 사용: sh check.sh 파일  → 올려도 되면 종료 코드 0
+-haproxy -c -q -f /srv/lab/front.cfg -f "$1"
++f=$1
++[ -f "$f" ] || exit 1
++haproxy -c -q -f /srv/lab/front.cfg -f "$f" || exit 1
++[ $(wc -c < "$f") -le 16384 ] || exit 1
++[ $(grep -cE '^[[:space:]]*server[[:space:]]' "$f") -ge 2 ] || exit 1
++exit 0
+```
+
+sh /srv/lab/check.sh /srv/lab/ok.cfg; echo $?      # 0
+sh /srv/lab/check.sh /srv/lab/empty.cfg; echo $?   # 1
+
+# 문법 검사는 '읽을 수 있는가' 만 본다. 서버가 하나도 없는 backend 도 문법상 맞다. 자동 생성 설정은 사람이 보지 않으니 '이 서비스에 말이 되는 값인가'(개수 하한, 크기 상한)를 함께 본다''',
+    3: EX + '''for p in 8101 8102 8103; do echo "$p $(curl -s 127.0.0.1:$p/cfgver) $(curl -s 127.0.0.1:$p/pay | head -c 20)"; done
+
+# 버전이 다르고 결제도 실패하는 서버는 s1 이다. 지금 설정을 남기고 이전 설정으로 되돌린다
+cp /srv/fleet/s1/app.cfg /srv/fleet/s1/bad.cfg
+cp /srv/fleet/s1/good.cfg /srv/fleet/s1/app.cfg
+haproxy -D -f /srv/fleet/s1/front.cfg -f /srv/fleet/s1/app.cfg -p /srv/fleet/s1/pid -sf $(cat /srv/fleet/s1/pid)
+sleep 1
+diff /srv/fleet/s1/good.cfg /srv/fleet/s1/bad.cfg   # 결제 서버 포트가 9100 → 9101 로 바뀌어 있다
+for p in 8101 8102 8103; do echo "$p $(curl -s 127.0.0.1:$p/cfgver) $(curl -s 127.0.0.1:$p/pay)"; done
+
+# 한 대에서 문제가 보이면 넓히기를 멈추고 그 한 대를 이전 정상 설정으로 되돌린다. 원인 분석은 그다음이다. 고쳐서 살리기(fix forward)는 원인이 확실하고 빠를 때만 한다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    4: dict(file='/srv/lab/threads.sh', runs=['sh /srv/lab/threads.sh /srv/lab/plan-now.txt', ". /srv/lab/params; mx=$(( (limit - base) / per_conn + 1 )); for i in $(seq 1 300); do printf 'srv%03d g%d\\n' $i $(( (i - 1) / mx + 1 )); done > /srv/lab/plan-300.txt"], desc=[('스크립트 `/srv/lab/threads.sh 계획파일` 을 만드세요.', '스크립트 `/srv/lab/threads.sh 계획파일` 을 완성하세요.')], show="sh /srv/lab/threads.sh /srv/lab/plan-now.txt      # 180대를 한 그룹에 두면 OVER\n. /srv/lab/params; echo $base $per_conn $limit\n# 기본 + (n - 1) x 연결당 <= 한도 를 n 으로 풀면 한 그룹에 둘 수 있는 서버 수가 나온다\nmx=$(( (limit - base) / per_conn + 1 )); echo $mx\n# 앞에서부터 mx 대씩 g1, g2, ... 에 넣는다\nfor i in $(seq 1 300); do printf 'srv%03d g%d\\n' $i $(( (i - 1) / mx + 1 )); done > /srv/lab/plan-300.txt\nsh /srv/lab/threads.sh /srv/lab/plan-300.txt      # 모두 OK", buttons=['sh /srv/lab/threads.sh /srv/lab/plan-now.txt'], hint="awk 의 배열로 세는 모양은 `c[이름]++` 입니다. 2번은 공식을 거꾸로 풀어 한 그룹에 들어갈 수 있는 최대 서버 수부터 구합니다: `기본 + (n - 1) × 연결당 ≤ 한도`. 계획 파일은 `for i in $(seq 1 300)` 과 `printf 'srv%03d g%d\\n' 번호 그룹번호` 로 만들 수 있습니다.", code=r'''
+#!/bin/sh
+# 사용: sh threads.sh 계획파일   (계획 한 줄: 서버이름 그룹이름)
+. /srv/lab/params            # base, per_conn, limit 을 읽는다
+awk -v base=$base -v per=$per_conn -v lim=$limit '
+  {
+    #[ 그룹 이름은 둘째 칸이다. 배열 c 에 그룹마다 서버 수를 센다
+    c[$2]++
+    #]
+  }
+  END {
+    for (g in c) {
+      #[ 서버당 스레드 t = 기본(base) + (이 그룹의 서버 수 - 1) x 연결당(per)
+      #| t = 0
+      t = base + (c[g] - 1) * per
+      #]
+      print g, c[g], t, (t <= lim ? "OK" : "OVER")
+    }
+  }' "$1" | sort
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -190,9 +190,7 @@ b.nt('논리 조각 64개를 서버 4대에 나눠 둔 배치표에 서버 db5 �
      '1. `shardmap.txt` 를 고쳐서 서버 다섯 대가 **각각 12개 또는 13개** 조각을 맡게 하되, 옮기는 조각 수가 가장 적게 하세요. 바꾸는 줄은 `db5` 로 옮겨 가는 조각뿐이고, 다른 조각은 원래 서버 그대로입니다. 줄 순서와 첫 줄 주석은 그대로 둡니다.\n'
      '2. 옮긴 조각을 `/tmp/move_plan.txt` 에 `조각번호 옛서버 db5` 모양으로 조각 번호 순서대로 한 줄씩 쓰세요(이 목록대로 데이터를 복사합니다).\n\n'
      '- 확인: `grep -v "^#" /srv/lab/shardmap.txt | awk \'{print $2}\' | sort | uniq -c`',
-     '64 ÷ 5 = 12.8 이니 한 서버만 12개, 나머지는 13개입니다. 옮겨 가는 조각은 모두 db5 가 받으니, db5 가 맡는 수가 곧 옮기는 수입니다. '
-     '옮기는 수가 가장 적으려면 다섯 대 가운데 누가 12개가 되어야 하는지 먼저 정하고, db1~db4 에서 몇 개씩 빼면 되는지 세어 보세요. '
-     'awk 로 서버별 개수를 세며 정해진 수만큼만 `db5` 로 바꾸면 됩니다.',
+     "64 ÷ 5 = 12.8 이니 한 서버만 12개, 나머지는 13개입니다. 옮겨 가는 조각은 모두 db5 가 받으니, db5 가 맡는 수가 곧 옮기는 수입니다. 옮기는 수가 가장 적으려면 다섯 대 가운데 누가 12개가 되어야 하는지 먼저 정하고, db1~db4 에서 몇 개씩 빼면 되는지 세어 보세요. `grep -m3 ' db1$' 파일` 은 db1 이 맡은 조각을 앞에서 3개만 보여 줍니다.",
      "cd /srv/lab\ncp shardmap.txt /tmp/shardmap.old\n"
      "awk 'BEGIN{q[\"db1\"]=3; q[\"db2\"]=3; q[\"db3\"]=3; q[\"db4\"]=3} /^#/ {print; next} q[$2] > 0 {q[$2]--; $2=\"db5\"} {print}' /tmp/shardmap.old > shardmap.txt\n"
      "paste -d' ' /tmp/shardmap.old shardmap.txt | awk '!/^#/ && $2 != $4 {print $1, $2, $4}' > /tmp/move_plan.txt\n"
@@ -228,6 +226,72 @@ b.fill('샤드 1의 행 가운데 새 샤드로 갈 것',
        ['5', '1', '4', '9'], [0],
        '`id % 4 = 1` 인 사용자의 `id % 8` 은 1 또는 5 입니다. 1 인 사용자는 `sh1` 에 그대로 있고, 5 인 사용자만 `sh5` 로 옮깁니다. 그래서 샤드마다 대략 절반이 옮겨 갑니다. '
        '`1` 을 고르면 남아야 할 행을 옮기고, `4` 는 `sh0` 에서 옮길 행의 조건이며, 8로 나눈 나머지는 0~7 이라 `9` 는 될 수 없습니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''mariadb shop -e "SELECT ROUND(100 * MAX(c) / SUM(c)) FROM (SELECT COUNT(*) c FROM orders WHERE created_at >= '2026-06-13' GROUP BY user_id % 8) t"
+mariadb shop -e "SELECT ROUND(100 * MAX(c) / SUM(c)) FROM (SELECT COUNT(*) c FROM orders WHERE created_at >= '2026-06-13' GROUP BY seller_id % 8) t"
+mariadb shop -e "SELECT ROUND(100 * MAX(c) / SUM(c)) FROM (SELECT COUNT(*) c FROM orders WHERE created_at >= '2026-06-13' GROUP BY DATE_FORMAT(created_at, '%Y%m')) t"
+
+# 나온 값 셋을 순서대로 적고, 가장 작은 후보를 고른다
+printf 'user_id 13\\nseller_id 39\\nmonth 100\\n' > /tmp/shard_load.txt
+echo user_id > /tmp/shard_key.txt
+
+# 고르게 퍼지면 가장 바쁜 샤드도 1/8(13% 쯤)이다. 한 계정이나 판매자가 30% 를 만들면 그 키를 고른 샤드 하나가 40% 가까이 받는다. 달 단위 키는 새 주문이 모두 이번 달 샤드 하나로 가서 100% 다. 키는 질의 모양(무엇으로 찾는가)과 이 측정을 함께 보고 정한다''',
+    2: EX + '''# 샤드 응답 가운데 200ms 를 넘은 비율
+awk '$3 > 200 {s++} END {printf "%.1f\\n", 100 * s / NR}' /srv/lab/fanout.log
+
+# 요청 가운데 비율: 느린 응답이 하나라도 든 요청 번호를 겹치지 않게 센다. 요청은 모두 2000개다
+awk '$3 > 200 {print $1}' /srv/lab/fanout.log | sort -u | wc -l | awk '{printf "%.1f\\n", 100 * $1 / 2000}'
+
+printf 'shard 1.0\\nrequest 15.6\\n' > /tmp/slow.txt
+
+# 한 곳이 느릴 확률이 p 면, 16곳이 모두 빠를 확률은 (1-p)^16 이다. 1% 가 약 15% 가 된다. 여러 샤드에 걸치는 질의가 잦으면 미리 집계한 표를 한 곳에 따로 두거나, 늦은 샤드 하나에 같은 질의를 한 번 더 보내 먼저 온 답을 쓰는(hedged request) 방법을 쓴다''',
+    3: '''# 0~7 가운데 무작위 버킷을 골라 키 뒤에 붙인다. 버킷마다 키가 달라 두 샤드로 나뉜다
+```edit /srv/lab/like.sh
+ # 좋아요 한 번. 사용: sh /srv/lab/like.sh 글번호
+-k=likes:post:$1
++b=$(( $(od -An -N2 -tu2 /dev/urandom) % 8 ))
++k=likes:post:$1:$b
+ redis-cli -p $(sh /srv/lab/route.sh $k) incr $k > /dev/null
+```
+
+# 버킷 8개를 각자 사는 샤드에서 읽어 더한다
+```edit /srv/lab/count.sh
+ # 좋아요 수 읽기. 사용: sh /srv/lab/count.sh 글번호
+-k=likes:post:$1
+-v=$(redis-cli -p $(sh /srv/lab/route.sh $k) get $k)
+-echo ${v:-0}
++t=0
++for b in 0 1 2 3 4 5 6 7; do
++  k=likes:post:$1:$b
++  v=$(redis-cli -p $(sh /srv/lab/route.sh $k) get $k)
++  t=$((t + ${v:-0}))
++done
++echo $t
+```
+
+cd /srv/lab && for i in $(seq 40); do sh like.sh 9; done; sh count.sh 9
+for p in 6451 6452; do redis-cli -p $p --scan --pattern 'likes:post:9:*'; done
+
+# 키 하나는 샤드 하나에만 산다. 키 뒤에 버킷 번호를 붙이면 같은 글의 쓰기가 버킷 수만큼 흩어져 여러 샤드에 나뉜다. 대가는 읽을 때 버킷을 모두 모아 더해야 한다는 것이라, 쓰기가 몰리고 읽기는 덜 잦은 카운터에 맞다(읽기가 몰리면 반대로 복사본을 늘린다)''',
+    5: '''cd /srv/lab && cp shardmap.txt /tmp/shardmap.old
+
+# db5 를 12개로 두면 옮기는 조각이 가장 적다. 네 서버에서 3개씩 고른다
+for s in db1 db2 db3 db4; do grep -m3 " $s$" /tmp/shardmap.old; done | sort -n > /tmp/pick.txt
+cat /tmp/pick.txt
+
+# 고른 줄 끝에 db5 를 붙이면 옮길 목록이다
+sed 's/$/ db5/' /tmp/pick.txt > /tmp/move_plan.txt
+
+# 배치표에서 그 줄들의 서버만 db5 로 바꾼다. 12줄이니 편집기로 직접 고쳐도 된다
+while read n s; do sed -i "s/^$n $s$/$n db5/" shardmap.txt; done < /tmp/pick.txt
+grep -v '^#' shardmap.txt | awk '{print $2}' | sort | uniq -c; diff /tmp/shardmap.old shardmap.txt | grep -c '^>'
+
+# db5 가 받는 수가 곧 옮기는 수라, 새 서버 db5 를 12개로 두고 db1~db4 에서 3개씩(13개씩 남김) 옮기는 것이 가장 적다(12개). db5 를 13개로 두면 13개를 옮긴다
+# 조각이 서버보다 훨씬 많으면 서버를 더할 때 조각 일부만 옮기면 된다. 64개를 4대 → 5대로 나누면 조각 12개(약 20%)만 옮긴다. 같은 일을 '해시 % 서버 수' 로 하면 약 80% 의 사용자가 자리를 옮긴다. 조각 수는 앞으로 늘릴 서버 수보다 넉넉하게 처음부터 정해 둔다(나중에 바꾸기 어렵다)''',
+})
 
 if __name__ == '__main__':
     preview(b)

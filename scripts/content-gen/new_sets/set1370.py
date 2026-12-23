@@ -280,5 +280,87 @@ b.fill('고객사 열이 들어 있는 표 찾기',
        '`LIKE \'%tenant%\'` 는 앞뒤에 무엇이 붙든 `tenant` 가 들어 있는 이름을 찾습니다. `=` 는 글자 그대로 `%tenant%` 인 열만 찾아 아무것도 나오지 않고, '
        '`IN` 은 목록과 정확히 같은 값을, `<>` 는 그 반대를 찾습니다. 다만 이름에 tenant 가 없는 자식 표(`tasks` 등)는 이 쿼리로 안 잡히니 외래 키를 따로 따라가야 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/lab/churned.txt
+
+# 고객사 열이 있는 표와, 외래 키로 이어진 표를 찾는다
+mariadb saas -e "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'saas' AND column_name LIKE '%tenant%'"
+mariadb saas -e "SELECT table_name, column_name, referenced_table_name FROM information_schema.key_column_usage WHERE table_schema = 'saas' AND referenced_table_name IS NOT NULL"
+
+# 고객사 열이 있는 표를 센다. files 만 열 이름이 owner_tenant 다
+mariadb saas -e "SELECT COUNT(*) AS audit_log FROM audit_log WHERE tenant = 'gamma'; SELECT COUNT(*) AS files FROM files WHERE owner_tenant = 'gamma'; SELECT COUNT(*) AS projects FROM projects WHERE tenant = 'gamma'; SELECT COUNT(*) AS users FROM users WHERE tenant = 'gamma'"
+
+# 고객사 열이 없는 tasks 와 comments 는 부모 표를 따라가 센다
+mariadb saas -e "SELECT COUNT(*) AS tasks FROM tasks k JOIN projects p ON p.id = k.project_id WHERE p.tenant = 'gamma'"
+mariadb saas -e "SELECT COUNT(*) AS comments FROM comments c JOIN tasks k ON k.id = c.task_id JOIN projects p ON p.id = k.project_id WHERE p.tenant = 'gamma'"
+
+# 1개 이상 나온 표만 이름 순서대로 적는다
+printf 'audit_log 19\\ncomments 70\\nfiles 8\\nprojects 8\\ntasks 31\\nusers 12\\n\\n' > /tmp/where.txt
+
+# 'tenant 열이 있는 표' 만 보면 자식 표와 이름이 다른 열을 놓친다. 지우기 전 목록이 곧 나중에 낼 삭제 확인서의 범위다''',
+    2: EX + '''# 지우기 전에 어느 표에 있는지 센다. 이 파일은 데이터를 지운 뒤 다시 셀 때도 쓴다
+cat > /tmp/count.sql <<'EOF'
+SELECT COUNT(*) AS audit_log FROM audit_log WHERE tenant = 'acme';
+SELECT COUNT(*) AS comments FROM comments c JOIN tasks k ON k.id = c.task_id JOIN projects p ON p.id = k.project_id WHERE p.tenant = 'acme';
+SELECT COUNT(*) AS files FROM files WHERE owner_tenant = 'acme';
+SELECT COUNT(*) AS projects FROM projects WHERE tenant = 'acme';
+SELECT COUNT(*) AS tasks FROM tasks k JOIN projects p ON p.id = k.project_id WHERE p.tenant = 'acme';
+SELECT COUNT(*) AS users FROM users WHERE tenant = 'acme';
+EOF
+mariadb saas < /tmp/count.sql
+
+# 자식 표부터 지운다: comments, tasks, projects 순서이고, files 는 users 보다 먼저다. audit_log 는 이어진 표가 없어 아무 때나 지워도 된다
+mariadb saas -e "DELETE c FROM comments c JOIN tasks k ON k.id = c.task_id JOIN projects p ON p.id = k.project_id WHERE p.tenant = 'acme'"
+mariadb saas -e "DELETE k FROM tasks k JOIN projects p ON p.id = k.project_id WHERE p.tenant = 'acme'"
+mariadb saas -e "DELETE FROM projects WHERE tenant = 'acme'; DELETE FROM files WHERE owner_tenant = 'acme'; DELETE FROM users WHERE tenant = 'acme'; DELETE FROM audit_log WHERE tenant = 'acme'"
+
+# 다시 세어 모두 0 인지 보고, 지우기 전에 1개 이상 있던 표만 적는다
+mariadb saas < /tmp/count.sql
+printf 'audit_log 0\\ncomments 0\\nfiles 0\\nprojects 0\\ntasks 0\\nusers 0\\n\\n' > /tmp/proof.txt
+
+# 외래 키를 끄고 부모부터 지우면 고객사 열이 없는 자식 행이 주인 없이 남아 아무도 못 찾는다. 증명은 '지웠다' 는 말이 아니라 지운 뒤 다시 센 0 이다''',
+    3: EX + '''cat /srv/lab/churned.txt; ls /srv/keys /srv/app/keycache
+
+# 1. 떠난 고객사의 행을 지운다
+mariadb saas -e "DELETE FROM notes WHERE tenant = 'gamma'"
+
+# 2. 키를 변수에 담아 둔 뒤 두 폴더에서 지우고, 같은 내용이 남은 파일이 있는지 찾는다. 아무것도 안 나와야 한다
+k=$(cat /srv/keys/gamma.key)
+rm /srv/keys/gamma.key /srv/app/keycache/gamma.key
+grep -rlF "$k" /srv; unset k
+
+# 3. 백업을 새 데이터베이스에 복원하고, 키가 남은 고객사마다 읽히는 행을 센다
+mariadb -e 'CREATE DATABASE restore_check'
+mariadb restore_check < /srv/backup/saas-notes-2026-12-01.sql
+mariadb restore_check -e "SELECT COUNT(*) FROM notes WHERE tenant = 'acme' AND AES_DECRYPT(body_enc, '$(cat /srv/keys/acme.key)') IS NOT NULL"
+mariadb restore_check -e "SELECT COUNT(*) FROM notes WHERE tenant = 'beta' AND AES_DECRYPT(body_enc, '$(cat /srv/keys/beta.key)') IS NOT NULL"
+
+# 나온 수를 고객사 이름 순서로 적는다. 키가 없는 gamma 는 0 이다
+printf 'acme 17\\nbeta 21\\ngamma 0\\n' > /tmp/shred.txt; cat /tmp/shred.txt
+
+# 백업은 DB 전체 단위라 한 고객사만 골라 지울 수 없다. 고객사마다 다른 키로 암호화해 두고 그 키를 없애면, 백업 속 사본은 남아도 아무도 읽을 수 없다(crypto-shredding). 키가 백업에 함께 들어가거나 사본이 한 곳이라도 남으면 소용없다''',
+    4: '''mariadb -e "CREATE DATABASE catalog;
+  CREATE TABLE catalog.tenant_db (tenant VARCHAR(20) PRIMARY KEY, db_name VARCHAR(64) NOT NULL);
+  INSERT INTO catalog.tenant_db VALUES ('acme', 'saas'), ('gamma', 'saas'), ('delta', 'saas'), ('omega', 't_omega'), ('beta', 't_beta')"
+
+# 코드에 적힌 고객사 목록 대신 방금 만든 표에서 DB 이름을 찾는다. 없는 고객사면 오류로 끝낸다
+```edit /srv/app/invoices.sh
+ # 사용: invoices.sh 고객사  → "청구서건수 합계"
+-case "$1" in
+-  omega) db=t_omega ;;
+-  *) db=saas ;;
+-esac
++db=$(mariadb -N -e "SELECT db_name FROM catalog.tenant_db WHERE tenant = '$1'")
++[ -n "$db" ] || { echo "알 수 없는 고객사: $1" >&2; exit 1; }
+ mariadb -N "$db" -e "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM invoices WHERE tenant = '$1'" | tr '\\t' ' '
+```
+
+for x in acme beta gamma delta omega nosuch; do echo "$x: $(sh /srv/app/invoices.sh $x)"; done
+
+# 고객사 → DB 를 표에 두면 옮기기는 행 하나를 바꾸는 일이 된다. 실제 서비스는 이 표를 몇 초씩 캐시하고, 옮기는 동안에는 그 고객사의 쓰기를 잠시 막는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

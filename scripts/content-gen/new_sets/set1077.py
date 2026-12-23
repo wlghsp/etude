@@ -123,5 +123,73 @@ b.fill('서버를 더해도 키가 조금만 옮겨지게',
        ['일관된 해시(해시 링)', '라운드 로빈', '무작위 배정', '서버 수를 늘 짝수로'], [0],
        '해시 링에서는 새 서버가 자기 점 앞 구간만 가져가므로 약 1/N 만 옮겨집니다. 나머지 연산은 서버 수가 바뀌면 거의 모든 키의 자리가 바뀝니다. 라운드 로빈·무작위는 같은 키가 늘 같은 서버로 가지 않아 캐시에 맞지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 서버들이 함께 보는 폴더에 이번 분의 이름으로 mkdir 을 해 본다. 같은 이름은 한 서버만 만들 수 있어, 못 만든 서버는 그만둔다
+```edit /srv/lab/job.sh
+ slot=${SLOT:-$(date +%Y%m%d%H%M)}
++mkdir -p /srv/shared/locks
++mkdir /srv/shared/locks/report-$slot 2>/dev/null || exit 0
+ echo "$slot $HOST 일일 보고서 메일 보냄" >> /srv/shared/report.log
+```
+
+SLOT=a HOST=web1 /srv/lab/job.sh & SLOT=a HOST=web2 /srv/lab/job.sh & wait; cat /srv/shared/report.log
+
+# 서버를 늘리면 '한 번만 해야 하는 일' 이 서버 수만큼 돈다. 공유 저장소의 원자적 잠금, DB 의 유일 키, 또는 예약 작업만 맡는 서버 한 대로 한 번만 돌게 한다(그 서버가 빠지면 아무도 안 돌리는 약점이 있다). 오래된 잠금 디렉터리는 주기적으로 지운다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/srv/lab/route.sh', runs=['cd /srv/lab; sh route.sh ring.txt > /tmp/route3.txt', 'cd /srv/lab; cat ring.txt web4.points > /tmp/ring4; sh route.sh /tmp/ring4 > /tmp/route4.txt', 'paste -d\' \' /tmp/route3.txt /tmp/route4.txt | awk \'$2 != $4 {m++} END {printf "%.3f\\n", m / NR}\' > /tmp/moved.txt; cat /tmp/moved.txt'], show='sh /srv/lab/route.sh /srv/lab/ring.txt > /tmp/route3.txt; head -3 /tmp/route3.txt\n# web4 의 점을 더한 링으로 다시 배정한다\ncat /srv/lab/ring.txt /srv/lab/web4.points > /tmp/ring4\nsh /srv/lab/route.sh /tmp/ring4 > /tmp/route4.txt\n# 두 결과를 나란히 붙이면 한 줄이 "키 서버 키 서버" 다. 서버(둘째 칸과 넷째 칸)가 다른 줄의 비율을 센다\npaste -d\' \' /tmp/route3.txt /tmp/route4.txt | awk \'$2 != $4 {m++} END {printf "%.3f\\n", m / NR}\' > /tmp/moved.txt; cat /tmp/moved.txt', buttons=['sh /srv/lab/route.sh /srv/lab/ring.txt | head -5'], hint='뼈대는 `sh /srv/lab/route.sh 링파일` 로 돌립니다. 링의 점은 위치 순으로 정렬돼 있으니 앞에서부터 보며 처음 만난 "위치가 해시 이상" 인 점이 답입니다. 2번은 두 결과를 `paste -d\' \'` 로 나란히 붙이고, `awk \'$2 != $4 {m++} END {printf "%.3f\\n", m / NR}\'` 로 서버가 다른 줄의 비율을 셉니다. 서버 3대 → 4대면 약 1/4 이 옮겨집니다.', code=r'''
+#!/bin/sh
+# keys.txt 의 키마다 링에서 서버를 골라 "키 서버" 를 찍는다. 사용: sh route.sh 링파일
+sort -n "$1" | awk '
+  NR == FNR { p[++n] = $1; s[n] = $2; next }       # 링의 점을 위치 순으로: p[i] = 위치, s[i] = 서버. 점은 모두 n 개
+  {                                                 # keys.txt 의 한 줄: $1 = 키, $2 = 해시
+    #[ 해시가 모든 점보다 클 때 갈 곳을 srv 에 먼저 담아 둔다: 위치가 가장 작은 점(1번)의 서버
+    #> 링을 한 바퀴 돌아 처음으로 온다
+    #| srv = "?"
+    srv = s[1]
+    #]
+    for (i = 1; i <= n; i++) {
+      #[ 위치 p[i] 가 해시 이상인 첫 점을 만나면 srv 에 그 서버를 담고 break 로 멈춘다
+      if (p[i] >= $2) { srv = s[i]; break }
+      #]
+    }
+    print $1, srv
+  }' - /srv/lab/keys.txt
+'''),
+    4: dict(file='/srv/lab/collect.sh', runs=['bash /srv/lab/collect.sh'], run=True, hint='`md5sum /srv/lab/local/*/uploads/*` 로 이름별 내용을 눈으로 비교할 수 있습니다. 복사는 `cp 원본 새이름` 이고, 변수와 글자를 붙일 때는 `$OUT/$server-$n` 처럼 `$이름` 을 이어 적습니다. 잘못 돌렸으면 `/srv/shared/uploads` 를 비우고 다시 돌리면 됩니다.', code=r'''
+#!/bin/bash
+# 서버마다 흩어진 업로드를 /srv/shared/uploads 로 모은다
+OUT=/srv/shared/uploads
+mkdir -p $OUT
+cd /srv/lab/local
+for n in $(ls web1/uploads web2/uploads web3/uploads | grep '\.' | sort -u); do
+  # kinds: 이 이름을 가진 파일들의 내용이 몇 가지인지
+  kinds=$(md5sum */uploads/$n | cut -d' ' -f1 | sort -u | wc -l)
+  for f in */uploads/$n; do
+    server=${f%%/*}      # web1, web2, web3 가운데 하나
+    if [ $kinds = 1 ]; then
+      #[ 내용이 모두 같을 때: 파일($f)을 원래 이름($n) 그대로 $OUT 에 복사한다
+      #> 내용이 같으니 여러 번 덮어써도 결과가 같다
+      #| :
+      cp $f $OUT/$n
+      #]
+    else
+      #[ 이름은 같은데 내용이 다를 때: 서버 이름을 앞에 붙여 "서버-원래이름" 으로 복사한다
+      #> 서버 이름을 붙이면 서로 덮어쓰지 않는다
+      #| :
+      cp $f $OUT/$server-$n
+      #]
+    fi
+  done
+done
+ls $OUT | wc -l
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

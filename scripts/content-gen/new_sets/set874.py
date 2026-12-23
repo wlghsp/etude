@@ -120,5 +120,39 @@ b.fill('두 번 이상 나온 줄만 남기기', '2번 실습처럼 두 단어�
        '{ ids 빨간; ids 운동화; } | sort | {0}', ['uniq -d', 'uniq -u', 'sort -u', 'uniq -c'], [0],
        '`uniq -d` 는 연달아 두 번 이상 나온 줄만 한 번씩 출력하니, 정렬된 두 목록을 합친 데서 교집합이 됩니다. `uniq -u` 는 한 번만 나온 줄(한쪽에만 있는 문서), `sort -u` 는 합집합, `uniq -c` 는 줄마다 나온 횟수를 붙여 모두 출력합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 문서를 모두 훑지 말고, 미리 만들어 둔 index.txt(한 줄에 "단어 문서")에서 단어가 같은 줄만 고른다
+```edit /srv/lab/s1/search.sh
+ D=/srv/lab/s1
+-grep -lw "$1" $D/docs/*.txt | xargs -n1 basename | sed 's/\\.txt$//' | sort
++awk -v w="$1" '$1 == w {print $2}' $D/index.txt | sort
+```
+
+head /srv/lab/s1/index.txt; /srv/lab/s1/search.sh 운동화
+
+# 색인은 단어마다 문서 목록을 미리 모아 둔 것이라, 검색이 문서 수가 아니라 그 단어의 목록 길이만큼만 일한다. 검색 엔진은 이 목록을 정렬해 두고 바로 찾아간다''',
+    2: '''# 합치는 sort -u 대신, 두 번 나온 문서만 고른다(uniq -d). 두 단어가 모두 든 문서다
+```edit /srv/lab/s2/and.sh
+ ids() { awk -v w="$1" '$1 == w {print $2}' $D/index.txt; }
+-{ ids "$1"; ids "$2"; } | sort -u
++{ ids "$1"; ids "$2"; } | sort | uniq -d
+```
+
+/srv/lab/s2/and.sh 빨간 운동화; /srv/lab/s2/and.sh 검정 방수
+
+# 검색 엔진도 단어마다 정렬된 문서 목록을 꺼내 교집합을 구한다. 목록이 정렬돼 있으면 두 목록을 한 번씩만 훑어 교집합을 낼 수 있다''',
+    3: '''# 문서를 고친 뒤, 색인에서 이 문서의 줄을 모두 빼고 새 내용의 단어로 다시 넣는다. 새 파일에 만들어 mv 로 바꾼다
+```edit /srv/lab/s3/edit.sh
+ echo "$2" > $D/docs/$1.txt
++{ grep -v " $1$" $D/index.txt; tr ' ' '\\n' < $D/docs/$1.txt | grep -v '^$' | sort -u | sed "s/$/ $1/"; } | sort > $D/index.new && mv $D/index.new $D/index.txt
+```
+
+/srv/lab/s3/edit.sh p2 "검정 슬리퍼 시원한"; /srv/lab/s3/search.sh 슬리퍼; /srv/lab/s3/search.sh 운동화
+
+# 문서를 고치면 그 문서의 색인만 바꾼다. 새 파일에 쓴 뒤 mv 로 바꿔 넣으면 검색이 반쯤 쓴 색인을 보는 일이 없다. 검색 엔진도 문서 단위로 지우고 다시 넣는다'''
+})
+
 if __name__ == '__main__':
     preview(b)

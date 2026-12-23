@@ -143,5 +143,32 @@ b.fill('여러 날의 비트맵을 합쳐 한 번이라도 접속한 사람',
        ['OR', 'AND', 'XOR', 'NOT'], [0],
        '`OR` 는 어느 날이든 켜진 비트를 켜서 "한 번이라도" 가 됩니다. `AND` 는 7일 모두 접속한 사람, `XOR` 는 접속한 날이 홀수 일인 사람, `NOT` 은 키 하나만 받아 뒤집습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# Lua 로 "하나라도 잡혀 있으면 0, 모두 비었으면 전부 잡고 1" 을 한 번에 한다
+```edit /srv/lab/hold.lua
++for i, k in ipairs(KEYS) do if redis.call('EXISTS', k) == 1 then return 0 end end
++for i, k in ipairs(KEYS) do redis.call('SET', k, ARGV[1], 'EX', 600) end
++return 1
+```
+
+# 좌석마다 키 이름(seat:번호)을 만들어 Lua 를 한 번 부른다. 키들과 인자는 빈칸을 둔 쉼표로 나눈다
+```edit /srv/lab/hold.sh
+ u=$1; shift
+-for s in "$@"; do
+-  r=$($R set seat:$s $u nx ex 600)
+-  [ "$r" = OK ] || { echo taken; exit 1; }
+-done
+-echo ok
++keys=""; for s in "$@"; do keys="$keys seat:$s"; done
++if [ "$($R --eval /srv/lab/hold.lua $keys , $u)" = 1 ]; then echo ok; else echo taken; exit 1; fi
+```
+
+/srv/lab/hold.sh mina A1 A2; /srv/lab/hold.sh jun A2 A3; redis-cli -p 6471 exists seat:A3
+
+# 여러 자원을 한꺼번에 잡을 때 하나씩 잡으면 실패한 순간 앞의 것이 남는다. 확인과 잡기를 한 번의 원자적 동작(Lua, 트랜잭션)으로 묶고, 잡은 것에는 늘 만료를 건다'''
+})
+
 if __name__ == '__main__':
     preview(b)

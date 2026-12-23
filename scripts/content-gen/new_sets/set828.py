@@ -128,5 +128,32 @@ b.order('실패를 다시 넣는 작업자의 한 바퀴', '3번 실습에서 �
         ['발송이 실패하면 그 번호를 큐에 다시 넣는다', '다음 메일을 꺼내러 돌아간다', '큐에서 메일 하나를 꺼낸다', '메일을 보낸다'], [2, 3, 0, 1],
         '작업자는 큐에서 하나를 꺼내 보내고, 실패하면 같은 번호를 큐에 다시 넣은 뒤 다음 메일로 넘어갑니다. 다시 넣은 메일은 큐 뒤쪽에 줄을 서서 나중에 다시 시도됩니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 메일을 그 자리에서 보내지 말고 주문번호를 큐에 넣는다
+```edit /srv/lab/q1/order.sh
+ echo "$id" >> $D/orders.txt
+-$D/send_mail.sh "$id"
++redis-cli -p 6393 lpush mail:queue "$id" >/dev/null
+ echo "주문 $id 접수"
+```
+
+time /srv/lab/q1/order.sh 101; sleep 3; cat /srv/lab/q1/sent.log
+
+# 응답은 큐에 넣는 순간 끝나고, 메일은 작업자가 뒤에서 보낸다. 손님은 기다리지 않지만 메일은 조금 늦게 도착할 수 있다''',
+    3: '''# 실패하면 기록만 남기지 말고 큐에 다시 넣는다
+```edit /srv/lab/q3/worker.sh
+   [ -z "$id" ] && continue
+-  /srv/lab/q3/send_mail.sh "$id" || echo "실패: $id" >> /srv/lab/q3/worker.log
++  /srv/lab/q3/send_mail.sh "$id" || $R lpush mail:queue "$id"
+ done
+```
+
+redis-cli -p 6393 lpush mail:queue t1 >/dev/null; timeout 3 /srv/lab/q3/worker.sh; cat /srv/lab/q3/sent.log
+
+# 실패를 버리면 메일이 사라진다. 다만 계속 실패하는 메일은 끝없이 돌 수 있어서, 실제로는 횟수를 세어 넘으면 따로 모아 둔다(DLQ)'''
+})
+
 if __name__ == '__main__':
     preview(b)

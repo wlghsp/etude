@@ -152,5 +152,38 @@ b.order('주 저장소가 멈췄다 돌아올 때 담기가 흘러가는 순서'
         ['서버가 다음 요청을 받으면서 모아 둔 담기를 주 저장소에 반영하고 파일을 비운다', '주 저장소의 장바구니에 상품이 모두 있고 pending 파일이 비었는지 본다', '주 저장소를 다시 띄우고 복제본이 따라붙었는지 확인한다', '멈춘 동안 들어온 담기를 각 서버가 pending 파일에 적는다'], [3, 2, 0, 1],
         '반영할 담기는 멈춘 동안 먼저 쌓여 있어야 하고, 반영은 주 저장소가 다시 떠야 받아 줄 수 있습니다. 잃은 것이 없는지는 반영이 끝난 뒤에야 확인할 수 있습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 주 저장소에서 읽지 못하면 복제본($S)에서 읽는다
+```edit /srv/lab/r1/server.sh
+ mkdir -p $D/$name
+-load() { $P get "session:$1" 2>/dev/null; }
+-items() { $P lrange "cart:$1" 0 -1 2>/dev/null; }
++load() { $P get "session:$1" 2>/dev/null || $S get "session:$1" 2>/dev/null; }
++items() { $P lrange "cart:$1" 0 -1 2>/dev/null || $S lrange "cart:$1" 0 -1 2>/dev/null; }
+ flush_pending() {   # 이 서버에 모아 둔 담기(pending)를 주 저장소에 반영하고 비운다
+```
+
+grep -n '^load()\\|^items()' /srv/lab/r1/server.sh
+
+# 읽기는 복제본으로 버티고, 쓰기(새 로그인)는 분명하게 막는다. 대가: 주 저장소가 멈추기 직전에 쓴 값은 복제본에 아직 없을 수 있다''',
+    2: '''# 주 저장소에 못 담으면 이 서버의 pending 파일에 적어 두고, 요청이 올 때마다 먼저 pending 을 주 저장소에 옮겨 본다
+```edit /srv/lab/r2/server.sh
+ }
++flush_pending
+ case "$req" in
+```
+
+```edit /srv/lab/r2/server.sh
+        [ -n "$u" ] || { echo "[$name] 로그인이 필요합니다"; exit 1; }
+-       $P rpush "cart:$u" "$4" >/dev/null 2>&1 || { echo "[$name] 담지 못했습니다"; exit 1; }
++       $P rpush "cart:$u" "$4" >/dev/null 2>&1 || { echo "$u $4" >> $D/$name/pending; echo "[$name] 잠시 뒤 반영됩니다"; exit 0; }
+        echo "[$name] 담았습니다";;
+```
+
+# 대가: 모아 둔 담기는 그 서버 디스크에만 있어서, 반영 전에 그 서버가 사라지면 잃고, 반영 전에는 다른 서버의 장바구니 화면에 보이지 않는다'''
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -148,5 +148,34 @@ b.fill('준비된 채 남은 XA 트랜잭션 찾기',
        ['RECOVER', 'END', 'PREPARE', 'START'], [0],
        '`XA RECOVER` 는 PREPARE 된 채 남은 XA 트랜잭션 목록을 보여 줍니다(data 열이 xid). 그 이름으로 다른 연결에서 `XA COMMIT` 이나 `XA ROLLBACK` 을 실행해 정리합니다. `START`·`END`·`PREPARE` 는 트랜잭션을 진행하는 단계 명령입니다.')
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    4: dict(file='/srv/lab/undo.awk', runs=['awk -f /srv/lab/undo.awk /srv/lab/saga.log | sort -k1,1n -s > /tmp/compensate.txt', 'head /tmp/compensate.txt'], run=True, hint='`awk` 에서 거꾸로 도는 반복은 `for (i = 5; i >= 1; i--)` 입니다. 글자를 이어 붙일 때는 `"undo_" st[order, i]` 처럼 나란히 적습니다. `sort -k1,1n -s` 는 주문 번호 순으로 놓되 같은 주문 안의 순서는 그대로 둡니다.', code=r'''
+# 사용: awk -f /srv/lab/undo.awk /srv/lab/saga.log | sort -k1,1n -s
+{
+  split($2, a, "="); split($3, b, "="); split($4, c, "=")
+  order = a[2]; step = b[2]; status = c[2]
+  if (status == "done") {
+    # n[주문]: 끝난 단계의 수,  st[주문, 순서]: 그 순서에 끝난 단계
+    n[order]++
+    st[order, n[order]] = step
+  }
+  #[ 상태가 failed 이면 failed[주문] = 1 로 표시한다
+  #> 실패한 단계 자체는 st 에 넣지 않으니 되돌리지 않는다
+  if (status == "failed") failed[order] = 1
+  #]
+}
+END {
+  for (order in failed) {
+    #[ 끝난 단계를 마지막(n[주문])부터 1 까지 거꾸로 돌며 "주문번호 undo_단계" 를 찍는다
+    #> 뒤에 한 일부터 되돌린다
+    for (i = n[order]; i >= 1; i--) print order, "undo_" st[order, i]
+    #]
+  }
+}
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

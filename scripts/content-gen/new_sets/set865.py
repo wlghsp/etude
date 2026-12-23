@@ -120,5 +120,45 @@ b.fill('지금 처리 중인 수 줄이기', '2번 실습에서 보고서 하나
        f'{RC} {{0}} inflight', ['decr', 'incr', 'expire', 'del'], [0],
        '`DECR` 은 숫자를 1 줄입니다. `INCR` 은 늘리고, `EXPIRE` 는 만료를 걸고, `DEL` 은 키를 통째로 지워 다른 요청이 처리 중이어도 0 으로 만들어 버립니다(그러면 동시에 3개보다 많이 들어옵니다).')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 사용자마다 부른 횟수를 세고, 첫 번째일 때 5초 만료를 건다. 5번을 넘으면 429 로 거절한다
+```edit /srv/lab/l1/api.sh
+ R="redis-cli -p 6388"
++n=$($R incr "rl:$1"); [ "$n" = 1 ] && $R expire "rl:$1" 5 >/dev/null; [ "$n" -gt 5 ] && { echo "429 too many requests"; exit 1; }
+ echo "200 $1 의 날씨: 맑음"
+```
+
+for i in $(seq 1 8); do /srv/lab/l1/api.sh mina; done
+
+# 사용자마다 따로 세니 한 사람이 몰아 불러도 다른 사람은 그대로 쓴다. 이 방식(고정 창)은 창이 바뀌는 순간 앞뒤로 몰아 부르면 짧은 시간에 한도의 두 배까지 지나갈 수 있다''',
+    2: '''# 시작할 때 inflight 를 1 올리고 끝날 때 1 내린다. 올린 값이 3을 넘으면 도로 내리고 503 으로 거절한다
+```edit /srv/lab/l2/report.sh
+ R="redis-cli -p 6388"
++n=$($R incr inflight); [ "$n" -gt 3 ] && { $R decr inflight >/dev/null; echo "503 busy"; exit 1; }
+ sleep 1                            # 보고서 계산
++$R decr inflight >/dev/null
+ echo "200 $1 의 보고서"
+```
+
+for i in $(seq 1 6); do /srv/lab/l2/report.sh u$i & done; wait
+
+# 초당 몇 번이 아니라 '지금 몇 개 처리 중인가' 를 센다. 요청 하나가 오래 걸리면 초당 한도로는 처리자가 바닥나는 것을 막지 못한다. 실제로는 처리 중 죽어도 자리가 돌아오게 만료나 정리 장치를 함께 둔다''',
+    3: '''# 틀릴 때마다 횟수를 세고(10분 만료), 5번 이상이면 비밀번호를 보기 전에 막는다
+```edit /srv/lab/l3/login.sh
+ R="redis-cli -p 6388"
++[ "$($R get "fail:$1")" -ge 5 ] 2>/dev/null && { echo "423 잠긴 계정"; exit 1; }
+ if [ "$2" != open-sesame ]; then
+-  echo "401 비밀번호가 틀렸습니다"; exit 1
++  $R incr "fail:$1" >/dev/null; $R expire "fail:$1" 600 >/dev/null; echo "401 비밀번호가 틀렸습니다"; exit 1
+ fi
+```
+
+for i in $(seq 1 7); do /srv/lab/l3/login.sh mina x$i; done; /srv/lab/l3/login.sh mina open-sesame
+
+# 계정마다 실패만 세어 잠그면 비밀번호 맞히기가 사실상 막힌다. 다만 남이 일부러 틀려서 내 계정을 잠글 수 있어, 실제로는 IP 기준 한도와 추가 확인(보안 문자 등)을 함께 쓴다'''
+})
+
 if __name__ == '__main__':
     preview(b)

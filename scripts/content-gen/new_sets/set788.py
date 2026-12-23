@@ -384,5 +384,83 @@ b.order('느려진 의존 서비스 때문에 서비스가 멈췄을 때 안전�
 
 b.use_case = '외부 서비스가 느려지자 멀쩡한 요청까지 멈출 때, 타임아웃과 서킷 브레이커를 직접 걸고 효과를 숫자로 확인할 수 있어요.'
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 의존 서비스를 1초까지만 기다린다
+```edit /srv/lab/call_dep.sh
+ # /report 가 의존 서비스(주문 정보 서비스, 127.0.0.1:9100)를 부르는 스크립트. 인자: 요청 번호
+-curl -sf "http://127.0.0.1:9100/data?id=$1"
++curl -sf --max-time 1 "http://127.0.0.1:9100/data?id=$1"
+```
+
+sh /srv/lab/lab.sh up && sh /srv/lab/load.sh     # health 가 모두 200, 1초 안팎
+
+# 의존 서비스가 멈춰도 1초 뒤 curl 이 포기해 처리자가 풀립니다. 0.5초보다 크고 2초보다 작은 값이면 맞습니다(`timeout 1 curl ...` 도 같은 효과).
+# 연결 시간만 제한하는 --connect-timeout 은 소용없습니다. 연결은 바로 맺히고 응답이 안 오는 것이 문제이기 때문입니다.''',
+    3: '''# 주소가 /report 로 시작하는 요청을 따로 만든 backend 로 보내고, 그쪽은 앱에 한 번에 2개까지만 보낸다(maxconn 2). 남은 처리자 2개는 /health 가 쓴다
+```edit /srv/lab/haproxy.cfg
+     bind 127.0.0.1:8080
++    acl is_report path_beg /report
++    use_backend report if is_report
+     default_backend app
+```
+
+```edit /srv/lab/haproxy.cfg
+     server a1 127.0.0.1:9200
++
++backend report
++    timeout queue 1s
++    server a1 127.0.0.1:9200 maxconn 2
+```
+
+sh /srv/lab/lab.sh up && sh /srv/lab/load.sh     # health 6번 성공
+
+# /report 는 최대 2개만 앱에 닿고 나머지는 1초 기다리다 503 으로 거절됩니다. 앱 처리자 4개 중 2개는 /report 가 건드릴 수 없어 /health 가 바로 처리됩니다(벌크헤드).''',
+    4: '''# 다섯 번을 두 번으로 줄이고, 다시 부르기 전에 0.2초 쉰다
+```edit /srv/lab/call_dep.sh
+ n=0
+-while [ $n -lt 5 ]; do
++while [ $n -lt 2 ]; do
+   curl -sf --max-time 1 "http://127.0.0.1:9100/data?id=$1" && exit 0
+-  n=$((n+1))
++  n=$((n+1)); sleep 0.2
+ done
+```
+
+sh /srv/lab/lab.sh mode down; sh /srv/lab/lab.sh up
+i=1; while [ $i -le 10 ]; do curl -s -o /dev/null "http://127.0.0.1:8080/report?id=r$i" & i=$((i+1)); done; wait; sh /srv/lab/lab.sh hits     # 20
+
+# 시도 5번이면 오류인 의존 서비스는 10 × 5 = 50개를 받았습니다. 시도를 2번(재시도 1번)으로 줄이면 20개가 상한이 되고, 일시 오류(처음 한 번만 실패)는 재시도 1번으로 살아납니다. 사이에 짧게 쉬면 같은 순간에 다시 몰리는 것도 줄입니다.'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/call_dep.sh', runs=['sh /srv/lab/lab.sh mode slow; for i in 1 2 3 4 5; do curl -s -o /dev/null -w \'%{http_code} %{time_total}\\n\' "http://127.0.0.1:8080/report?id=$i"; done   # 처음 3번은 0.5초, 뒤는 바로 503', 'sh /srv/lab/lab.sh hits    # 의존 서비스가 받은 요청 수'], desc=[('간단한 서킷 브레이커를 `call_dep.sh` 에 넣으세요', '간단한 서킷 브레이커를 `call_dep.sh` 에 채워 넣으세요')], code=r'''
+#!/bin/sh
+# /report 가 의존 서비스(주문 정보 서비스, 127.0.0.1:9100)를 부르는 스크립트. 인자: 요청 번호
+# 한 번에 최대 0.5초까지 기다린다.
+S=/srv/lab/state             # $S/fails = 연속 실패(한 번에 한 줄), $S/open = 열린 시각(초). 열리지 않았으면 open 이 없다
+now=$(date +%s)
+
+#[ open 파일이 있고 적힌 시각부터 2초가 안 지났으면, 의존 서비스를 부르지 않고 바로 1 로 끝낸다
+if [ -f $S/open ] && [ $((now - $(cat $S/open))) -lt 2 ]; then exit 1; fi
+#]
+if curl -sf --max-time 0.5 "http://127.0.0.1:9100/data?id=$1"; then
+  #[ 성공했다. fails 와 open 을 지워 정상 상태로 돌린다
+  #> 연속 실패 횟수도 처음부터 다시 센다
+  rm -f $S/fails $S/open
+  #]
+  exit 0
+fi
+echo x >> $S/fails
+#[ open 이 이미 있거나(시험 호출도 실패) fails 가 3줄 이상이면, 지금 시각을 open 에 적고 fails 를 지운다
+if [ -f $S/open ] || [ "$(wc -l < $S/fails)" -ge 3 ]; then date +%s > $S/open; rm -f $S/fails; fi
+#]
+exit 1
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -131,5 +131,42 @@ b.fill('없을 때만 넣기', '요청 키가 아직 없을 때만 첫 주문 �
        f'{RC} set "idem:$key" "$oid" {{0}} EX 86400', ['NX', 'XX', 'GET', 'KEEPTTL'], [0],
        '`NX` 는 키가 없을 때만 넣고, 넣었으면 `OK` 를 돌려줍니다. `XX` 는 반대로 이미 있을 때만 바꾸고, `GET` 은 넣으면서 예전 값을 돌려주며(없을 때만 넣지는 않음), `KEEPTTL` 은 남은 만료 시간을 그대로 둡니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 주문하기 전에 요청 키(idem:키)를 SET NX 로 잡는다. 이미 있으면 새로 주문하지 않고 그때의 주문 번호를 돌려준다
+```edit /srv/lab/d1/order.sh
+ oid=o$(date +%s%N)
++[ "$($R set "idem:$key" "$oid" NX EX 86400)" = OK ] || { echo "주문 번호 $($R get "idem:$key")"; exit 0; }
+ sleep 0.3                          # 재고 확인·결제 준비
+```
+
+/srv/lab/d1/order.sh k1 키보드 & /srv/lab/d1/order.sh k1 키보드; wait; cat /srv/lab/d1/orders.txt
+
+# 키를 먼저 잡은 요청 하나만 주문을 만들고, 나머지는 같은 답을 받는다. '있는지 보고 넣기' 를 두 번에 나눠 하면 두 요청이 동시에 '없음' 을 보고 둘 다 만든다''',
+    2: '''# 파일을 읽어 보고 정하지 말고 SADD 의 결과로 정한다. SADD 는 새로 들어갔을 때만 1 을 돌려줘서, 동시에 눌러도 한 번만 1 이 나온다
+```edit /srv/lab/d2/coupon.sh
+ R="redis-cli -p 6399"
+-if grep -qx "$1" $D/issued.txt; then echo "이미 받았습니다"; exit 0; fi
++[ "$($R sadd coupon:issued "$1")" = 1 ] || { echo "이미 받았습니다"; exit 0; }
+ sleep 0.2                          # 쿠폰 코드 만들기
+```
+
+for i in 1 2 3; do /srv/lab/d2/coupon.sh mina & done; wait; cat /srv/lab/d2/issued.txt
+
+# Redis 는 명령을 하나씩 처리하므로 SADD 의 '없으면 넣고 알려 주기' 사이에 다른 요청이 끼어들지 못한다. DB 라면 유일 제약이나 조건부 쓰기가 같은 일을 한다''',
+    3: '''# 결제가 실패하면 잡아 둔 요청 키를 지워, 다시 눌렀을 때 새로 주문할 수 있게 한다
+```edit /srv/lab/d3/order.sh
+ [ "$($R set "idem:$key" "$oid" NX EX 86400)" = OK ] || { echo "주문 번호 $($R get "idem:$key")"; exit 0; }
+-$D/pay.sh "$oid" || { echo "결제 실패"; exit 1; }
++$D/pay.sh "$oid" || { $R del "idem:$key" >/dev/null; echo "결제 실패"; exit 1; }
+ echo "$oid $key $item" >> $D/orders.txt
+```
+
+/srv/lab/d3/order.sh k2 키보드; /srv/lab/d3/order.sh k2 키보드; /srv/lab/d3/order.sh k2 키보드; cat /srv/lab/d3/orders.txt
+
+# 키는 '이 요청을 처리했다' 는 표시라, 처리하지 못했으면 지워야 다시 시도할 수 있다. 결제가 실제로 됐는지 모르는 실패(응답이 끊김)라면 지우기 전에 결제 결과부터 확인한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -137,5 +137,42 @@ b.fill('값을 쓰면서 90초 뒤 사라지게 하기', '2번 실습처럼 하�
        '`SET 키 값 EX 90` 은 값을 쓰면서 90초 뒤 만료를 겁니다. 하트비트마다 다시 보내면 남은 시간이 다시 90초가 됩니다. '
        '`PX` 는 밀리초 단위라 `PX 90` 이면 0.09초 만에 사라지고, `NX` 는 키가 없을 때만 쓰라는 옵션이라 뒤에 시간을 받지 않고, `KEEPTTL` 은 지금 걸린 만료를 그대로 두고 값만 바꿉니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 모두 받는 데 걸리는 초(w)를 연결 수를 초당 받을 수로 나눠(올림) 구하고, 그 안에서 무작위로 고른다
+```edit /srv/lab/r1/wait.sh
+ # 사용: wait.sh 끊긴연결수 초당받을수
+-echo 1000
++w=$(( ($1 + $2 - 1) / $2 ))
++shuf -i 0-$(( w * 1000 - 1 )) -n 1
+```
+
+for i in 1 2 3; do /srv/lab/r1/wait.sh 60000 5000; done; /srv/lab/r1/wait.sh 300 5000
+
+# 같은 순간에 끊긴 연결이 같은 시간만큼 기다리면 같은 순간에 다시 몰린다. 받는 쪽이 견딜 만한 창(끊긴 수 ÷ 초당 받을 수)에 고르게 펴면 몰림이 그 속도로 묶인다''',
+    2: '''# 접속 표시에 90초 만료를 건다. 하트비트가 끊기면 저절로 사라진다
+```edit /srv/lab/r2/heartbeat.sh
+ # 앱이 30초마다 보내는 하트비트를 받으면 부른다. 사용: heartbeat.sh 사용자
+-redis-cli -p 6420 set online:$1 1 >/dev/null
++redis-cli -p 6420 set online:$1 1 ex 90 >/dev/null
+```
+
+/srv/lab/r2/heartbeat.sh mina; redis-cli -p 6420 ttl online:mina
+
+# 앱이 죽거나 망이 끊기면 "나간다" 를 보낼 수 없다. 접속 표시는 만료로 사라지게 하고, 하트비트가 만료를 계속 미루게 한다''',
+    3: '''# 이 기기의 읽은 위치만 보지 말고, 이 사람의 모든 기기 중 가장 앞선(번호가 가장 큰) 위치를 쓴다
+```edit /srv/lab/r3/unread.sh
+ seq=$($R get room:$2:seq); seq=${seq:-0}
+-last=$($R hget read:$1:$2 $3); last=${last:-0}
++last=$($R hvals read:$1:$2 | sort -n | tail -1); last=${last:-0}
+ echo $(( seq - last ))
+```
+
+/srv/lab/r3/unread.sh mina 42 phone; /srv/lab/r3/unread.sh mina 42 pc
+
+# 기기마다 읽은 위치는 따로 두되(어디서부터 불러올지에 쓴다), 안 읽은 수는 그 사람이 어느 기기에서든 읽은 가장 앞선 위치로 센다'''
+})
+
 if __name__ == '__main__':
     preview(b)

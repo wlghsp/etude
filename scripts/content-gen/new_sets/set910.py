@@ -135,5 +135,50 @@ b.fill('26시간을 초로 적기', '3번 실습의 감시는 마지막 성공�
        '26시간은 26 × 3600 = 93600초입니다. 매일 한 번 도는 작업에 24시간(86400초)이 아니라 26시간을 두는 것은, 작업이 평소보다 조금 늦게 끝나는 날에 잘못 알리지 않게 여유를 두려는 것입니다. '
        '9360초는 2시간 36분, 1560초는 26분입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 결과를 임시 파일(.tmp)에 모두 쓴 뒤 mv 로 바꾼다. 다시 돌려도 덧붙지 않고 새로 바뀐다
+```edit /srv/lab/b1/daily.sh
+ d=$1
++rm -f $D/report/$d.tmp
+ for shop in $(cut -d' ' -f1 $D/orders/$d.txt | sort -u); do
+```
+
+```edit /srv/lab/b1/daily.sh
+   done
+-  echo "$shop $sum" >> $D/report/$d.txt
++  echo "$shop $sum" >> $D/report/$d.tmp
+ done
++mv $D/report/$d.tmp $D/report/$d.txt
+```
+
+rm -f /srv/lab/b1/report/2026-11-30.txt; /srv/lab/b1/daily.sh 2026-11-30; /srv/lab/b1/daily.sh 2026-11-30; cat /srv/lab/b1/report/2026-11-30.txt
+
+# 결과를 다 만든 뒤에 한 번에 옮기면, 중간에 죽어도 이전 결과가 남고 다시 돌리면 처음부터 같은 결과가 만들어진다. 같은 파일 시스템 안의 mv 는 이름만 바꾸므로 읽는 쪽이 반쯤 쓴 파일을 보지 않는다''',
+    2: '''# 날짜를 인자로 받으면 그 날짜를, 없으면 어제를 쓴다
+```edit /srv/lab/b2/daily.sh
+ D=/srv/lab/b2
+-d=$(date -d yesterday +%F)
++d=${1:-$(date -d yesterday +%F)}
+ awk '{n++; s += $2} END {print n + 0, s + 0}' $D/orders/$d.txt > $D/report/$d.tmp && mv $D/report/$d.tmp $D/report/$d.txt
+```
+
+/srv/lab/b2/daily.sh 2026-11-28; cat /srv/lab/b2/report/2026-11-28.txt
+
+# 날짜를 입력으로 받으면 언제 돌려도 같은 날을 처리한다. 실패한 날을 다시 돌리거나 지난 날짜를 채울 수 있고, 예약 실행은 입력 없이 어제를 처리한다''',
+    3: '''# 마지막 줄이 아니라, 성공(ok)으로 끝난 줄 가운데 마지막 것을 본다
+```edit /srv/lab/b3/check.sh
+ D=/srv/lab/b3
+-last=$(tail -1 $D/status.log 2>/dev/null | cut -c1-19)
++last=$(grep ' ok$' $D/status.log 2>/dev/null | tail -1 | cut -c1-19)
+ [ -n "$last" ] || { echo ALERT; exit 1; }
+```
+
+/srv/lab/b3/check.sh
+
+# 실패 기록도 "작업이 돌았다" 는 신호일 뿐 일이 끝났다는 뜻이 아니다. 감시는 성공 기록의 시각만 보고, 작업이 죽었든 실패했든 아예 돌지 않았든 같은 방법으로 알아차린다'''
+})
+
 if __name__ == '__main__':
     preview(b)

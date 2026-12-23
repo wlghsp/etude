@@ -149,5 +149,46 @@ b.fill('시작 위치에서만 맞는 경로 패턴', '3번 실습처럼 경로�
        '`^` 는 문자열의 맨 앞에 붙어, `/v1/` 이 경로의 시작에 있을 때만 맞습니다. 빼면 `?from=/v1/legacy` 처럼 중간에 든 것도 맞습니다. '
        '`$` 는 끝, `*` 는 앞 글자의 반복, `.` 은 아무 글자 하나라 시작을 고정하지 못합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 옛 형식(ver 1)은 원 단위인 price 에 1000 을 곱해 새 형식의 amount 로 맞춘다
+```edit /srv/lab/g1/rebuild.sh
+   done
++  if [ "$ver" = 1 ]; then amount=$((price * 1000)); ver=2; fi
+   if [ "$ver" != 2 ]; then echo "모르는 형식 건너뜀: $line" >&2; continue; fi
+```
+
+/srv/lab/g1/rebuild.sh; cat /srv/lab/g1/total.txt
+
+# 이벤트에 형식 버전이 있으면, 원본을 고쳐 쓰지 않고 읽을 때 옛 버전을 지금 형식으로 올려 읽는다. 이름만이 아니라 단위처럼 뜻이 바뀐 것도 이 변환에서 맞춘다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/lab/g2/check.sh', runs=['/srv/lab/g2/check.sh; echo $?'], hint='글 안에 어떤 조각이 있는지는 `case "글" in *"조각"*) 있을 때 ;; *) 없을 때 ;; esac` 로 봅니다. 메시지 앞뒤에 빈칸을 붙여 두면 첫 필드도 같은 모양으로 찾을 수 있습니다.', code=r'''
+#!/bin/sh
+# 계약 검사: producer.sh 의 메시지에, 받는 팀마다 contracts/팀이름.txt 에 적은 필드(한 줄에 하나)가 모두 있는지 본다.
+# 빠진 것이 있으면 "팀이름 필드" 를 한 줄씩 출력하고 종료 코드 1, 모두 있으면 종료 코드 0. 사용: check.sh
+D=/srv/lab/g2
+msg=$($D/producer.sh)                    # 예: id=7 amount=5000 memo=x
+fail=0
+for f in $D/contracts/*.txt; do
+  team=$(basename $f .txt)
+  while read -r field; do
+    #[ " $msg " 에 " 필드=" 이 없으면 "팀이름 필드" 를 찍고 fail=1 로 바꾼다(case 의 *" $field="* 무늬)
+    #> 앞에 빈칸, 뒤에 = 까지 붙여 찾아야 memo 를 찾을 때 xmemo= 나 memo2= 가 걸리지 않는다
+    #| :
+    case " $msg " in *" $field="*) ;; *) echo "$team $field"; fail=1 ;; esac
+    #]
+  done < $f
+done
+#[ 빠진 것이 있었는지(fail)를 종료 코드로 돌려준다
+exit $fail
+#]
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

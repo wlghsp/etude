@@ -245,5 +245,53 @@ b.nt('최근 5번 연달아 실패한 고객사 웹훅 주소 끄기',
           '[ "$(mariadb -N notify -e "SELECT COUNT(*) FROM endpoints" 2>/dev/null)" = "$(cat /var/tmp/.lab_ep)" ] || exit 1; '
           'for e in $(mariadb -N notify -e "SELECT id FROM endpoints WHERE enabled = 0" 2>/dev/null); do echo ",$(cat /var/tmp/.lab_dead)," | grep -q ",$e," || exit 1; done')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb notify -e 'SELECT kind, COUNT(*) FROM push_sent GROUP BY kind; SELECT COUNT(*) FROM push_receipt'
+
+# 세 가지를 더한다: 도착 확인(push_receipt)이 없는 것만, 너무 오래된 것(3분 전)은 빼고, 같은 푸시를 두 번 넣지 않게 INSERT IGNORE
+```edit /srv/notify/fallback.sh
+ mariadb notify -e "
+-INSERT INTO sms_outbox (push_id, user_id, body, created_at)
+-SELECT id, user_id, body, NOW() FROM push_sent
+-WHERE kind = 'auth' AND sent_at < NOW() - INTERVAL 30 SECOND"
++INSERT IGNORE INTO sms_outbox (push_id, user_id, body, created_at)
++SELECT p.id, p.user_id, p.body, NOW() FROM push_sent p
++WHERE p.kind = 'auth'
++  AND p.sent_at <  NOW() - INTERVAL 30 SECOND
++  AND p.sent_at >= NOW() - INTERVAL 3 MINUTE
++  AND NOT EXISTS (SELECT 1 FROM push_receipt r WHERE r.push_id = p.id)"
+```
+
+# INSERT IGNORE 는 유일 키가 있어야 겹친 줄을 거른다. push_id 에 유일 키를 단다(이미 겹쳐 들어간 줄이 있으면 달 수 없어 먼저 비운다)
+mariadb notify -e 'DELETE FROM sms_outbox; ALTER TABLE sms_outbox ADD UNIQUE KEY uq_push (push_id)'
+/srv/notify/fallback.sh; /srv/notify/fallback.sh
+mariadb notify -e 'SELECT push_id, COUNT(*) FROM sms_outbox GROUP BY push_id HAVING COUNT(*) > 1; SELECT COUNT(*) FROM sms_outbox'
+
+# 푸시는 닿았는지 보내는 쪽이 알 수 없어, 앱이 받았다고 알려 주는 도착 확인을 따로 받아야 '닿지 않은 것만' 고를 수 있다
+# 문자는 비싸니 만료된 인증 번호는 보내지 않는다. 같은 줄이 두 번 들어가지 않게 하는 것은 NOT EXISTS 보다 유일 인덱스가 안전하다
+# (스크립트 두 개가 동시에 돌아도 DB 가 막아 준다)''',
+    2: '''mariadb notify -e 'SELECT tz, COUNT(*) FROM users GROUP BY tz'
+
+# UTC 시각을 사용자의 시간대(tz)로 바꾼 뒤, 현지 시각이 8시부터 21시 전인지 본다
+```edit /srv/notify/ad_targets.sh
+ # 출력: 지금 보내도 되는 사용자 id, 작은 것부터 한 줄에 하나
+-mariadb -N notify -e "SELECT id FROM users WHERE HOUR('$1') BETWEEN 8 AND 20 ORDER BY id"
++mariadb -N notify -e "
++SELECT id FROM users
++WHERE TIME(CONVERT_TZ('$1', '+00:00', tz)) >= '08:00:00'
++  AND TIME(CONVERT_TZ('$1', '+00:00', tz)) <  '21:00:00'
++ORDER BY id"
+```
+
+/srv/notify/ad_targets.sh '2026-12-15 15:40:00' | wc -l
+mariadb notify -e "SELECT id, tz, CONVERT_TZ('2026-12-15 15:40:00', '+00:00', tz) AS local_time FROM users ORDER BY tz LIMIT 12"
+
+# 한 시각에 모두에게 보내면 어느 나라에서는 새벽이 된다. 현지 시각으로 걸러 두면, 남은 사람은 다음 시간에 다시 고를 때 들어온다
+# 국내에서도 21시~다음 날 8시의 광고성 정보는 따로 동의를 받아야 한다(정보통신망법). 시간대는 이름(Asia/Seoul)으로 두는 편이 서머타임까지 맞지만,
+# 그러려면 DB 에 시간대 표를 넣어야 한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -154,5 +154,54 @@ b.fill('모르는 필드를 건너뛰는 case 줄', '1번 실습처럼 `case` �
        '`case` 에서 `*` 는 무엇에나 맞으므로 마지막에 두면 앞에서 걸리지 않은 나머지를 받습니다. `)` 뒤를 비우고 `;;` 로 끝내면 아무것도 하지 않습니다. '
        '`?` 는 한 글자짜리 값에만 맞고, `else`·`default` 는 셸의 `case` 문법이 아니라 그 글자 그대로의 값에만 맞습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 모르는 필드는 멈추지 말고 지나친다
+```edit /srv/lab/f1/worker.sh
+       amount) amount=${kv#*=} ;;
+-      *) echo "알 수 없는 필드: $kv" >&2; exit 1 ;;
++      *) ;;
+     esac
+```
+
+redis-cli -p 6382 rpush orders "id=1 amount=500 currency=KRW" "id=2 amount=700"; /srv/lab/f1/worker.sh; cat /srv/lab/f1/ledger.txt
+
+# 읽는 쪽이 모르는 필드를 무시하면, 쓰는 쪽이 필드를 더해도 배포 중인 옛 작업자가 멈추지 않는다. 그래서 필드를 더할 때는 이런 읽는 쪽을 먼저 배포한다''',
+    2: '''# 옛 이름(price)도 읽어 두고, 새 이름(amount)이 비었으면 옛 값을 쓴다
+```edit /srv/lab/f2/worker.sh
+ while m=$($R lindex orders 0); [ -n "$m" ]; do
+-  id=; amount=
++  id=; amount=; price=
+   for kv in $m; do
+```
+
+```edit /srv/lab/f2/worker.sh
+       amount) amount=${kv#*=} ;;
++      price) price=${kv#*=} ;;
+     esac
+   done
++  amount=${amount:-$price}
+   [ -n "$amount" ] || { echo "금액 없음: $m" >&2; exit 1; }
+```
+
+redis-cli -p 6382 rpush orders "id=1 price=500" "id=2 amount=700"; /srv/lab/f2/worker.sh; cat /srv/lab/f2/ledger.txt
+
+# 이름을 바꾸는 동안에는 읽는 쪽이 두 이름을 모두 읽어야 큐에 남은 옛 메시지와 배포 중인 옛 생산자의 메시지를 처리한다. 옛 이름 읽기는 옛 메시지가 더 나오지 않고 큐에서 사라진 뒤에 지운다''',
+    3: '''# 새 형식은 캐시 키 이름에 v2 를 넣어 옛 서버가 읽는 키와 나눈다
+```edit /srv/lab/f3/new.sh
+ R="redis-cli -p 6382"
+-v=$($R get member:$1)
+-if [ -z "$v" ]; then v=$(cut -d, -f2,3 --output-delimiter='|' /srv/lab/f3/db/$1); $R set member:$1 "$v" ex 600 >/dev/null; fi
++v=$($R get member:v2:$1)
++if [ -z "$v" ]; then v=$(cut -d, -f2,3 --output-delimiter='|' /srv/lab/f3/db/$1); $R set member:v2:$1 "$v" ex 600 >/dev/null; fi
+ echo "이름: ${v%%|*}, 등급: ${v#*|}"
+```
+
+redis-cli -p 6382 del member:42 member:v2:42; /srv/lab/f3/new.sh 42; /srv/lab/f3/old.sh 42
+
+# 형식이 다른 값을 같은 키에 두면 두 버전이 서로의 값을 읽다 깨진다. 키에 형식 버전을 넣으면 각자 자기 키만 읽고, 옛 키는 옛 서버가 사라진 뒤 만료로 없어진다'''
+})
+
 if __name__ == '__main__':
     preview(b)

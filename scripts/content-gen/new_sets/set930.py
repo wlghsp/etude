@@ -178,5 +178,45 @@ b.fill('벽시계와 상관없이 흐르는 시간 읽기', '1번 실습처럼 �
        '`/proc/uptime` 의 첫 칸은 부팅 뒤 흐른 초(예: `920.33`)라 NTP 나 사람이 벽시계를 옮겨도 영향을 받지 않아, 두 번 읽은 차이가 곧 경과 시간입니다. 대신 다시 켜면 0 부터 다시 세고 서버마다 시작점이 달라, 다른 서버의 값이나 다시 켜기 전의 값과는 견줄 수 없습니다. '
        '`/proc/loadavg` 는 평균 부하, `/proc/stat` 은 CPU 시간 같은 누적 통계, `/proc/cmdline` 은 부팅 때 커널에 준 옵션입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 벽시계 대신 뒤로 가지 않는 시계를 쓴다. /proc/uptime 의 첫 칸은 켜진 뒤 흐른 초(소수 둘째 자리)라, 점을 떼고 10 을 곱하면 밀리초다
+```edit /srv/lab/c1/timed.sh
+ # 명령 하나를 돌리고 걸린 시간을 밀리초로 남긴다. 사용: timed.sh 명령 [인자...]
+-now() { /srv/lab/c1/clock; }
++now() { echo $(( $(cut -d' ' -f1 /proc/uptime | tr -d .) * 10 )); }
+ s=$(now)
+```
+
+/srv/lab/c1/timed.sh sh -c 'sleep 0.3; echo -3600000 > /srv/lab/c1/offset; sleep 0.3'; echo 0 > /srv/lab/c1/offset
+
+# 벽시계는 NTP·사람이 옮길 수 있어 두 번 읽은 값의 차이가 경과 시간이 아니다. 걸린 시간·타임아웃은 뒤로 가지 않는 단조 시계로 잰다''',
+    2: '''# 서버의 시계 대신 Redis 가 하나씩 올려 주는 번호로 순서를 정한다
+```edit /srv/lab/c2/save.sh
+ R="redis-cli -p 6431"
+-ord=$(/srv/lab/c2/clock $1)
++ord=$($R incr seq:profile)
+ [ -n "$DELAY" ] && sleep "$DELAY"   # 느린 요청 흉내(지우지 마세요)
+```
+
+/srv/lab/c2/save.sh a 첫값; sleep 1; /srv/lab/c2/save.sh b 나중값; redis-cli -p 6431 hget profile:1 val
+
+# 서버마다 시계가 달라 '나중 시각이 이긴다' 는 시계가 늦은 서버의 나중 쓰기를 버린다. 순서는 각자의 시계가 아니라 한곳에서 하나씩 늘리는 번호로 매긴다''',
+    3: '''# 앱 서버의 시계로 끝나는 시각을 계산하지 말고, 남은 시간(ex 600)을 주어 Redis 가 재게 한다
+```edit /srv/lab/c3/login.sh
+ tok=t$(date +%s%N)
+-exp=$(( $(/srv/lab/c3/clock) + 600 ))
+-$R set sess:$tok "$1" >/dev/null
+-$R expireat sess:$tok $exp >/dev/null
++$R set sess:$tok "$1" ex 600 >/dev/null
+ echo $tok
+```
+
+t=$(/srv/lab/c3/login.sh kim); redis-cli -p 6431 ttl sess:$t
+
+# 다른 서버의 시계로 계산한 만료 시각은 두 시계의 차이만큼 어긋난다. 만료를 판단하는 쪽(저장소)에 남은 시간을 넘기면 그 쪽 시계 하나로만 판단한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

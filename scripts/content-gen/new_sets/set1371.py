@@ -278,5 +278,89 @@ b.fill('지금 시각을 초로 받아 지연 계산하기',
        '`date +%s` 는 1970-01-01 00:00:00 UTC 부터 지난 초를 내므로 커밋 시각과 바로 뺄 수 있습니다. `+%N` 은 지금 초 안의 나노초, `+%T` 는 `14:05:09` 같은 시:분:초 글자, '
        '`+%S` 는 지금 분 안의 초(00~60)라 뺄셈에 쓸 수 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 저장된 버전(cur)보다 새 버전일 때만 가격과 버전을 바꾼다
+```edit /srv/lab/v1/follow.sh
+   [ $seq -le $pos ] && continue
+-  $R hset price $id $val >/dev/null
++  cur=$($R hget ver $id); [ -n "$cur" ] || cur=0
++  if [ $ver -gt $cur ]; then
++    $R hset price $id $val >/dev/null
++    $R hset ver $id $ver >/dev/null
++  fi
+   echo $seq > $D/pos
+```
+
+echo 0 > /srv/lab/v1/pos; redis-cli -p 6457 del price ver >/dev/null; /srv/lab/v1/follow.sh; redis-cli -p 6457 hgetall price
+
+# 순서를 보장할 수 없는 곳에서는 '도착 순서' 대신 원본이 붙인 버전으로 최신을 고른다. 작업자가 여럿이면 읽고 비교하고 쓰는 세 단계를 한 번에(Redis 는 Lua EVAL) 해야 둘 사이에 끼어들지 못한다''',
+    2: '''# 삭제도 버전을 비교하는 쪽으로 옮기고, 가격은 지우되 버전은 남긴다. 버전이 남아 있어야 늦게 온 옛 수정을 거를 수 있다
+```edit /srv/lab/v2/follow.sh
+       i|u) $R hset price $id $val >/dev/null; $R hset ver $id $ver >/dev/null ;;
++      d) $R hdel price $id >/dev/null; $R hset ver $id $ver >/dev/null ;;
+     esac
+   fi
+-  case $op in
+-    d) $R hdel price $id >/dev/null; $R hdel ver $id >/dev/null ;;
+-  esac
+   echo $seq > $D/pos
+```
+
+cat /srv/lab/v2/follow.sh
+echo 0 > /srv/lab/v2/pos; redis-cli -p 6457 del price ver >/dev/null; /srv/lab/v2/follow.sh; redis-cli -p 6457 hgetall price; redis-cli -p 6457 hgetall ver
+
+# 지운 상품의 버전 기록(묘비)을 남겨야 늦게 온 옛 변경을 알아본다. 묘비는 그 상품의 옛 변경이 더 올 수 없을 만큼(변경 기록 보관 기간, 다시 보내기의 최대 지연) 지난 뒤에 치운다''',
+    3: '''# 아직 반영하지 않은 첫 변경(pos 다음)의 시각을 찾아 지금까지 몇 초 밀렸는지 찍는다. 300초 이하면 종료 코드 0 이다
+```edit /srv/lab/v3/lag.sh
++#!/bin/sh
++D=/srv/lab/v3
++pos=$(cat $D/pos 2>/dev/null || echo 0)
++t=$(awk -v p=$pos '$1 > p {print $2; exit}' $D/changes.log)
++if [ -z "$t" ]; then lag=0; else lag=$(( $(date +%s) - t )); fi
++echo $lag
++[ $lag -le 300 ]
+```
+
+# 프로세스가 살아 있는지에 더해, 지연 검사도 통과해야 OK 다
+```edit /srv/lab/v3/health.sh
+ # 따라가기 작업자 건강 검사. 감시 시스템이 1분마다 부르고, 종료 코드가 0 이 아니면 당직자를 부른다
+-kill -0 $(cat /srv/lab/v3/worker.pid) 2>/dev/null && echo OK
++kill -0 $(cat /srv/lab/v3/worker.pid) 2>/dev/null || { echo DEAD; exit 1; }
++sh /srv/lab/v3/lag.sh >/dev/null || { echo LAG; exit 1; }
++echo OK
+```
+
+sh /srv/lab/v3/lag.sh; echo $?
+sh /srv/lab/v3/health.sh; echo $?
+
+# 따라가기의 건강은 '살아 있나' 가 아니라 '얼마나 늦었나' 로 본다. 죽었든 막혔든 느려졌든 지연 하나로 드러난다. 따라잡은 뒤 조용하면 0 이라 밤에 잘못 울리지 않는다''',
+    4: '''# 위치를 적는 줄을 스냅샷 뒤에서 앞으로 옮긴다. 스냅샷을 뜨는 동안 바뀐 것은 그 뒤의 기록에 남아 있어 따라가며 반영된다
+```edit /srv/lab/v4/init.sh
+ $R del price >/dev/null
+-# 1) 스냅샷: 원본 상품 전체를 차례로 읽어 price 에 넣는다
++# 1) 지금의 변경 기록 위치를 먼저 적는다
++tail -1 $D/changes.log | cut -d' ' -f1 > $D/start
++# 2) 스냅샷
+ first=1
+```
+
+```edit /srv/lab/v4/init.sh
+   $R hset price $id $(cat $D/db/$id) >/dev/null
+-  [ $first = 1 ] && sh $D/meanwhile.sh   # 스냅샷을 뜨는 동안 원본이 바뀌는 것을 흉내 낸다. 지우거나 옮기지 마세요
++  [ $first = 1 ] && sh $D/meanwhile.sh
+   first=0
+ done
+-# 2) 지금의 변경 기록 위치를 적는다
+-tail -1 $D/changes.log | cut -d' ' -f1 > $D/start
+ # 3) 적은 위치 다음부터 따라간다
+```
+
+sh /srv/lab/v4/init.sh; redis-cli -p 6457 hgetall price; head /srv/lab/v4/db/*
+
+# 위치를 먼저 적어야 스냅샷을 뜨는 동안의 변경이 그 위치 뒤에 남아 따라가기에서 반영된다. 스냅샷 뒤에 적으면 그 사이 변경은 스냅샷에도 따라가기에도 없다. 그래서 따라가기는 같은 변경을 두 번 받아도 같은 결과가 나오게(덮어쓰기) 만든다'''
+})
+
 if __name__ == '__main__':
     preview(b)

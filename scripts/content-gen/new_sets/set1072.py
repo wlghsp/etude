@@ -156,5 +156,25 @@ b.fill('몇 번 돌려도 안전한 열 추가',
        ['IF NOT EXISTS', 'OR REPLACE', 'IGNORE', 'IF EXISTS'], [0],
        'MariaDB 는 `ADD COLUMN IF NOT EXISTS` 로 이미 있는 열이면 경고만 남기고 넘어갑니다. 이런 멱등 문장이면 실패한 지점을 따로 기록하지 않아도 전체를 다시 돌릴 수 있습니다. MySQL 에는 이 문법이 없어 information_schema 로 먼저 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''mariadb -N -e "SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME LIKE 't\\_%' AND SCHEMA_NAME NOT IN (SELECT TABLE_SCHEMA FROM information_schema.COLUMNS WHERE TABLE_NAME = 'events' AND COLUMN_NAME = 'created_at') ORDER BY 1" > /tmp/pending.txt
+cat /tmp/pending.txt
+
+# 열이 이미 있으면 건너뛰게 한다(IF NOT EXISTS)
+```edit /srv/lab/migrate.sh
+ for d in $(mariadb -N -e "SHOW DATABASES LIKE 't\\\\_%'"); do
+-  mariadb -e "ALTER TABLE $d.events ADD COLUMN created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" || exit 1
++  mariadb -e "ALTER TABLE $d.events ADD COLUMN IF NOT EXISTS created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP" || exit 1
+   echo "$d done"
+```
+
+/srv/lab/migrate.sh
+/srv/lab/migrate.sh   # 다시 돌려도 안전
+
+# DB 가 수백 개면 중간 실패는 늘 생긴다. 변경은 몇 번을 다시 돌려도 같은 결과가 되게(멱등) 쓰고, 어디까지 됐는지 DB 에서 직접 확인할 수 있게 한다'''
+}, no_run=[3])
+
 if __name__ == '__main__':
     preview(b)

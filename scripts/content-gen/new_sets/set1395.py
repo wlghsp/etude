@@ -249,5 +249,78 @@ b.fill('영구히 없어진 버전에 돌려줄 상태 코드',
        '410 Gone 은 "있던 자원이 영구히 없어졌고 다시 생기지 않는다" 는 뜻이라 클라이언트가 재시도를 멈춥니다. 503 은 잠시 못 쓰니 나중에 다시 오라는 뜻이라 재시도를 부릅니다. '
        '404 는 그런 주소를 모른다는 뜻이라 오타와 구분되지 않습니다. 301 은 다른 주소로 옮겼다는 뜻인데, v2 는 요청·응답 형식이 달라 같은 요청을 그대로 옮겨 보내면 안 됩니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 주소가 /v2/ 로 시작하면 새로 만든 backend v2 로 보낸다
+```edit /srv/haproxy/haproxy.cfg
+     bind 127.0.0.1:8080
++    use_backend v2 if { path_beg /v2/ }
+     default_backend v1
+```
+
+```edit /srv/haproxy/haproxy.cfg
+     server old 127.0.0.1:9101
++
++backend v2
++    server new 127.0.0.1:9102
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1
+for p in /v2/orders/7 /v1/orders/7 / /v20/x; do printf '%s -> ' $p; curl -s http://127.0.0.1:8080$p; echo; done
+
+# 버전을 경로에 두면 접속 로그·CDN·로드 밸런서가 주소만 보고 버전을 나눌 수 있다. 버전별로 서버를 따로 두면 v2 를 늘리거나 v1 을 끄는 일도 서로 영향이 없다''',
+    2: EX + '''cat /srv/lab/sunset.txt
+
+# 옛 서버의 backend 에 Sunset 헤더를 붙이는 줄을 넣는다. 날짜는 sunset.txt 에 적힌 것을 따옴표로 묶어 그대로 옮긴다
+```edit /srv/haproxy/haproxy.cfg
+     server old 127.0.0.1:9101
++    http-response set-header Sunset "Sun, 04 Apr 2027 00:00:00 GMT"
+ 
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1
+curl -si http://127.0.0.1:8080/v1/orders/7 | grep -i '^sunset'
+curl -si http://127.0.0.1:8080/v2/orders/7 | grep -i '^sunset' || echo 'v2 응답: Sunset 없음'
+
+# Sunset 은 '이 주소는 이 날짜 뒤에 응답하지 않을 수 있다' 는 뜻이다. 공지 메일은 담당자가 바뀌면 사라지지만 헤더는 호출할 때마다 보인다. 고객사 SDK 가 이 헤더를 보면 경고 로그를 남기게 해 두면 더 잘 닿는다''',
+    3: '''# 주소가 /v1/ 로 시작하면 서버로 보내지 말고 HAProxy 가 바로 410 과 안내 글을 돌려준다
+```edit /srv/haproxy/haproxy.cfg
+     bind 127.0.0.1:8080
++    http-request return status 410 content-type text/plain string "v1 is retired. use /v2/" if { path_beg /v1/ }
+     use_backend v2 if { path_beg /v2/ }
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1
+curl -si http://127.0.0.1:8080/v1/orders/7; echo
+curl -s http://127.0.0.1:8080/v2/orders/7; echo
+
+# 끄는 순서: 호출자를 세고 → 연락하고 → 다시 세어 0 을 확인하고 → 끄고 → 오류율과 문의를 지켜본다. 410 은 클라이언트가 재시도해도 소용없다는 것을 알려 주고, 본문에 새 주소를 적어 두면 놓친 호출자가 바로 옮길 수 있다''',
+    4: '''# 새 이름(mobile)은 그대로 두고, 같은 값을 옛 이름(phone)으로도 함께 보낸다
+```edit /srv/lab/member_api.sh
+ IFS=, read id name mobile < "$f"
+-printf '{"id":%s,"name":"%s","mobile":"%s"}\\n' "$id" "$name" "$mobile"
++printf '{"id":%s,"name":"%s","mobile":"%s","phone":"%s"}\\n' "$id" "$name" "$mobile" "$mobile"
+```
+
+cd /srv/lab && sh member_api.sh 7; sh old_app.sh 7; sh new_app.sh 7
+
+# 응답 필드 이름 바꾸기도 '넓히기 → 옮기기 → 줄이기' 다. 두 이름을 함께 보내는 동안 앱 버전별 호출을 세고, 옛 앱 호출이 충분히 줄었을 때(필요하면 강제 업데이트 뒤) 옛 이름을 뺀다''',
+    5: '''# "n 이 아니면" 을 "y 일 때만" 으로 바꾼다. 필드가 없는 메시지에는 광고를 보내지 않는다
+```edit /srv/lab/notify.sh
+   echo "$id" >> welcome.log
+-  if [ "$consent" != n ]; then
++  if [ "$consent" = y ]; then
+     echo "$id" >> ads.log
+```
+
+cd /srv/lab && rm -f welcome.log ads.log && sh notify.sh events.txt && wc -l welcome.log ads.log
+
+# 없는 필드의 기본값은 '틀렸을 때의 피해' 로 정한다. 동의 없는 광고는 법적 문제가 되지만, 못 보낸 광고는 나중에 동의를 받아 보내면 된다. 필드가 없다고 메시지를 통째로 버리면 환영 메일 같은 다른 처리까지 멈춘다'''
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -115,5 +115,45 @@ b.order('가격을 바꿀 때 캐시가 따라오는 흐름', '관리자가 상�
         ['다음 조회가 캐시에서 비어 있음을 보고 원본에서 새 가격을 읽는다', '원본 DB 에 새 가격을 쓴다', '읽은 새 가격을 만료와 함께 캐시에 넣는다', '캐시에서 price:5 키를 지운다'], [1, 3, 0, 2],
         '원본을 먼저 쓰고 캐시 키를 지우면, 다음 조회가 비어 있는 캐시를 보고 원본에서 새 값을 읽어 다시 채웁니다. 그 뒤 조회부터는 다시 캐시에서 나옵니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 캐시에 넣는 SET 줄 끝에 만료 EX 60 을 붙인다
+```edit /srv/lab/c1/app.sh
+ v=$(/srv/lab/c1/db.sh "$id") || exit 1
+-$R set price:$id "$v" >/dev/null
++$R set price:$id "$v" EX 60 >/dev/null
+ echo "$v"
+```
+
+redis-cli -p 6392 del price:2; /srv/lab/c1/app.sh 2; redis-cli -p 6392 ttl price:2   # 앞에서 만료 없이 넣어 둔 값이 있으면 지우고 본다
+
+# 60 에 가까운 숫자가 나오면 만료가 걸린 것이다. -1 은 만료 없음, -2 는 키가 없음''',
+    2: '''# 원본 파일을 쓴 다음 줄에, 캐시의 옛 값을 지우는 줄을 넣는다
+```edit /srv/lab/c2/update.sh
+ echo "$price" > /srv/lab/c2/db/$id
++$R del price:$id >/dev/null
+```
+
+/srv/lab/c2/update.sh 5 9900; /srv/lab/c2/app.sh 5
+
+# 원본을 먼저 쓰고 캐시를 지운다. 순서를 거꾸로 하면 지운 직후 다른 조회가 옛 원본을 다시 캐시에 넣을 수 있다''',
+    3: '''# 캐시 키 두 곳(읽기와 쓰기)에 사용자 이름을 붙인다
+```edit /srv/lab/c3/cart.sh
+ user="$1"
+-v=$($R get cart)
++v=$($R get cart:$user)
+ if [ -n "$v" ]; then echo "$v"; exit 0; fi
+ v=$(/srv/lab/c3/db.sh "$user") || exit 1
+-$R set cart "$v" EX 30 >/dev/null
++$R set cart:$user "$v" EX 30 >/dev/null
+ echo "$v"
+```
+
+/srv/lab/c3/cart.sh minsu; /srv/lab/c3/cart.sh jia
+
+# 응답을 바꾸는 값(사용자, 언어, 권한 등)은 모두 캐시 키에 들어가야 한다. 빠지면 남의 응답이 섞여 나간다'''
+})
+
 if __name__ == '__main__':
     preview(b)

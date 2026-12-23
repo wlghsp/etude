@@ -362,5 +362,116 @@ b.fill('n번 메시지를 읽은 사람 세기',
        '1200 번을 읽은 사람은 읽은 번호가 1200 인 사람과, 그보다 뒤까지 읽은 사람(1201 이상) 모두입니다. 그래서 `>=` 입니다. '
        '`>` 는 딱 1200 까지 읽은 사람을 빼고, `==` 는 더 읽은 사람을 빼며, `<=` 는 아직 못 읽은 사람까지 셉니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cd /srv/lab/c1; cat rooms
+cd /srv/lab/c1; ./listen.sh & sleep 0.3; for n in $(seq 1 50); do ./send.sh $n hi$n; done; sleep 0.5
+cd /srv/lab/c1 && wc -l < received.log; cat inbox.log; redis-cli -p 6471 pubsub channels    # 50개를 받아 3개만 쓴다
+cd /srv/lab/c1 && pkill -x redis-cli; rm -f received.log; : > inbox.log
+
+# 모두가 듣는 채널 하나 대신 방마다 다른 채널로 보낸다
+```edit /srv/lab/c1/send.sh
+ # 채팅 서버가 받은 메시지를 다른 서버들에 알린다. 사용: send.sh 방번호 글(공백 없이)
+-redis-cli -p 6471 publish chat:all "$1 $2" >/dev/null
++redis-cli -p 6471 publish "room:$1" "$2" >/dev/null
+```
+
+# 이 서버에 있는 방의 채널만 구독한다. 방 번호는 받은 채널 이름에서 떼어 낸다
+```edit /srv/lab/c1/listen.sh
+ D=/srv/lab/c1
+-redis-cli -p 6471 subscribe chat:all | while read -r kind; read -r ch; read -r msg; do
++redis-cli -p 6471 subscribe $(sed 's/^/room:/' $D/rooms) | while read -r kind; read -r ch; read -r msg; do
+   [ "$kind" = message ] || continue
+   echo x >> $D/received.log                   # 받은 메시지 수 기록
+-  room=${msg%% *}
+-  grep -qx "$room" $D/rooms || continue       # 이 서버와 상관없는 방은 버린다
+-  echo "$msg" >> $D/inbox.log
++  echo "${ch#room:} $msg" >> $D/inbox.log
+ done
+```
+
+cd /srv/lab/c1; ./listen.sh & sleep 0.3; for n in $(seq 1 50); do ./send.sh $n hi$n; done; sleep 0.5
+cd /srv/lab/c1 && wc -l < received.log; cat inbox.log; redis-cli -p 6471 pubsub channels
+pkill -x redis-cli
+
+# 채널 하나에 모두 보내면 Redis 는 모든 서버에 모든 메시지를 보내고, 서버마다 대부분을 받아서 버린다(서버 수 x 메시지 수)
+# 방마다 채널을 두고 자기 방만 구독하면, 메시지는 그 방 사람이 붙은 서버에만 간다
+# 실제 서버는 방에 그 서버의 첫 사람이 들어올 때 SUBSCRIBE, 마지막 사람이 나갈 때 UNSUBSCRIBE 해서 구독 목록을 맞춘다''',
+    2: '''cd /srv/lab/c2; for i in 1 2 3; do for u in mina jun ari; do ./heartbeat.sh $u; done; done; wc -l < writes.log    # 하트비트 9번에 DB 쓰기 9번
+
+# 하트비트마다 DB 에 쓰지 말고 Redis 해시에 마지막 시각만 적어 둔다
+```edit /srv/lab/c2/heartbeat.sh
+ redis-cli -p 6472 set online:$1 1 ex 90 >/dev/null     # 접속 중 표시(90초 동안 하트비트가 없으면 사라짐)
+-$D/db.sh $1 $(date +%s)                                 # 프로필의 "마지막 접속 n분 전" 용
++redis-cli -p 6472 hset lastseen $1 $(date +%s) >/dev/null
+```
+
+# 모인 것을 한 번에 DB 에 쓰고, 쓴 사용자만 해시에서 지운다
+```edit /srv/lab/c2/flush.sh
+ #!/bin/sh
+-# cron 이 1분마다 부른다. 지금은 할 일이 없다.
+-exit 0
++# cron 이 1분마다 부른다. 모아 둔 마지막 접속 시각을 DB 에 한 번에 쓴다.
++D=/srv/lab/c2
++[ "$(redis-cli -p 6472 hlen lastseen)" -gt 0 ] || exit 0  # 모인 것이 없으면 DB 를 부르지 않는다
++redis-cli -p 6472 hgetall lastseen > /tmp/lastseen.txt     # 사용자, 시각이 한 줄씩 번갈아 나온다
++$D/db.sh $(cat /tmp/lastseen.txt) || exit 1
++redis-cli -p 6472 hdel lastseen $(awk 'NR % 2 == 1' /tmp/lastseen.txt) >/dev/null
+```
+
+cd /srv/lab/c2 && : > writes.log; for i in 1 2 3; do for u in mina jun ari; do ./heartbeat.sh $u; done; done; wc -l < writes.log
+cd /srv/lab/c2 && ./flush.sh; ./flush.sh; cat writes.log users.db
+
+# 하트비트는 접속자 수 x 2번/분 이라, 받을 때마다 DB 에 쓰면 DB 쓰기가 접속자 수에 비례해 늘어난다
+# "n분 전" 은 분 단위로만 맞으면 되니, 마지막 값만 Redis 에 덮어쓰고 1분에 한 번 모아서 쓰면 쓰기 횟수가 1분에 한 번으로 준다
+# 덮어써도 되는 "마지막 값" 이라, 넘기는 사이에 온 하트비트 하나가 지워져도 30초 뒤 다음 하트비트가 다시 채운다(수를 세는 값이었다면 잃으면 안 된다)''',
+    3: '''cd /srv/lab/c3; redis-cli -p 6473 hlen lastread:42; redis-cli -p 6473 dbsize
+cd /srv/lab/c3 && ./read.sh 42 u7 $(( $(redis-cli -p 6473 hget lastread:42 u7) + 200 )); redis-cli -p 6473 dbsize    # 한 사람이 한 번 알렸는데 키가 200개 늘었다
+redis-cli -p 6473 --scan --pattern 'readers:*' | xargs redis-cli -p 6473 del
+
+# 메시지마다 적지 말고 사람마다 "어디까지 읽었는지" 하나만 적는다
+```edit /srv/lab/c3/read.sh
+ prev=$($R hget lastread:$1 $2); prev=${prev:-0}
+-i=$((prev + 1))
+-while [ $i -le $3 ]; do
+-  $R sadd readers:$1:$i $2 >/dev/null          # 메시지마다 읽은 사람 집합에 넣는다
+-  i=$((i + 1))
+-done
+-$R hset lastread:$1 $2 $3 >/dev/null           # 사람마다 어디까지 읽었는지
++[ "$3" -gt "$prev" ] || exit 0                 # 위로 스크롤해 옛 메시지를 본 것은 읽은 위치를 되돌리지 않는다
++$R hset lastread:$1 $2 $3 >/dev/null
+```
+
+# 읽은 위치가 이 메시지 번호 이상인 사람을 센다
+```edit /srv/lab/c3/count.sh
+ # 메시지 옆에 보일 "읽음 n명". 사용: count.sh 방 메시지번호
+-redis-cli -p 6473 scard readers:$1:$2
++redis-cli -p 6473 hvals lastread:$1 | awk -v m=$2 '$1 + 0 >= m + 0 { n++ } END { print n + 0 }'
+```
+
+cd /srv/lab/c3 && ./count.sh 42 11500; ./read.sh 42 u7 9; redis-cli -p 6473 hget lastread:42 u7; redis-cli -p 6473 dbsize
+
+# 메시지마다 읽은 사람을 쓰면 쓰기가 (사람 수 x 읽은 메시지 수)로 늘어난다. 메시지 번호가 방 안에서 차례로 늘면 "어디까지 읽었나" 번호 하나로 충분하다
+# n번 메시지를 읽은 사람 = 읽은 번호가 n 이상인 사람. 화면에 보일 때만 세면 된다
+# 번호는 숫자로 비교한다(awk 의 + 0). 문자열로 비교하면 "9" 가 "10" 보다 커 보인다''',
+    4: '''cd /srv/lab/c4; cat haproxy.cfg; perl wsping.pl 1; perl wsping.pl 4; perl wsping.pl idle    # 4초 조용하면 끊긴다
+
+# WebSocket 처럼 계속 열어 두는 연결에는 timeout tunnel 이 쓰인다. 1시간으로 준다
+```edit /srv/lab/c4/haproxy.cfg
+     timeout server 2s
++    timeout tunnel 1h
+ 
+```
+
+cat /srv/lab/c4/haproxy.cfg
+haproxy -c -f /srv/lab/c4/haproxy.cfg && haproxy -D -f /srv/lab/c4/haproxy.cfg -p /run/haproxy-c4.pid -sf $(cat /run/haproxy-c4.pid)
+cd /srv/lab/c4 && sleep 0.5; perl wsping.pl 4; perl wsping.pl idle; curl -s http://127.0.0.1:8474/
+
+# 연결이 101 로 WebSocket 이 되면 HAProxy 는 그 연결을 통로(tunnel)로 보고, 그 뒤로는 timeout client·server 대신 timeout tunnel 을 쓴다
+# timeout client 를 1시간으로 올려도 WebSocket 은 살지만, 요청을 보내지 않고 붙어만 있는 연결도 1시간씩 살아 연결 자리를 차지한다
+# 그래서 일반 요청 한도는 짧게 두고 tunnel 만 길게 둔다. 앱은 tunnel 보다 짧은 간격으로 하트비트를 보내 중간 장비가 끊지 않게 한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

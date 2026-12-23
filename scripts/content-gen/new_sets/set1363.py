@@ -359,5 +359,119 @@ b.fill('지우고 다시 넣는 동안 빈 날이 보이지 않게',
        '트랜잭션 안에서 지우고 넣으면 InnoDB 는 다른 연결의 읽기에 커밋 전 상태(옛 행)를 보여 주고, 커밋하는 순간 새 행이 한꺼번에 보입니다. 읽는 쪽은 기다리지 않습니다. '
        '`LOCK TABLES ... WRITE` 는 빈 모습을 보이지 않는 대신 읽는 쪽을 잠금이 풀릴 때까지 기다리게 하고, `autocommit = 1` 은 문장마다 커밋해 빈 날이 보입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cd /srv/lab/k1; cp between.sh /tmp/b.bak; cp withdraw.sh between.sh
+cd /srv/lab/k1 && mariadb -N crm -e "SELECT COUNT(*) FROM members WHERE agreed = 1"; ./export.sh /tmp/out.txt; wc -l < /tmp/out.txt
+mariadb -N crm -e "SELECT COUNT(*) FROM members WHERE agreed = 1"    # 끝까지 남은 회원보다 적게 내보냈다
+cd /srv/lab/k1 && cp /tmp/b.bak between.sh
+
+# "앞에서 몇 개 건너뛰기"(OFFSET) 대신, 마지막으로 내보낸 회원 번호(last)보다 큰 것부터 읽는다
+```edit /srv/lab/k1/export.sh
+ D=/srv/lab/k1
+-off=0
++last=0
+ : > "$1"
+ while :; do
+-  mariadb -N crm -e "SELECT id, email FROM members WHERE agreed = 1 ORDER BY id LIMIT 1000 OFFSET $off" > /tmp/page.txt
++  mariadb -N crm -e "SELECT id, email FROM members WHERE agreed = 1 AND id > $last ORDER BY id LIMIT 1000" > /tmp/page.txt
+   [ -s /tmp/page.txt ] || break
+   cat /tmp/page.txt >> "$1"
++  last=$(tail -1 /tmp/page.txt | cut -f1)
+   $D/between.sh     # 묶음 사이에 할 일(운영 DB 를 쉬게 함). 지우지 마세요
+-  off=$((off + 1000))
+ done
+```
+
+cd /srv/lab/k1 && cp between.sh /tmp/b.bak; mariadb crm -e "DELETE FROM members; INSERT INTO members SELECT seq * 3 - seq % 2, CONCAT('u', seq, '@example.com'), IF(seq % 5 = 0, 0, 1) FROM seq_1_to_5200"; cp withdraw.sh between.sh; ./export.sh /tmp/out.txt; cp /tmp/b.bak between.sh
+wc -l < /tmp/out.txt; mariadb -N crm -e "SELECT COUNT(*) FROM members WHERE agreed = 1"
+
+# OFFSET 은 "앞에서 몇 행 건너뛰기" 라, 도는 사이 앞쪽 행이 지워지면 아직 안 읽은 행이 그만큼 앞으로 당겨져 건너뛰어진다(넣어지면 두 번 읽힌다)
+# 마지막으로 읽은 번호 다음부터(id > last) 읽으면 앞쪽이 바뀌어도 상관없고, 기본 키로 바로 찾아가서 뒤로 갈수록 느려지지도 않는다
+# 묶음 사이에 쉬면 운영 DB 가 다른 요청을 처리할 틈이 생긴다''',
+    3: '''cd /srv/lab/k3; mariadb sales -e "SELECT * FROM daily WHERE day >= '2026-12-05'"
+cd /srv/lab/k3; ./watch.sh 2026-12-07 2026-12-10 & sleep 0.3; ./rollup.sh 2026-12-10; sleep 0.3; kill $!    # 다시 만드는 동안 행 수가 줄어 보인다
+
+# 어제 하루 대신 최근 사흘(s 부터 실행 날짜 전까지)을 다시 만들고, 지우기와 넣기를 한 트랜잭션으로 묶는다
+```edit /srv/lab/k3/rollup.sh
+ # 매일 00:10 에 전날 매출을 sales.daily 에 다시 만든다. 사용: rollup.sh 실행날짜(YYYY-MM-DD)
+-d=$(date -d "$1 -1 day" +%F)
++s=$(date -d "$1 -3 day" +%F)
+ mariadb sales -e "
+-DELETE FROM daily WHERE day = '$d';
++START TRANSACTION;
++DELETE FROM daily WHERE day >= '$s' AND day < '$1';
+ DO SLEEP(0.5);  -- 무거운 집계 흉내(지우지 마세요)
+ INSERT INTO daily SELECT DATE(created_at), COUNT(*), SUM(amount) FROM orders
+-  WHERE created_at >= '$d' AND created_at < '$d' + INTERVAL 1 DAY GROUP BY DATE(created_at);"
++  WHERE created_at >= '$s' AND created_at < '$1' GROUP BY DATE(created_at);
++COMMIT;"
+```
+
+cd /srv/lab/k3; ./watch.sh 2026-12-07 2026-12-10 & sleep 0.3; ./rollup.sh 2026-12-10; sleep 0.3; kill $!
+mariadb sales -e "SELECT * FROM daily WHERE day >= '2026-12-05'"
+
+# 늦게 들어오는 데이터가 있으면, 한 번 집계로 끝내지 말고 늦을 수 있는 기간만큼 매번 다시 만든다. 그보다 오래된 날은 마감된 숫자라 건드리지 않는다
+# 지우고 다시 넣는 사이 읽는 쪽은 빈 날을 본다. 한 트랜잭션 안에서 지우고 넣으면, 읽는 쪽은 커밋 전까지 옛 숫자를, 커밋 뒤에는 새 숫자를 본다(MVCC)
+# 주문이 다 취소된 날은 다시 넣을 행이 없어 사라진다. "있으면 고치기"(ON DUPLICATE KEY UPDATE)만 하면 그런 날의 옛 숫자가 남는다
+# 표 전체를 새로 만들 때는 새 표를 채운 뒤 RENAME TABLE 로 한순간에 바꾸는 방법(1081 의 2번)이 맞다. 여기서는 마감된 날은 그대로 두고 사흘 치 행만 바꾸므로, 표를 통째로 바꾸지 않고 한 트랜잭션 안에서 그 행들만 바꾼다''',
+    4: '''cd /srv/lab/k4; rm -f run.log; ./backfill.sh 2025-02-01 2025-02-04; cat run.log    # 끝나자마자 다음 날짜가 시작된다
+
+# 하루를 시작하기 전에 PAUSE 파일이 있으면 기다리고, 하루가 끝날 때마다 0.5초 쉰다
+```edit /srv/lab/k4/backfill.sh
+ while [ "$(date -d "$d" +%s)" -le "$(date -d "$2" +%s)" ]; do
++  while [ -e $D/PAUSE ]; do sleep 0.2; done    # 멈춤 표시가 있는 동안은 시작하지 않는다
+   $D/day.sh $d
++  sleep 0.5                                    # 운영 DB 가 다른 요청을 처리할 틈
+   d=$(date -d "$d +1 day" +%F)
+```
+
+cd /srv/lab/k4 && rm -f run.log; ./backfill.sh 2025-02-01 2025-02-04; cat run.log
+cd /srv/lab/k4; rm -f run.log; ./backfill.sh 2025-02-05 2025-02-07 & sleep 0.3; touch PAUSE; sleep 2; cat run.log; rm PAUSE; wait; cat run.log
+
+# 다시 계산은 급하지 않은 일이다. 쉬지 않고 돌면 운영 DB 의 CPU·디스크·잠금을 계속 차지해 주문 화면이 느려진다. 날짜(묶음) 사이에 쉬면 그 틈에 운영 요청이 처리된다
+# 운영이 바쁠 때 사람이 파일 하나로 잠시 세울 수 있게 해 두면, 작업을 죽이고 다시 시작하지 않아도 된다(gh-ost 의 throttle flag file 과 같은 생각)
+# 표시는 날짜 하나를 시작하기 전에 본다. 하던 날짜를 중간에 멈추면 그 날의 트랜잭션이 잠금을 쥔 채 길어진다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/lab/k2/load.sh', runs=['mariadb pay -e "DELETE FROM payments; DELETE FROM rejects"; cd /srv/lab/k2 && ./load.sh in/settle_1201.csv; echo $?; ./load.sh in/settle_1202.csv; echo $?', 'mariadb pay -e "SELECT COUNT(*) FROM payments; SELECT file, COUNT(*) FROM rejects GROUP BY file"'], show='mariadb pay -e "DELETE FROM payments; DELETE FROM rejects"    # 앞에서 넣어 본 것을 지운다\ncd /srv/lab/k2 && ./load.sh in/settle_1201.csv; echo $?; ./load.sh in/settle_1202.csv; echo $?\nmariadb pay -e "SELECT COUNT(*) FROM payments; SELECT file, COUNT(*) FROM rejects GROUP BY file"', code=r'''
+#!/bin/sh
+# 결제사 정산 파일을 pay.payments 에 넣는다. 사용: load.sh 파일   (한 줄: 주문번호,결제일,금액)
+f=$1; name=$(basename "$f")
+ok='^[0-9]+,[0-9]{4}-[0-9]{2}-[0-9]{2},[0-9]+$'        # 올바른 줄의 모양(grep -E 로 쓴다)
+total=$(wc -l < "$f")
+# "1001,2026-12-01,5000" 을 INSERT 문장으로 바꾼다
+to_insert() { sed 's/^\(.*\),\(.*\),\(.*\)$/INSERT INTO payments VALUES (\1, '"'"'\2'"'"', \3);/'; }
+
+#[ 모양이 다른 줄만 "줄번호:원래 줄" 로 /tmp/bad.txt 에 담는다(grep 의 -E, -v, -n)
+#> -v 는 맞지 않는 줄을, -n 은 줄 번호를 붙여 준다
+#| : > /tmp/bad.txt
+grep -nvE "$ok" "$f" > /tmp/bad.txt
+#]
+bad=$(wc -l < /tmp/bad.txt)
+# 깨진 줄은 결과와 상관없이 rejects 표에 남긴다
+sed "s/^\([0-9]*\):\(.*\)$/INSERT INTO rejects VALUES ('$name', \1, '\2');/" /tmp/bad.txt | mariadb pay || exit 1
+
+#[ 깨진 줄이 전체의 1% 를 넘으면(깨진수 x 100 > 전체수) 1 로 끝낸다
+if [ $((bad * 100)) -gt "$total" ]; then echo "깨진 줄 $bad / $total: 1% 를 넘어 넣지 않음" >&2; exit 1; fi
+#]
+{
+  #[ 먼저 START TRANSACTION; 을 찍고, 모든 줄 대신 올바른 줄만(grep -E) to_insert 에 넘긴다
+  #> 한 트랜잭션이면 중간에 오류가 나도 하나도 남지 않는다
+  #| cat "$f" | to_insert
+  echo "START TRANSACTION;"
+  grep -E "$ok" "$f" | to_insert
+  #]
+  #[ 끝에 COMMIT; 을 찍는다
+  echo "COMMIT;"
+  #]
+} | mariadb pay
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -124,5 +124,42 @@ b.fill('1초 안에 끝나지 않으면 멈추기', '추천 서비스를 부를 
        'r=$({0} 1 /srv/lab/f1/reco.sh)', ['timeout', 'sleep', 'wait', 'time'], [0],
        '`timeout 1 명령` 은 명령이 1초 안에 끝나지 않으면 멈추고 종료 코드 124 를 돌려줍니다. `sleep` 은 그냥 기다리기, `wait` 는 뒤에서 돌린 작업이 끝나길 기다리기, `time` 은 걸린 시간을 재기만 하고 멈추지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 추천을 부르는 명령 앞에 timeout 1 을 붙여 1초만 기다린다
+```edit /srv/lab/f1/page.sh
+ echo '상품: 무선 키보드 39,000원'
+-r=$($D/reco.sh)
++r=$(timeout 1 $D/reco.sh)
+ echo "추천: $r"
+```
+
+time /srv/lab/f1/page.sh
+
+# 타임아웃이 없으면 의존 서비스가 멈춘 만큼 내 요청도 멈추고, 요청이 쌓여 내 서비스 전체가 멈춘다. 1초는 추천이 평소 걸리는 시간보다 넉넉하게 잡은 값이다''',
+    2: '''# 추천이 실패하면(시간 초과 포함) 대신 보일 글을 넣는다
+```edit /srv/lab/f2/page.sh
+ echo '상품: 무선 키보드 39,000원'
+-r=$(timeout 1 $D/reco.sh)
++r=$(timeout 1 $D/reco.sh) || r='지금 인기 상품 보기'
+ echo "추천: $r"
+```
+
+/srv/lab/f2/page.sh
+
+# 추천처럼 없어도 되는 기능은 실패하면 기본값으로 대신해 화면 전체를 살린다. 결제 금액처럼 틀리면 안 되는 값은 기본값으로 대신하지 않고 실패를 알린다''',
+    3: '''# 세 번 불러도 안 되면 실패를 알리고 끝낸다
+```edit /srv/lab/f3/pay.sh
+   n=$((n+1))
++  [ $n -ge 3 ] && { echo "결제 실패: $1"; exit 1; }
+   sleep 0.2
+```
+
+timeout 5 /srv/lab/f3/pay.sh a2; echo "종료 코드 $?"; grep -c a2 /srv/lab/f3/calls.log   # 처음 돌리면 세 번만 불러 3 이 나온다
+
+# 끝없는 재시도는 멈춘 은행에 요청을 쌓아 회복을 늦추고, 결제 요청도 끝나지 않는다. 실제로는 다시 부를 때마다 기다리는 시간을 늘리고(백오프) 조금씩 흩뜨린다'''
+})
+
 if __name__ == '__main__':
     preview(b)

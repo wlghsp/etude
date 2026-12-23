@@ -154,5 +154,67 @@ b.fill('공유 캐시에 저장되면 안 되는 응답',
        ['private', 'public', 'immutable', 'stale-while-revalidate=30'], [0],
        '`private` 는 브라우저 같은 개인 캐시에만 저장하라는 뜻이라 공유 캐시는 저장하지 않습니다. `public` 은 반대로 공유 캐시 저장을 허용하고, `immutable` 은 바뀌지 않는다는 뜻, `stale-while-revalidate` 는 만료 뒤에도 잠시 옛 값을 주라는 뜻입니다. 아예 어디에도 저장하지 않으려면 `no-store` 를 씁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# views 를 한순간에 views:flush 로 이름을 바꿔 떼어 낸 뒤, 떼어 낸 것만 넘기고 지운다. 그 사이의 새 조회수는 새 views 에 쌓인다. 앞 실행이 남긴 views:flush 가 있으면 그것부터 넘긴다
+```edit /srv/lab/flush.sh
+ R="redis-cli -p 6461"
+-$R hgetall views | paste - - | tr '\\t' ' ' | grep . >> /srv/lab/db/views.txt
++if [ "$($R exists views:flush)" = 0 ]; then $R rename views views:flush >/dev/null 2>&1 || exit 0; fi
++$R hgetall views:flush | paste - - | tr '\\t' ' ' | grep . >> /srv/lab/db/views.txt
+ sleep ${GAP:-0}   # DB 쓰기가 느린 순간을 흉내 낸다
+-$R del views >/dev/null
++$R del views:flush >/dev/null
+```
+
+redis-cli -p 6461 hincrby views p1 5; /srv/lab/flush.sh; cat /srv/lab/db/views.txt
+
+# '읽고 지우기' 사이에 들어온 쓰기는 사라진다. 이름 바꾸기나 MULTI 로 한 번에 떼어 내고, 떼어 낸 것은 DB 에 넘긴 뒤 지운다. 넘기다 죽어도 views:flush 가 남아 다음에 이어서 넘긴다(DB 에 쓴 직후 죽으면 두 번 넘어갈 수 있어, 정확히 한 번이 필요하면 DB 쪽에 멱등 키를 둔다)''',
+    4: '''# 캐시 칸(cache static)을 만들고, 주소가 /static/ 으로 시작하는 요청에만 쓰고(cache-use) 담는다(cache-store). 응답 때는 주소를 볼 수 없어서 요청 때 표시(txn.static)를 남긴다
+```edit /srv/haproxy/haproxy.cfg
+ 
++cache static
++    total-max-size 16
++    max-age 60
++
+ frontend web
+     bind *:8080
++    http-request set-var(txn.static) bool(1) if { path_beg /static/ }
++    http-request cache-use static if { var(txn.static) -m bool }
++    http-response cache-store static if { var(txn.static) -m bool }
+     default_backend app
+```
+
+haproxy -c -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1
+for i in 1 2 3; do curl -s localhost:8080/static/app.js; echo; done; curl -s -H 'Cookie: user=mina' localhost:8080/api/cart; echo; curl -s -H 'Cookie: user=jun' localhost:8080/api/cart; echo
+sort /srv/hits.log | uniq -c
+
+# 공유 캐시(앞단·CDN)는 사람마다 다른 응답을 저장하면 사고가 난다. 뒤 서버가 개인 응답에 Cache-Control: private(또는 no-store)을 붙이는 것이 근본 해결이고, 앞단에서는 캐시할 경로를 허용 목록으로 좁혀 이중으로 막는다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/lab/vset.sh', runs=['DELAY=1 /srv/lab/read.sh & sleep 0.3; /srv/lab/write.sh 300; wait; /srv/lab/read.sh   # 마지막 줄이 300'], also=[('/srv/lab/read.sh', '\n#!/bin/sh\n# 가격 읽기(cache-aside). 캐시에 없으면 DB 를 읽어 넣는다. DB 는 /srv/lab/db/price.txt("버전 가격")\nR="redis-cli -p 6461"\nc=$($R get price:p1)\nif [ -n "$c" ]; then echo "${c#*:}"; exit 0; fi\nset -- $(cat /srv/lab/db/price.txt)\nsleep ${DELAY:-0}   # DB 가 느린 순간을 흉내 낸다\n#[ 캐시에 바로 넣지 말고 /srv/lab/vset.sh 버전 가격 으로 넣는다($1 = 버전, $2 = 가격)\n#| $R set price:p1 "$1:$2" ex 600 >/dev/null\n/srv/lab/vset.sh "$1" "$2"\n#]\necho "$2"\n'), ('/srv/lab/write.sh', '\n#!/bin/sh\n# 가격 바꾸기. 사용: write.sh 새가격. DB 의 버전을 하나 올리고 캐시도 바꾼다\nR="redis-cli -p 6461"\nset -- $(cat /srv/lab/db/price.txt) "$1"             # $1 = 지금 버전, $2 = 지금 가격, $3 = 새 가격\necho "$(($1 + 1)) $3" > /srv/lab/db/price.txt\n#[ 캐시를 지우지 말고, 올린 버전($1 + 1)과 새 가격을 /srv/lab/vset.sh 로 넣는다\n#> 지우기만 하면 비교할 버전이 없어서, 늦게 돌아온 읽기의 옛 값을 막을 수 없다\n#| $R del price:p1 >/dev/null\n/srv/lab/vset.sh "$(($1 + 1))" "$3"\n#]\n')], hint='Lua 에서 "있고, 크거나 같다" 는 `cur and have >= 수` 입니다. `ARGV[1]` 은 글자라 `tonumber(ARGV[1])` 로 숫자로 바꿔 비교합니다. `write.sh` 가 캐시를 지우기만 하면 비교할 기준이 없으니, 새 버전 값을 같은 방식으로 넣게 바꿉니다.', desc=[('두 스크립트를 모두 고쳐도 됩니다.', '버전을 비교해 넣는 일은 새 스크립트 `/srv/lab/vset.sh` 가 맡고, 두 스크립트가 이것을 부르게 합니다.')], code=r'''
+#!/bin/sh
+# 캐시에 "버전:가격" 을 넣는다. 캐시의 버전이 더 높거나 같으면 넣지 않는다. 사용: vset.sh 버전 가격
+R="redis-cli -p 6461"
+# Redis 안에서 한 번에 도는 Lua. cur = 지금 캐시 값(없으면 false), have = 그 버전, ARGV[1] = 넣으려는 버전
+#[ 넣지 않을 조건을 SKIP 에 Lua 로 적는다: cur 가 있고 have 가 넣으려는 버전 이상일 때(숫자로 바꾸는 함수는 tonumber)
+#> 느리게 돌아온 읽기가 가져온 옛 버전은 여기서 걸러진다
+#| SKIP="false"
+SKIP="cur and have >= tonumber(ARGV[1])"
+#]
+LUA="local cur = redis.call('GET', KEYS[1])
+local have = cur and tonumber(string.match(cur, '^%d+')) or 0
+if $SKIP then return 0 end
+redis.call('SET', KEYS[1], ARGV[1] .. ':' .. ARGV[2], 'EX', 600)
+return 1"
+$R eval "$LUA" 1 price:p1 "$1" "$2" >/dev/null
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -173,5 +173,85 @@ b.nt('지금 주인을 찾아 주는 스크립트',
           'redis-cli -p 6482 replicaof no one >/dev/null; redis-cli -p 6483 replicaof 127.0.0.1 6482 >/dev/null; redis-cli -p 6481 shutdown nosave >/dev/null 2>&1; sleep 0.3; '
           'o=$(sh /srv/lab/find_master.sh 2>/dev/null); redis-server --port 6481 --bind 127.0.0.1 --save "" --appendonly no --dir /tmp --daemonize yes >/dev/null; sleep 0.3; redis-cli -p 6481 replicaof 127.0.0.1 6482 >/dev/null; [ "$o" = 6482 ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''redis-cli -p 6400 set probe 1    # READONLY
+
+# 포트가 열렸는지만 보지 말고, Redis 에 말을 걸어 role:master 라고 답하는 서버만 정상으로 본다
+```edit /srv/haproxy/haproxy.cfg
+     balance first
++    option tcp-check
++    tcp-check connect
++    tcp-check send PING\\r\\n
++    tcp-check expect string +PONG
++    tcp-check send info\\ replication\\r\\n
++    tcp-check expect string role:master
++    tcp-check send QUIT\\r\\n
++    tcp-check expect string +OK
+     server r1 127.0.0.1:6481 check inter 1s fall 2 rise 1
+```
+
+haproxy -c -q -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 3
+redis-cli -p 6400 set probe 1
+echo 'show servers state redis_write' | socat stdio /run/haproxy.sock
+
+# 포트만 보는 점검은 '살아 있음' 만 알고 '주인인지' 는 모른다. 전환이 있는 DB·Redis 앞 프록시는 역할까지 점검한다
+# Sentinel·Patroni 를 쓰면 HAProxy 가 그들의 API(또는 역할 점검)로 주인을 따라가게 하는 구성이 흔하다''',
+    2: '''# Redis 에 말을 걸어 role:slave 라고 답하는 서버만 읽기에 쓴다
+```edit /srv/haproxy/haproxy.cfg
+     balance roundrobin
++    option tcp-check
++    tcp-check connect
++    tcp-check send PING\\r\\n
++    tcp-check expect string +PONG
++    tcp-check send info\\ replication\\r\\n
++    tcp-check expect string role:slave
++    tcp-check send QUIT\\r\\n
++    tcp-check expect string +OK
+     server r1 127.0.0.1:6481 check inter 1s fall 2 rise 1
+```
+
+haproxy -c -q -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 5
+for i in 1 2 3 4; do redis-cli -p 6401 config get port | tail -1; done
+
+# 복제본은 주인보다 조금 늦다. 방금 쓴 값을 바로 읽어야 하는 화면은 주인에서 읽는다(쓰고 나서 읽기 일관성)
+# 복제본이 모두 빠지면 읽기 포트도 막힌다. backup 서버로 주인을 두는 방법도 있다''',
+    3: '''# 점검을 1초마다 하고 3번 연속 실패하면 뺀다. 다시 넣을 때는 2번 연속 성공해야 한다
+```edit /srv/haproxy/haproxy.cfg
+     tcp-check expect string +OK
+-    server r1 127.0.0.1:6481 check inter 5s fall 4 rise 1
+-    server r2 127.0.0.1:6482 check inter 5s fall 4 rise 1
+-    server r3 127.0.0.1:6483 check inter 5s fall 4 rise 1
++    server r1 127.0.0.1:6481 check inter 1s fall 3 rise 2
++    server r2 127.0.0.1:6482 check inter 1s fall 3 rise 2
++    server r3 127.0.0.1:6483 check inter 1s fall 3 rise 2
+```
+
+grep server /srv/haproxy/haproxy.cfg
+haproxy -c -q -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+redis-cli -p 6481 debug sleep 5 & sleep 4; echo 'show servers state redis_write' | socat stdio /run/haproxy.sock | awk '{print $4, $6}'    # r1 이 빠졌다(2=UP, 0=DOWN)
+wait
+
+# 너무 짧게 잡으면 잠깐의 느려짐(GC, 디스크)에도 전환된다(916 의 1초 판정). 실제 감지 시간은 점검 시간 초과(timeout check)까지 더해 본다
+# rise 를 2 이상 두면 죽었다 살았다 하는 서버가 곧바로 다시 트래픽을 받지 않는다''',
+    6: '''# 세 포트에 차례로 role 을 물어, master 라고 답하는 포트를 찍고 끝낸다
+```edit /srv/lab/find_master.sh
++#!/bin/sh
++for p in 6481 6482 6483; do
++  [ "$(timeout 1 redis-cli -p $p role 2>/dev/null | head -1)" = master ] && { echo $p; exit 0; }
++done
++exit 1
+```
+
+chmod +x /srv/lab/find_master.sh
+/srv/lab/find_master.sh
+
+# 둘 이상이 master 라고 답하면(옛 주인이 돌아온 경우) 어느 쪽에도 쓰면 안 된다. 실제로는 Sentinel·DB 관리 도구에 주인을 묻는다
+# 찾은 주소를 오래 들고 있지 말고, 쓰기에서 READONLY 오류가 나면 다시 찾는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

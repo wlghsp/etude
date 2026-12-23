@@ -160,5 +160,51 @@ b.fill('응답이 멈춘 서버를 1초만 기다리기', '1번 실습처럼 감
        '`timeout 1 명령` 은 명령이 1초 안에 끝나지 않으면 끝내고 종료 코드 124 를 돌려줍니다. 감시가 멈춘 서버의 답을 끝없이 기다리면 실패를 세지도 못하니, 감시의 한 번 확인에는 늘 시간 한도를 둡니다. '
        '`sleep` 은 정한 시간만큼 쉬기만 하고, `nice` 는 명령의 CPU 우선순위를 바꾸며, `wait` 는 셸이 띄운 백그라운드 작업이 끝나기를 기다립니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 1초 안에 답이 없으면 실패로 세고, 연속 3번 실패했을 때만 DOWN 으로 바꾼다. 한 번이라도 답하면 0 부터 다시 센다
+```edit /srv/lab/f1/check.sh
+ R="redis-cli -p 6410"
+-if [ "$($R ping 2>/dev/null)" = PONG ]; then
+-  echo UP > $D/status
++if [ "$(timeout 1 $R ping 2>/dev/null)" = PONG ]; then
++  echo 0 > $D/fails; echo UP > $D/status
+ else
+-  echo DOWN > $D/status
++  n=$(( $(cat $D/fails 2>/dev/null || echo 0) + 1 )); echo $n > $D/fails
++  [ $n -ge 3 ] && echo DOWN > $D/status
+ fi
+```
+
+redis-cli -p 6410 shutdown nosave; for i in 1 2 3; do /srv/lab/f1/check.sh; cat /srv/lab/f1/status; done
+
+# 한 번의 무응답은 잠깐의 멈춤일 수 있다. 연달아 실패할 때만 판정하면 오판이 줄고, 대신 판정이 그만큼 늦어진다''',
+    2: '''# 옛 주 서버를 켤 때부터 지금 주인(6411)의 복제본으로 켠다
+```edit /srv/lab/f2/rejoin.sh
+ # 전환 뒤 옛 주 서버(6410)를 다시 켠다. 지금 주인은 6411 이다. 사용: rejoin.sh
+-redis-server --port 6410 --bind 127.0.0.1 --save '' --appendonly no --dir /tmp --daemonize yes
++redis-server --port 6410 --bind 127.0.0.1 --save '' --appendonly no --dir /tmp --daemonize yes --replicaof 127.0.0.1 6411
+```
+
+redis-cli -p 6410 shutdown nosave; /srv/lab/f2/rejoin.sh; sleep 1; redis-cli -p 6410 role | head -3
+
+# 전환 뒤 돌아온 옛 주인은 주인으로 켜지면 안 되고, 새 주인을 따라가는 복제본으로 붙어야 한다. 그래야 쓰기가 한 곳으로만 간다''',
+    3: '''# 쓰기와 WAIT 를 같은 연결로 보낸다. WAIT 1 200 은 복제본 1대가 받을 때까지 200ms 를 기다리고 받은 수를 돌려준다. 1 보다 작으면 "확인 필요" 로 끝낸다
+```edit /srv/lab/f3/approve.sh
+ R="redis-cli -p 6410"
+-$R hset pay:$1 state approved >/dev/null
++out=$(printf 'HSET pay:%s state approved\\nWAIT 1 200\\n' "$1" | $R)
++h=$(echo "$out" | sed -n 1p); n=$(echo "$out" | sed -n 2p)
++case "$h" in 0|1) ;; *) echo "쓰기 실패 $1"; exit 2;; esac
++[ "$n" -ge 1 ] 2>/dev/null || { echo "확인 필요 $1"; exit 1; }
+ echo "승인 $1"
+```
+
+/srv/lab/f3/approve.sh 7; redis-cli -p 6411 debug sleep 2 & sleep 0.2; /srv/lab/f3/approve.sh 8; echo $?
+
+# 주 서버가 쓰기를 받았다는 것만으로는 전환 뒤에도 남는다고 할 수 없다. 꼭 남아야 하는 쓰기는 복제본이 받았는지 WAIT 로 확인하고, 못 받았으면 끝났다고 하지 않는다'''
+})
+
 if __name__ == '__main__':
     preview(b)

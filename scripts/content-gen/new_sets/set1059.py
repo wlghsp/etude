@@ -151,5 +151,42 @@ b.fill('이미 있으면 조용히 건너뛰는 INSERT',
        ['IGNORE', 'DELAYED', 'REPLACE', 'OR UPDATE'], [0],
        '`INSERT IGNORE` 는 기본 키·유일 키가 겹치는 행을 경고만 남기고 건너뛰며, 이때 `ROW_COUNT()` 는 0 입니다. 처음 넣으면 1 이라 "처음 처리하는 알림인지" 를 알 수 있습니다. `REPLACE` 는 지우고 다시 넣어 항상 반영되고, `DELAYED` 는 오래된 비동기 삽입, `OR UPDATE` 는 MariaDB 문법이 아닙니다(`ON DUPLICATE KEY UPDATE` 가 있습니다).')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 알림 번호를 유일한 표(processed_events)에 넣어 본다. 새로 들어갔을 때만 @new 가 1 이고, 뒤의 두 UPDATE 는 @new 가 1 일 때만 바꾼다
+```edit /srv/lab/webhook.sh
+ START TRANSACTION;
+-UPDATE orders SET status = 'paid' WHERE id = $oid;
+-UPDATE points p JOIN orders o ON o.user_id = p.user_id SET p.balance = p.balance + o.amount DIV 100 WHERE o.id = $oid;
++INSERT IGNORE INTO processed_events VALUES ('$ev', NOW());
++SET @new = ROW_COUNT();
++UPDATE orders SET status = 'paid' WHERE id = $oid AND @new = 1;
++UPDATE points p JOIN orders o ON o.user_id = p.user_id SET p.balance = p.balance + o.amount DIV 100 WHERE o.id = $oid AND @new = 1;
+ COMMIT;"
+```
+
+for i in 1 2 3; do /srv/lab/webhook.sh evt_1 7 & done; wait
+mariadb shop -e "SELECT * FROM points; SELECT * FROM processed_events"
+
+# 같은 키가 동시에 들어오면 두 번째 INSERT 는 첫 트랜잭션이 끝날 때까지 기다렸다가 건너뛴다(기본 키 잠금). 처리 기록과 반영이 한 트랜잭션이라 반쯤만 남지 않는다''',
+    3: '''# "이미 있는 키" 를 다루는 두 줄을 바꾼다. 기록된 해시, 상태, 주문 번호를 함께 읽어 set -- 으로 $1 $2 $3 에 담고,
+# 해시가 다르면 conflict, 아직 처리 중이면 in_progress, 끝났으면 replay 를 답한다
+```edit /srv/lab/order.sh
+ if [ "$got" = 0 ]; then
+-  # TODO: 이미 있는 키. 지금은 무조건 기존 주문 번호를 돌려준다
+-  echo "replay $(mariadb -N shop -e "SELECT order_id FROM idem WHERE k='$k'")"
++  set -- $(mariadb -N shop -e "SELECT body_hash, status, IFNULL(order_id, 0) FROM idem WHERE k='$k'")
++  if [ "$1" != "$h" ]; then echo conflict
++  elif [ "$2" = processing ]; then echo in_progress
++  else echo "replay $3"; fi
+   exit 0
+```
+
+/srv/lab/order.sh k1 펜 2 & sleep 0.3; /srv/lab/order.sh k1 펜 2; wait; /srv/lab/order.sh k1 펜 2; /srv/lab/order.sh k1 펜 3
+
+# 같은 키에 내용이 다르면 클라이언트 버그이므로 4xx 로 거절하고, 처리 중이면 잠시 뒤 다시 하라고(409) 답한다. Stripe 도 같은 구분을 한다(내용이 다르면 idempotency_error, 처리 중이면 409)''',
+})
+
 if __name__ == '__main__':
     preview(b)

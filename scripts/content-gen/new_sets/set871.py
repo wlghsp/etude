@@ -132,5 +132,43 @@ b.fill('여러 명령을 한꺼번에 실행하기 시작', '1번 실습처럼 �
        '`MULTI` 부터 `EXEC` 까지의 명령은 모아 두었다가 한꺼번에 실행되어, 다른 클라이언트의 명령이 중간에 끼어들지 않습니다. `BEGIN` 은 SQL 의 트랜잭션 시작이라 Redis 에는 없고, '
        '`WATCH` 는 키가 바뀌면 다음 `EXEC` 를 취소하게 하는 감시용, `EXEC` 는 묶음의 끝입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 주문과 이벤트를 Redis 에 따로 보내지 말고 MULTI 와 EXEC 사이에 넣어 한 번에 남긴다. 이벤트는 outbox 에 두고 relay.sh 가 옮긴다
+```edit /srv/lab/o1/order.sh
+ R="redis-cli -p 6387"
+-$R hset order:$1 status paid >/dev/null      # 주문 저장 (DB 커밋이라고 본다)
+-$R rpush events "paid $1" >/dev/null         # 알림 이벤트 보내기 (브로커라고 본다)
++printf 'MULTI\\nHSET order:%s status paid\\nRPUSH outbox "paid %s"\\nEXEC\\n' $1 $1 | $R >/dev/null
+ echo "200 주문 $1"
+```
+
+/srv/lab/o1/order.sh 1; /srv/lab/o1/relay.sh; redis-cli -p 6387 lrange events 0 -1
+
+# 주문과 '보낼 이벤트' 를 한 트랜잭션에 쓰면 어디서 죽어도 둘이 함께 남거나 함께 사라진다(아웃박스). 릴레이는 보낸 뒤 지우므로 그 사이에 죽으면 같은 이벤트가 두 번 갈 수 있고, 받는 쪽이 걸러 낸다''',
+    2: '''# 저장된 버전(ver)이 받은 버전 이상이면 늦게 온 것이니 버린다. 반영할 때는 버전도 함께 적는다
+```edit /srv/lab/o2/apply.sh
+ R="redis-cli -p 6387"
+-$R hset ship:$1 status "$2" >/dev/null
++cur=$($R hget ship:$1 ver); [ -n "$cur" ] && [ "$3" -le "$cur" ] && exit 0
++$R hset ship:$1 status "$2" ver "$3" >/dev/null
+```
+
+/srv/lab/o2/apply.sh 7 접수 1; /srv/lab/o2/apply.sh 7 배송완료 3; /srv/lab/o2/apply.sh 7 배송중 2; redis-cli -p 6387 hget ship:7 status
+
+# 받는 쪽은 도착 순서가 아니라 보낸 쪽이 매긴 번호로 새것을 가린다. 같은 이벤트가 두 번 와도 두 번째는 번호가 같아 버려진다''',
+    3: '''# 보내기 직전에 수신 거부 집합(optout)에 있는지 보고, 있으면 건너뛴다
+```edit /srv/lab/o3/send.sh
+ while u=$($R lpop camp); [ -n "$u" ]; do
++  [ "$($R sismember optout "$u")" = 1 ] && continue
+   echo "$u" >> $D/sent.log
+```
+
+: > /srv/lab/o3/sent.log; redis-cli -p 6387 rpush camp mina jun; /srv/lab/o3/optout.sh jun; /srv/lab/o3/send.sh; cat /srv/lab/o3/sent.log
+
+# 수신 동의는 사용자가 언제든 바꾸는 값이라, 대상을 뽑을 때가 아니라 보내는 순간에 읽는다. 대량 발송은 몇 시간 걸리기도 한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

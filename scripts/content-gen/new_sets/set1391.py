@@ -444,5 +444,115 @@ b.fill('3쪽에 보일 친구 20명 꺼내기',
        '3쪽은 1·2쪽의 40명을 건너뛴 41번째부터라 `limit 40 20` 입니다(쪽번호 - 1) x 20. `60` 은 4쪽, `41` 은 하나를 더 건너뛰어 41번째 사람이 빠지고, '
        '`3` 은 세 명만 건너뜁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cd /srv/lab/o1; cat clock
+cd /srv/lab/o1 && ./send.sh a 42 question; ./send.sh b 42 answer; ./show.sh 42            # 답장이 질문보다 위에 보인다
+redis-cli -p 6581 del room:42:log >/dev/null
+
+# 서버의 시계 대신 방마다 하나인 카운터(INCR)로 순서를 정한다. 저장한 뒤에 알린다
+```edit /srv/lab/o1/send.sh
+ # 채팅 서버가 받은 단체방 메시지를 기록하고 다른 서버들에 알린다. 사용: send.sh 서버 방번호 글(공백 없이)
+-D=/srv/lab/o1; R="redis-cli -p 6581"
+-skew=$(awk -v s=$1 '$1 == s { print $2 }' $D/clock)   # 서버마다 시계가 조금씩 다르다(ms)
+-ts=$(( $(date +%s%3N) + ${skew:-0} ))                   # 메시지를 받은 서버의 시각으로 순서를 정한다
+-$R publish room:$2 "$ts $3" >/dev/null                   # 다른 서버들에 알린다
+-$R zadd room:$2:log $ts "$ts $3" >/dev/null              # 기록에 저장한다(점수 순서 = 화면 순서)
++R="redis-cli -p 6581"
++n=$($R incr room:$2:seq)                       # 방마다 번호 하나씩. 어느 서버가 받든 같은 카운터를 지난다
++$R zadd room:$2:log $n "$n $3" >/dev/null      # 먼저 저장하고
++$R publish room:$2 "$n $3" >/dev/null          # 그다음 알린다(받는 쪽이 빈 번호를 기록에서 찾을 수 있게)
+```
+
+cd /srv/lab/o1 && ./send.sh a 42 question; ./send.sh b 42 answer; ./send.sh c 42 thanks; ./show.sh 42
+redis-cli -p 6581 zrange room:42:log 0 -1 withscores
+
+# 서버마다 시계가 수십 ms 어긋나 있으면, 거의 동시에 오간 두 메시지의 순서가 받은 서버에 따라 뒤집힌다
+# 같은 방 안의 순서만 맞으면 되니 방마다 카운터(INCR)로 번호를 매기면 시계와 상관없이 순서가 하나로 정해진다(카운터는 방마다 따로라 부하도 나뉜다)
+# 저장한 다음에 알려야, 받는 쪽이 번호에 빈 곳을 보고 기록에서 찾을 때 그 메시지가 이미 있다''',
+    3: '''cd /srv/lab/o3; cat current; ls ready.*
+cd /srv/lab/o3; ./talk.sh 40 & sleep 0.5; ./move.sh b; wait $!; sleep 0.3; wc -l < inbox.log; awk '{print $1}' inbox.log | tr '\\n' ' '; echo    # 옮기는 사이 1초 동안의 메시지가 빠졌다
+cd /srv/lab/o3 && ./close.sh b; : > inbox.log; echo 0 > last; echo a > current; ./open.sh a; sleep 1.5
+
+# 순서를 바꾼다: 새 서버에 먼저 붙고, 준비됐다는 표시(ready.서버)가 생긴 뒤에 옛 연결을 닫는다
+```edit /srv/lab/o3/move.sh
+ D=/srv/lab/o3; old=$(cat $D/current)
+-$D/close.sh $old                  # 옛 연결을 닫고
+-$D/open.sh $1                     # 새 서버에 붙는다
++$D/open.sh $1                                                       # 새 서버에 먼저 붙고
++i=0; while [ ! -f $D/ready.$1 ] && [ $i -lt 30 ]; do sleep 0.1; i=$((i+1)); done
++if [ ! -f $D/ready.$1 ]; then $D/close.sh $1; exit 1; fi            # 3초 안에 못 붙으면 옛 연결을 그대로 쓴다
++$D/close.sh $old                                                    # 새 연결이 받기 시작한 뒤에 옛 연결을 닫는다
+ echo $1 > $D/current
+```
+
+cd /srv/lab/o3; ./talk.sh 40 & sleep 0.5; ./move.sh b; wait $!; sleep 0.3; wc -l < inbox.log; cat current; redis-cli -p 6583 pubsub numsub room:7
+
+# 옛 연결을 먼저 닫으면 새 연결이 붙는 동안(인증 1~5초) 아무 연결도 없어 "연결이 끊겼습니다" 가 뜨고 그 사이 메시지를 놓친다
+# 새 연결이 받기 시작한 뒤 옛 연결을 닫으면 두 연결이 잠깐 겹칠 뿐 끊기는 순간이 없다. 겹치는 동안 두 번 온 메시지는 번호로 걸러진다(on_msg.sh)
+# 새 연결이 끝내 붙지 않으면 옛 연결을 그대로 두어야, 옮기다 실패해도 끊기지 않는다''',
+    4: '''cd /srv/lab/o4; ./badge.sh mina 5 > /tmp/badge.txt & sleep 0.5
+cd /srv/lab/o4 && ./send.sh 5; ./read.sh mina phone 5 121; sleep 0.5; cat /tmp/badge.txt      # 휴대폰에서 다 읽었는데 PC 화면은 51 그대로
+kill $!; pkill -x redis-cli
+
+# 읽은 위치를 적은 뒤, 그 사람의 채널(user:이름)에도 알린다
+```edit /srv/lab/o4/read.sh
+ redis-cli -p 6584 hset read:$1:$3 $2 $4 >/dev/null     # 기기마다 어디까지 읽었는지
++redis-cli -p 6584 publish user:$1 "read $3 $4" >/dev/null   # 그 사람의 다른 기기들에 알린다
+```
+
+# 방의 채널과 함께 내 채널도 구독하고, 이 방을 읽었다는 알림이면 안 읽은 수를 다시 센다
+```edit /srv/lab/o4/badge.sh
+ unread
+-$R subscribe room:$ROOM | while read -r kind; read -r ch; read -r msg; do
+-  [ "$kind" = message ] && unread
++$R subscribe room:$ROOM user:$U | while read -r kind; read -r ch; read -r msg; do
++  [ "$kind" = message ] || continue
++  case "$ch" in
++    room:*) unread ;;
++    user:*) [ "${msg#read $ROOM }" != "$msg" ] && unread ;;    # 이 방의 읽음만
++  esac
+ done
+```
+
+cd /srv/lab/o4; ./badge.sh mina 5 > /tmp/badge.txt & sleep 0.5; ./send.sh 5; ./read.sh mina phone 5 122; sleep 0.5; cat /tmp/badge.txt; kill $!; pkill -x redis-cli
+
+# 안 읽은 수의 기준(가장 앞선 위치)은 서버에서 이미 맞게 바뀌었는데, 켜져 있는 PC 가 그것을 모를 뿐이다
+# 읽은 위치도 메시지처럼 실시간 연결로 보낸다. 사람마다 채널(user:사용자)을 두면 그 사람의 기기들만 받는다
+# 다른 방의 읽음이나 다른 사람의 읽음으로는 이 화면의 수를 다시 셀 필요가 없다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/lab/o2/screen.sh', runs=['cd /srv/lab/o2; ./screen.sh mina 2 & sleep 0.5; redis-cli -p 6582 pubsub channels | wc -l; ./login.sh f025; ./login.sh f250; sleep 0.3; kill $!; pkill -x redis-cli'], also=[('/srv/lab/o2/login.sh', '\n#!/bin/sh\n# 앱이 켜지면 부른다. 사용: login.sh 사용자\nR="redis-cli -p 6582"\n$R set online:$1 1 ex 90 >/dev/null\n#[ 친구마다 보내지 말고 presence:$1 채널에 online 을 한 번만 보낸다(publish)\n#> 나를 화면에 띄운 사람만 이 채널을 구독하므로, 보내는 쪽은 친구가 몇 명인지 몰라도 된다\n#| for f in $($R smembers friends:$1); do $R publish inbox:$f "$1 online" >/dev/null; done\n$R publish presence:$1 online >/dev/null\n#]\n'), ('/srv/lab/o2/logout.sh', '\n#!/bin/sh\n# 앱에서 로그아웃하면 부른다. 사용: logout.sh 사용자\nR="redis-cli -p 6582"\n$R del online:$1 >/dev/null\n#[ 여기도 presence:$1 채널에 offline 을 한 번만 보낸다\n#| for f in $($R smembers friends:$1); do $R publish inbox:$f "$1 offline" >/dev/null; done\n$R publish presence:$1 offline >/dev/null\n#]\n')], code=r'''
+#!/bin/sh
+# 친구 목록 화면. 켜 둔 동안 계속 돌며, 받은 상태 변화를 "이름 online|offline" 으로 찍는다. 사용: screen.sh 사용자 쪽번호
+R="redis-cli -p 6582"
+f20=/tmp/screen.$$                       # 이 쪽에 보이는 친구 이름, 한 줄에 하나
+skip=$(( ($2 - 1) * 20 ))
+#[ friends:$1 을 알파벳순으로 정렬해 skip 명을 건너뛰고 20명을 $f20 에 담는다(sort ... alpha limit)
+#| $R smembers friends:$1 > $f20
+$R sort friends:$1 alpha limit $skip 20 > $f20
+#]
+n=$(wc -l < $f20)
+$R subscribe $(sed 's/^/presence:/' $f20) | while read -r kind; read -r ch; read -r msg; do
+  if [ "$kind" = subscribe ] && [ "$msg" = "$n" ]; then      # n 명을 모두 구독했다. 이제 지금 상태를 한 번 찍는다
+    for f in $(cat $f20); do
+      #[ online:이름 키가 있으면(exists 가 1) "이름 online", 없으면 "이름 offline" 을 찍는다
+      #> 구독이 끝난 뒤에 읽어야 그 사이에 바뀐 상태를 놓치지 않는다
+      #| :
+      if [ "$($R exists online:$f)" = 1 ]; then echo "$f online"; else echo "$f offline"; fi
+      #]
+    done
+  fi
+  #[ kind 가 message 면 "이름 상태" 를 찍는다. 이름은 채널 이름(ch)에서 앞의 presence: 를 뗀 것이다
+  [ "$kind" = message ] && echo "${ch#presence:} $msg"
+  #]
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

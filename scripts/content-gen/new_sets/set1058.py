@@ -145,5 +145,52 @@ b.fill('내 앞뒤 순위 꺼내기',
        ['ZREVRANGE', 'ZRANGEBYSCORE', 'ZREVRANK', 'LRANGE'], [0],
        '`ZREVRANGE 키 시작 끝` 은 높은 점수부터 센 순위 범위로 멤버를 꺼냅니다. `ZRANGEBYSCORE` 는 순위가 아니라 점수 범위, `ZREVRANK` 는 멤버 하나의 순위를 돌려주고, `LRANGE` 는 리스트용입니다. 1등 근처라 `r - 2` 가 음수가 되면 끝에서부터 세는 뜻이 되니 0으로 맞춰야 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 점수를 크게 부풀리고(10억을 곱함) 먼저 온 사람일수록 큰 값을 더한다. 점수가 같으면 먼저 온 사람이 위로 간다
+```edit /srv/lab/g2/update.sh
+ R="redis-cli -p 6421"
+-$R hset score "$1" "$2" >/dev/null       # 화면에 보여 줄 점수
+-$R zadd board2 "$2" "$1" >/dev/null      # 순위용
++$R hset score "$1" "$2" >/dev/null
++n=$($R incr seq)
++$R zadd board2 $(( $2 * 1000000000 + 1000000000 - n )) "$1" >/dev/null
+```
+
+/srv/lab/g2/update.sh zed 100; /srv/lab/g2/update.sh amy 100; /srv/lab/g2/show.sh
+
+# 같은 점수의 멤버는 Redis 가 이름(사전 순)으로 정한다. 점수 하나에 두 기준을 섞어 담는 것이 흔한 방법이고, 보여 줄 점수는 따로 두거나 나눠서 되돌린다''',
+    3: '''# 읽고 더해 쓰는 세 단계를 INCR 한 번으로 바꾼다. 동시에 불러도 서로 다른 번호를 받는다
+```edit /srv/lab/g3/issue.sh
+ R="redis-cli -p 6421"
+-n=$($R get counter)
+-n=$(( ${n:-0} + 1 ))
++n=$($R incr counter)
+ sleep 0.0$(od -An -tu1 -N1 /dev/urandom | tr -d ' ' | cut -c1)   # 다른 일
+-$R set counter $n >/dev/null
+ # 번호를 62진수(0-9a-zA-Z)로 바꿔 짧게 만든다
+```
+
+cat /srv/lab/g3/issue.sh
+for s in 1 2 3; do /srv/lab/g3/issue.sh https://example.com/$s & done; wait
+
+# INCR 는 서버 안에서 한 번에 늘리고 돌려줘 두 요청이 같은 번호를 받을 수 없다. 번호가 차례대로라 다음 코드를 짐작할 수 있다는 점은 남는다(필요하면 섞는다)''',
+    4: '''# 팔로워가 1000명 이상이면 피드마다 넣지 말고 작성자의 목록(celeb:작성자)에 한 번만 넣는다
+```edit /srv/lab/g4/post.sh
+ R="redis-cli -p 6421"
+-$R smembers followers:$1 | awk -v p="$2" '{print "LPUSH feed:" $1 " " p}' | $R >/dev/null
++if [ "$($R scard followers:$1)" -ge 1000 ]; then
++  $R lpush celeb:$1 "$2" >/dev/null
++else
++  $R smembers followers:$1 | awk -v p="$2" '{print "LPUSH feed:" $1 " " p}' | $R >/dev/null
++fi
+```
+
+/srv/lab/g4/post.sh star 101; /srv/lab/g4/post.sh mina 102; /srv/lab/g4/read.sh u3
+
+# 쓸 때 펼치기는 읽기가 빠르지만 팔로워가 많으면 쓰기가 폭발한다. 유명인만 읽을 때 합치기로 바꾸는 섞은 방식이 흔하다. 대신 읽을 때 일이 조금 늘어난다'''
+})
+
 if __name__ == '__main__':
     preview(b)

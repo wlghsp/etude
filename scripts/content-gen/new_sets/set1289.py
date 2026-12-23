@@ -357,5 +357,119 @@ b.nt('빠른 서버에 저장하고 느린 서버에 고쳤더니 옛 값이 남
                '[ "$(mariadb -N w1 -e "SELECT ts FROM log WHERE k = \'$k\'")" = "$ts" ]'),
       chk('clock.sh 와 read.sh 는 그대로다', 'md5sum -c --quiet /var/tmp/.lab_w1_md5 >/dev/null 2>&1')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cat /srv/lab/s1/genid.sh; /srv/lab/s1/demo.sh
+
+# 번호에 쓸 시각(t)을 셋으로 나눠 정한다: 시계가 앞으로 갔으면 지금 시각, 2초 넘게 뒤로 갔으면 거절, 그 밖(같거나 조금 뒤)이면 마지막 시각을 그대로 쓰며 순번만 올린다. 순번이 4095 를 넘으면 시각을 1 올린다
+```edit /srv/lab/s1/genid.sh
+ if [ -s $D/state ]; then read last seq < $D/state; else last=0; seq=0; fi
+-if [ "$now" = "$last" ]; then seq=$((seq + 1)); else seq=0; fi
+-echo "$now $seq" > $D/state
+-echo $(( ((now - EPOCH) << 22) | (W << 12) | seq ))
++if [ "$now" -gt "$last" ]; then
++  t=$now; seq=0
++elif [ $((last - now)) -gt 2000 ]; then
++  echo "clock moved backwards by $((last - now))ms" >&2; exit 1
++else
++  t=$last; seq=$((seq + 1))
++  if [ $seq -gt 4095 ]; then t=$((last + 1)); seq=0; fi
++fi
++echo "$t $seq" > $D/state
++echo $(( ((t - EPOCH) << 22) | (W << 12) | seq ))
+```
+
+/srv/lab/s1/demo.sh
+
+# 시간순 번호는 "시각이 앞으로만 간다" 를 믿는다. 시계가 되돌아가면 이미 쓴 시각을 다시 써 같은 번호가 나오거나, 앞 번호보다 작은 번호가 나온다
+# 조금 되돌아간 동안은 마지막 시각에 순번만 올려 이어 쓰고(순번이 차면 다음 ms 를 미리 빌려 씀), 너무 크게 되돌아가면 번호를 내지 않고 실패해 사람이 보게 한다
+# 상태 파일이 사라지면(재시작) 이 보호도 사라지므로, 실제 발급기는 재시작할 때 마지막 시각을 디스크나 다른 곳에서 다시 읽는다''',
+    4: '''cd /srv/lab/w1; cat eps offset.a offset.b; ./commit.sh a cart:9 apple; ./commit.sh b cart:9 pear; ./read.sh cart:9    # 나중에 쓴 pear 가 아니라 apple
+
+# 커밋한 뒤 바로 답하지 말고, 이 서버의 시계가 ts + 2 x 오차 한도를 지날 때까지 기다린다
+```edit /srv/lab/w1/commit.sh
+ mariadb w1 -e "INSERT INTO log (k, v, ts, srv) VALUES ('$2', '$3', $ts, '$1')" || exit 1
++e=$(cat $D/eps)
++# 커밋 대기: 이 서버 시계로 ts + 2 x 오차 한도가 지날 때까지 답하지 않는다
++while [ "$($D/clock.sh $1)" -le $((ts + 2 * e)) ]; do sleep 0.01; done
+ echo $ts
+```
+
+cd /srv/lab/w1 && ./commit.sh a cart:9 apple; ./commit.sh b cart:9 pear; ./read.sh cart:9
+
+# 두 서버 시계는 참 시각에서 각각 eps 안으로 어긋나 있어, 서로는 최대 2 x eps 까지 다를 수 있다
+# 커밋 시각 ts 를 찍고 자기 시계로 ts + 2 x eps 가 지난 뒤에 답하면, 답을 받은 순간 참 시각은 이미 ts + eps 를 넘었다
+# 그 뒤에 어느 서버에서 시작한 쓰기든 그 서버 시계는 참 시각 - eps 이상이라 ts 보다 큰 시각을 받는다(Spanner 의 commit wait)
+# 대가는 모든 쓰기의 지연이 2 x eps 늘어나는 것이라, 오차 한도가 작은(수 ms) 시계를 갖춘 곳에서나 쓸 만하다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/lab/v1/put.sh', runs=["cd /srv/lab/v1; printf 'jun:1\\tmilk\\n' > data/cart:7; ./put.sh cart:7 mina 'jun:1' egg; ./put.sh cart:7 jun 'jun:1' bread; ./get.sh cart:7    # egg 와 bread 가 둘 다 남는다", 'cd /srv/lab/v1; ./put.sh cart:7 mina "$(./get.sh cart:7 | head -1 | cut -d\' \' -f2)" bread+egg; ./get.sh cart:7    # 둘을 보고 합친 값 하나'], hint='awk 의 조건문은 `if (조건) 할일` 이고, `print` 만 쓰면 그 줄을 그대로 찍습니다. 글자로 비교하면 10 이 9 보다 작아지니, `p[2] + 0` 처럼 0 을 더해 숫자로 비교합니다.', code=r'''
+#!/bin/sh
+# 사용: put.sh 키 클라이언트 문맥 값
+#   문맥: 이 클라이언트가 쓰기 전에 get.sh 로 받은 ctx (처음 쓰면 -)
+#   data/키 파일의 한 줄 = "벡터<탭>값". 형제(동시에 쓰인 버전)가 여럿이면 여러 줄.
+D=/srv/lab/v1
+k=$1; me=$2; ctx=$3; val=$4
+new=$($D/vv_inc "$ctx" "$me")
+mkdir -p $D/data
+f=$D/data/$k; touch $f
+
+# 저장된 줄 가운데 남길 것만 $f.tmp 로 옮긴다
+awk -F'\t' -v new="$new" '
+  BEGIN {                              # 새 벡터를 배열에 담는다. jun:2,mina:1 이면 nv["jun"] = 2, nv["mina"] = 1
+    n = split(new, a, ",")
+    for (i = 1; i <= n; i++) { split(a[i], p, ":"); nv[p[1]] = p[2] + 0 }
+  }
+  {
+    seen = 1                           # 1 이면 "이 줄의 벡터는 새 벡터 이하" = 이 쓰기가 보고 덮어쓴 것
+    m = split($1, a, ",")
+    for (i = 1; i <= m; i++) {
+      split(a[i], p, ":")              # p[1] = 이름, p[2] = 수
+      #[ 이 이름의 수가 새 벡터의 수 nv[p[1]] 보다 크면 seen 을 0 으로 바꾼다. 둘 다 + 0 을 붙여 숫자로 비교한다
+      #> 한 이름이라도 더 크면 이 쓰기가 보지 못한 동시 쓰기다. 새 벡터에 없는 이름은 + 0 때문에 0 이 된다
+      if (p[2] + 0 > nv[p[1]] + 0) seen = 0
+      #]
+    }
+    #[ seen 이 0 인 줄만 그대로 찍어 형제로 남긴다
+    if (!seen) print
+    #]
+  }' $f > $f.tmp
+printf '%s\t%s\n' "$new" "$val" >> $f.tmp      # 새 버전을 더한다
+mv $f.tmp $f
+'''),
+    3: dict(file='/srv/lab/n1/skew.sh', runs=['while read name addr; do echo "$name $(/srv/lab/n1/skew.sh $addr)"; done < /srv/lab/n1/servers', ": > /tmp/drift.new; while read name addr; do o=$(/srv/lab/n1/skew.sh $addr | sed 's/^offset=\\(-*[0-9]*\\) .*/\\1/'); [ ${o#-} -gt 100 ] && echo $name >> /tmp/drift.new; done < /srv/lab/n1/servers; sort /tmp/drift.new > /tmp/drift.txt"], show='while read name addr; do echo "$name $(/srv/lab/n1/skew.sh $addr)"; done < /srv/lab/n1/servers\n# 위에서 offset 의 크기(부호 무시)가 100 을 넘는 서버 이름만 이름순으로 적는다. 아래 이름은 예시다. 없으면 빈 파일로 둔다\nprintf \'%s\\n\' db1 > /tmp/drift.txt', buttons=['while read name addr; do echo "$name $(/srv/lab/n1/skew.sh $addr)"; done < /srv/lab/n1/servers'], code=r'''
+#!/bin/sh
+# 사용: skew.sh 주소:포트 -> "offset=밀리초 delay=밀리초" 한 줄 (offset: 그 서버 시계 - 내 시계)
+h=${1%:*}; p=${1#*:}; best=
+for i in 1 2 3 4 5 6 7 8; do
+  t1=$(date +%s%3N)
+  set -- $(echo "$t1" | nc -w 3 "$h" "$p")           # $1 = t1, $2 = t2(서버가 받은 시각), $3 = t3(서버가 보낸 시각)
+  t4=$(date +%s%3N)
+  [ $# -eq 3 ] || continue
+  #[ delay 를 d 에: (t4 - t1) - (t3 - t2)
+  #> 왕복 시간에서 서버가 붙잡고 있던 시간을 뺀 것이 망에서 걸린 시간이다
+  #| d=$(( t4 - t1 ))
+  d=$(( (t4 - t1) - ($3 - $2) ))
+  #]
+  #[ offset 을 o 에: ((t2 - t1) + (t3 - t4)) / 2
+  #> 가는 길의 지연은 더해지고 오는 길의 지연은 빠져서, 둘을 더해 반으로 나누면 지워진다
+  #| o=$(( $2 - t1 ))
+  o=$(( (($2 - t1) + ($3 - t4)) / 2 ))
+  #]
+  #[ 첫 표본(best 가 비었음)이거나 d 가 best 보다 작을 때만 best 와 off 를 바꾼다
+  #> 한쪽 길만 느렸던 표본은 delay 가 크다. 가장 작은 표본이 가장 믿을 만하다
+  #| best=$d; off=$o
+  if [ -z "$best" ] || [ $d -lt $best ]; then best=$d; off=$o; fi
+  #]
+done
+[ -n "$best" ] || exit 1
+echo "offset=$off delay=$best"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

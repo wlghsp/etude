@@ -346,5 +346,141 @@ b.fill('한 쪽보다 하나 더 읽기',
        '한 쪽(20개)보다 하나 더 읽어 21줄이 오면 다음 쪽이 있고, 20줄 이하면 이 쪽이 마지막입니다. 화면에는 앞의 20개만 보여 줍니다. '
        '`20` 이면 딱 20개가 남았을 때와 더 남았을 때를 구분할 수 없고, `40` 은 두 쪽을 읽어 낭비이며, `1` 은 한 쪽을 채우지 못합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cd /srv/lab/p1; ./page.sh | tail -n 3
+cd /srv/lab/p1 && mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Com_select'"; ./page.sh > /dev/null; mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Com_select'"   # 한 쪽에 SELECT 3번
+
+# 개수를 세는 SELECT 두 개를 없애고 20개 대신 21개를 읽는다. 21번째가 있으면 다음 쪽이 있는 것이다
+```edit /srv/lab/p1/page.sh
+ # 새 글 목록 API(흉내). 사용: page.sh [커서]   커서는 앞 쪽 응답의 next 줄 값("작성시각:글번호")
+-# 출력: 글마다 "글번호 제목" 한 줄(최신순 20개), 그다음 "total 전체글수", 다음 쪽이 있으면 "next 커서"
++# 출력: 글마다 "글번호 제목" 한 줄(최신순 20개), 그다음 "more yes|no", 다음 쪽이 있으면 "next 커서"
+ DB="mariadb -N board"
+```
+
+```edit /srv/lab/p1/page.sh
+ if [ -n "$1" ]; then ts=${1%%:*}; id=${1#*:}; W="(created < $ts OR (created = $ts AND id < $id))"; fi
+-total=$($DB -e "SELECT COUNT(*) FROM posts")                 # 맨 아래 "전체 n건"
+-left=$($DB -e "SELECT COUNT(*) FROM posts WHERE $W")         # 커서 뒤에 남은 글 수 -> 다음 쪽이 있는지
+-$DB -e "SELECT id, title, created FROM posts WHERE $W ORDER BY created DESC, id DESC LIMIT 20" > /tmp/page.$$
+-cut -f1,2 /tmp/page.$$ | tr '\\t' ' '
+-echo "total $total"
+-if [ "$left" -gt 20 ]; then echo "next $(tail -n 1 /tmp/page.$$ | awk '{ print $3 ":" $1 }')"; fi
++$DB -e "SELECT id, title, created FROM posts WHERE $W ORDER BY created DESC, id DESC LIMIT 21" > /tmp/page.$$   # 한 개 더 읽는다
++head -n 20 /tmp/page.$$ | cut -f1,2 | tr '\\t' ' '
++if [ "$(wc -l < /tmp/page.$$)" -gt 20 ]; then
++  echo "more yes"
++  echo "next $(sed -n 20p /tmp/page.$$ | awk '{ print $3 ":" $1 }')"     # 보여 준 마지막(20번째) 글로 커서를 만든다
++else
++  echo "more no"
++fi
+ rm -f /tmp/page.$$
+```
+
+cd /srv/lab/p1 && ./page.sh | tail -n 2; c=$(./page.sh | sed -n 's/^next //p'); ./page.sh $c | head -n 3
+cd /srv/lab/p1 && mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Com_select'"; ./page.sh > /dev/null; mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Com_select'"
+
+# 다음 쪽이 있는지는 한 쪽보다 하나 더 읽어 보면 건수를 세지 않고 안다(21번째가 있으면 다음 쪽이 있다)
+# 다음 커서는 보여 준 마지막 글(20번째)로 만들어야 21번째 글이 다음 쪽의 첫 글로 나온다
+# 전체 건수 COUNT(*) 는 필터에 맞는 행을 모두 읽어서, 목록 20개보다 훨씬 오래 걸리고 DB 를 붙잡는다''',
+    2: '''cd /srv/lab/p2; ./count.sh paid; ./count.sh refund; ./count.sh hold
+cd /srv/lab/p2 && mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Handler_read_next'"; ./count.sh paid; mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Handler_read_next'"   # 7만 행 넘게 읽는다
+
+# 안쪽 SELECT 가 1001개에서 멈추게(LIMIT) 하고 그 수를 센다
+```edit /srv/lab/p2/count.sh
+ #!/bin/sh
+-# 주문 관리 화면 맨 아래의 "총 n건". 사용: count.sh 상태    출력: total 건수
+-mariadb -N shop -e "SELECT CONCAT('total ', COUNT(*)) FROM orders WHERE status = '$1'"
++# 주문 관리 화면 맨 아래의 "총 n건". 사용: count.sh 상태    출력: total 건수 (1000건이 넘으면 total 1000+)
++n=$(mariadb -N shop -e "SELECT COUNT(*) FROM (SELECT 1 FROM orders WHERE status = '$1' LIMIT 1001) t")   # 1001개까지만 읽는다
++if [ "$n" -gt 1000 ]; then echo "total 1000+"; else echo "total $n"; fi
+```
+
+cd /srv/lab/p2 && ./count.sh paid; ./count.sh refund; ./count.sh hold
+cd /srv/lab/p2 && mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Handler_read_next'"; ./count.sh paid; mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Handler_read_next'"
+
+# 정확한 총 건수는 조건에 맞는 행을 모두 읽어야 알 수 있어, 건수가 클수록 오래 걸리고 DB 를 붙잡는다
+# 화면에는 "아주 많다" 만 있으면 되니, 한도보다 하나 더(1001개)까지만 읽고 넘으면 "1000+" 로 보여 준다
+# 1000건 이하는 다 읽어도 1000행이라, 작은 조건은 지금처럼 정확한 수가 나온다''',
+    4: '''cd /srv/lab/p4; ./new_order.sh mina 5000; ./new_order.sh mina 7000; ./view.sh 1048241      # 번호 차이가 그 사이 주문 수다
+mariadb mall -e "SHOW CREATE TABLE order_items\\G" | grep FOREIGN
+mariadb mall -e "ALTER TABLE orders ADD COLUMN public_no CHAR(16) NULL"
+for id in $(mariadb -N mall -e "SELECT id FROM orders WHERE public_no IS NULL"); do
+  mariadb mall -e "UPDATE orders SET public_no = '$(od -An -N8 -tx1 /dev/urandom | tr -d ' \\n')' WHERE id = $id"
+done
+mariadb mall -e "ALTER TABLE orders MODIFY public_no CHAR(16) NOT NULL, ADD UNIQUE KEY uq_public_no (public_no)"
+
+# 무작위 16자리(p)를 만들어 public_no 에 넣고, 내부 번호 대신 이것을 보여 준다
+```edit /srv/lab/p4/new_order.sh
+ #!/bin/sh
+-# 주문을 만들고 손님에게 보여 줄 주문 번호를 찍는다. 사용: new_order.sh 사용자 금액
+-mariadb -N mall -e "INSERT INTO orders (user, amount) VALUES ('$1', $2); SELECT LAST_INSERT_ID();"
++# 주문을 만들고 손님에게 보여 줄 주문 번호(바깥 번호)를 찍는다. 사용: new_order.sh 사용자 금액
++p=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \\n')            # 무작위 64비트 = 16진수 16자리
++mariadb -N mall -e "INSERT INTO orders (user, amount, public_no) VALUES ('$1', $2, '$p')" && echo "$p"
+```
+
+# 손님이 준 번호는 id 가 아니라 public_no 에서 찾는다
+```edit /srv/lab/p4/view.sh
+ #!/bin/sh
+-# 주문 상세 화면(/orders/번호). 사용: view.sh 번호    출력: "사용자 금액" 또는 "not found"
+-o=$(mariadb -N mall -e "SELECT CONCAT(user, ' ', amount) FROM orders WHERE id = '$1'")
++# 주문 상세 화면(/orders/바깥번호). 사용: view.sh 바깥번호    출력: "사용자 금액" 또는 "not found"
++o=$(mariadb -N mall -e "SELECT CONCAT(user, ' ', amount) FROM orders WHERE public_no = '$1'")
+ [ -n "$o" ] && echo "$o" || echo "not found"
+```
+
+cd /srv/lab/p4 && p=$(./new_order.sh mina 5000); echo $p; ./view.sh $p; ./view.sh 1048241
+mariadb mall -e "SELECT id, public_no FROM orders ORDER BY id DESC LIMIT 3"
+
+# 연속 번호는 두 번호의 차이가 그 사이에 만든 수라, 바깥에 보이면 하루 주문 수가 드러난다
+# 안쪽 연결(외래 키)은 그대로 id 를 쓰고, 바깥에 보이는 번호만 무작위로 따로 두면 표 수십 개를 고치지 않아도 된다
+# 무작위 값은 /dev/urandom 에서 받는다. 겹치면 안 되니 유일 인덱스를 걸고, 기존 주문도 모두 채운 뒤 NOT NULL 로 바꾼다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/srv/lab/p3/list.sh', runs=["cd /srv/lab/p3; c=$(./list.sh new | sed -n 's/^next //p'); echo $c; echo $c | base64 -d; echo", 'cd /srv/lab/p3; c=$(./list.sh new | sed -n \'s/^next //p\'); ./list.sh new $c | head -n 2; ./list.sh top $c; echo "exit $?"; ./list.sh new 1765000700:12; echo "exit $?"'], hint='`명령 || bad` 는 명령이 실패했을 때만 `bad` 를 부릅니다. 숫자로만 되어 있는지는 `case "$v" in \'\'|*[!0-9]*) bad ;; esac` 로 봅니다. 감싸기는 `printf \'%s\' 글 | base64 -w0`, 풀기는 `printf \'%s\' 커서 | base64 -d` 입니다.', code=r'''
+#!/bin/sh
+# 글 목록 API(흉내). 사용: list.sh new|top [커서]
+#   new = 최신순(작성시각, 글번호), top = 좋아요순(좋아요 수, 글번호). 커서는 앞 쪽 응답의 next 줄 값
+# 출력: 글마다 "글번호 제목" 한 줄(20개), 다음 쪽이 있으면 "next 커서"
+case "$1" in new) K=created ;; top) K=likes ;; *) echo "bad sort"; exit 2 ;; esac
+bad() { echo "bad cursor"; exit 2; }
+W="1=1"
+if [ -n "$2" ]; then
+  #[ 커서를 base64 -d 로 풀어 raw 에 담는다. 풀리지 않으면 bad 를 부른다
+  #| raw=$1:$2
+  raw=$(printf '%s' "$2" | base64 -d 2>/dev/null) || bad
+  #]
+  s=$(echo "$raw" | cut -d: -f1); v=$(echo "$raw" | cut -d: -f2); id=$(echo "$raw" | cut -d: -f3)    # 정렬, 정렬값, 글번호
+  [ "$raw" = "$s:$v:$id" ] || bad                  # 조각이 셋이 아니다
+  #[ 커서의 정렬(s)이 요청한 정렬($1)과 다르면 bad 를 부른다
+  #> 최신순 커서의 시각을 좋아요 수로 읽으면 엉뚱한 목록이 나온다
+  [ "$s" = "$1" ] || bad
+  #]
+  #[ v 와 id 가 숫자로만 되어 있지 않으면(빈 값 포함) bad 를 부른다
+  #> 숫자가 아닌 값이 SQL 에 들어가지 않게 DB 를 읽기 전에 막는다
+  case "$v" in ''|*[!0-9]*) bad ;; esac
+  case "$id" in ''|*[!0-9]*) bad ;; esac
+  #]
+  W="($K < $v OR ($K = $v AND id < $id))"
+fi
+mariadb -N board -e "SELECT id, title, $K FROM posts WHERE $W ORDER BY $K DESC, id DESC LIMIT 21" > /tmp/list.$$
+head -n 20 /tmp/list.$$ | cut -f1,2 | tr '\t' ' '
+if [ "$(wc -l < /tmp/list.$$)" -gt 20 ]; then
+  last=$(sed -n 20p /tmp/list.$$ | awk '{ print $3 ":" $1 }')          # 마지막으로 보여 준 글의 "정렬값:글번호"
+  #[ "정렬:정렬값:글번호"($1:$last)를 base64 -w0 로 감싸 "next 커서" 를 찍는다
+  #| echo "next $last"
+  echo "next $(printf '%s' "$1:$last" | base64 -w0)"
+  #]
+fi
+rm -f /tmp/list.$$
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

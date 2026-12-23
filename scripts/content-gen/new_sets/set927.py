@@ -185,5 +185,69 @@ b.fill('잠금을 얻을 때까지 기다리기', '2번 실습처럼 순번을 �
        '`flock 9` 는 9번 파일 기술자가 가리키는 파일에 잠금을 걸고, 다른 프로세스가 잡고 있으면 풀릴 때까지 기다립니다. 잠금은 그 파일 기술자가 닫힐 때(스크립트가 끝날 때) 풀리므로, 읽고 고치고 쓰는 동안 다른 프로세스가 끼어들지 못합니다. '
        '`wait` 는 셸이 띄운 백그라운드 작업이 끝나기를 기다리고, `sync` 는 쓰기 버퍼를 디스크로 내보내며, `trap` 은 신호를 받았을 때 할 일을 정합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 이 서버의 잠금 파일을 열어(9번) flock 으로 잠근다. 상태를 읽고 쓰는 동안 한 프로세스만 지나간다
+```edit /srv/lab/q2/newid.sh
+ S=${SERVER:?SERVER 가 필요합니다}
++exec 9>$D/lock.$S; flock 9
+ ms=$($D/clock.sh)
+```
+
+sed -n 4,7p /srv/lab/q2/newid.sh
+
+# 같은 밀리초 안 순번은 "읽고, 하나 올리고, 쓰는" 세 단계라 여러 프로세스가 끼어들면 같은 값을 낸다. 읽기부터 쓰기까지를 잠금 안에 넣는다. 시계를 읽는 것도 잠금 안에 있어야 밀리초가 뒤섞이지 않는다''',
+    3: '''# 지금 시각이 마지막으로 쓴 시각보다 앞이면 번호를 내지 않고 오류로 끝낸다
+```edit /srv/lab/q3/newid.sh
+ [ -f $D/state.$S ] && read last seq < $D/state.$S
++[ "$ms" -lt "$last" ] && { echo "시계 되돌림: 마지막 $last, 지금 $ms" >&2; exit 1; }
+ if [ "$ms" = "$last" ]; then seq=$((seq + 1)); else seq=0; fi
+```
+
+sed -n 8,10p /srv/lab/q3/newid.sh
+
+# 시계가 뒤로 가면 이미 지나간 밀리초가 다시 오고, 순번은 0 부터 다시 세어 이미 낸 ID 를 또 낸다. 마지막으로 쓴 밀리초를 기억해 그보다 앞이면 발급하지 않는다(짧으면 기다리고, 길면 거절하고 알린다)'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/q1/page.sh', runs=['c=$(/srv/lab/q1/page.sh | tail -1 | cut -d\' \' -f2); echo "$c" | base64 -d; echo; /srv/lab/q1/page.sh "$c"; /srv/lab/q1/page.sh abc; echo $?'], code=r'''
+#!/bin/sh
+# 글 목록 API 의 한 쪽. 점수(올린 시각, 초)가 큰 글부터 5개의 글 번호를 찍고, 5개를 채웠으면 끝에 "next 커서" 를 찍는다.
+# 점수가 같은 글끼리는 Redis 가 주는 순서(글 번호가 사전순으로 큰 것부터)를 따른다. 첫 쪽은 커서 없이 부른다. 사용: page.sh [커서]
+R="redis-cli -p 6498"
+if [ -n "$1" ]; then
+  #[ 커서를 base64 -d 로 풀어 c 에 담는다. 모양이 "점수:글번호" 가 아니면(grep -qxE '[0-9]+:p[0-9]+') "커서 오류" 를 찍고 2 로 끝낸다
+  #| c=$1:
+  c=$(printf '%s' "$1" | base64 -d 2>/dev/null)
+  echo "$c" | grep -qxE '[0-9]+:p[0-9]+' || { echo 커서 오류; exit 2; }
+  #]
+  s=${c%%:*}; i=${c#*:}                    # s = 마지막으로 본 글의 점수, i = 글 번호
+  {
+    #[ 점수가 s 와 같은 글(zrevrangebyscore feed $s $s withscores) 중 글 번호가 i 보다 작은 것을 먼저 찍는다. 모양은 아래 줄처럼 "글번호 점수"
+    #> 같은 점수 안에서는 글 번호가 큰 것부터 나오므로, i 보다 작은 것이 아직 안 본 글이다
+    $R zrevrangebyscore feed $s $s withscores | paste -d' ' - - | awk -v i=$i '$1 < i'
+    #]
+    $R zrevrangebyscore feed "($s" -inf withscores limit 0 5 | paste -d' ' - -      # 그다음 점수가 더 작은 글
+  } | awk 'NF == 2' | head -5 > /tmp/page.$$
+else
+  $R zrevrange feed 0 4 withscores | paste -d' ' - - | awk 'NF == 2' > /tmp/page.$$
+fi
+cut -d' ' -f1 /tmp/page.$$
+if [ $(wc -l < /tmp/page.$$) = 5 ]; then
+  read id score <<EOF
+$(tail -1 /tmp/page.$$)
+EOF
+  #[ "점수:글번호"($score:$id)를 base64 로 감싸 "next 커서" 를 찍는다
+  #| echo "next $score"
+  echo "next $(printf '%s:%s' $score $id | base64)"
+  #]
+fi
+rm -f /tmp/page.$$
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

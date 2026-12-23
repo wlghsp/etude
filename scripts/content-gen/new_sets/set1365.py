@@ -251,5 +251,100 @@ b.fill('무작위 80비트 읽기',
        '80비트는 10바이트이고, `-tx1` 은 한 바이트를 16진수 두 자리로 찍으니 20자리가 나옵니다. `-N80` 은 80바이트(160자리), `-N20` 은 20바이트(40자리)를 읽어 ID 가 길어지고, `-N8` 은 64비트(16자리)라 자리가 모자랍니다. '
        '`od -An` 은 앞의 주소 칸을 빼는 옵션이고, 찍힌 값 사이의 빈칸과 줄바꿈은 `tr -d` 로 지웁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''/srv/lab/e2/newid.sh; /srv/lab/e2/newid.sh    # 1, 2, 3 ... 다음 번호를 누구나 짐작한다
+
+# 앞 12자리는 밀리초 시각의 16진수, 뒤 20자리는 무작위 값으로 만든다. 앞자리 덕분에 시간순은 지켜진다
+```edit /srv/lab/e2/newid.sh
+ #!/bin/sh
+-# 사용: newid.sh -> 새 주문 ID 한 줄. 주문 상세 주소(/orders/ID)에 그대로 들어간다
+-redis-cli -p 6493 incr order:seq
++# 사용: newid.sh -> 새 주문 ID 한 줄. 앞 12자리 = 밀리초 시각(16진수), 뒤 20자리 = 무작위 80비트
++printf '%012x%s\\n' "$(date +%s%3N)" "$(od -An -N10 -tx1 /dev/urandom | tr -d ' \\n')"
+```
+
+/srv/lab/e2/newid.sh; sleep 0.01; /srv/lab/e2/newid.sh
+
+# 앞자리가 시각이라 새 ID 는 늘 인덱스의 오른쪽 끝에 붙고(B-트리에 고르게 흩어지지 않음), 뒤 80비트가 무작위라 남의 ID 를 짐작할 수 없다
+# UUID v7 도 같은 생각(48비트 밀리초 + 무작위)이다. 만든 시각은 드러나니, 그것까지 숨겨야 하면 완전 무작위 ID 를 따로 둔다''',
+    3: '''/srv/lab/e3/worker.sh web-13; /srv/lab/e3/worker.sh web-164    # 둘 다 42
+
+# 이름으로 계산하지 말고, 0번부터 비어 있는 번호를 SET NX 로 잡는다. 60초 만료를 걸어 사라진 서버의 번호는 다시 쓰이게 한다
+```edit /srv/lab/e3/worker.sh
+ #!/bin/sh
+-# 사용: worker.sh 호스트이름 -> 이 서버가 쓸 서버 번호(0~1023) 한 줄. 시간순 ID 의 서버 번호 자리에 들어간다
+-# 호스트 이름의 체크섬을 1024 로 나눈 나머지
+-echo $(( $(echo "$1" | cksum | cut -d' ' -f1) % 1024 ))
++# 사용: worker.sh 호스트이름 -> 이 서버가 쓸 서버 번호(0~1023) 한 줄
++R="redis-cli -p 6493"
++i=0
++while [ $i -lt 1024 ]; do
++  if [ "$($R set worker:$i "$1" nx ex 60)" = OK ]; then echo $i; exit 0; fi
++  i=$((i + 1))
++done
++echo "빈 서버 번호가 없습니다" >&2
++exit 1
+```
+
+/srv/lab/e3/worker.sh web-13; /srv/lab/e3/worker.sh web-164; redis-cli -p 6493 get worker:0; redis-cli -p 6493 ttl worker:0
+
+# 해시는 다른 이름도 같은 값이 나올 수 있다. 공용 저장소에서 "없을 때만 쓰기(NX)" 로 차지하면 두 서버가 같은 자리를 가질 수 없다
+# INCR 을 1024 로 나누면 1025번째로 뜬 서버가 아직 살아 있는 0번 서버와 겹친다. 빈 자리를 찾아 차지해야 자리가 돌아가며 다시 쓰인다
+# EX 60 은 서버가 죽으면 자리가 풀리게 한다. 살아 있는 서버는 만료 전에 EXPIRE 로 늘려야 하고(임대 갱신), 늘리지 못했으면 ID 를 그만 만든다''',
+    4: '''/srv/lab/e4/popular.sh; redis-cli -p 6493 zincrby likes 1000 $(redis-cli -p 6493 zrevrange likes 20 20); /srv/lab/e4/popular.sh 5    # 1쪽에서 본 글이 또 나온다
+
+# 첫 쪽에서 지금 순위를 사본(snap:번호)으로 떠 두고, 다음 쪽부터는 그 사본에서 자른다. 커서에 사본 번호와 위치를 함께 넣는다
+```edit /srv/lab/e4/popular.sh
+ #!/bin/sh
+-# 인기 글 목록 API 의 한 쪽. 좋아요 수(Redis 정렬 집합 likes)가 많은 글부터 5개의 글 번호를 한 줄씩 찍고,
+-# 5개를 채웠으면 끝에 "next 커서" 를 찍는다. 앱은 받은 커서를 그대로 다음 요청에 넘긴다. 첫 쪽은 커서 없이 부른다. 사용: popular.sh [커서]
++# 인기 글 목록 API 의 한 쪽. 첫 쪽에서 그 순간의 순위를 snap:번호 로 떠 두고(5분), 다음 쪽은 그 사본에서 자른다. 커서 = 번호:위치
+ R="redis-cli -p 6493"
+-c=${1:-0}
+-$R zrevrange likes $c $((c + 4)) | awk -v c=$c '{print; n++} END{if (n == 5) print "next", c + 5}'
++if [ -z "$1" ]; then
++  s=$($R incr snap:seq); c=0
++  $R zunionstore snap:$s 1 likes >/dev/null
++  $R expire snap:$s 300 >/dev/null
++else
++  s=${1%%:*}; c=${1#*:}
++  [ "$($R exists snap:$s)" = 1 ] || { echo "커서 만료"; exit 2; }
++fi
++$R zrevrange snap:$s $c $((c + 4)) | awk -v s=$s -v c=$c '{print; n++} END{if (n == 5) print "next", s ":" c + 5}'
+```
+
+c=$(/srv/lab/e4/popular.sh | tail -1 | cut -d' ' -f2); redis-cli -p 6493 zincrby likes 1000 $(redis-cli -p 6493 zrevrange likes 20 20) >/dev/null; /srv/lab/e4/popular.sh $c; redis-cli -p 6493 ttl snap:${c%%:*}
+
+# 순위가 계속 바뀌는 목록은 어떤 커서로도 "다음" 이 정해지지 않는다. 넘기기 시작한 순간의 순위를 사본으로 떠 두면 그 안에서는 빠지거나 겹치지 않는다
+# 사본은 사용자마다 생기니 만료를 짧게 둔다. 사용자가 많으면 5분마다 한 번 계산한 순위를 모두가 함께 쓰고, 커서에 그 순위의 판 번호를 넣는다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/e1/estimate.sh', runs=['/srv/lab/e1/estimate.sh /srv/lab/e1/my_orders.txt'], code=r'''
+#!/bin/sh
+# 사용: estimate.sh 주문기록파일 -> 하루마다 "날짜 그날의주문수" 한 줄씩, 날짜 순으로
+# 주문기록파일 한 줄 = "날짜 시각 받은주문번호" (우리가 날마다 아침·저녁에 한 번씩 주문하고 적어 둔 것)
+mornings() {
+  #[ 시각(둘째 칸)이 "12:00" 보다 앞인 줄만 골라 "날짜 주문번호" 를 찍는다(awk)
+  #> 시각이 두 자리라 글자끼리 비교해도 순서가 맞다
+  #| cut -d' ' -f1,3 "$1"
+  awk '$2 < "12:00" {print $1, $3}' "$1"
+  #]
+}
+# pd, pn = 바로 앞 줄(앞선 아침)의 날짜와 번호
+mornings "$1" | sort | while read d n; do
+  #[ pd 가 있고 pd 의 다음 날이 d 와 같으면 "pd 주문수" 를 찍는다. 주문수는 n - pn
+  #> 하루라도 비면 이틀 치가 섞이니, 다음 날일 때만 찍는다
+  if [ -n "$pd" ] && [ "$(date -d "$pd + 1 day" +%F)" = "$d" ]; then echo "$pd $((n - pn))"; fi
+  #]
+  pd=$d; pn=$n
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

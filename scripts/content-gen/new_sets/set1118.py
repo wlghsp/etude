@@ -259,5 +259,40 @@ b.nt('옮겨 둔 판매자 데이터를 원본과 대조해 맞추기',
       chk('원본과 다른 판매자 주문은 그대로다',
           f'[ {q("sh1", SIG4)} = "$(cat /srv/.lab_s1)" ] && [ {q("sh3", SIG4 + " WHERE seller_id>20")} = "$(cat /srv/.lab_s3)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''mariadb -e 'SELECT seller_id, COUNT(*) FROM sh1.orders GROUP BY seller_id ORDER BY 2 DESC LIMIT 3'
+
+# 주문이 가장 많은 판매자를 복사하고, 두 샤드의 건수가 같은지 본다
+mariadb -e "INSERT INTO sh2.orders SELECT * FROM sh1.orders WHERE seller_id = 7"
+mariadb -e "SELECT COUNT(*) FROM sh1.orders WHERE seller_id = 7; SELECT COUNT(*) FROM sh2.orders WHERE seller_id = 7"
+
+# 같으면 라우팅을 바꾸고, 그다음에 원본을 지운다
+mariadb -e "UPDATE meta.shard_dir SET shard = 'sh2' WHERE seller_id = 7"
+mariadb -e "DELETE FROM sh1.orders WHERE seller_id = 7"
+
+# 라우팅을 바꾸기 전에 원본을 지우면 그 사이 조회가 빈 결과를 본다. 복사 → 대조 → 라우팅 → 원본 삭제 순서여야 어느 순간에도 데이터가 한 곳엔 있다
+# 실제 운영에서는 복사하는 동안 들어온 쓰기를 따라잡으려고 잠깐 그 판매자 쓰기를 멈추거나 양쪽에 함께 쓴다''',
+    2: '''sh /srv/app/top5.sh
+
+# 샤드마다 상위 5명만 받지 말고(LIMIT 5) 모두 받아서 더한 뒤 순위를 매긴다
+```edit /srv/app/top5.sh
+ #!/bin/sh
+-# 판매자 매출 상위 5 (샤드 세 개를 합친 전체 순위). 출력: "판매자번호 매출합계" 를 매출 큰 순서로 5줄
+-# 샤드마다 상위 5명을 뽑아 모은 뒤 다시 상위 5명을 고른다
++# 샤드마다 판매자별 합계를 '전부' 받아 더한 뒤 순위를 매긴다
+ for s in sh1 sh2 sh3; do
+-  mariadb -N $s -e "SELECT seller_id, SUM(amount) t FROM orders GROUP BY seller_id ORDER BY t DESC LIMIT 5"
++  mariadb -N $s -e "SELECT seller_id, SUM(amount) FROM orders GROUP BY seller_id"
+ done | awk '{t[$1]+=$2} END {for (k in t) print k, t[k]}' | sort -k2,2nr -k1,1n | head -5
+```
+
+sh /srv/app/top5.sh
+
+# 샤드마다 상위 N 만 받아 합치는 방식은 '한 판매자의 데이터가 한 샤드에만 있을 때'(판매자 번호로 나눴을 때)만 맞다
+# 데이터가 크면 샤드마다 부분 합계를 미리 쌓아 두거나(집계 테이블), 분석용 저장소로 모아서 순위를 매긴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

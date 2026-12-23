@@ -301,5 +301,118 @@ b.fill('3월 둘째 일요일에 시작하는 서머타임 규칙',
        '1 은 첫째 일요일(끝나는 쪽 `M11.1.0`), 8 은 주 자리에 올 수 없는 값입니다(1~5). 규칙 뒤에 `/3` 처럼 시각을 붙이지 않으면 바뀌는 시각은 현지 2시입니다. '
        '`TZ=\'EST5EDT,M3.2.0,M11.1.0\' date -d \'2027-03-14 03:00\' \'+%F %T %Z\'` 로 EDT 가 시작된 것을 볼 수 있습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cd /srv/lab/t1; cat zones; ./book.sh m1 "2027-04-01 10:00" london; ./when.sh m1; cat db.txt
+
+# UTC 로 바꾸지 말고, 정한 현지 시각과 지역을 그대로 적는다. date 는 시각이 올바른지 보는 데만 쓴다
+```edit /srv/lab/t1/book.sh
+ # 사용: book.sh 예약번호 "YYYY-MM-DD HH:MM" 지역 -> 그 지역 현지 시각으로 회의를 잡는다
+-# 지역별 시간대 규칙은 zones (한 줄 = "지역 POSIX규칙"). 나라가 서머타임을 바꾸면 운영팀이 이 파일을 고친다
+ D=/srv/lab/t1
+```
+
+```edit /srv/lab/t1/book.sh
+ [ -n "$rule" ] || { echo "모르는 지역: $3" >&2; exit 1; }
+-s=$(TZ="$rule" date -d "$2" +%s) || exit 1
+-# 저장은 UTC 로 바꿔서 한다
+-echo "$1 $(date -u -d @$s +%FT%TZ)" >> $D/db.txt
++TZ="$rule" date -d "$2" +%s >/dev/null || exit 1
++# 앞으로의 약속은 사람이 정한 현지 시각과 지역을 그대로 저장한다
++echo "$1|$2|$3" >> $D/db.txt
+```
+
+# 저장한 현지 시각을 읽어, 물을 때마다 지금의 규칙(zones)으로 UTC 를 계산한다
+```edit /srv/lab/t1/when.sh
+ #!/bin/sh
+-# 사용: when.sh 예약번호 -> 회의가 열리는 순간(UTC, 2027-04-01T09:00:00Z 모양) 한 줄. 알림은 이 값으로 보낸다
+-awk -v id="$1" '$1 == id {print $2}' /srv/lab/t1/db.txt | tail -1
++# 사용: when.sh 예약번호 -> 회의가 열리는 순간(UTC) 한 줄. 지금의 zones 규칙으로 그때그때 계산한다
++D=/srv/lab/t1
++line=$(awk -F'|' -v id="$1" '$1 == id' $D/db.txt | tail -1)
++[ -n "$line" ] || exit 1
++lt=$(echo "$line" | cut -d'|' -f2); zone=$(echo "$line" | cut -d'|' -f3)
++rule=$(awk -v z="$zone" '$1 == z {print $2}' $D/zones)
++s=$(TZ="$rule" date -d "$lt" +%s) || exit 1
++date -u -d @$s +%FT%TZ
+```
+
+cd /srv/lab/t1 && : > db.txt; ./book.sh m1 "2027-04-01 10:00" london; ./when.sh m1
+cd /srv/lab/t1 && sed -i 's|^london .*|london GMT0BST,M4.1.0/1,M10.5.0|' zones; ./when.sh m1    # 규칙이 바뀌어도 런던 10시 그대로
+
+# 이미 지난 일은 일어난 순간(UTC)이 사실이지만, 앞으로의 약속은 "런던 시각 10시" 라는 사람의 약속이 사실이다
+# UTC 로 미리 바꿔 두면 그 순간의 규칙이 굳어 버려서, 나라가 서머타임을 바꾸면 약속이 한 시간 어긋난다. 현지 시각 + 지역으로 두고 쓸 때 계산한다
+# 서머타임이 시작하는 날의 없는 시각(02:30 등)은 date 가 invalid date 로 거절하니, 잡을 때 사람에게 다시 묻는다''',
+    3: '''cat /srv/lab/t3/tz; LOG_EPOCH=1799000000 /srv/lab/t3/log.sh 겨울; LOG_EPOCH=1815000000 /srv/lab/t3/log.sh 여름; cat /srv/lab/t3/app.log   # 어느 쪽이 +01:00 이고 +02:00 인지 알 수 없다
+
+# 시각을 -Iseconds 로 찍는다. 2027-01-03T19:13:20+01:00 처럼 UTC 와의 차이가 함께 붙는다
+```edit /srv/lab/t3/log.sh
+ t=${LOG_EPOCH:-$(date +%s)}
+-echo "$(date -d @$t '+%F %T') $*" >> /srv/lab/t3/app.log
++echo "$(date -d @$t -Iseconds) $*" >> /srv/lab/t3/app.log
+```
+
+LOG_EPOCH=1799000000 /srv/lab/t3/log.sh 겨울; LOG_EPOCH=1815000000 /srv/lab/t3/log.sh 여름; /srv/lab/t3/log.sh 지금; tail -3 /srv/lab/t3/app.log
+
+# date -Iseconds 는 2027-01-01T10:00:00+01:00 처럼 그 순간의 UTC 와의 차이를 붙인다(%:z 와 같은 표기). 서머타임 동안은 같은 서버라도 차이가 바뀐다
+# 그래서 "+01:00" 을 글자로 붙이면 여름 로그가 한 시간 틀린다. 차이가 붙은 시각은 다른 시간대 서버의 로그와도 같은 순간으로 맞춰 볼 수 있다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/lab/t2/dstdays.sh', runs=['while read name rule t; do echo "$name $t: $(/srv/lab/t2/dstdays.sh "$rule" $t 2027 | paste -sd\' \')"; done < /srv/lab/t2/customers'], code=r'''
+#!/bin/sh
+# 사용: dstdays.sh "POSIX규칙" HH:MM 연도
+# -> "skip 날짜" 줄(그 해 현지 HH:MM 이 없는 날), "twice 날짜" 줄(현지 HH:MM 이 두 번 오는 날). 없으면 날짜 자리에 -
+export TZ="$1"; t=$2; y=$3               # 이 뒤의 date 는 모두 이 규칙으로 계산한다
+skip=-; twice=-
+d="$y-01-01"
+while [ "${d%%-*}" = "$y" ]; do          # 1월 1일부터 하루씩, 그 해가 끝날 때까지
+  if s=$(date -d "$d $t" +%s 2>/dev/null); then     # s = 그날 그 시각의 순간(초)
+    for k in 3600 -3600; do              # 한 시간 뒤와 한 시간 앞의 순간
+      #[ s + k 초의 순간을 '+%F %H:%M' 로 찍은 것이 "$d $t" 와 같으면 twice 에 이 날짜를 담는다
+      #> 한 시간 떨어진 순간인데 벽시계가 같은 시각을 가리키면, 그 시각이 두 번 온 것이다
+      #| :
+      [ "$(date -d @$((s + k)) '+%F %H:%M')" = "$d $t" ] && twice=$d
+      #]
+    done
+  else
+    #[ date 가 실패했다. 그 시각이 없는 날이니 skip 에 이 날짜를 담는다
+    #| :
+    skip=$d
+    #]
+  fi
+  #[ d 를 다음 날로 넘긴다(date -d "$d + 1 day" +%F)
+  #| break
+  d=$(date -d "$d + 1 day" +%F)
+  #]
+done
+echo "skip $skip"
+echo "twice $twice"
+'''),
+    4: dict(file='/srv/lab/t4/merge.sh', runs=['/srv/lab/t4/merge.sh | head'], code=r'''
+#!/bin/sh
+# 사용: merge.sh -> servers 의 모든 서버 로그(logs/서버.log)를 "UTC시각 서버 메시지" 줄로, 시각 순서대로
+# 로그 한 줄 = "YYYY-MM-DD HH:MM:SS 메시지" (그 서버의 현지 시각, 시간대 표기 없음)
+D=/srv/lab/t4
+while read name rule; do                  # servers 한 줄 = "서버이름 규칙"
+  [ -f $D/logs/$name.log ] || continue
+  while read d t msg; do                  # d = 날짜, t = 시각, msg = 나머지 전부
+    #[ 이 서버의 규칙(rule)으로 읽은 "$d $t" 의 순간을 초로 s 에 담는다(TZ="규칙" date -d ... +%s)
+    #> TZ 를 date 앞에만 붙이면 그 한 번만 그 규칙으로 계산한다. 서머타임도 날짜에 맞게 들어간다
+    #| s=0
+    s=$(TZ="$rule" date -d "$d $t" +%s)
+    #]
+    #[ s 를 UTC 표기로 바꿔(date -u -d @초 +%FT%TZ) "UTC시각 서버이름 메시지" 를 찍는다
+    #| echo "$d $t $name $msg"
+    echo "$(date -u -d @$s +%FT%TZ) $name $msg"
+    #]
+  done < $D/logs/$name.log
+done < $D/servers | LC_ALL=C sort -k1,1 -k2,2        # UTC 표기는 글자 순서가 곧 시간 순서다
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -128,5 +128,44 @@ b.fill('첫 칸이 고객사와 같은 줄만 고르기', '1번 실습처럼 `or
        "awk -F, -v t=\"$1\" 'NR > 1 && {0}' /srv/lab/m1/orders.csv", ['$1 == t', '$1 != t', '$2 == t', '/t/'], [0],
        '`$1 == t` 는 쉼표로 나눈 첫 칸(고객사)이 넘겨받은 값과 똑같은 줄입니다. `$1 != t` 는 다른 고객사의 줄, `$2 == t` 는 주문번호 칸을 보고, `/t/` 는 줄 어디에든 글자 t 가 든 줄이라 고객사와 상관이 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 고객사 이름이 첫 칸과 같은 줄만 내보낸다
+```edit /srv/lab/m1/rows.sh
+ D=/srv/lab/m1
+-tail -n +2 $D/orders.csv
++awk -F, -v t="$1" 'NR > 1 && $1 == t' $D/orders.csv
+```
+
+/srv/lab/m1/list.sh acme; /srv/lab/m1/total.sh acme; /srv/lab/m1/total.sh beta
+
+# 고객사 조건을 화면마다 넣으면 언젠가 하나가 빠진다. 모든 조회가 지나는 한 곳(공통 층, DB 의 행 수준 보안)에서 거르면 새 화면도 자동으로 걸러진다''',
+    2: '''# 토큰이 어느 고객사 것인지(own) 찾아, 요청한 고객사와 다르면 403 으로 거절한다
+```edit /srv/lab/m2/api.sh
+ grep -q "^$1 " $D/tokens.txt || { echo "401 로그인이 필요합니다"; exit 1; }   # 토큰 확인(로그인)
++own=$(awk -v k="$1" '$1 == k {print $2}' $D/tokens.txt); [ "$own" = "$2" ] || { echo "403 다른 고객사입니다"; exit 1; }
+ awk -F, -v t="$2" '$1 == t' $D/invoices.csv
+```
+
+/srv/lab/m2/api.sh tok-acme acme; /srv/lab/m2/api.sh tok-acme beta
+
+# 사용자가 바꿀 수 있는 값(주소, 쿼리, 본문)으로 고객사를 정하지 않는다. 서버가 확인한 토큰의 소속과 맞는지 보고, 아니면 거절한다''',
+    3: '''# 한 고객사의 큐를 끝까지 비우지 말고, 고객사마다 하나씩 꺼내며 돈다. 한 바퀴 동안 하나도 못 꺼냈으면 끝낸다
+```edit /srv/lab/m3/worker.sh
+ R="redis-cli -p 6386"
+-for t in $($R smembers tenants | sort); do
+-  while j=$($R lpop "q:$t"); [ -n "$j" ]; do
+-    echo "$t $j" >> $D/done.log
+-  done
+-done
++while :; do n=0; for t in $($R smembers tenants | sort); do j=$($R lpop "q:$t"); [ -n "$j" ] && { echo "$t $j" >> $D/done.log; n=1; }; done; [ $n = 0 ] && break; done
+```
+
+for i in 1 2 3 4 5 6; do /srv/lab/m3/enqueue.sh big j$i; done; /srv/lab/m3/enqueue.sh small s1; /srv/lab/m3/worker.sh; cat /srv/lab/m3/done.log
+
+# 고객사별 큐를 돌아가며 꺼내면 큰 고객사가 작업을 아무리 많이 넣어도 작은 고객사는 한 바퀴만 기다린다. 실제로는 요금제에 따라 한 바퀴에 꺼내는 수(가중치)를 다르게 주기도 한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

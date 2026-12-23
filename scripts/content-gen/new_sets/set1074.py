@@ -137,5 +137,47 @@ b.fill('마지막으로 받은 ID 다음부터 읽기',
        ['XREAD', 'XRANGE', 'XREADGROUP', 'XLEN'], [0],
        '`XREAD STREAMS 키 ID` 는 그 ID 보다 큰 항목만 줍니다. `XRANGE 키 시작 끝` 은 시작 ID 를 포함하므로(6.2 부터 `(` 로 제외 가능) 이미 본 알림이 다시 나옵니다. `XREADGROUP` 은 소비자 그룹용, `XLEN` 은 개수만 셉니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 종류마다 다른 큐에 넣는다(push:auth, push:ad)
+```edit /srv/lab/enqueue.sh
+ R="redis-cli -p 6441"
+-$R lpush push:all "$1:$2" >/dev/null
++$R lpush push:$1 "$1:$2" >/dev/null
+```
+
+# BRPOP 은 앞에 적은 큐부터 본다. 인증 번호 큐를 앞에 적는다
+```edit /srv/lab/worker.sh
+ while [ $n -lt $1 ]; do
+-  m=$($R brpop push:all 1 | tail -1)
++  m=$($R brpop push:auth push:ad 1 | tail -1)
+   [ -z "$m" ] && break
+```
+
+for i in $(seq 1 50); do /srv/lab/enqueue.sh ad sale$i; done; /srv/lab/enqueue.sh auth 123456
+/srv/lab/worker.sh 2; cat /srv/lab/sent.log
+
+# 한 큐를 쓰면 급한 알림도 앞 줄을 다 기다린다. 종류별 큐를 두고 작업자가 급한 큐부터 보게 하거나, 급한 알림만 맡는 작업자를 따로 둔다. 광고만 계속 밀리는 일이 없도록 비율을 정하기도 한다''',
+    3: '''# 최신 5개를 읽는 대신, 마지막으로 받은 ID(last) 뒤의 것을 모두 읽는다(XREAD). 받은 것 중 마지막 ID 를 다시 적어 둔다
+```edit /srv/lab/fetch.sh
+ R="redis-cli -p 6441"
+-$R xrevrange inbox:$1 + - COUNT 5 | grep -A1 '^msg$' | grep -v '^msg$' | grep -v '^--$' | sed '1!G;h;$!d'
+-# 마지막으로 본 ID 기록
+-last=$($R xrevrange inbox:$1 + - COUNT 1 | head -1)
+-[ -n "$last" ] && $R set seen:$1 "$last" >/dev/null
++last=$($R get seen:$1); [ -z "$last" ] && last=0
++out=$($R xread count 100000 streams inbox:$1 $last)
++echo "$out" | grep -A1 '^msg$' | grep -v '^msg$' | grep -v '^--$'
++new=$(echo "$out" | grep -E '^[0-9]+-[0-9]+$' | tail -1)
++[ -n "$new" ] && $R set seen:$1 "$new" >/dev/null
++exit 0
+```
+
+/srv/lab/fetch.sh mina; redis-cli -p 6441 xadd inbox:mina '*' msg hi; /srv/lab/fetch.sh mina; /srv/lab/fetch.sh mina
+
+# seen 은 다시 조회하지 말고 읽은 결과의 마지막 ID 로 바꾼다(그 사이 들어온 알림을 잃지 않게). '최근 N 개' 는 오래 꺼져 있던 기기의 알림을 잃는다. 마지막으로 받은 위치(커서)를 기억해 그 다음부터 받게 하면 빠지지도 겹치지도 않는다. 보관 기간이 지난 것은 Stream 을 잘라(XTRIM) 정리한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

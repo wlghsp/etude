@@ -263,5 +263,74 @@ b.fill('검색 한 번에 5점 더하기',
        f'redis-cli -p {PORT} {{0}} rl:mina 5', ['INCRBY', 'INCR', 'DECRBY', 'SETEX'], [0],
        '`INCRBY 키 수` 는 키의 정수 값에 그 수를 더하고 더한 뒤의 값을 돌려줍니다(키가 없으면 0 에서 시작). `INCR` 는 1 만 더하고 수를 받지 않으며, `DECRBY` 는 빼고, `SETEX` 는 만료와 함께 값을 덮어씁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 보내기 전에 이번 초의 키(sms:초)를 1 올려 자리를 얻는다. 8 을 넘었으면 0.1초 뒤에 다시 해 본다
+```edit /srv/lab/s1/send.sh
+ D=/srv/lab/s1
++R="redis-cli -p 6361"
++while :; do                                   # 이번 초의 자리 얻기(모든 서버가 같은 키를 센다)
++  s=$(date +%s)
++  n=$($R incr sms:$s)
++  [ "$n" = 1 ] && $R expire sms:$s 5 >/dev/null
++  [ "$n" -le 8 ] && break
++  sleep 0.1
++done
+ [ "$($D/sms_api.sh "$1")" = 200 ] || { echo "발송 실패 $1"; exit 1; }
+```
+
+rm -f /srv/lab/s1/.blocked; : > /srv/lab/s1/api.log; sh /srv/lab/s1/run.sh 4 6; awk '{print $1, $2}' /srv/lab/s1/api.log | uniq -c
+
+# 서버마다 한도를 나눠 가지면 서버 수가 바뀔 때마다 고쳐야 하고 몰린 서버만 기다린다. 한곳(Redis)에서 함께 세면 서버가 몇 대든 합이 한도를 넘지 않는다.
+# 바깥 한도에 딱 맞추지 않고 여유(8/10)를 두는 것은 시계 차이와 경계에 걸친 호출 때문이다. 실제로는 큐에 넣고 발송 작업자가 이 자리를 얻어 보낸다''',
+    2: '''# 요청 종류마다 무게(w)를 정하고, 1 대신 무게만큼 올린다(INCRBY)
+```edit /srv/lab/s2/api.sh
+ u=$1; op=$2
+-case "$op" in search|lookup) ;; *) echo 400; exit 1;; esac
++case "$op" in search) w=5;; lookup) w=1;; *) echo 400; exit 1;; esac     # 요청의 무게
+ $R set rl:$u 0 EX 10 NX >/dev/null
+-n=$($R incr rl:$u)
++n=$($R incrby rl:$u $w)
+ if [ "$n" -gt 30 ]; then echo 429; exit 1; fi
+```
+
+for i in $(seq 7); do /srv/lab/s2/api.sh mina search; done
+
+# 요청마다 비용(무게)을 두면 같은 한도 안에서 가벼운 조회는 많이, 무거운 검색은 적게 받는다. 무게는 실제 비용(DB 시간)을 재서 정한다.
+# 거절된 요청도 점수를 쓰게 할지(이 풀이), 되돌릴지(DECRBY)는 정책이다. 거절된 요청까지 세면 계속 두드리는 클라이언트가 더 오래 막힌다''',
+    3: '''# 쓴 횟수(used)와 남은 횟수(left = 10 - used)를 요청 때 변수에 담아 두고, 응답 헤더로 붙인다
+```edit /srv/haproxy/haproxy.cfg
+     http-request deny deny_status 429 if { sc_http_req_rate(0) gt 10 }
++    http-request set-var(txn.used) sc_http_req_rate(0)
++    http-request set-var(txn.left) int(10),sub(txn.used)
++    http-response set-header X-RateLimit-Limit 10
++    http-response set-header X-RateLimit-Remaining %[var(txn.left)]
+     default_backend app
+```
+
+sed -n '/^frontend api/,/default_backend/p' /srv/haproxy/haproxy.cfg
+haproxy -c -q -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.cfg -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)
+sleep 1
+for i in $(seq 11); do curl -s -D - -o /dev/null -H "X-Api-Key: k1" http://127.0.0.1:8080/ | tr -d '\\r' | grep -iE '^HTTP|ratelimit-remaining' | tr '\\n' ' '; echo; done
+
+# 남은 횟수(와 초기화까지 남은 시간)를 응답마다 알려 주면 클라이언트가 한도에 닿기 전에 스스로 속도를 줄인다.
+# IETF 에서 RateLimit 헤더를 표준으로 정리하는 중이고, 지금은 X-RateLimit-* 이름을 쓰는 서비스가 많다''',
+    4: '''# 작업에 적힌 넣은 시각($1)부터 10초가 넘었으면 처리하지 않고 drop 으로 남긴다
+```edit /srv/lab/s4/worker.sh
+   set -- $job
++  if [ $(( $(date +%s) - $1 )) -gt 10 ]; then
++    echo "drop $2" >> $D/done.log     # 앱이 이미 포기한 작업은 버린다
++    continue
++  fi
+   $D/handle.sh $2
+```
+
+: > /srv/lab/s4/done.log; redis-cli -p 6361 lpush jobs "$(( $(date +%s) - 30 )) old1" >/dev/null; /srv/lab/s4/enqueue.sh new1; /srv/lab/s4/worker.sh; cat /srv/lab/s4/done.log
+
+# 받는 쪽이 이미 포기한 요청을 처리하면 결과는 버려지고 서버 시간만 쓴다. 그동안 기다리는 요청까지 늦어져 모두가 포기하는 악순환이 생긴다.
+# 줄에서 기다린 시간으로 버리면(부하 버리기) 남은 처리량이 아직 기다리는 요청에 간다. HAProxy 의 timeout queue 도 같은 생각이다'''
+})
+
 if __name__ == '__main__':
     preview(b)

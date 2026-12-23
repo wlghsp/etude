@@ -168,5 +168,47 @@ b.fill('뜨거운 키 찾기',
        ['--hotkeys', '--bigkeys', '--memkeys', '--latency'], [0],
        '`--hotkeys` 는 키마다 LFU 접근 빈도를 읽어 상위 키를 보여 줍니다(LFU 정책일 때만). `--bigkeys` 는 원소가 많은 키, `--memkeys` 는 메모리를 많이 쓰는 키, `--latency` 는 응답 지연을 잽니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''mariadb shop -e "SELECT PARTITION_NAME, TABLE_ROWS FROM information_schema.PARTITIONS WHERE TABLE_SCHEMA='shop' AND TABLE_NAME='orders' ORDER BY PARTITION_ORDINAL_POSITION"
+
+# 맨 아래 세 개(이번 달까지 3개월)만 남기고, 그보다 오래된 이름을 모두 적는다
+mariadb shop -e "ALTER TABLE orders DROP PARTITION p202606, p202607, p202608, p202609"
+
+# DROP PARTITION 은 그 달의 데이터 파일을 통째로 버려 몇 행이든 금방 끝난다. 되돌릴 수 없으니 필요하면 먼저 백업(또는 EXCHANGE PARTITION 으로 떼어 보관)한다''',
+    2: EX + '''cat /tmp/report.sql
+mariadb shop -e "EXPLAIN PARTITIONS $(cat /tmp/report.sql)"      # partitions 칸에 전부
+
+# 열에 함수를 씌우지 말고, 지난달 1일부터 이번 달 1일 전까지의 범위로 바꾼다
+```edit /tmp/report.sql
+-SELECT COUNT(*), SUM(amount) FROM orders WHERE DATE_FORMAT(created_at, '%Y%m') = '202611';
++SELECT COUNT(*), SUM(amount) FROM orders WHERE created_at >= '2026-11-01' AND created_at < '2026-12-01';
+```
+
+mariadb shop -e "EXPLAIN PARTITIONS $(cat /tmp/report.sql)"
+mariadb shop < /tmp/report.sql
+
+# 파티션 가지치기(pruning)는 파티션 키 열을 그대로 비교할 때 된다. 시간 파티션을 쓰면 조회 조건도 시간 범위로 쓰는 습관이 필요하다''',
+    4: EX + '''redis-cli -p 6411 --hotkeys            # 정책이 LFU 가 아니면 오류
+redis-cli -p 6411 config set maxmemory-policy allkeys-lfu
+sleep 5
+redis-cli -p 6411 --hotkeys
+
+# 맨 끝 요약(summary)의 첫 줄, counter 가 가장 큰 키의 이름을 적는다
+echo 'seller:59391' > /tmp/hotkey.txt
+
+# 한 키에 몰린 부하는 샤드를 늘려도 그 키가 있는 샤드 하나에 그대로 남는다. 앱 쪽 로컬 캐시나 키를 여러 개로 복제해 나눠 읽기로 푼다''',
+    5: EX + '''for k in $(redis-cli -p 6413 --scan --pattern 'transfer:*'); do echo "$k $(redis-cli -p 6413 hget $k state)"; done
+
+# debited 에서 멈춘 송금의 금액(amount)을 보고, 받는 쪽에 그만큼 더한다
+redis-cli -p 6413 hgetall transfer:t1389013627
+redis-cli -p 6412 incrby balance:lee 2111
+redis-cli -p 6413 hset transfer:t1389013627 state done
+
+# 두 샤드에 걸친 일은 한 트랜잭션으로 묶을 수 없어, 단계마다 상태를 남기고 멈춘 곳부터 이어 간다.
+# 실제 서비스라면 '더하기'와 '상태 바꾸기'를 받는 샤드에서 같은 송금 번호로 한 번만 되게(멱등) 만들어 두 번 재시도해도 안전하게 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

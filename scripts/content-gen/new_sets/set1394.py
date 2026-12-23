@@ -365,5 +365,108 @@ b.fill('내 잠금이면 만료 늘리기',
        '`pexpire 키 밀리초` 는 값은 그대로 두고 만료만 밀리초 단위로 다시 정해, 잠금이 1.5초 더 살아 있게 합니다. '
        '`expire` 는 초 단위라 1500 이면 25분이 되어 서버가 죽었을 때 잠금이 너무 오래 남고, `del` 은 잠금을 풀어 버리며, `set` 은 값(토큰)을 1500 으로 바꿔 내 잠금을 잃습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cd /srv/lab/k1; ./worker.sh m1001 o77 u42 confirm; ./worker.sh m1001 o77 u42 confirm; cat /var/lib/sms/sent.log    # 같은 메시지를 다시 받자 문자가 두 번 갔다
+
+# 메시지 ID 를 Idempotency-Key 헤더로 함께 보낸다. 문자 서비스가 같은 키의 요청을 한 번만 보낸다
+```edit /srv/lab/k1/worker.sh
+ # 브로커는 이 스크립트가 끝난 뒤 확인 응답(ack)을 보내고, 그 전에 소비자가 죽으면 같은 메시지(같은 메시지ID)를 다시 준다.
+-curl -s -X POST --data-urlencode "to=$3" --data-urlencode "text=order $2 $4" http://127.0.0.1:8601/sms
++curl -s -X POST -H "Idempotency-Key: $1" --data-urlencode "to=$3" --data-urlencode "text=order $2 $4" http://127.0.0.1:8601/sms
+```
+
+: > /var/lib/sms/sent.log
+cd /srv/lab/k1 && ./worker.sh m1002 o78 u42 confirm; ./worker.sh m1002 o78 u42 confirm; ./worker.sh m1003 o78 u42 ship; cat /var/lib/sms/sent.log
+
+# 브로커의 "정확히 한 번" 은 브로커 안(또는 같은 트랜잭션에 묶인 저장소)까지다. 문자를 보낸 뒤 ack 전에 죽으면 다시 받아 또 보낸다
+# 문자는 보낸 뒤 취소할 수 없는 바깥 부작용이라, 사업자가 같은 요청을 알아보게 메시지마다 같은 요청 키를 보낸다(다시 받아도 메시지 ID 는 같다)
+# 주문번호를 키로 쓰면 같은 주문의 다른 문자(배송 시작)까지 막힌다. 부를 때마다 새로 만든 무작위 키는 다시 받은 메시지를 알아보지 못한다''',
+    2: '''cd /srv/lab/k2; cat step_sec
+cd /srv/lab/k2; ./job.sh A & sleep 1.7; ./job.sh B; wait; cat steps.log     # 1.5초에 A 의 잠금이 풀려 B 가 함께 돈다
+cd /srv/lab/k2 && : > steps.log
+
+# 단계를 시작하기 전마다, 잠금 값이 아직 내 것($T)이면 만료를 다시 1.5초로 늘린다. 내 것이 아니면 남은 단계를 하지 않는다
+```edit /srv/lab/k2/job.sh
+ for step in 1 2 3 4; do
++  ok=$($R eval "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('pexpire', KEYS[1], ARGV[2]) else return 0 end" 1 lock:settle $T 1500)
++  [ "$ok" = 1 ] || { echo "lost lock"; exit 3; }   # 잠금을 잃었으면 남은 단계를 하지 않는다
+   sleep $(cat $D/step_sec)                       # 한 단계 일하기(흉내)
+```
+
+cd /srv/lab/k2; ./job.sh A & sleep 1.7; ./job.sh B; wait; cat steps.log
+cd /srv/lab/k2; : > steps.log; ./job.sh A & sleep 1; redis-cli -p 6602 set lock:settle Z px 5000; wait; cat steps.log; redis-cli -p 6602 get lock:settle
+
+# 작업이 만료보다 길어질 수 있으면 작업 중에 잠금을 늘린다. 늘리기 전에 값이 내 토큰인지 Redis 안에서 함께 봐야 남의 잠금을 늘리지 않는다
+# 늘리기가 실패하면 이미 다른 서버가 잡았을 수 있으니, 남은 일을 하지 않고 곧바로 멈춘다
+# 만료를 아주 길게 잡으면 서버가 죽었을 때 잠금이 오래 남고, 만료 없는 잠금은 영영 남는다''',
+    4: '''cd /srv/lab/k4; for i in 1 2 3; do ./signup.sh ari@example.com & done; wait; mariadb club -e "SELECT * FROM members"   # created 가 세 번인데 행은 하나
+
+# 먼저 조회하지 말고 바로 INSERT 하고, 그 결과로 답을 정한다. 1062 는 유일 인덱스가 겹치는 값을 막았다는 오류 번호다
+```edit /srv/lab/k4/signup.sh
+ # 회원 가입 API. 사용: signup.sh 이메일   출력: created(새로 가입) | already(이미 가입된 이메일) | error
+-e=$(mariadb -N club -e "SELECT COUNT(*) FROM members WHERE email = '$1'")
+-if [ "$e" != 0 ]; then echo already; exit 0; fi
+ sleep 0.3                                                # 비밀번호 해시 만들기(흉내)
+-mariadb club -e "INSERT INTO members (email) VALUES ('$1')" 2>/dev/null
+-echo created
++err=$(mariadb club -e "INSERT INTO members (email) VALUES ('$1')" 2>&1) && { echo created; exit 0; }
++case "$err" in
++  *"ERROR 1062"*) echo already ;;                        # 유일 인덱스가 막은 두 번째 가입
++  *) echo error ;;
++esac
+```
+
+cd /srv/lab/k4; for i in 1 2 3; do ./signup.sh bo@example.com & done; wait; ./signup.sh mina@example.com; mariadb club -e "SELECT * FROM members"
+
+# 먼저 SELECT 로 보고 INSERT 하면, 동시에 온 요청들이 모두 "없음" 을 보고 INSERT 해서 사이의 틈을 막을 수 없다
+# 유일 인덱스는 DB 가 넣는 순간 검사하므로 두 번째 INSERT 가 1062(Duplicate entry)로 거절된다. 앱은 이 오류를 "이미 가입" 으로 바꿔 답한다
+# 넣기가 실패했는데 created 라고 답하면, 손님은 가입된 줄 알지만 비밀번호가 다른 첫 요청의 것으로 남는다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/srv/lab/k3/order.sh', runs=['cd /srv/lab/k3; redis-cli -p 6603 del idem:key1 idem:key2 >/dev/null; : > /var/lib/pay/ledger; echo timeout_charged > /var/lib/pay/next; ./order.sh key1 5000; ./order.sh key1 5000; cat /var/lib/pay/ledger    # 결제는 한 줄', "cd /srv/lab/k3; redis-cli -p 6603 del idem:key2 >/dev/null; printf 'timeout_lost\\napprove\\n' > /var/lib/pay/next; ./order.sh key2 7000; ./order.sh key2 7000; cat /var/lib/pay/ledger"], hint='새 갈래는 바로 위의 `approved)` 줄과 같은 모양입니다: `결과) 할 일; echo 답 ;;`. 키 값을 바꾸는 명령은 `$R set $K done:$n ex 86400 >/dev/null` 처럼 씁니다. `unknown` 에서 다시 결제할 때는 새 번호를 받지 않고 `${v#unknown:}` 로 꺼낸 주문번호를 그대로 씁니다(이미 적혀 있습니다).', code=r'''
+#!/bin/sh
+# 결제 요청 API. 앱은 응답을 못 받으면 같은 요청 키로 다시 보낸다. 사용: order.sh 요청키 금액
+# 출력: ok 주문번호 | declined | checking(결과 확인 중, 잠시 뒤 같은 키로 다시) | busy(처리 중)
+# 요청 키 값: pending:주문번호 (처리 중) | done:주문번호 (결제됨) | unknown:주문번호 (시간 초과로 결과를 모름)
+D=/srv/lab/k3; R="redis-cli -p 6603"; K=idem:$1
+v=$($R get $K)
+case "$v" in
+  done:*) echo "ok ${v#done:}"; exit 0 ;;
+  pending:*) echo busy; exit 0 ;;
+  unknown:*)
+    n=${v#unknown:}                                     # 지난번에 쓴 주문번호
+    #[ $D/lookup.sh $n 이 paid 면 키를 done:$n 으로 바꾸고(ex 86400) "ok 주문번호" 를 찍고 끝낸다
+    #> 결과를 모르면 다시 결제하기 전에 결제사에 먼저 묻는다
+    if [ "$($D/lookup.sh $n)" = paid ]; then $R set $K done:$n ex 86400 >/dev/null; echo "ok $n"; exit 0; fi
+    #]
+    # 결제되지 않았다. 값이 아직 unknown:n 일 때만 pending:n 으로 바꾼다(확인과 바꾸기를 Redis 안에서 한 번에). 바꿨으면 1
+    ok=$($R eval "if redis.call('get', KEYS[1]) == ARGV[1] then redis.call('set', KEYS[1], ARGV[2], 'ex', 86400) return 1 else return 0 end" 1 $K unknown:$n pending:$n)
+    #[ ok 가 1 이 아니면 busy 를 찍고 끝낸다
+    #> 같은 키로 함께 온 다른 요청이 먼저 바꾼 것이다. 결제는 그쪽이 한다
+    [ "$ok" = 1 ] || { echo busy; exit 0; }
+    #]
+    ;;
+  *)
+    n=$($R incr order:seq)
+    [ "$($R set $K pending:$n nx ex 86400)" = OK ] || { echo busy; exit 0; }
+    ;;
+esac
+res=$($D/pay.sh $n $2)
+case $res in
+  approved) $R set $K done:$n ex 86400 >/dev/null; echo "ok $n" ;;
+  #[ timeout 갈래를 더한다. 키를 지우지 않고 값을 unknown:$n 으로 바꾸고(ex 86400) checking 을 찍는다
+  #> 시간 초과는 실패가 아니라 "모름" 이다. 키를 지우면 다음 요청이 새 결제를 낸다
+  timeout) $R set $K unknown:$n ex 86400 >/dev/null; echo checking ;;
+  #]
+  *) $R del $K >/dev/null; echo declined ;;            # 실패하면 키를 지워 다시 시도할 수 있게
+esac
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

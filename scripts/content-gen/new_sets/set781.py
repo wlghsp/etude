@@ -231,5 +231,41 @@ b.order('같은 결제가 원장에 두 번 찍힌 뒤 원장을 정리하는 �
 
 b.use_case = '작업자가 죽었다 살아나 같은 결제가 두 번 찍혔을 때, 원인을 재현하고 중복도 유실도 없게 작업자를 고칠 수 있어요.'
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 원장에 이 결제번호가 이미 있으면 결제 모듈을 부르지 않는다
+```edit /srv/lab/worker.sh
+   id=${msg%%:*}; amt=${msg#*:}
+-  sh /srv/lab/pay.sh "$id" "$amt"
++  grep -q "^$id " /srv/lab/ledger.txt || sh /srv/lab/pay.sh "$id" "$amt"
+   $r lrem pay:inflight 1 "$msg" >/dev/null
+```
+
+sh /srv/lab/reset.sh && sh /srv/lab/run_all.sh
+sort /srv/lab/ledger.txt | awk '{print $1}' | uniq -d    # 없다
+
+# 결과가 실제로 쌓이는 곳(원장)에서 "이미 있나" 를 확인한 뒤에만 쓰므로, 쓴 뒤에 죽어 재전달된 메시지도 같은 메시지가 두 번 들어온 경우도 한 줄만 남습니다. 쓰기 전에 죽은 메시지는 원장에 없으니 재전달 때 정상 처리됩니다.
+# redis 에 SET key NX 로 "처리함" 표시를 먼저 남기는 방식은 중복은 막지만, 표시한 뒤 결제를 쓰기 전에 죽으면 재전달된 메시지가 "이미 했다" 로 건너뛰어져 결제가 빠집니다.
+# 표시를 결제 뒤에 남기면 쓴 직후 표시 전에 죽는 순간에 다시 중복이 생깁니다. "진행 중 → 완료" 두 단계 표시도 부족합니다: 진행 중 표시만 남은 채 죽으면 쓰기 전에 죽었는지 쓴 뒤에 죽었는지 표시만으로는 구별할 수 없습니다. 정답은 사실상 "원장을 직접 확인"입니다: 결과가 쌓이는 곳을 확인하는 것이 두 순간을 모두 막습니다(작업자가 하나일 때). 작업자가 여럿이면 원장 쪽에 UNIQUE 같은 제약이 필요합니다.''',
+    3: '''sh /srv/lab/run_all.sh; wc -l /srv/lab/ledger.txt; redis-cli -p 6390 lrange pay:queue 0 -1   # 4번째 결제 앞에서 멈춘다
+
+# 메시지마다 시도 횟수를 세어, 세 번을 넘으면 pay:dead 로 옮기고 다음 메시지로 넘어간다
+```edit /srv/lab/worker.sh
+   id=${msg%%:*}; amt=${msg#*:}
++  n=$($r incr "tries:$id")
++  if [ "$n" -gt 3 ]; then
++    $r lpush pay:dead "$msg" >/dev/null; $r lrem pay:inflight 1 "$msg" >/dev/null; continue
++  fi
+   sh /srv/lab/pay.sh "$id" "$amt"
+```
+
+sh /srv/lab/reset.sh && sh /srv/lab/run_all.sh
+redis-cli -p 6390 lrange pay:dead 0 -1
+
+# 금액이 숫자가 아닌 메시지는 모듈이 작업자를 죽이고, 재전달돼 큐 맨 앞에 다시 놓이므로 뒤의 결제가 영영 처리되지 않습니다. 전달 횟수를 세어 몇 번 이상 실패한 메시지는 따로 모읍니다(dead letter).
+# 다른 정당한 방법: 금액이 숫자인지 모듈을 부르기 전에 검사해 곧바로 pay:dead 로 보내기 (비어 있는 금액도 숫자가 아니다. 채점은 실행마다 ERR, N/A, 12x, 빈 금액 같은 값을 바꿔 넣는다.)'''
+})
+
 if __name__ == '__main__':
     preview(b)

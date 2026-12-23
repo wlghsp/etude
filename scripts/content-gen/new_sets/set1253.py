@@ -106,7 +106,7 @@ b.nt('한 고객사가 몰아넣은 작업 뒤에 줄 서지 않게, 고객사�
      '- 한 고객사 안에서는 **번호가 가장 작은** 작업을 고른다\n'
      '- 큐가 비었으면 아무것도 출력하지 않고 끝난다\n'
      '- `drain.sh` 는 그대로 둔다\n\n'
-     '고친 뒤 `cd /srv/lab && sh drain.sh && head order.log` 로 확인하세요(검사는 처음 큐로 되돌려 다시 돌립니다).',
+     '고친 뒤 `cd /srv/lab && sh drain.sh && head order.log` 로 확인하세요(검사는 처음 큐로 되돌려 다시 돌립니다). `drain.sh` 는 큐를 비우니, 다 고치기 전에 돌렸다면 문제를 다시 여세요.',
      '작업이 남은 고객사 목록은 `ls /srv/lab/queue | sed -n \'s/^[0-9]*-\\(.*\\)\\.job$/\\1/p\' | LC_ALL=C sort -u` 로 얻습니다. '
      '그 가운데 앞 고객사보다 뒤인 첫 이름은 `awk -v l="$last" \'$0 > l {print; exit}\'` 로 고르고, 없으면 `head -1` 입니다. 고른 고객사의 첫 파일은 `ls | grep "^[0-9]*-$t\\.job$" | head -1` 입니다.',
      "cat > /srv/lab/next.sh <<'EOF'\n#!/bin/sh\ncd /srv/lab/queue\nlast=$(cat /srv/lab/.last_tenant 2>/dev/null)\n"
@@ -206,6 +206,106 @@ b.nt('접수 번호를 돌려주고 진행 상태를 물어볼 수 있게 하기
           'set -- $(sh status.sh "$a"); [ $saw = 1 ] && [ "$1" = done ] && [ -f "$2" ] && grep -qx "2026-05,[0-9]*" "$2" && [ "$(sh status.sh "$c")" = failed ]'),
       chk('없는 접수 번호는 unknown 과 종료 코드 1',
           'cd /srv/lab && o=$(sh status.sh job-nosuch$(od -An -tu4 -N4 /dev/urandom | tr -d " ")); r=$?; [ "$o" = unknown ] && [ $r = 1 ]')])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 작업을 처리하는 동안 1초마다 임대 시각(work/ 파일의 수정 시각)을 새로 찍는 일을 뒤에서 돌리고, 끝나면 멈춘다. $$ 는 이 작업자의 번호라, 작업자가 죽으면 찍기도 멈춘다
+```edit /srv/lab/worker.sh
+ touch work/$1
++( while kill -0 $$ 2>/dev/null; do touch -c work/$1; sleep 1; done ) &
++hb=$!
+ sh handle.sh work/$1
++kill $hb
+ rm -f work/$1
+```
+
+cd /srv/lab; j=$(ls queue | head -1); sh worker.sh $j & for i in 1 2 3 4 5; do sleep 1; sh reaper.sh; done; wait; cat sent.log reaper.log
+
+# 임대(SQS 의 visibility timeout 같은 것)를 짧게 두면 죽은 작업자의 작업이 빨리 돌아오고, 오래 걸리는 작업은 작업자가 임대를 늘려 지킨다. 갱신이 작업자와 따로 살면 죽은 작업자의 작업이 영영 돌아오지 않으니, 갱신은 작업자의 생존에 묶는다''',
+    3: '''# 한 번에 파일 50개를 인자로 모아 send_bulk.sh 를 한 번 부르고, 성공하면 그 50개를 지운다. set -- 는 파일 이름을 $1 $2 ... 에 담고, "$@" 가 그 전부다
+```edit /srv/lab/worker.sh
+ cd /srv/lab
+-for f in queue/*.job; do
+-  [ -e "$f" ] || continue
+-  sh send_bulk.sh "$f" && rm "$f"
++while :; do
++  set -- $(ls queue | grep '\\.job$' | head -50 | sed 's#^#queue/#')
++  [ $# -eq 0 ] && exit 0
++  sh send_bulk.sh "$@" || exit 1
++  rm -f "$@"
+ done
+```
+
+cd /srv/lab && sh worker.sh; cat calls.log; wc -l < sent.log
+
+# 호출마다 드는 고정 비용(연결·인증·왕복)은 묶음으로 나눠 낸다. SQS 의 ReceiveMessage·SendMessageBatch 도 한 번에 10개까지 묶는다. 묶음을 다 보낸 뒤에만 지우므로, 실패하면 그 묶음 전체가 다시 보내질 수 있다(받는 쪽은 중복에 대비한다)''',
+    4: '''# 무작위 번호로 접수 번호를 만들어 작업 파일과 상태 파일(queued)의 이름으로 쓰고, 접수 번호를 돌려준다
+```edit /srv/lab/submit.sh
+ # 월간 보고서 만들기 요청을 접수한다. 사용: sh submit.sh 월(YYYY-MM)
+-f=/srv/lab/queue/$(date +%s)-$$.job
+-echo "$1" > $f
+-echo "접수되었습니다. 잠시 후 메일로 보내 드립니다"
++id=job-$(od -An -tu4 -N4 /dev/urandom | tr -d ' ')
++echo "$1" > /srv/lab/queue/$id.job
++echo queued > /srv/lab/status/$id
++echo $id
+```
+
+# 처리 앞뒤로 상태 파일을 running, done 또는 failed 로 바꾼다
+```edit /srv/lab/worker.sh
+   [ -e "$f" ] || continue
+-  n=${f#queue/}; mv "$f" work/$n
+-  sh make_report.sh "$(cat work/$n)" >/dev/null 2>>error.log
++  n=${f#queue/}; id=${n%.job}
++  mv "$f" work/$n || continue
++  echo running > status/$id
++  if out=$(sh make_report.sh "$(cat work/$n)" 2>>error.log); then echo "done $out" > status/$id; else echo failed > status/$id; fi
+   rm -f work/$n
+```
+
+# 상태 파일을 읽어 주는 스크립트를 새로 만든다
+```edit /srv/lab/status.sh
++#!/bin/sh
++if [ -f "/srv/lab/status/$1" ]; then cat "/srv/lab/status/$1"; else echo unknown; exit 1; fi
+```
+
+cd /srv/lab && chmod +x status.sh
+cd /srv/lab && id=$(sh submit.sh 2026-03); sh status.sh $id; sh worker.sh; sh status.sh $id
+
+# 오래 걸리는 요청은 접수 번호를 바로 돌려주고(HTTP 라면 202 Accepted 와 상태 주소), 요청한 쪽이 그 번호로 상태를 묻게 한다. 결과를 알 수 있으면 같은 요청을 몇 번씩 다시 넣지 않는다. 상태 파일은 큐와 따로 두어 작업이 끝난 뒤에도 남는다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/lab/next.sh', runs=['cd /srv/lab && sh drain.sh && head order.log'], code=r'''
+#!/bin/sh
+# 다음에 처리할 작업 파일의 경로를 하나 출력한다(없으면 아무것도 출력하지 않는다)
+# 작업 파일 이름: 번호-고객사.job (번호가 작을수록 먼저 들어온 것)
+cd /srv/lab/queue
+last=$(cat /srv/lab/.last_tenant 2>/dev/null)        # 바로 앞에 고른 고객사(처음에는 빈 값)
+
+# 작업이 남은 고객사 이름을 이름순으로, 한 줄에 하나씩
+ts=$(ls | sed -n 's/^[0-9]*-\(.*\)\.job$/\1/p' | LC_ALL=C sort -u)
+[ -z "$ts" ] && exit 0
+
+#[ ts 에서 last 보다 뒤에 오는 첫 이름을 t 에 담는다. 없으면 맨 앞 이름으로 돌아간다
+#> awk 는 이름을 글자 순서로 비교한다. 처음 만난 것 하나만 찍고 exit 로 멈춘다
+#| t=$(ls | head -1 | sed 's/^[0-9]*-\(.*\)\.job$/\1/')
+t=$(echo "$ts" | awk -v l="$last" '$0 > l {print; exit}')
+[ -n "$t" ] || t=$(echo "$ts" | head -1)
+#]
+#[ 고른 고객사 t 를 /srv/lab/.last_tenant 에 적어 다음 번에 읽게 한다
+echo "$t" > /srv/lab/.last_tenant
+#]
+#[ 이름이 "번호-$t.job" 인 파일 중 번호가 가장 작은 것을 f 에 담는다
+#| f=$(ls | head -1)
+f=$(ls | grep "^[0-9]*-$t\.job$" | head -1)
+#]
+echo /srv/lab/queue/$f
+'''),
+})
 
 if __name__ == '__main__':
     preview(b)

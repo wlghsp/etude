@@ -214,5 +214,105 @@ b.fill('처음 보는 이벤트일 때만 세기', '2번 실습에서 `SADD` 는
        '`SADD` 는 집합에 새로 넣은 원소의 수를 돌려주므로, 처음 보는 ID 면 1, 이미 있던 ID 면 0 입니다. 1 일 때만 통과해 1 을 더합니다. '
        '0 으로 비교하면 이미 센 이벤트만 다시 세고, `OK`·`true` 는 `SADD` 가 돌려주는 값이 아니라 아무 이벤트도 세지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 이벤트 ID 를 글마다 두는 집합에 넣어 보고, 처음 보는 ID 일 때만(SADD 가 1) 수를 올린다
+```edit /srv/lab/g2/apply.sh
+ while read eid post; do
++  [ "$($R sadd seen:$post $eid)" = 1 ] || continue
+   $R hincrby likes $post 1 >/dev/null
+```
+
+redis-cli -p 6389 del likes seen:p1; /srv/lab/g2/apply.sh < /srv/lab/g2/sample.txt; redis-cli -p 6389 hget likes p1
+
+# 1 을 더하는 반영은 받은 횟수만큼 커지므로, 이벤트 ID 로 이미 센 것을 기억해 한 번만 센다. 마지막 번호만 기억하는 방식은 순서가 뒤섞이면 아직 세지 않은 이벤트를 버린다. 기억하기와 더하기 사이에 죽을 수 있다면 둘을 한 번에 묶는다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/g1/follow.sh', runs=['echo 12 > /srv/lab/g1/pos; /srv/lab/g1/follow.sh; redis-cli -p 6389 hgetall price; cat /srv/lab/g1/pos'], hint='틈은 기록의 첫 번호와 `pos` 를 비교하면 알 수 있습니다. 해시에 넣기는 `$R hset 키 필드 값`, 이름 바꾸기는 `$R rename 옛키 새키` 이고 성공하면 `OK` 를 돌려줍니다. 원본은 기록의 마지막 줄까지 반영된 상태라는 점에서, 다시 채운 뒤의 위치가 정해집니다.', code=r'''
+#!/bin/sh
+# 가격 캐시 따라가기. changes.log 에서 pos 다음 번호부터 읽어 Redis 해시 price 에 반영하고, 반영한 번호를 pos 에 남긴다. 사용: follow.sh
+# changes.log 한 줄: "번호 종류 상품 값"  종류: i(추가) u(수정) d(삭제, 값은 -). 번호는 1씩 늘어난다.
+# changes.log 는 최근 것만 남기고 앞쪽 줄을 지운다. 원본 db/상품번호 파일은 changes.log 의 마지막 줄까지 반영된 지금 상태다.
+D=/srv/lab/g1
+R="redis-cli -p 6389"
+pos=$(cat $D/pos 2>/dev/null || echo 0)
+first=$(head -1 $D/changes.log | cut -d' ' -f1)       # 남아 있는 기록의 첫 번호
+last=$(tail -1 $D/changes.log | cut -d' ' -f1)        # 마지막 번호
+ok() { case "$1" in 0|1) ;; *) exit 1 ;; esac; }      # Redis 의 응답이 0·1 이 아니면(오류) 멈춘다
+
+gap=no
+#[ first 가 있고 pos + 1 보다 크면 사이의 기록이 지워진 것이다. gap=yes 로 바꾼다
+[ -n "$first" ] && [ $first -gt $((pos + 1)) ] && gap=yes
+#]
+if [ $gap = yes ]; then
+  # 원본 db/ 로 새 키 price:new 를 채운다
+  o=$($R del price:new) || exit 1; ok "$o"
+  n=0
+  for f in $D/db/*; do
+    [ -f "$f" ] || continue
+    #[ price:new 에 상품(파일 이름 ${f##*/})과 가격(파일 내용)을 HSET 으로 넣고, 응답을 o 에 받아 ok "$o" 로 확인한다
+    #> 위의 del 줄과 같은 모양이다
+    o=$($R hset price:new ${f##*/} $(cat $f)) || exit 1; ok "$o"
+    #]
+    n=$((n + 1))
+  done
+  if [ $n -gt 0 ]; then
+    #[ price:new 를 price 로 이름을 바꾼다(RENAME). 응답이 OK 가 아니면 1 로 끝낸다
+    #> 이름 바꾸기는 한순간에 일어나, 읽는 쪽이 반쯤 채운 값을 보지 않는다
+    #| :
+    [ "$($R rename price:new price)" = OK ] || exit 1
+    #]
+  else
+    o=$($R del price) || exit 1; ok "$o"               # 원본이 비었으면 price 도 비운다
+  fi
+  #[ 여기까지 성공했을 때만 pos 를 last 로 옮기고 $D/pos 에도 적는다
+  #> 원본은 마지막 기록까지 반영된 상태라, 남은 기록을 다시 반영할 필요가 없다
+  pos=$last; echo $pos > $D/pos
+  #]
+fi
+while read seq op id val; do
+  [ $seq -le $pos ] && continue
+  case $op in
+    i|u) $R hset price $id $val >/dev/null ;;
+    d) $R hdel price $id >/dev/null ;;
+  esac
+  echo $seq > $D/pos
+done < $D/changes.log
+'''),
+    3: dict(file='/srv/lab/g3/reconcile.sh', runs=['/srv/lab/g3/reconcile.sh; cat /srv/lab/g3/drift.txt; /srv/lab/g3/reconcile.sh'], desc=[('있는데 개수가 같아 `OK` 입니다)', '있는데 `어긋남 0` 이라고 나옵니다. 원래 검사는 두 쪽의 개수만 비교했습니다)')], hint='`sort 파일1 파일2` 는 두 파일을 합쳐 정렬하고, `uniq -u` 는 한 번만 나온 줄을 고릅니다. `cut -f1` 은 탭으로 나눈 첫 칸입니다. 해시의 한 칸은 `$R hset price 번호 값` 으로 넣고 `$R hdel price 번호` 로 지웁니다.', code=r'''
+#!/bin/sh
+# 어긋남 검사. 원본 db/상품번호(가격 한 줄)와 Redis 해시 price 를 비교한다. 사용: reconcile.sh
+D=/srv/lab/g3
+R="redis-cli -p 6389"
+# 두 쪽을 같은 모양 "상품번호<탭>값" 으로 만든다
+$R hgetall price | paste - - | sort > /tmp/g3.cache
+for f in $D/db/*; do [ -f "$f" ] && printf '%s\t%s\n' "${f##*/}" "$(cat $f)"; done | sort > /tmp/g3.src
+
+#[ 두 파일을 합쳐 한 번만 나오는 줄을 고르고(sort | uniq -u), 상품번호(첫 칸)만 겹치지 않게 drift.txt 에 적는다
+#> 양쪽에 똑같이 있는 줄은 두 번 나온다. 값이 다르거나 한쪽에만 있는 줄만 한 번 나온다
+#| : > $D/drift.txt
+sort /tmp/g3.cache /tmp/g3.src | uniq -u | cut -f1 | sort -u > $D/drift.txt
+#]
+while read id; do
+  if [ -f $D/db/$id ]; then
+    #[ 원본에 있는 상품: price 의 이 상품을 원본 값(파일 내용)으로 넣는다(HSET)
+    #| :
+    $R hset price $id $(cat $D/db/$id) >/dev/null
+    #]
+  else
+    #[ 원본에 없는 상품: price 에서 이 상품만 지운다(HDEL)
+    #| :
+    $R hdel price $id >/dev/null
+    #]
+  fi
+done < $D/drift.txt
+echo "어긋남 $(wc -l < $D/drift.txt)"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

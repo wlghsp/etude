@@ -180,5 +180,42 @@ b.fill('시간 초과를 알리는 종료 코드', '2번 실습처럼 `timeout 3
        'timeout 3 /srv/lab/r2/pay.sh o7 1000; [ $? -eq {0} ] && echo "결과 모름: 조회 필요"', ['124', '1', '0', '137'], [0],
        '`timeout` 은 정한 시간이 지나 명령을 멈추면 124 를 돌려줍니다. 1 은 이 실습의 결제 서비스가 거절할 때 쓰는 코드, 0 은 성공, 137 은 프로세스가 KILL 신호로 끝났을 때(128+9)의 코드입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 결제 중(PAYING)이던 주문은 결과를 모르니 건드리지 않는다. 재고만 잡힌(STOCK) 주문은 재고를 돌려놓고, 남은 주문은 취소로 정리해 목록에서 뺀다
+```edit /srv/lab/r1/resume.sh
+   echo "멈춘 주문 $id: 단계 $step, 상품 $item"
++  case $step in PAYING) continue ;; STOCK) $D/stock.sh release $item ;; esac
++  $R hset order:$id status CANCELLED >/dev/null
++  $R srem running $id >/dev/null
+ done
+```
+
+cat /srv/lab/r1/resume.sh
+
+# 흐름의 진행 위치를 저장해 두면, 다시 뜬 쪽이 어디까지 했는지 보고 남은 일을 고른다. 결제를 부르지 않은 주문은 되돌리고, 결제를 불렀을 수 있는 주문은 조회 전까지 두며, 정리한 주문은 목록에서 빼서 두 번 되돌리지 않는다''',
+    2: '''# 124 는 timeout 이 시간을 넘겨 끊었다는 종료 코드다. 이때는 실패로 보지 말고 결제사에 상태를 물어, 결제됐으면 성공으로 친다
+```edit /srv/lab/r2/order.sh
+ rc=$?
++[ $rc -eq 124 ] && [ "$($D/pay.sh status $1)" = PAID ] && rc=0
+ if [ $rc -ne 0 ]; then
+```
+
+cat /srv/lab/r2/order.sh
+
+# 시간 초과는 "실패" 가 아니라 "모름" 이다. 결과를 조회해 확정한 뒤에 진행이나 되돌리기를 고른다. 거절처럼 결과가 확실한 실패는 바로 되돌린다''',
+    3: '''# 이미 취소한 주문이면 결제 완료로 바꾸지 말고 환불한다
+```edit /srv/lab/r3/webhook.sh
+ R="redis-cli -p 6383"
++[ "$($R hget order:$1 status)" = CANCELLED ] && { $D/refund.sh $1; exit 0; }
+ $R hset order:$1 status PAID >/dev/null
+```
+
+redis-cli -p 6383 hset order:o6 status CANCELLED; /srv/lab/r3/webhook.sh o6; redis-cli -p 6383 hget order:o6 status; cat /srv/lab/r3/refund.log
+
+# 흐름이 한 번 취소로 끝났으면 늦게 온 성공도 그 결정을 따른다. 되살리면 이미 돌려놓은 재고와 부딪히니, 늦게 온 결제는 되돌릴 일(환불)로 받는다'''
+})
+
 if __name__ == '__main__':
     preview(b)

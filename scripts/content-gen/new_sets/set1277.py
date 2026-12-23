@@ -314,5 +314,91 @@ b.nt('결제 뒤 배송 요청의 일시 오류에 결제를 취소하지 않기
       chk('일시 오류가 없으면 바로 끝난다',
           T4 + '/srv/lab/saga.sh $o $S 1000 2>/dev/null; [ "$(st)" = done ] && [ "$(pst)" = captured ] && [ "$(shp)" = 1 ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cd /srv/lab; mariadb stock -e 'SELECT * FROM items WHERE sku = 1; SELECT * FROM holds'
+
+# 옛 수량(before_qty)으로 덮으면 그 뒤에 팔린 것이 사라진다. 잡았던 만큼(n)만 더하고, 이미 되돌린 줄(released = 1)은 건너뛴다
+```edit /srv/lab/stock.sh
+ release)
+-  # 주문이 잡기 전에 저장해 둔 수량으로 되돌린다
+-  $M -e "UPDATE items i JOIN holds h ON h.sku = i.sku SET i.qty = h.before_qty WHERE h.order_id = $2" ;;
++  # 잡았던 만큼 더하고 되돌렸다고 적는다. 이미 되돌린 줄은 건너뛴다
++  $M -e "UPDATE items i JOIN holds h ON h.sku = i.sku SET i.qty = i.qty + h.n, h.released = 1
++         WHERE h.order_id = $2 AND h.released = 0" ;;
+```
+
+grep -n released /srv/lab/stock.sh
+
+# 되돌리기는 '그때 값으로 돌려놓기' 가 아니라 '한 일의 반대' 다. 여러 saga 가 같은 재고를 동시에 바꾸므로 저장해 둔 옛 값으로 덮으면 남의 변경이 사라진다. 되돌리기는 다시 시도될 수 있으니 되돌렸다는 표시를 같은 문장에서 남겨 한 번만 반영한다''',
+    2: '''cd /srv/lab; cat coordinator.log; mariadb wh -e 'SELECT * FROM tcc; SELECT * FROM items WHERE sku = 2'
+
+# 잡은 적이 없어도 실패로 끝내지 않고 "취소됨" 을 남긴다. tx_id 가 유일 키라 늦게 온 try 의 INSERT 가 막히고, 이미 잡아 둔(tried) 거래면 IGNORE 로 넘어가 아래 UPDATE 가 되돌린다
+```edit /srv/lab/hold.sh
+ cancel)
+-  if [ "$($M -e "SELECT COUNT(*) FROM tcc WHERE tx_id = '$2'")" = 0 ]; then
+-    echo "취소할 잡기가 없음: $2" >&2; exit 1
+-  fi
++  $M -e "INSERT IGNORE INTO tcc (tx_id, state) VALUES ('$2', 'cancelled')" || exit 1
+   $M -e "UPDATE items i JOIN tcc t ON t.sku = i.sku SET i.qty = i.qty + t.n, t.state = 'cancelled'
+```
+
+cat /srv/lab/hold.sh
+
+# 참가자는 취소가 잡기보다 먼저 올 수 있다고 보고, 빈 취소를 성공으로 처리하되 '이 거래는 취소됨' 을 남겨 늦게 온 잡기를 막는다. 남기는 일과 잡는 일이 같은 유일 키에서 부딪히게 하면 동시에 와도 둘 중 하나만 이긴다''',
+    3: '''cd /srv/lab; mariadb shop -e 'SELECT * FROM orders'; cat mail.log
+
+# 어느 응답이 먼저 오든 자기 칸(pay_ok 또는 stock_ok)만 1 로 바꾼다. 그다음 "둘 다 1 이고 아직 pending 일 때만" 확정해 본다.
+# 확정에 성공한 쪽(ROW_COUNT 가 1)만 메일을 보낸다
+```edit /srv/lab/on_reply.sh
+ case "$2" in
+-stock)
+-  $M -e "UPDATE orders SET stock_ok = 1 WHERE id = $1" ;;
+-pay)
+-  $M -e "UPDATE orders SET pay_ok = 1 WHERE id = $1"
+-  # 결제 응답은 재고 응답 뒤에 온다
+-  if [ "$($M -e "SELECT stock_ok FROM orders WHERE id = $1")" = 1 ]; then
+-    $M -e "UPDATE orders SET status = 'confirmed' WHERE id = $1"
+-    /srv/lab/mail.sh $1
+-  fi ;;
++stock) col=stock_ok ;;
++pay) col=pay_ok ;;
+ *) echo "사용: $0 주문번호 pay|stock" >&2; exit 2 ;;
+ esac
++n=$($M -e "UPDATE orders SET $col = 1 WHERE id = $1;
++  UPDATE orders SET status = 'confirmed' WHERE id = $1 AND pay_ok = 1 AND stock_ok = 1 AND status = 'pending';
++  SELECT ROW_COUNT();") || exit 1
++[ "$n" = 1 ] && /srv/lab/mail.sh $1
++exit 0
+```
+
+cd /srv/lab && ./on_reply.sh 702 stock; mariadb shop -e 'SELECT * FROM orders'; cat mail.log
+
+# 여러 서비스의 응답을 모으는 쪽은 응답의 순서·중복·동시 도착을 가정하지 않는다. '모두 모였다' 는 판단과 상태 바꾸기를 한 번의 조건부 갱신으로 묶고, 되돌릴 수 없는 일(메일)은 그 갱신에 성공한 한 쪽만 한다''',
+    4: '''cd /srv/lab; mariadb -e 'SELECT * FROM orders.orders; SELECT * FROM pay.charges'; cat saga.err
+
+# 결제가 된 뒤에는 되돌리지 말고 앞으로 간다: 배송 요청을 최대 5번 하고, 그래도 안 되면 사람이 보게 표시한다
+```edit /srv/lab/saga.sh
+ fi
+-if ! $D/ship.sh create $1; then
+-  $D/pay.sh refund $1
+-  $D/stock.sh release $2
+-  $M -e "UPDATE orders SET status = 'cancelled' WHERE id = $1"; exit 1
++i=1
++while [ $i -le 5 ]; do
++  $D/ship.sh create $1 && break
++  i=$((i + 1)); sleep 0.2
++done
++if [ $i -gt 5 ]; then
++  $M -e "UPDATE orders SET status = 'needs_attention' WHERE id = $1"; exit 1
+ fi
+```
+
+cd /srv/lab && mariadb ship -e 'INSERT INTO faults VALUES (802, 2)'; ./saga.sh 802 2 20000; mariadb -e 'SELECT * FROM orders.orders WHERE id = 802'
+
+# saga 의 단계는 되돌릴 수 있는 단계 → 기준점(되돌리기 비싼 결제) → 다시 하면 되는 단계 순으로 둔다. 기준점 앞의 실패는 뒤로(되돌리기), 뒤의 실패는 앞으로(다시 시도) 복구하고, 다시 해도 안 되면 자동으로 되돌리지 말고 사람에게 넘긴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

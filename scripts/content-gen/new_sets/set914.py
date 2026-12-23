@@ -151,5 +151,45 @@ b.fill('다 만든 새 키로 바꿔 달기', '3번 실습처럼 `price:new` 를
        '`RENAME price:new price` 는 `price:new` 의 이름을 `price` 로 바꾸며, 기존 `price` 는 그 자리에서 대체됩니다. 읽는 쪽은 옛 값 아니면 새 값만 봅니다. '
        '`COPY` 는 새 키를 하나 더 만들고 기존 키가 있으면 기본으로 거절하며, `MOVE` 는 키를 다른 DB 번호로 옮기고, `SWAPDB` 는 DB 번호 둘을 통째로 맞바꿉니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 삭제(d) 이벤트도 처리한다
+```edit /srv/lab/e1/follow.sh
+     i|u) $R hset price $id $val >/dev/null ;;
++    d) $R hdel price $id >/dev/null ;;
+   esac
+```
+
+echo 0 > /srv/lab/e1/pos; /srv/lab/e1/follow.sh; redis-cli -p 6385 hgetall price
+
+# 파생 저장소는 원본의 추가·수정만이 아니라 삭제도 따라가야 한다. 삭제를 놓치면 원본에 없는 것이 계속 보인다''',
+    2: '''# 1 을 더하지 말고, 이벤트에 든 지금 수($count)를 그대로 넣는다. 같은 이벤트가 두 번 와도 결과가 같다
+```edit /srv/lab/e2/follow.sh
+   [ $seq -le $pos ] && continue
+-  $R hincrby likes $post 1 >/dev/null
++  $R hset likes $post $count >/dev/null
+   last=$seq
+```
+
+redis-cli -p 6385 del likes; echo 0 > /srv/lab/e2/pos; /srv/lab/e2/follow.sh; echo 0 > /srv/lab/e2/pos; /srv/lab/e2/follow.sh; redis-cli -p 6385 hgetall likes
+
+# 받은 것을 다시 받는 일은 막을 수 없으니, 다시 반영해도 결과가 같게 만든다. 더하기는 받은 횟수만큼 커지고, 실려 온 값을 그대로 쓰면 몇 번 받아도 같다''',
+    3: '''# 새 키(price:new)에 처음부터 만든 뒤 이름을 바꿔 한순간에 갈아 끼운다
+```edit /srv/lab/e3/rebuild.sh
+ R="redis-cli -p 6385"
++$R del price:new >/dev/null
+ for f in $D/db/*; do
+-  $R hset price ${f##*/} $(cat $f) >/dev/null
++  $R hset price:new ${f##*/} $(cat $f) >/dev/null
+ done
++$R rename price:new price >/dev/null
+```
+
+/srv/lab/e3/rebuild.sh; redis-cli -p 6385 hgetall price
+
+# 다시 만들 때는 원본만으로 새 곳에 만들고 한 번에 바꿔 단다. 원본에서 사라진 것은 새 곳에 없으니 같이 사라지고, 화면은 다 만들어진 옛 값이나 새 값만 본다'''
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -215,5 +215,64 @@ b.fill('깨진 줄이 1% 를 넘는지 보기',
        '`NR` 은 지금까지 읽은 줄 수라 `END` 에서는 전체 줄 수입니다. `bad * 100 > NR` 은 "깨진 줄이 1% 를 넘는다" 를 나눗셈 없이 정수로 비교한 것입니다. '
        '`NF` 는 한 줄의 칸 수이고 `$0` 은 한 줄의 내용이라 전체 줄 수가 아니며, `FNR + 1` 은 줄 수보다 하나 커서 기준이 어긋납니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 어제 하루만이 아니라 그 앞의 이틀까지 사흘 치를 다시 센다
+```edit /srv/lab/a1/daily.sh
+ D=/srv/lab/a1
+-d=$1
+-grep "^$d " $D/events.log | awk '{n++; s += $3} END {print n + 0, s + 0}' > $D/report/$d.tmp
+-mv $D/report/$d.tmp $D/report/$d.txt
++for i in 2 1 0; do
++  d=$(date -d "$1 -$i day" +%F)
++  grep "^$d " $D/events.log | awk '{n++; s += $3} END {print n + 0, s + 0}' > $D/report/$d.tmp
++  mv $D/report/$d.tmp $D/report/$d.txt
++done
+```
+
+/srv/lab/a1/daily.sh 2026-12-01; cat /srv/lab/a1/report/2026-11-29.txt
+
+# 늦게 오는 정도(이틀)만큼 지난 날짜를 매 실행마다 다시 만들어 덮어쓰면, 늦은 결제가 붙은 다음 실행에서 그날 결과가 고쳐진다. 결과를 덮어쓰므로 같은 날을 여러 번 만들어도 두 번 더해지지 않는다''',
+    2: '''# 깨진 줄에서 멈추지 말고 rejects.txt 로 옮기고 센다. 끝에서 깨진 줄이 1% 를 넘었을 때만 실패로 끝낸다
+```edit /srv/lab/a2/clicks.sh
+ D=/srv/lab/a2
+-awk 'NF != 3 || $2 !~ /^ad[0-9]+$/ { print "깨진 줄 " NR ": " $0 > "/dev/stderr"; exit 1 }
++awk -v rej=$D/rejects.txt 'BEGIN { printf "" > rej }
++     NF != 3 || $2 !~ /^ad[0-9]+$/ { print > rej; bad++; next }
+      { c[$2]++ }
+-     END { for (a in c) print a, c[a] }' "$1" > $D/out/clicks.tmp || exit 1
++     END { for (a in c) print a, c[a]; if (bad * 100 > NR) { print "깨진 줄 " bad "/" NR > "/dev/stderr"; exit 1 } }' "$1" > $D/out/clicks.tmp || exit 1
+ sort -o $D/out/clicks.tmp $D/out/clicks.tmp
+```
+
+/srv/lab/a2/clicks.sh /srv/lab/a2/today.log; echo $?; cat /srv/lab/a2/rejects.txt; head -3 /srv/lab/a2/out/clicks.txt
+
+# 몇 줄 때문에 전체를 버리지 않되, 깨진 비율이 크면 입력 자체가 잘못된 것이니 틀린 결과를 내보내지 않는다. 모아 둔 깨진 줄로 원인을 찾는다''',
+    3: '''# 한 날짜가 실패해도 멈추지 말고 failed.txt 에 적고 넘어간다. 성공한 날짜에는 _SUCCESS 를 남겨 다음 실행이 건너뛰게 한다
+```edit /srv/lab/a3/backfill.sh
+ D=/srv/lab/a3
+-set -e
++: > $D/failed.txt
+ d=$1
+```
+
+```edit /srv/lab/a3/backfill.sh
+ while [ "$d" != "$end" ]; do
+-  $D/build.sh $d
++  if [ ! -e $D/out/$d/_SUCCESS ]; then
++    if $D/build.sh $d; then touch $D/out/$d/_SUCCESS; else echo $d >> $D/failed.txt; fi
++  fi
+   d=$(date -d "$d +1 day" +%F)
+ done
++[ ! -s $D/failed.txt ]
+```
+
+/srv/lab/a3/backfill.sh 2026-11-01 2026-11-05; echo $?; cat /srv/lab/a3/failed.txt
+: > /srv/lab/a3/broken.txt; /srv/lab/a3/backfill.sh 2026-11-01 2026-11-05; echo $?; cat /srv/lab/a3/runs.log
+
+# 끝남 표시는 그날 일이 다 끝난 뒤에만 남긴다. 표시가 없는 날은 반쯤 만들다 죽은 날이어도 처음부터 다시 만들고, 표시가 있는 날은 건너뛰므로 다시 돌리면 실패한 날만 다시 한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

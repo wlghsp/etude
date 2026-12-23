@@ -158,5 +158,42 @@ b.fill('복제본이 받은 위치 보기', '1번 실습처럼 복제본마다 �
        '`master_repl_offset` 은 그 서버가 복제 흐름에서 지금까지 처리한 위치이고, 같은 주 서버를 따라가던 복제본끼리(같은 복제 이력, `master_replid` 가 같거나 이어진 경우) 비교하면 큰 쪽이 더 많이 받은 것입니다. 서로 다른 주 서버의 이력을 가진 서버끼리는 숫자를 비교해도 뜻이 없습니다. '
        '`repl_backlog_size` 는 끊겼다 다시 붙을 때 이어받을 기록의 크기 설정, `connected_slaves` 는 붙어 있는 복제본 수, `master_link_down_since_seconds` 는 주 서버와 끊긴 지 몇 초인지입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 올릴 서버를 정해 두지 말고, 두 복제본의 복제 위치(master_repl_offset)를 비교해 더 많이 받은 쪽을 고른다
+```edit /srv/lab/g1/failover.sh
+ D=/srv/lab/g1
+-new=6413
++best=-1; for p in 6413 6414; do o=$(redis-cli -p $p info replication | tr -d "\\r" | grep "^master_repl_offset:" | cut -d: -f2); [ "$o" -gt $best ] && { best=$o; new=$p; }; done
+ redis-cli -p $new replicaof no one >/dev/null
+```
+
+cat /srv/lab/g1/failover.sh; /srv/lab/g1/failover.sh; cat /srv/lab/g1/primary
+
+# 새 주인은 복제를 가장 많이 따라잡은 복제본이어야 잃는 쓰기가 가장 적다. 복제본마다 받은 위치(master_repl_offset)를 비교하면 고를 수 있다''',
+    2: '''# 옛 주인(6412)을 붙이기 전에, 새 주인(6413)에 없는 키와 값을 orphans.txt 에 적어 둔다
+```edit /srv/lab/g2/rejoin.sh
+ D=/srv/lab/g2
++for k in $(redis-cli -p 6412 --scan); do [ "$(redis-cli -p 6413 exists $k)" = 0 ] && echo "$k $(redis-cli -p 6412 get $k)"; done | sort > $D/orphans.txt
+ redis-cli -p 6412 replicaof 127.0.0.1 6413 >/dev/null
+```
+
+/srv/lab/g2/rejoin.sh; cat /srv/lab/g2/orphans.txt
+
+# 옛 주인을 새 주인의 복제본으로 붙이면 옛 주인의 데이터는 새 주인 것으로 바뀐다. 옛 주인에만 있던 쓰기는 붙이기 전에 뽑아 두어야 나중에 확인해 넣을 수 있다''',
+    3: '''# 마지막 전환에서 600초가 안 지났으면 넘기지 않고 사람을 부른다
+```edit /srv/lab/g3/auto.sh
+ D=/srv/lab/g3
++last=$(cat $D/last_failover 2>/dev/null || echo 0)
++if [ $(( $(date +%s) - last )) -lt 600 ]; then echo "사람 호출 $(date +%s)" >> $D/alert.log; exit 1; fi
+ $D/failover.sh || exit 1
+```
+
+cat /srv/lab/g3/auto.sh; /srv/lab/g3/auto.sh; echo $?; cat /srv/lab/g3/alert.log
+
+# 짧은 시간에 거듭되는 장애는 전환으로 풀리지 않는다는 신호다. 한 번 넘긴 뒤 일정 시간은 자동으로 넘기지 않고 사람을 부른다'''
+}, no_run=[1,2])
+
 if __name__ == '__main__':
     preview(b)

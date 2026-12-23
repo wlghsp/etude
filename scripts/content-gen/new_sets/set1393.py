@@ -335,5 +335,110 @@ b.fill('잡기가 끝난 좌석도 잡을 수 있게',
        '잡기가 끝난 좌석은 끝나는 시각이 이미 지난 것, 곧 `held_until < NOW()` 입니다. `>` 와 `>=` 는 아직 남이 잡고 있는 좌석을 빼앗고, '
        '`=` 는 끝나는 시각이 지금과 딱 같은 1초에만 맞아 대부분의 떠난 좌석을 놓칩니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cd /srv/lab/q1; cat haproxy.cfg links.map blocked.lst
+curl -sI http://127.0.0.1:8581/sale1; curl -sI http://127.0.0.1:8581/pr1ze     # 301 에 1년 저장, 막은 링크도 그대로 보낸다
+
+# 막은 링크는 이동시키지 않고 경고 화면을 보인다. 이동은 301(영구) 대신 302(임시)로 바꾸고, 브라우저가 저장하지 않게 한다
+```edit /srv/lab/q1/haproxy.cfg
+     bind 127.0.0.1:8581
++    # 막은 링크는 이동시키지 않고 경고 화면
++    http-request return status 200 content-type "text/html; charset=utf-8" string "<h1>blocked link</h1>" if { path -f /srv/lab/q1/blocked.lst }
+     # 짧은 주소 -> 목적지(links.map: "경로 목적지" 한 줄씩)
+-    http-request redirect code 301 location %[path,map(/srv/lab/q1/links.map)] if { path,map(/srv/lab/q1/links.map) -m found }
++    http-request redirect code 302 location %[path,map(/srv/lab/q1/links.map)] if { path,map(/srv/lab/q1/links.map) -m found }
+     http-request return status 404 content-type text/plain string "no such link"
+-    # 서버 부하를 줄이려고 브라우저가 1년 동안 저장하게 했다
+-    http-after-response set-header Cache-Control "public, max-age=31536000"
++    # 모든 클릭이 서버를 거치게 브라우저가 저장하지 않게 한다
++    http-after-response set-header Cache-Control no-store
+```
+
+haproxy -c -f /srv/lab/q1/haproxy.cfg && haproxy -D -f /srv/lab/q1/haproxy.cfg -p /run/haproxy-q1.pid -sf $(cat /run/haproxy-q1.pid)
+sleep 0.5; curl -sI http://127.0.0.1:8581/sale1; curl -si http://127.0.0.1:8581/pr1ze; echo; curl -s http://127.0.0.1:8581/nope; echo
+
+# 301 은 브라우저와 중간 캐시가 오래 저장해, 저장한 사람의 다음 클릭은 서버에 오지 않는다(클릭 수가 빠지고, 막거나 목적지를 고쳐도 반영되지 않음)
+# 302 에 오래 저장하지 않게 하면 모든 클릭이 서버를 거친다. HAProxy 가 직접 만든 응답(redirect·return)에 머리글을 붙이는 것은 http-after-response 다
+# 막은 링크 규칙은 redirect 보다 앞에 둔다. HAProxy 는 http-request 규칙을 위에서부터 보고 처음 끝나는 규칙에서 멈춘다''',
+    2: '''cd /srv/lab/q2; ls logs; head -n 3 logs/web1.log; zcat logs/web1.log.2.gz | head -n 2
+cd /srv/lab/q2 && ./billing.sh 2026-12-21 | head -n 5
+cd /srv/lab/q2 && grep -h "^2026-12-21T" logs/*.log | grep " ax1 " | awk '{ print $3 }' | sort | uniq -d | head -n 3   # 서버 두 곳에 나온 같은 방문자
+
+# 서버마다 세어 더하지 말고, 모든 로그(압축된 것도 zcat -f 로)를 합친 뒤 링크와 방문자 쌍의 겹침을 없애고 센다
+```edit /srv/lab/q2/billing.sh
+ D=/srv/lab/q2
+-for f in $D/logs/*.log; do                                    # 웹 서버마다
+-  grep "^$1T" $f | awk '{ print $2, $3 }' | sort -u          # 그 서버에서 링크·방문자 쌍을 한 번씩
+-done | awk '{ c[$1]++ } END { for (k in c) print k, c[k] }' | sort
++zcat -f $D/logs/* | grep "^$1T" | awk '{ print $2, $3 }' | sort -u | awk '{ c[$1]++ } END { for (k in c) print k, c[k] }' | sort
+```
+
+cd /srv/lab/q2 && ./billing.sh 2026-12-21 | head -n 5
+
+# 서버마다 센 수를 더하면 같은 방문자가 다른 서버로 들어온 만큼 두 번 세어져 과다 청구가 된다
+# 정산은 하루 뒤라 실시간일 필요가 없으니, 모든 서버·돌린 로그를 한데 모아 (링크, 방문자) 쌍을 한 번씩만 센다
+# zcat -f 는 압축된 파일은 풀고, 압축되지 않은 파일은 그대로 내보낸다''',
+    3: '''cd /srv/lab/q3; ./myrank.sh p17; ./myrank.sh p29999
+cd /srv/lab/q3 && mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Handler_read_next'"; ./myrank.sh p29999; mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Handler_read_next'"   # 한 번에 수만 행
+
+# 1분마다 모두의 순위를 한 번 계산해 표(rank_snapshot)에 둔다
+```edit /srv/lab/q3/refresh.sh
+ #!/bin/sh
+-# cron 이 1분마다 부른다. 지금은 할 일이 없다.
+-exit 0
++# cron 이 1분마다 부른다. 순위를 한 번 계산해 rank_snapshot 에 둔다(같은 점수는 같은 순위, 다음 순위는 건너뜀).
++mariadb game -e "
++CREATE TABLE IF NOT EXISTS rank_snapshot (user VARCHAR(20) PRIMARY KEY, score INT NOT NULL, rnk INT NOT NULL) ENGINE=InnoDB;
++START TRANSACTION;
++DELETE FROM rank_snapshot;
++INSERT INTO rank_snapshot SELECT user, score, RANK() OVER (ORDER BY score DESC) FROM scores;
++COMMIT;"
+```
+
+# 그 표에서 내 줄 하나만 읽는다
+```edit /srv/lab/q3/myrank.sh
+ # 게임의 "내 순위". 초당 수만 번 불린다. 사용: myrank.sh 사용자   출력: "rank 순위 score 점수" 또는 "not found"
+-s=$(mariadb -N game -e "SELECT score FROM scores WHERE user = '$1'")
+-[ -n "$s" ] || { echo "not found"; exit 0; }
+-r=$(mariadb -N game -e "SELECT COUNT(*) + 1 FROM scores WHERE score > $s")     # 부를 때마다 나보다 높은 사람을 센다
+-echo "rank $r score $s"
++o=$(mariadb -N game -e "SELECT CONCAT('rank ', rnk, ' score ', score) FROM rank_snapshot WHERE user = '$1'")   # 기본 키로 한 행만 읽는다
++[ -n "$o" ] && echo "$o" || echo "not found"
+```
+
+cd /srv/lab/q3 && ./refresh.sh; ./myrank.sh p17; ./myrank.sh p29999
+cd /srv/lab/q3 && mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Handler_read_next'"; ./myrank.sh p29999; mariadb -N -e "SHOW GLOBAL STATUS LIKE 'Handler_read_next'"
+
+# 순위가 1분 늦어도 되면 무거운 계산은 1분에 한 번만 하고, 초당 수만 번의 조회는 미리 계산한 결과에서 키 하나만 읽는다
+# RANK() 는 같은 점수에 같은 순위를 주고 다음 순위를 건너뛴다(1, 2, 2, 4). 지운 뒤 다시 넣는 것을 한 트랜잭션으로 하면 조회가 빈 표를 보지 않는다
+# 실제로는 이 계산을 바쁜 주 DB 대신 읽기 복제본에서 돌린다''',
+    4: '''cd /srv/lab/q4; mariadb ticket -e "SELECT status, COUNT(*), SUM(held_until < NOW()) AS expired FROM seats GROUP BY status"
+cd /srv/lab/q4 && ./hold.sh 5 mina     # 두 시간 전에 떠난 사람이 잡은 좌석인데 taken
+
+# 비어 있거나, 잡은 지 10분이 지난(held_until 이 지난) 좌석도 잡을 수 있게 한다
+```edit /srv/lab/q4/hold.sh
+ n=$(mariadb -N ticket -e "UPDATE seats SET status = 'held', holder = '$2', held_until = NOW() + INTERVAL 10 MINUTE
+-                          WHERE id = $1 AND status = 'free'; SELECT ROW_COUNT();")
++                          WHERE id = $1 AND (status = 'free' OR (status = 'held' AND held_until < NOW())); SELECT ROW_COUNT();")
+ [ "$n" = 1 ] && echo ok || echo taken
+```
+
+# 결제할 때는 잡아 둔 시간이 아직 남았는지도 본다
+```edit /srv/lab/q4/pay.sh
+ # 결제가 끝나면 부른다. 사용: pay.sh 좌석번호 사용자   출력: ok 또는 fail
+-n=$(mariadb -N ticket -e "UPDATE seats SET status = 'sold' WHERE id = $1 AND status = 'held' AND holder = '$2'; SELECT ROW_COUNT();")
++n=$(mariadb -N ticket -e "UPDATE seats SET status = 'sold' WHERE id = $1 AND status = 'held' AND holder = '$2' AND held_until >= NOW(); SELECT ROW_COUNT();")
+ [ "$n" = 1 ] && echo ok || echo fail
+```
+
+cd /srv/lab/q4 && ./hold.sh 5 mina; ./hold.sh 7 mina; ./pay.sh 5 mina; mariadb ticket -e "SELECT * FROM seats WHERE id IN (5, 7)"
+
+# 만료 시각을 함께 적어 두면 아무도 풀어 주지 않아도 시간이 지나면 저절로 다시 잡을 수 있다(조건부 UPDATE 의 조건에 "만료가 지난 held" 를 넣음)
+# 조건과 바꾸기가 UPDATE 한 문장이라, 여러 사람이 동시에 눌러도 바뀐 행이 1개인 요청은 하나뿐이다
+# 결제도 만료 전인지 함께 본다. 만료 뒤에는 다른 사람이 잡았을 수 있다. 정리 작업은 표를 깔끔하게 할 뿐 정확성에는 필요 없다'''
+})
+
 if __name__ == '__main__':
     preview(b)

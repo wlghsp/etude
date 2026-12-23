@@ -117,5 +117,42 @@ b.fill('내용이 바뀌면 바뀌는 짧은 값', '3번 실습처럼 사진 내
        'v=$({0} < /srv/lab/s3/origin/img/mina.jpg | cut -c1-8)', ['md5sum', 'wc -c', 'date +%s', 'stat -c %i'], [0],
        '`md5sum` 은 내용이 1바이트만 바뀌어도 다른 값을 내고, 같으면 언제나 같은 값을 냅니다. `wc -c` 는 크기라 크기가 같은 다른 사진을 못 가리고, `date +%s` 는 부를 때마다 바뀌어 캐시를 전혀 못 쓰며, `stat -c %i`(파일 번호)는 덮어써도 그대로일 수 있습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 복사하기 전에 파일 크기를 보고, 5MB(5242880바이트)를 넘으면 거절한다
+```edit /srv/lab/s1/upload.sh
+ n=$(basename "$1")
++[ $(stat -c %s "$1") -gt 5242880 ] && { echo "413 파일이 너무 큽니다"; exit 1; }
+ cp "$1" $D/store/$n
+```
+
+head -c 6000000 /dev/zero > /tmp/big.bin; /srv/lab/s1/upload.sh /tmp/big.bin; ls -l /srv/lab/s1/store
+
+# 저장한 뒤 지우면 그 사이 디스크가 이미 찬다. 실제 서버는 본문을 다 받기 전에 Content-Length 를 보고, 끝까지 받으면서도 한도를 넘는 순간 끊는다''',
+    2: '''# 저장할 이름 앞에 시각(나노초)을 붙여 겹치지 않게 한다
+```edit /srv/lab/s2/upload.sh
+ D=/srv/lab/s2
+-n=$(basename "$1")
++n=$(date +%s%N)-$(basename "$1")
+ cp "$1" $D/store/$n
+```
+
+echo A > /tmp/a.jpg; /srv/lab/s2/upload.sh /tmp/a.jpg
+
+# 저장소의 키는 서버가 만든 고유한 값으로 하고, 사용자가 붙인 원래 이름은 DB 에 따로 둔다. 원래 이름을 경로에 그대로 쓰면 '../' 같은 이름으로 다른 폴더에 쓰는 문제도 생긴다''',
+    3: '''# 주소 뒤에 사진 내용의 해시를 붙인다. 사진이 바뀌면 주소도 바뀌어 CDN 이 새로 가져간다
+```edit /srv/lab/s3/photo_url.sh
+ D=/srv/lab/s3
+-echo "/img/$1.jpg"
++echo "/img/$1.jpg?v=$(md5sum < $D/origin/img/$1.jpg | cut -c1-8)"
+```
+
+echo A > /tmp/p; /srv/lab/s3/set_photo.sh mina /tmp/p; /srv/lab/s3/cdn.sh "$(/srv/lab/s3/photo_url.sh mina)"
+echo B > /tmp/p; /srv/lab/s3/set_photo.sh mina /tmp/p; /srv/lab/s3/cdn.sh "$(/srv/lab/s3/photo_url.sh mina)"
+
+# 주소에 버전을 넣으면 CDN 캐시를 지우지 않아도(지우기는 느리고 비용이 든다) 새 사진이 바로 보이고, 이미지는 아주 오래 캐시해도 된다. 실제로는 해시를 파일 이름에 넣는 경우가 많다'''
+})
+
 if __name__ == '__main__':
     preview(b)

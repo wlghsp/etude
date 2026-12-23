@@ -214,5 +214,40 @@ b.nt('검색창에 redis -cluster "connection pool" 을 넣었는데 cluster 문
           explain_ft('ops', '/srv/search/search.sql') + " && grep -qi 'in[[:space:]]*boolean[[:space:]]*mode' /srv/search/search.sql"),
       chk('문서는 1500개 그대로다', '[ "$(mariadb -N ops -e \'SELECT COUNT(*) FROM runbooks\' 2>/dev/null)" = 1500 ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cd /srv/search; cat find.sql
+mariadb kb -e "EXPLAIN SELECT id FROM docs WHERE title LIKE '%port%' OR body LIKE '%port%'"   # type=ALL: 모든 행을 읽는다
+mariadb kb -e 'ALTER TABLE docs ADD FULLTEXT KEY ft_title_body (title, body)'
+
+# LIKE 를 FULLTEXT 인덱스를 쓰는 MATCH ... AGAINST 로 바꾼다. 열 목록은 인덱스와 똑같이 (title, body) 로 적는다
+```edit /srv/search/find.sql
+-SELECT id FROM docs WHERE title LIKE '%port%' OR body LIKE '%port%' ORDER BY id;
++SELECT id FROM docs WHERE MATCH(title, body) AGAINST('port') ORDER BY id;
+```
+
+cd /srv/search && mariadb kb -e "EXPLAIN $(sed 's/;$//' find.sql)"   # type=fulltext
+cd /srv/search && mariadb -N kb < find.sql | wc -l
+
+# FULLTEXT 는 낱말 단위라 report·airport 는 port 로 잡히지 않는다. 대신 ports·porting 같은 변형도 잡지 않는다(어간 추출 없음)
+# MATCH(body) 만 쓰면 (title, body) 인덱스와 열 목록이 달라 ERROR 1191 이다''',
+    4: '''cd /srv/search; mariadb ops -e "SELECT id, body FROM runbooks WHERE MATCH(title, body) AGAINST('redis -cluster \\"connection pool\\"') LIMIT 5"
+# 자연어 모드: 낱말 중 하나만 있어도 나오고, - 는 무시된다(cluster 문서가 오히려 위에 온다)
+
+# BOOLEAN 모드로 바꾸고, 꼭 있어야 하는 말에 + 를 붙인다
+```edit /srv/search/search.sql
+-SELECT id FROM runbooks WHERE MATCH(title, body) AGAINST('redis -cluster "connection pool"') ORDER BY id;
++SELECT id FROM runbooks WHERE MATCH(title, body) AGAINST('+redis -cluster +"connection pool"' IN BOOLEAN MODE) ORDER BY id;
+```
+
+cd /srv/search && mariadb ops -e "EXPLAIN $(sed 's/;$//' search.sql)"    # type=fulltext
+cd /srv/search && mariadb -N ops < search.sql | wc -l
+
+# +낱말: 꼭 있어야 함, -낱말: 있으면 뺌, "구문": 낱말이 붙어서 그 순서로. + 없이 'redis -cluster "connection pool"' 만 BOOLEAN 으로 돌리면 redis 하나만 있어도 나온다
+# 대소문자는 구분하지 않는다(Redis Connection Pool 도 맞음). pooling 은 pool 과 다른 낱말이다
+# 운영에서는 사용자가 넣은 * ( ) ~ 같은 연산자를 그대로 넘기지 말고 앱에서 허용할 연산자만 골라 만든다'''
+})
+
 if __name__ == '__main__':
     preview(b)

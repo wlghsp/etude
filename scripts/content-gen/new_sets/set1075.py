@@ -157,5 +157,59 @@ b.fill('기능을 켤 사용자를 고정하는 해시',
        ['cksum', 'shuf -n1', 'date +%s', 'od -An -tu2 -N2 /dev/urandom'], [0],
        '`cksum` 은 입력이 같으면 늘 같은 체크섬을 줍니다. `shuf`, 시각, `/dev/urandom` 은 부를 때마다 달라져 같은 사람의 화면이 새로 고침마다 바뀝니다. 기능 이름(`newcart:`)을 섞으면 기능마다 먼저 켜지는 사용자가 달라 같은 사람들만 늘 실험 대상이 되지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/lab/now.txt
+
+# 1시간 창의 시작은 1764907200 - 3600 = 1764903600, 5분 창의 시작은 1764907200 - 300 = 1764906900 이다. 창마다 상태 코드별 개수를 센다
+awk '$1 >= 1764903600 && $1 < 1764907200' /srv/lab/access.log | cut -d' ' -f2 | sort | uniq -c
+awk '$1 >= 1764906900 && $1 < 1764907200' /srv/lab/access.log | cut -d' ' -f2 | sort | uniq -c
+
+# 첫 명령에서 500 이 215개, 200 이 10565개, 둘째 명령에서 500 이 15개, 200 이 855개로 나왔다. 오류율을 0.001 로 나눈다
+awk 'BEGIN { print 215 / (215 + 10565) / 0.001; print 15 / (15 + 855) / 0.001 }'
+
+# 둘 다 14.4 보다 크면 page, 하나라도 아니면 ok 다. 이 예시는 둘 다 커서 page 다. 내 숫자로 다시 정한다
+printf '1h 19.9\\n5m 17.2\\npage\\n' > /tmp/burn.txt
+cat /tmp/burn.txt
+
+# 긴 창은 '정말 많이 쓰고 있나', 짧은 창은 '지금도 계속되나' 를 본다. 둘 다 넘을 때만 호출하면 끝난 장애나 잠깐 튄 오류로 밤에 깨우지 않는다''',
+    2: '''# 무작위 값 대신 사용자 번호의 체크섬을 쓴다. 같은 사람은 늘 같은 값이 나온다
+```edit /srv/lab/flag.sh
+ pct=$(sed -n 's/^newcart=//p' /srv/lab/rollout.conf)
+-r=$(od -An -tu2 -N2 /dev/urandom | tr -d ' ')
+-if [ $((r % 100)) -lt $pct ]; then echo on; else echo off; fi
++h=$(printf '%s' "newcart:$1" | cksum | cut -d' ' -f1)
++if [ $((h % 100)) -lt $pct ]; then echo on; else echo off; fi
+```
+
+for i in $(seq 1 1000); do /srv/lab/flag.sh u$i; done | sort | uniq -c
+
+# 칸 번호가 고정이라 10% → 30% 로 올리면 0~9 칸 사람은 그대로 켜져 있고 10~29 칸이 더해진다. 문제가 생기면 다시 0 으로 내려 바로 끈다''',
+    3: '''# 추천을 부르기 전에 Redis 의 flag:recommend 를 보고, off 면 부르지 않는다. Redis 가 죽어 값이 비면 평소처럼 부른다
+```edit /srv/lab/app.sh
+ echo '주문: 3건'
+-/srv/lab/recommend.sh
++f=$(redis-cli -p 6451 get flag:recommend 2>/dev/null)
++if [ "$f" = off ]; then echo '추천: 잠시 쉬어요'; else /srv/lab/recommend.sh; fi
+ echo '== 끝 =='
+```
+
+redis-cli -p 6451 set flag:recommend off; time /srv/lab/app.sh
+redis-cli -p 6451 del flag:recommend; /srv/lab/app.sh
+
+# 킬 스위치는 장애 때 쓰는 것이라 스위치 자체가 장애의 원인이 되면 안 된다. 저장소가 죽으면 안전한 기본값으로 동작하고, 매 요청 원격 조회가 부담이면 몇 초씩 캐시한다''',
+    4: EX + '''cd /srv/lab
+
+# 5xx 가 20 이상(두 자리는 2~9 로 시작, 또는 세 자리)인 줄 가운데 처음 몇 줄을 본다. 기록은 시각 순서다
+grep -E '5xx=([2-9][0-9]|[0-9]{3})' errors.log | head -5
+
+# 맨 처음은 1764836100 의 host=web6 다. 그 서버의 배포 가운데 그 시각 바로 앞에 있는 것을 찾는다
+grep host=web6 deploys.log
+echo 'v1.45 1764836100' > /tmp/culprit.txt; cat /tmp/culprit.txt
+
+# 한 대씩 배포하면 어느 서버부터 문제가 생겼는지가 바로 원인 버전을 가리킨다. 모든 서버에서 '배포 뒤 시작, 다음 배포에서 멈춤' 이 맞는지 확인하고 회고에 남긴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

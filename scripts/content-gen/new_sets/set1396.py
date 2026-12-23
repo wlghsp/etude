@@ -297,5 +297,102 @@ b.fill('가장 오래 기다린 메시지 읽기',
        '작업자가 맨 앞(`LPOP`)에서 꺼내므로 다음에 꺼내질, 곧 가장 오래 기다린 메시지는 위치 `0` 입니다. `-1` 은 맨 뒤, 곧 방금 들어온 가장 새 메시지입니다. '
        '`1` 은 두 번째로 오래된 메시지이고, `LLEN` 은 위치가 아니라 길이를 세는 명령입니다. 넣는 쪽이 `LPUSH`, 꺼내는 쪽이 `RPOP` 인 큐라면 반대로 `-1` 이 가장 오래된 메시지입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 큐의 길이 대신, 맨 앞 메시지가 들어온 시각부터 지금까지 몇 초인지(age)를 기준과 비교한다. 메시지는 "시각:..." 모양이라 ${m%%:*} 로 시각만 떼어 낸다
+```edit /srv/lab/check_queues.sh
+ R="redis-cli -p 6431"
++now=$(date +%s)
+ grep -v '^#' /srv/lab/limits.txt | while read name limit; do
+   [ -n "$name" ] || continue
+-  len=$($R llen q:$name)
+-  if [ "$len" -gt 1000 ]; then st=ALERT; else st=OK; fi
+-  echo "$name $len $st"
++  m=$($R lindex q:$name 0)
++  if [ -n "$m" ]; then age=$((now - ${m%%:*})); else age=0; fi
++  if [ $age -gt $limit ]; then st=ALERT; else st=OK; fi
++  echo "$name $age $st"
+ done
+```
+
+sh /srv/lab/check_queues.sh
+
+# 같은 길이도 처리 속도에 따라 몇 초일 수도 몇십 분일 수도 있다. 사용자가 겪는 것은 '기다린 시간' 이라 가장 오래된 메시지의 나이를 안내한 처리 시간에 맞춰 경보한다(SQS 의 ApproximateAgeOfOldestMessage). 길이 상한은 메모리 보호용으로 따로 둔다''',
+    2: '''# 하나씩 되돌리기 전에, 본 큐가 100개 아래로 내려갈 때까지 기다린다
+```edit /srv/lab/replay.sh
+ while [ "$($R llen q:notify:dlq)" -gt 0 ]; do
++  while [ "$($R llen q:notify)" -ge 100 ]; do sleep 0.2; done
+   $R rpoplpush q:notify:dlq q:notify > /dev/null
+```
+
+sh /srv/lab/replay.sh & p=$!; sleep 2; redis-cli -p 6431 llen q:notify; redis-cli -p 6431 llen q:notify:dlq
+# 작업자 흉내: 본 큐를 비우면 남은 DLQ 가 이어서 들어온다
+redis-cli -p 6431 del q:notify; sleep 1; redis-cli -p 6431 llen q:notify; kill $p 2>/dev/null || true
+
+# DLQ 를 한꺼번에 넣으면 새 메시지가 그 뒤에 줄을 선다. 본 큐 길이(또는 지연)를 보며 작업자의 남는 힘만큼만 넣으면 새 메시지의 약속을 지키면서 DLQ 도 끝난다. 초당 몇 건으로 속도를 정해 두는 방법도 같은 생각이다''',
+    3: '''# 처리 중 목록(inflight)에 옮겨 두지 말고 큐에서 바로 꺼낸다(RPOP). 보낸 뒤 목록에서 지우던 줄도 뺀다. 도중에 죽으면 그 메시지는 잃지만 두 번 보내지는 않는다
+```edit /srv/lab/worker.sh
+ while :; do
+-  m=$($R rpoplpush q:push q:push:inflight)
++  m=$($R rpop q:push)
+   [ -n "$m" ] || break
+   sh /srv/lab/send.sh "$m"
+-  $R lrem q:push:inflight 1 "$m" > /dev/null
+ done
+```
+
+cd /srv/lab && sh run_all.sh; sort sent.log | uniq -d | wc -l; wc -l < sent.log
+
+# 최소 한 번(처리 중 목록·처리 뒤 확인)은 잃지 않는 대신 중복이 생기고, 최대 한 번(꺼내자마자 지움)은 중복이 없는 대신 드물게 잃는다. 작업마다 어느 쪽이 덜 나쁜지로 고른다. 결제는 최소 한 번 + 받는 쪽 중복 제거, 마케팅 푸시나 자주 다시 오는 위치 갱신은 최대 한 번''',
+    5: '''# 큐 길이를 초당 처리 건수로 나눠 예상 대기를 구하고, 600초를 넘으면 받지 않는다. (길이 + 속도 - 1) / 속도 는 나눗셈의 올림이다
+```edit /srv/lab/enqueue.sh
+ R="redis-cli -p 6431"
++len=$($R llen q:orders); rate=$($R get stat:rate)
++wait=$(( (len + rate - 1) / rate ))
++if [ $wait -gt 600 ]; then echo busy; exit 1; fi
+ $R rpush q:orders "$1" > /dev/null
+-echo "접수됨"
++echo "접수됨 예상대기 ${wait}초"
+```
+
+sh /srv/lab/enqueue.sh 1; echo $?
+
+# 들어오는 양이 처리 속도보다 많으면 큐는 줄지 않는다. '처리 속도 × 약속 시간' 을 넘는 주문은 받아 두어도 약속을 못 지키니, 입구에서 바로 거절해 보내는 쪽이 늦추거나 다른 길을 찾게 한다(백프레셔). 받은 주문에는 예상 대기를 알려 주면 같은 요청을 다시 넣지 않는다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    4: dict(file='/srv/lab/worker.sh', runs=['s=$(date +%s); sh /srv/lab/worker.sh; echo "$(( $(date +%s) - s ))초"; redis-cli -p 6431 mget bal:acc-hot last:acc-hot'], desc=[('- 확인: `time sh /srv/lab/worker.sh;', '- 세 곳을 모두 채운 뒤 돌리세요. 덜 채운 채 돌리면 적용하지 않은 이벤트가 큐에서 사라질 수 있습니다. 그랬다면 문제를 다시 여세요.\n- 확인: `time sh /srv/lab/worker.sh;')], buttons=['redis-cli -p 6431 llen p:3; wc -l < /srv/lab/calls.log; redis-cli -p 6431 mget bal:acc-hot last:acc-hot'], hint='`LRANGE p:3 0 49` 는 앞의 50개를 꺼내지 않고 읽고, `LTRIM p:3 50 -1` 은 앞의 50개를 잘라 냅니다. awk 에서 배열의 한 칸에 더하기는 `sum[$2] += $3`, 덮어쓰기는 `last[$2] = $1` 입니다.', code=r'''
+#!/bin/sh
+# 파티션 3 의 작업자. 이벤트를 묶어 원장에 쓴다. 큐가 비면 끝난다. 사용: sh /srv/lab/worker.sh
+# 이벤트: 순번:계좌:금액 (예: 17:acc-7:-3000). 맨 앞이 가장 먼저 들어온 이벤트다
+R="redis-cli -p 6431"; cd /srv/lab
+while :; do
+  #[ p:3 의 앞에서 최대 50개를 꺼내지 않고 읽어 b 에 담는다(LRANGE 키 시작 끝, 0부터 세고 끝도 들어간다)
+  #| b=
+  b=$($R lrange p:3 0 49)
+  #]
+  [ -n "$b" ] || break
+  n=$(echo "$b" | wc -l)                               # 읽은 이벤트 수
+  # awk 가 "계좌 금액합 마지막순번" 을 계좌마다 한 줄씩 찍고, 줄마다 apply.sh 를 한 번 부른다
+  echo "$b" | awk -F: '
+    {
+      #[ $1 = 순번, $2 = 계좌, $3 = 금액이다. sum[계좌] 에 금액을 더하고, last[계좌] 에는 순번을 덮어쓴다
+      #> 앞에서부터 읽으므로 마지막에 덮어쓴 순번이 가장 늦은 순번이다
+      sum[$2] += $3; last[$2] = $1
+      #]
+    }
+    END {for (a in sum) print a, sum[a], last[a]}' | while read a s l; do sh apply.sh "$a" "$s" "$l"; done
+  #[ 적용한 n 개를 큐의 앞에서 잘라 낸다(LTRIM 키 남길시작 -1)
+  #> 적용한 뒤에 지워야 중간에 죽어도 이벤트를 잃지 않는다
+  #| break
+  $R ltrim p:3 $n -1 > /dev/null
+  #]
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

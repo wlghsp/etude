@@ -128,5 +128,48 @@ b.fill('처음 넣을 때만 성공하는 정렬 집합 추가',
        ['NX', 'XX', 'GT', 'INCR'], [0],
        '`NX` 는 없는 원소만 넣고 이미 있으면 아무것도 하지 않아 반환값이 0 이 됩니다. `XX` 는 반대로 있는 원소만 갱신하고, `GT` 는 점수가 클 때만 갱신(6.2 부터), `INCR` 는 점수를 더합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 사용자와 주문 내용의 해시를 10초짜리 키로 잡는다(nx ex 10). 이미 있으면 같은 주문이 방금 온 것이다
+```edit /srv/lab/submit.sh
+ # 옛 앱의 주문 받기(멱등 키를 보내지 않는다). 사용: submit.sh 사용자 주문내용 → created 또는 duplicate
++h=$(printf '%s\\n%s' "$1" "$2" | sha256sum | cut -c1-64)
++if [ "$(redis-cli -p 6481 set dup:$h 1 nx ex 10)" != OK ]; then echo duplicate; exit 0; fi
+ echo "$(date +%s) $1 $2" >> /srv/lab/orders.log
+```
+
+/srv/lab/submit.sh mina coffee2; /srv/lab/submit.sh mina coffee2; /srv/lab/submit.sh jun coffee2
+
+# 키가 없으면 '같은 요청' 을 내용으로 정의할 수밖에 없다. 같은 사람이 일부러 같은 주문을 두 번 할 수도 있으니 창을 짧게 두고, 새 앱에는 멱등 키를 보내게 한다''',
+    2: '''# 집합(set) 대신 시각을 점수로 하는 정렬 집합에 넣는다. 24시간(86400초)이 지난 번호를 먼저 지우고, 새로 들어갔을 때만(zadd nx 가 1) 처리한다
+```edit /srv/lab/consume.sh
+ R="redis-cli -p 6481"
+-if [ "$($R sismember seen $1)" = 1 ]; then echo skip; exit 0; fi
+-$R sadd seen $1 >/dev/null
++now=$(date +%s)
++$R zremrangebyscore seen -inf $((now - 86400)) >/dev/null
++if [ "$($R zadd seen nx $now $1)" != 1 ]; then echo skip; exit 0; fi
+ echo "$1" >> /srv/lab/processed.log
+```
+
+/srv/lab/consume.sh m1; /srv/lab/consume.sh m1; redis-cli -p 6481 zcard seen
+
+# 중복 기록은 '얼마나 오래 다시 올 수 있나' 만큼만 남기면 된다. 기간을 정해 오래된 것을 지우면 메모리가 한정되고, 기간 밖에서 다시 온 메시지는 다른 방법(업무 키의 유일 제약 등)으로 막는다''',
+    3: '''# 사용자와 날짜로 만든 키를 자정까지 남은 초만큼만 잡는다. 이미 있으면 오늘은 보낸 것이다
+```edit /srv/lab/digest.sh
+ # 하루 요약 메일. 사용: digest.sh 사용자. 하루(UTC)에 한 번만 보내야 한다
+-echo "$(date -u +%F) $1" >> /srv/lab/mail.log
++d=$(date -u +%F); left=$(( 86400 - $(date -u +%s) % 86400 ))
++if [ "$(redis-cli -p 6481 set digest:$1:$d 1 nx ex $left)" != OK ]; then echo skip; exit 0; fi
++echo "$d $1" >> /srv/lab/mail.log
+ echo sent
+```
+
+/srv/lab/digest.sh mina; /srv/lab/digest.sh mina
+
+# '하루 한 번' 같은 규칙은 기간을 키 이름에 넣고, 기간이 끝나면 키가 사라지게 한다. 자정 바로 전후에 도는 작업이면 날짜를 작업 시작 시각으로 한 번만 정해 쓴다'''
+})
+
 if __name__ == '__main__':
     preview(b)

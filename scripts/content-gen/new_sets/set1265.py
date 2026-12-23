@@ -273,5 +273,103 @@ b.nt('썸네일이 엉뚱한 크기로 나오고, 사진을 바꿔도 옛 썸네
           RESET4 + NEWID + 'n0=$(ls /srv/lab/img/cache | wc -l); ok=1; for w in 161 1 1000 abc ""; do out=$($T $u "$w"); rc=$?; [ $rc -ne 0 ] && echo "$out" | head -1 | grep -q "^400" || ok=0; done; '
           'rm -f $O; [ $ok = 1 ] && [ "$(grep -c "^$u " /srv/lab/img/resize.log)" -eq 0 ] && [ "$(ls /srv/lab/img/cache | wc -l)" -eq "$n0" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''# 허용한 너비만 받고, 캐시 이름에 너비(w)와 원본 내용의 해시(v)를 넣는다
+```edit /srv/lab/img/thumb.sh
+ id=$1; w=$2
+-k=$D/cache/$id
+-[ -f "$k" ] || $D/resize.sh $D/originals/$id.jpg $w > "$k"
++case "$w" in 160|320|640) ;; *) echo "400 허용되지 않는 너비: $w"; exit 1;; esac
++[ -f "$D/originals/$id.jpg" ] || { echo "404 없는 사진: $id"; exit 1; }
++v=$(sha256sum < "$D/originals/$id.jpg" | cut -c1-12)
++k=$D/cache/$id-w$w-$v
++[ -f "$k" ] || $D/resize.sh "$D/originals/$id.jpg" "$w" > "$k"
+ cat "$k"
+```
+
+id=$(ls /srv/lab/img/originals | head -1 | cut -d. -f1); /srv/lab/img/thumb.sh $id 160; /srv/lab/img/thumb.sh $id 640; /srv/lab/img/thumb.sh $id 161; echo rc=$?
+
+# 파생 파일(썸네일)의 캐시 키에는 결과를 바꾸는 모든 입력(원본 버전·너비·형식)을 넣는다. 실제로는 원본 해시를 매번 계산하지 않고 DB 에 둔 버전이나 ETag 를 쓴다.
+# 크기를 정해 둔 몇 가지만 받으면 아무 크기나 요청해 서버와 캐시를 괴롭히는 일을 막을 수 있다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/dl/firstbad.sh', runs=['i=$(sh /srv/lab/dl/firstbad.sh); cd /srv/lab/dl; truncate -s $((i * 1048576)) backup.tar; curl -s -C - -o backup.tar http://127.0.0.1:8099/backup.tar; curl -s http://127.0.0.1:8099/SHA256SUMS | sha256sum -c'], show='sh /srv/lab/dl/firstbad.sh\n# 처음 틀린 조각의 번호가 나온다. 3 은 예시다. 내 화면에 나온 번호로 바꿔 친다\n# 조각 번호는 0 부터라, 3 이면 앞의 세 조각(0·1·2)이 맞다. 거기까지만 남기고 자른다\ncd /srv/lab/dl; truncate -s $((3 * 1048576)) backup.tar\n# -C - 는 지금 파일 크기부터 이어 받는다\ncurl -C - -o backup.tar http://127.0.0.1:8099/backup.tar\ncurl -s http://127.0.0.1:8099/SHA256SUMS | sha256sum -c', buttons=['sh /srv/lab/dl/firstbad.sh'], hint='뼈대 `sh /srv/lab/dl/firstbad.sh` 는 처음 틀린 조각의 번호 i 를 찾아 줍니다. 조각 하나는 `dd if=backup.tar bs=1048576 skip=번호 count=1 2>/dev/null | sha256sum` 으로 봅니다. 그다음 `truncate -s $((i*1048576)) backup.tar` 로 맞는 데까지만 남기고 `curl -C - -o backup.tar 주소` 로 이어 받은 뒤 `sha256sum -c` 로 확인하세요. 자르기 전에 이어 받으면 받은 양이 넘쳐 통과할 수 없으니, 그랬다면 문제를 다시 여세요.', code=r'''
+#!/bin/sh
+# backup.tar 를 1MiB 조각마다 서버의 목록과 비교해, 처음으로 틀린 조각의 번호를 찍는다
+cd /srv/lab/dl
+curl -s http://127.0.0.1:8099/backup.tar.chunks > chunks.txt      # 한 줄: 번호 시작바이트 sha256
+while read n off h; do
+  #[ backup.tar 의 n 번째 1MiB 조각의 sha256 을 got 에 담는다(dd 의 bs=1048576 skip=번호 count=1)
+  #> skip 은 bs 크기의 조각을 몇 개 건너뛸지다. sha256sum 의 출력에서 앞 64글자가 해시다
+  #| got=$h
+  got=$(dd if=backup.tar bs=1048576 skip=$n count=1 2>/dev/null | sha256sum | cut -c1-64)
+  #]
+  if [ "$got" != "$h" ]; then echo $n; exit 0; fi
+done < chunks.txt
+echo "모두 맞습니다"
+'''),
+    2: dict(file='/srv/lab/up/join.sh', runs=['sh /srv/lab/up/join.sh', 'cd /srv/lab/up; cat need.txt; grep ^TOTAL manifest.txt; wc -c < final.bin; sha256sum final.bin'], run=True, hint='`[ "$a" = "$b" ] || echo 글` 은 두 값이 다를 때만 글을 찍습니다. 파일 뒤에 붙이기는 `cat 조각 >> final.bin` 입니다(`>` 하나면 앞의 내용이 지워집니다).', code=r'''
+#!/bin/sh
+# 다시 받을 조각을 need.txt 에 적고, 맞는 조각을 번호 순서대로 합쳐 final.bin 을 만든다
+cd /srv/lab/up; S=$(ls -d sess-*)              # 세션 폴더. 조각은 $S/part.번호
+# 1) 다시 받아야 하는 조각
+grep '^[0-9]' manifest.txt | while read n size h; do      # 한 줄: 번호 크기 sha256
+  got=$(cat $S/part.$n 2>/dev/null | sha256sum | cut -c1-64)
+  #[ got 이 목록의 해시(h)와 다르면 번호 n 을 찍는다
+  #> 빠졌거나 덜 왔거나 내용이 망가진 조각은 모두 해시가 다르다
+  #| :
+  [ "$got" = "$h" ] || echo $n
+  #]
+done > need.txt
+# 2) 합치기
+N=$(grep -c '^[0-9]' manifest.txt); : > final.bin
+for n in $(seq 1 $N); do                       # seq 는 1, 2, ..., 10 처럼 번호 순서로 준다
+  if grep -qx $n need.txt; then
+    #[ 다시 받은 조각 resend/part.$n 을 final.bin 뒤에 붙인다
+    #| :
+    cat resend/part.$n >> final.bin
+    #]
+  else
+    #[ 세션 폴더의 조각 $S/part.$n 을 final.bin 뒤에 붙인다
+    #| :
+    cat $S/part.$n >> final.bin
+    #]
+  fi
+done
+'''),
+    3: dict(file='/srv/lab/s3/check.sh', runs=['sh /srv/lab/s3/check.sh', 'cat /srv/lab/s3/bad.txt'], run=True, hint='파일의 MD5 는 `md5sum < 파일 | cut -c1-32` 입니다. `split -b 크기 파일 /tmp/mp/p.` 는 `p.aa`, `p.ab` 처럼 나눕니다. 16진수를 바이트로 되돌리기는 `printf %s "$hex" | xxd -r -p` 입니다.', code=r'''
+#!/bin/sh
+# 내려받은 사본의 ETag 를 다시 계산해, 목록과 다른 객체의 key 를 bad.txt 에 적는다
+cd /srv/lab/s3
+tail -n +2 objects.tsv | while IFS="$(printf '\t')" read key size etag ps; do
+  f=dl/$key
+  if [ "$ps" = - ]; then
+    #[ 한 번에 올린 객체다. 파일의 MD5(md5sum 출력의 앞 32글자)를 got 에 담는다
+    #| got=$etag
+    got=$(md5sum < $f | cut -c1-32)
+    #]
+  else
+    rm -rf /tmp/mp; mkdir /tmp/mp
+    #[ 파일을 ps 바이트씩 나눠 /tmp/mp/p. 로 시작하는 조각 파일로 만든다(split -b 크기 파일 앞이름)
+    #| cp $f /tmp/mp/p.aa
+    split -b $ps $f /tmp/mp/p.
+    #]
+    hex=$(for p in /tmp/mp/p.*; do md5sum < $p | cut -c1-32; done | tr -d '\n')      # 조각 MD5 를 이어 붙인 16진수
+    #[ hex 를 xxd -r -p 로 바이트로 되돌려 MD5 를 구하고, 뒤에 "-조각수"(ls /tmp/mp | wc -l)를 붙여 got 에 담는다
+    #> 16진수 글자 그대로 md5sum 하면 다른 값이 나온다. ETag 는 MD5 의 16바이트를 이어 붙인 것의 MD5 다
+    #| got=$etag
+    got=$(printf %s "$hex" | xxd -r -p | md5sum | cut -c1-32)-$(ls /tmp/mp | wc -l)
+    #]
+  fi
+  [ "$got" = "$etag" ] || echo "$key"
+done > bad.txt
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

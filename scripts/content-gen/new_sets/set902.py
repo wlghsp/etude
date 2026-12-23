@@ -174,5 +174,47 @@ b.fill('실패했을 때만 할 일 남기기', '3번 실습처럼, 재고 돌�
        '/srv/lab/s3/stock.sh release pen {0} ' + RC + ' rpush todo pen', ['||', '&&', ';', '|'], [0],
        '`A || B` 는 A 가 실패했을 때만 B 를 실행합니다. `&&` 는 성공했을 때만 실행해 성공한 돌려놓기를 또 남기고(두 번 돌려놓음), `;` 는 결과와 상관없이 늘 실행하며, `|` 는 A 의 출력을 B 의 입력으로 넘길 뿐입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 결제가 거절되면 잡아 둔 재고를 돌려놓는다
+```edit /srv/lab/s1/order.sh
+   $R hset order:$1 status CANCELLED >/dev/null
++  $D/stock.sh release $2
+   echo "402 결제 거절 $1"; exit 1
+```
+
+redis-cli -p 6384 set stock:pen 5; /srv/lab/s1/order.sh o1 pen 90000; redis-cli -p 6384 get stock:pen
+
+# 서비스마다 DB 가 따로라 한 트랜잭션으로 묶을 수 없으니, 앞 단계(재고 잡기)마다 되돌리는 동작(재고 돌려놓기)을 짝으로 두고 뒤 단계가 실패하면 실행한다. 품절로 실패한 경우는 잡은 재고가 없으니 돌려놓지 않는다''',
+    2: '''# 메일 보내는 줄을 결제가 끝난 뒤(PAID 로 바꾼 다음)로 옮긴다
+```edit /srv/lab/s2/order.sh
+ $D/stock.sh take $2 || { $R hset order:$1 status CANCELLED >/dev/null; echo "409 품절 $1"; exit 1; }
+-$D/mail.sh $1
+ if ! $D/pay.sh $1 $3; then
+```
+
+```edit /srv/lab/s2/order.sh
+ $R hset order:$1 status PAID >/dev/null
++$D/mail.sh $1
+ echo "200 주문 $1"
+```
+
+: > /srv/lab/s2/mail.log; /srv/lab/s2/order.sh o2 pen 90000; /srv/lab/s2/order.sh o3 pen 1000; cat /srv/lab/s2/mail.log
+
+# 되돌릴 수 없는 단계는 실패할 수 있는 단계가 모두 끝난 뒤에 둔다. 그러면 메일을 보낼 때는 주문이 이미 확정되어 되돌릴 일이 없다''',
+    3: '''# 돌려놓기가 실패하면 화면에만 찍지 말고 할 일 목록(todo)에 남긴다
+```edit /srv/lab/s3/order.sh
+ if ! $D/pay.sh $1 $3; then
+-  $D/stock.sh release $2 || echo "재고 돌려놓기 실패 $2" >&2
++  $D/stock.sh release $2 || $R rpush todo $2 >/dev/null
+   $R hset order:$1 status CANCELLED >/dev/null
+```
+
+grep release /srv/lab/s3/order.sh
+
+# 되돌리는 동작은 실패해도 포기할 수 없다. 할 일로 남겨 두고, 서비스가 돌아온 뒤 성공할 때까지 다시 한다. 성공했을 때까지 남기면 두 번 돌려놓아 재고가 실제보다 많아진다'''
+})
+
 if __name__ == '__main__':
     preview(b)

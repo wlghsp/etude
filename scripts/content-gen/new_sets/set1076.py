@@ -116,5 +116,35 @@ b.fill('같은 주문을 늘 같은 파티션으로',
        ['키', '타임스탬프', '헤더의 보낸 시각', '압축 방식'], [0],
        '키가 같으면 같은 파티션으로 가고, 순서는 파티션 안에서만 지켜집니다. 키 없이 보내면 메시지가 여러 파티션에 흩어져 `paid` 가 `created` 보다 먼저 처리될 수 있습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 기다릴 한도(cap)를 100ms 에서 시작해 재시도마다 두 배로 늘리고 30000 에서 멈춘다. 그 안에서 무작위 값을 고른다
+```edit /srv/lab/backoff.sh
+ # 몇 번째 재시도인지 받아 기다릴 밀리초를 출력한다. 사용: backoff.sh 재시도횟수(0부터)
+-echo 1000
++n=$1; cap=100; i=0
++while [ $i -lt $n ] && [ $cap -lt 30000 ]; do cap=$((cap * 2)); i=$((i + 1)); done
++[ $cap -gt 30000 ] && cap=30000
++r=$(od -An -tu4 -N4 /dev/urandom | tr -d ' ')
++echo $((r % (cap + 1)))
+```
+
+for n in 0 3 10 60; do /srv/lab/backoff.sh $n; done
+
+# 두 배씩 늘리면 서버가 회복할 시간을 벌고, 상한이 없으면 몇 시간씩 기다리게 된다. 지터가 없으면 같은 순간에 실패한 작업자들이 같은 순간에 다시 몰린다''',
+    2: '''# 넣기 전에 큐의 작업 수를 세어, 200개 이상이면 busy 를 찍고 1 로 끝낸다
+```edit /srv/lab/enqueue.sh
+ # 큐는 /srv/lab/queue 디렉터리, 작업 하나가 파일 하나다
++n=$(find /srv/lab/queue -name '*.job' | wc -l)
++if [ $n -ge 200 ]; then echo busy; exit 1; fi
+ f=/srv/lab/queue/$(date +%s%N).job
+```
+
+/srv/lab/enqueue.sh hello; echo $?
+
+# 끝없는 큐는 문제를 늦게, 더 크게 드러낸다. 한도를 두면 넘치는 순간 보내는 쪽이 알게 되어 속도를 줄이거나 다른 길로 보낼 수 있다(배압)'''
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -364,5 +364,118 @@ b.fill('결제사 조회 결과로 결제 확정하기',
        '결과를 모르는 주문은 `UNKNOWN` 으로 남아 있습니다. `UNKNOWN` 일 때만 바꾸면, 조회하는 사이 웹훅이 이미 `PAID` 로 바꿨거나 다른 작업이 취소한 주문은 0행으로 그대로 남습니다. '
        '`PROCESSING` 은 결제사가 돌려준 조회 결과일 뿐 우리 주문의 상태 값이 아닙니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''mariadb flow -e "SELECT id, status, step, updated_at, NOW() FROM saga WHERE status = 'RUNNING' ORDER BY updated_at"
+
+# 마지막으로 바뀐 지 오래된 흐름만 고른다. 보통 단계는 10분, 입금을 기다리는 단계(WAIT_DEPOSIT)는 1일이다
+```edit /srv/lab/f1/stuck.sh
+ # 다시 뜬 지휘 서버가 이어 가거나 정리할 흐름 목록. 출력: "번호<탭>단계" 를 번호 순으로 한 줄씩
+-mariadb -N flow -e "SELECT id, step FROM saga WHERE status = 'RUNNING' ORDER BY id"
++mariadb -N flow -e "SELECT id, step FROM saga WHERE status = 'RUNNING' AND (
++  (step <> 'WAIT_DEPOSIT' AND updated_at < NOW() - INTERVAL 10 MINUTE) OR
++  (step = 'WAIT_DEPOSIT' AND updated_at < NOW() - INTERVAL 1 DAY)) ORDER BY id"
+```
+
+/srv/lab/f1/stuck.sh
+
+# 지금 진행 중인 흐름도 RUNNING 이다. 마지막으로 바뀐 시각(updated_at)이 오래된 것만 "멈춘" 흐름이다
+# 단계마다 정상으로 머무는 시간이 다르면 기준도 다르게 둔다. 입금을 기다리는 단계를 10분 기준으로 정리하면 멀쩡한 주문을 취소한다
+# 시각 비교는 DB 의 NOW() 로 한다. 저장한 시각과 같은 시계라 서버 사이 시계 차이가 끼지 않는다''',
+    2: '''/srv/lab/f2/race.sh    # 주문은 한쪽 상태인데, 재고는 돌아오고 환불 요청은 없다
+
+# UPDATE 에 "아직 PENDING 일 때만" 이라는 조건을 붙이고, 실제로 바꿨을 때만(ROW_COUNT 가 1) 재고를 돌려놓는다
+```edit /srv/lab/f2/expire.sh
+ # 결제를 5분 넘게 기다린 주문을 취소하고 재고를 돌려놓는다. 사용: expire.sh 주문번호 (타이머가 부른다)
+-st=$(mariadb -N shop -e "SELECT status FROM orders WHERE id = $1")
+-[ "$st" = PENDING ] || exit 0
+ sleep 0.3   # 다른 서비스 호출 흉내(지우지 마세요)
+-mariadb shop -e "UPDATE orders SET status = 'CANCELLED' WHERE id = $1;
+-  UPDATE stock s JOIN orders o ON o.sku = s.sku SET s.qty = s.qty + o.qty WHERE o.id = $1"
++mariadb shop -e "UPDATE orders SET status = 'CANCELLED' WHERE id = $1 AND status = 'PENDING';
++  SET @n = ROW_COUNT();
++  UPDATE stock s JOIN orders o ON o.sku = s.sku SET s.qty = s.qty + o.qty WHERE o.id = $1 AND @n = 1"
+```
+
+# 승인도 "아직 PENDING 일 때만" 바꿔 본다. 못 바꿨으면 이미 취소된 것인지 보고 환불 요청을 남긴다
+```edit /srv/lab/f2/approve.sh
+ # 결제사의 승인 알림(웹훅)을 받는다. 사용: approve.sh 주문번호
++sleep 0.3   # 승인 내용 검증 흉내(지우지 마세요)
++n=$(mariadb -N shop -e "UPDATE orders SET status = 'PAID' WHERE id = $1 AND status = 'PENDING'; SELECT ROW_COUNT()")
++[ "$n" = 1 ] && exit 0
++# 바꾸지 못했다 = 이미 누군가 정했다. 취소로 정해졌으면 받은 돈을 돌려준다
+ st=$(mariadb -N shop -e "SELECT status FROM orders WHERE id = $1")
+-if [ "$st" = CANCELLED ]; then
+-  # 이미 취소한 주문에 온 승인: 결제를 돌려줘야 한다(환불 작업이 refunds 표를 보고 처리)
+-  mariadb shop -e "INSERT IGNORE INTO refunds (order_id) VALUES ($1)"
+-  exit 0
+-fi
+-sleep 0.3   # 승인 내용 검증 흉내(지우지 마세요)
+-mariadb shop -e "UPDATE orders SET status = 'PAID' WHERE id = $1"
++[ "$st" = CANCELLED ] && mariadb shop -e "INSERT IGNORE INTO refunds (order_id) VALUES ($1)"
++exit 0
+```
+
+for i in 1 2 3; do /srv/lab/f2/race.sh; done
+
+# 읽고(SELECT) 확인한 뒤 바꾸면(UPDATE), 그 사이에 다른 쪽도 같은 것을 읽고 확인한다. 둘 다 "아직 PENDING" 을 보고 각자 행동한다
+# "PENDING 일 때만 바꿔라" 를 UPDATE 의 WHERE 에 넣으면, 행 잠금 때문에 둘 중 하나만 1행을 바꾸고 나머지는 0행을 바꾼다
+# 바뀐 행 수(ROW_COUNT)로 이긴 쪽만 뒤따르는 일(재고 돌려놓기)을 하고, 진 쪽은 상태를 다시 읽어 맞는 마무리(환불)를 한다''',
+    3: '''cd /srv/lab/f3; cat lookup.txt; mariadb paydb -e "SELECT * FROM orders; SELECT * FROM stock"
+
+# 결과를 셋으로 나눈다: 승인, 확실한 실패(DECLINED, NOT_FOUND), 아직 모름(그대로 둔다). 바꿀 때는 아직 UNKNOWN 인 주문만 바꿔서 두 번 돌려도 재고가 또 늘지 않게 한다
+```edit /srv/lab/f3/settle.sh
+ while read id r; do
+-  if [ "$r" = APPROVED ]; then
+-    mariadb paydb -e "UPDATE orders SET status = 'PAID' WHERE id = $id"
+-  else
+-    mariadb paydb -e "UPDATE orders SET status = 'CANCELLED' WHERE id = $id;
+-      UPDATE stock s JOIN orders o ON o.sku = s.sku SET s.qty = s.qty + o.qty WHERE o.id = $id"
+-  fi
++  case "$r" in
++    APPROVED)
++      mariadb paydb -e "UPDATE orders SET status = 'PAID' WHERE id = $id AND status = 'UNKNOWN'" ;;
++    DECLINED|NOT_FOUND)
++      mariadb paydb -e "UPDATE orders SET status = 'CANCELLED' WHERE id = $id AND status = 'UNKNOWN';
++        SET @n = ROW_COUNT();
++        UPDATE stock s JOIN orders o ON o.sku = s.sku SET s.qty = s.qty + o.qty WHERE o.id = $id AND @n = 1" ;;
++    *) ;;   # PROCESSING 등: 아직 모른다. 다음 조회 때 다시 본다
++  esac
+ done < "$1"
+```
+
+cd /srv/lab/f3 && ./settle.sh lookup.txt; ./settle.sh lookup.txt
+mariadb paydb -e "SELECT * FROM orders; SELECT * FROM stock"
+
+# 시간 초과는 실패가 아니다. 조회 결과도 "아직 처리 중" 이면 모르는 것이니, 취소하지 말고 UNKNOWN 으로 두고 다시 조회한다
+# 조회한 사이에 웹훅이 먼저 주문을 정했을 수 있다. UNKNOWN 일 때만 바꾸면 이미 정해진 주문을 뒤집지 않는다
+# 같은 파일을 두 번 돌려도(작업 재시도) 두 번째는 0행을 바꾸므로 재고가 두 번 돌아오지 않는다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    4: dict(file='/srv/lab/f4/resume.sh', runs=['cd /srv/lab/f4 && for f in 31 32 33; do ./resume.sh $f; done', 'mariadb saga -e "SELECT * FROM flows; SELECT flow_id, step FROM calls ORDER BY n"'], buttons=['mariadb saga -e "SELECT * FROM flows; SELECT flow_id, step FROM steps; SELECT flow_id, step FROM calls ORDER BY n"'], code=r'''
+#!/bin/sh
+# 지휘 서버가 다시 뜬 뒤, 멈춘 흐름을 이어 간다. 사용: resume.sh 흐름번호
+D=/srv/lab/f4
+#[ saga.flows 에서 이 흐름의 status 를 읽어, RUNNING 이 아니면 아무것도 하지 않고 끝낸다
+st=$(mariadb -N saga -e "SELECT status FROM flows WHERE id = $1")
+[ "$st" = RUNNING ] || exit 0
+#]
+for s in reserve charge ship; do
+  #[ saga.steps 에 이 흐름(flow_id)과 이 단계(step)의 행이 있으면 continue 로 넘어간다
+  #> 기록에 있는 단계는 이미 끝났다. 다시 부르면 결제가 두 번 된다
+  n=$(mariadb -N saga -e "SELECT COUNT(*) FROM steps WHERE flow_id = $1 AND step = '$s'")
+  [ "$n" -gt 0 ] && continue
+  #]
+  $D/svc.sh $s $1 || exit 1
+  mariadb saga -e "INSERT INTO steps (flow_id, step) VALUES ($1, '$s')"   # 끝낸 단계를 기록
+done
+mariadb saga -e "UPDATE flows SET status = 'DONE' WHERE id = $1"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

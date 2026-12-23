@@ -231,5 +231,56 @@ b.fill('기록에서 빈 번호만 가져오기', '2번 실습처럼 마지막�
        '`ZRANGEBYSCORE 키 3 4` 는 점수가 3 이상 4 이하인 멤버를 점수 순서대로 줍니다. 번호를 점수로 저장했으니 빈 번호만 정확히 가져옵니다. 기록에 3 번이 없으면 4 번만 나옵니다. '
        '`ZRANGE 키 3 4` 는 Redis 6.0 에서 점수가 아니라 순위(0 부터)로 고르므로 네 번째·다섯 번째 멤버가 나오고, `ZCOUNT` 는 그 범위의 개수만, `ZREVRANGE` 는 순위를 거꾸로 고릅니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 먼저 새 연결을 받는 목록에서 뺀다. 그다음 0.2초마다 조금씩 끊는데, 한 번에 끊을 수(size)는 전체 연결 수를 (기한초 x 5)번으로 나눈 값이다
+```edit /srv/lab/d1/drain.sh
+ R="redis-cli -p 6430"
++$R srem lb:servers $1 >/dev/null
++n=$($R scard conns:$1); size=$(( (n + $2 * 5 - 1) / ($2 * 5) ))
++i=0
+ for c in $($R smembers conns:$1); do
+-  $D/kick.sh $1 $c
++  $D/kick.sh $1 $c; i=$((i + 1))
++  [ $((i % size)) = 0 ] && sleep 0.2
+ done
+-$R srem lb:servers $1 >/dev/null
+```
+
+/srv/lab/d1/drain.sh a 2; head -3 /srv/lab/d1/kicked.log; tail -1 /srv/lab/d1/kicked.log
+
+# 끊긴 연결은 곧 다시 붙는다. 그 서버가 아직 목록에 있으면 같은 서버로 돌아오니 먼저 빼고, 한꺼번에 끊으면 다른 서버로 몰리니 기한 안에서 나눠 끊는다''',
+    2: '''# 이미 붙인 번호면 버리고, 번호가 건너뛰었으면 빠진 것을 기록(room:방:log)에서 가져와 먼저 붙인다
+```edit /srv/lab/d2/on_msg.sh
+ R="redis-cli -p 6430"
++last=$(cat $D/last.$1 2>/dev/null || echo 0)
++[ "$2" -le "$last" ] && exit 0
++[ "$2" -gt $((last + 1)) ] && $R zrangebyscore room:$1:log $((last + 1)) $(($2 - 1)) >> $D/screen.$1
+ echo "$2 $3" >> $D/screen.$1
+```
+
+redis-cli -p 6430 zadd room:7:log 1 "1 hi" 2 "2 yo" 3 "3 ok"; rm -f /srv/lab/d2/screen.7 /srv/lab/d2/last.7; for n in 1 3 1; do /srv/lab/d2/on_msg.sh 7 $n x; done; cat /srv/lab/d2/screen.7
+
+# 발행·구독은 받는 쪽이 없던 순간의 메시지를 잃고, 받은 메시지도 겹치거나 늦게 온다. 방마다 늘어나는 번호가 있으면 받는 쪽이 중복과 빈 곳을 알아보고, 빈 곳만 저장된 기록에서 채운다''',
+    3: '''# 끊긴 이유로 나눈다: 서버가 옮기라고 한 것(moved)은 0 으로, 이유를 모르는 끊김(lost)은 30초 이상 붙어 있었을 때만 0 으로 돌린다
+```edit /srv/lab/d3/next_wait.sh
+ n=$(cat $D/attempt 2>/dev/null || echo 0)
+-if [ "$1" -gt 0 ]; then n=0; else n=$((n + 1)); fi
++case "$2" in
++  moved) n=0 ;;
++  lost) if [ "$1" -ge 30 ]; then n=0; else n=$((n + 1)); fi ;;
++  *) n=$((n + 1)) ;;
++esac
+ echo $n > $D/attempt
+-# 기다릴 시간: 0 이상 min(30000, 500 x 2^n) 이하의 무작위 정수. 이 아래는 고치지 않아도 된다
+ if [ $n -ge 6 ]; then cap=30000; else cap=$(( 500 * (1 << n) )); fi
+```
+
+rm -f /srv/lab/d3/attempt; for i in 1 2 3 4 5; do /srv/lab/d3/next_wait.sh 1 lost; done; cat /srv/lab/d3/attempt; /srv/lab/d3/next_wait.sh 3 moved; cat /srv/lab/d3/attempt
+
+# 연결을 받은 직후 끊기는 것은 붙지 못한 것과 같은 실패다. 붙기만 하면 처음으로 되돌리면 모든 앱이 짧은 대기로 계속 몰려든다. 반대로 배포로 옮기라는 끊김(moved)은 서버가 멀쩡하다는 뜻이라, 몇 초만 붙어 있었어도 실패로 세면 배포 때마다 멀쩡한 앱이 긴 대기를 하게 된다. 옮겨 갈 서버의 몰림은 1번처럼 끊는 쪽이 나눠 끊어 막는다'''
+}, no_run=[1])
+
 if __name__ == '__main__':
     preview(b)
