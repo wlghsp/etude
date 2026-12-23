@@ -314,5 +314,84 @@ b.fill('큐 깊이·IOPS·지연의 관계',
        '8 ÷ 20,000 = 0.0004초 = 400µs 입니다(리틀의 법칙: 줄에 있는 수 = 처리율 × 머무는 시간). '
        '디스크가 IOPS 한계에 닿은 뒤 큐 깊이를 16 으로 늘리면 IOPS 는 그대로 20,000 이고 지연만 약 800µs 로 두 배가 됩니다. 4번에서 큐 깊이를 끝까지 늘리지 않은 이유입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/perf
+cat spec.txt jobs.txt
+
+# 전송량 한도를 작업의 블록 크기로 나누면 "전송량으로 낼 수 있는 IOPS" 다. max_mibps × 1024 ÷ 블록크기
+echo $((3000 * 1024 / 4)) $((3000 * 1024 / 16)) $((3000 * 1024 / 64)) $((3000 * 1024 / 256)) $((3000 * 1024 / 512))
+
+# 이 값이 max_iops(38000)보다 작으면 mbps 와 그 값, 아니면 iops 와 38000 을 적는다
+cat > limits.txt <<'EOF'
+mail-queue iops 38000
+db-data iops 38000
+metrics iops 38000
+vm-boot iops 38000
+video-ingest mbps 6000
+backup mbps 12000
+EOF
+
+# 4KiB 무작위 I/O 에서 MiB/s 가 사양보다 한참 낮은 것은 고장이 아니라 IOPS 한도에 닿았기 때문이다. 반대로 1MiB 순차 I/O 에서 IOPS 가 낮은 것도 정상이다
+# 성능 문제를 볼 때는 측정한 IOPS·처리량을 각각의 한도와 나눠 보고, 어느 쪽이 100% 에 가까운지부터 확인한다''',
+    2: EX + '''cd /srv/perf
+cat slo.txt
+
+# 볼륨마다 작은 것부터 990번째 값(p99)을 본다
+for f in lat/*.log; do echo "$f $(sort -n $f | sed -n 990p)"; done
+
+# 목표(p99_ms) 이하인 볼륨만 적는다
+printf '%s\\n' vol-a > slo-ok.txt
+cat slo-ok.txt
+
+# 평균은 드물게 크게 튀는 요청을 묻어 버린다. 평균도 찍어 보면(awk '{s+=$1} END {print s/NR}' 파일) 평균이 가장 낮은 볼륨의 p99 가 더 나쁠 수 있다. 사용자는 느린 요청 하나로 화면 전체가 늦어지므로 지연 목표는 p99 같은 꼬리 값으로 잡는다''',
+    3: EX + '''cd /srv/perf
+cat need.txt
+
+# 읽기 = 1100 × 70% = 770, 쓰기 = 330. 디스크가 받을 IOPS 는 읽기 + 쓰기 × 비용(2, 4, 6)이다
+echo $((770 + 330 * 2)) $((770 + 330 * 4)) $((770 + 330 * 6))
+
+# 디스크 한 장이 내는 250 으로 나눠 올린다. 1430 → 5.7 → 6장, 2090 → 8.4 → 9장, 2750 → 11장
+# RAID10 은 4장 이상 짝수, RAID5 는 3장 이상, RAID6 은 4장 이상이어야 한다
+cat > disks.txt <<'EOF'
+raid10 6
+raid5 9
+raid6 11
+EOF
+
+# 같은 요구라도 쓰기가 많을수록 RAID5·6 은 디스크가 훨씬 많이 든다. 용량만 보고 RAID6 을 고르면 IOPS 가 모자라기 쉽다
+# 실제로는 컨트롤러 캐시·SSD 로 쓰기 비용이 가려지기도 하니, 계산은 캐시가 없을 때의 바닥으로 본다''',
+    4: EX + '''cd /srv/perf
+
+# 큐 깊이 순서로 IOPS 를 본다. 112k 는 112000 이다
+grep -o 'IOPS=[0-9.k]*' fio/qd*.txt | sort -V
+
+# 가장 큰 IOPS 가 113k 면 90% 는 101.7k 다. 그 이상이 처음 나온 큐 깊이를 적는다
+echo 16 > qd.txt
+
+# 같은 표에 지연을 놓고 보면 그 뒤로는 IOPS 는 그대로인데 지연만 두 배씩 는다
+grep ' lat (usec)' fio/qd*.txt | sort -V
+
+# 그보다 큐를 더 깊게 하면 IOPS 는 거의 그대로인데 지연은 큐 깊이에 비례해 늘어난다(지연 ≈ 큐 깊이 ÷ IOPS)
+# 지연이 중요한 서비스는 이 지점 근처에서 멈추고, 처리량만 중요한 배치는 더 깊게 써도 된다''',
+    5: EX + '''cd /srv/perf
+cat models.txt
+
+# 디스크마다 모델과 지금까지 쓴 양을 본다
+grep -E '^Model Number|^Data Units Written' smart/nvme*.txt
+
+# 디스크마다 두 값을 견준다
+#   쓴 양(TB)      = Data Units Written(쉼표를 뺀 수) × 512000 ÷ 10¹²
+#   보증 쓰기량(TB) = 용량 × DWPD × 365 × 보증 연수
+awk 'BEGIN {print 1246875000 * 512000 / 1e12, 1.92 * 0.3 * 365 * 3}'
+
+# 638.4 ÷ 630.7 이면 101% 다. 나머지도 숫자만 바꿔 계산해 80% 이상인 것만 적는다
+printf '%s\\n' nvme1 nvme2 nvme5 > worn.txt
+
+# 같은 용량이라도 DWPD 가 낮은 모델(읽기 위주용)은 보증 쓰기량이 몇 배 작아 먼저 닳는다. 로그·DB 처럼 쓰기가 많은 곳은 DWPD 로 모델을 고른다
+# Percentage Used(NVMe)·Wear Leveling Count(SATA) 같은 제조사 추정치도 함께 보고, 80% 를 넘긴 디스크는 교체 계획을 잡는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

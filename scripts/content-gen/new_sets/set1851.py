@@ -178,5 +178,87 @@ b.nt('누구나 읽을 수 있는 버킷 찾기',
      '''),
      [chk('누구나 읽을 수 있는 버킷만 적었다', same_lines('/tmp/public.txt', 'pub'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''cd /srv/s3
+
+# 삭제 마커 가운데 reports/ 아래 것만 본다. 키, 버전ID, IsLatest 가 세 줄씩 나온다
+sed -n '/"DeleteMarkers"/,$p' versions.json | grep -A 2 '"reports/'
+
+# IsLatest 가 true 인 것만 옮겨 적는다
+cat > /tmp/undelete.txt <<'EOF'
+reports/2026-03.pdf WQqfKU5L...FL3kjZRh8h7Qqdfb8FCfd
+reports/2026-06.pdf ._d_Cc4QgfXAJwAeuCAH8MNYzTem_TdF
+reports/2026-08.pdf 0tynTQnk4HhSHFJE7EH.EEkhnA6Ywz1X
+EOF
+
+# 실제로는 aws s3api delete-object --bucket docs --key 키 --version-id 버전ID 로 마커를 지운다. 버전을 빼먹으면 삭제 마커가 하나 더 쌓인다
+# 예전 버전을 같은 이름으로 복사해 올려도 되살아난다. 그때는 새 버전이 하나 더 생긴다''',
+    4: EX + '''cat /srv/s3/ticket.txt
+
+# 문제에 나온 모양에서 폴더와 숫자를 요청대로 바꾼다. 예전 버전 규칙은 같은 폴더의 규칙에 함께 적는다
+cat > /srv/s3/lifecycle.json <<'EOF'
+{"Rules": [
+  {"ID": "expire-logs", "Status": "Enabled",
+   "Filter": {"Prefix": "app/"},
+   "Expiration": {"Days": 120},
+   "NoncurrentVersionExpiration": {"NoncurrentDays": 30}},
+  {"ID": "abort-uploads", "Status": "Enabled",
+   "Filter": {"Prefix": ""},
+   "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 3}}
+]}
+EOF
+
+# JSON 모양이 맞는지 본다. 틀리면 몇째 줄인지 알려 준다
+python3 -m json.tool /srv/s3/lifecycle.json
+
+# 이 명령은 버킷의 규칙을 통째로 바꾼다. 이미 있는 규칙은 get-bucket-lifecycle-configuration 으로 받아 합쳐서 올린다
+# 규칙은 하루 한 번쯤 돌아, 넣자마자 지워지지는 않는다. Status 가 Disabled 면 아무 일도 하지 않는다''',
+    6: EX + '''cd /srv/s3
+cat now.txt
+
+# 업로드마다 시작한 시각을 본다. 지금보다 7일 넘게 앞선 것을 고른다
+grep -E 'UploadId|Initiated' uploads.json
+
+# 업로드마다 조각 크기(Size)를 더한다. 조각이 없으면 0 이 나온다
+for f in parts/*.json; do echo "$f $(grep '"Size"' $f | tr -dc '0-9\\n' | awk '{s += $1} END {print s + 0}')"; done
+
+cat > /tmp/stale.txt <<'EOF'
+SaK4McZ61ftMMs183Mb5QT2k 390150198
+FkWUxAxnpZ91WUPD2tXW8xZr 155147936
+tQkra6rPYDDqFTqcLGMYKUye 0
+06dzrReAjLVn60e93wgFhKUx 144001402
+EOF
+
+# 정리는 aws s3api abort-multipart-upload --bucket backup --key 키 --upload-id ID 로 한다
+# 하나씩 지우기보다 수명 주기의 AbortIncompleteMultipartUpload 를 모든 버킷에 걸어 두는 편이 낫다''',
+    7: EX + '''cd /srv/s3
+
+# 지금 시각을 UTC 로 바꿔 본다
+date -u -d "$(cat now.txt)"
+
+# 주소에서 이름, 만든 시각, 유효한 초만 뽑아 본다
+grep -oE '[^/]+[?]|Date=[0-9TZ]+|Expires=[0-9]+' urls.txt
+
+# 끝나는 시각은 이렇게 구한다(예: 12월 26일 10:25:59 에 만들고 3600초 유효). 지금보다 뒤면 아직 열린다
+date -u -d '2026-12-26 10:25:59 UTC + 3600 seconds'
+
+printf '%s\\n' survey.csv report-q4.xlsx photo-12.jpg > /tmp/alive.txt
+
+# 유효 시간은 서명에 들어 있어 주소의 숫자를 늘려 고치면 서명이 맞지 않아 거절된다
+# 임시 자격 증명으로 만든 URL 은 적힌 유효 시간이 남아도 그 자격 증명이 끝나면 함께 끝난다. AWS 의 최대 유효 시간은 7일이다''',
+    9: EX + '''cd /srv/s3/policy
+
+# 정책이 짧으니 전부 읽는다. 문장마다 Effect, Principal, Action, Condition 순서로 본다
+tail -n +1 *.json
+
+# 세 조건을 모두 채우는 문장이 하나라도 있는 버킷을 적는다
+printf '%s\\n' build-cache db-backup invoices > /tmp/public.txt
+
+# 계정 전체에 Block Public Access 를 켜 두면 이런 정책이 있어도 공개되지 않는다. 새 AWS 버킷은 켜진 채로 만들어진다
+# 웹 사이트의 그림처럼 공개가 필요한 것은 버킷을 여는 대신 CDN 이 대신 읽게 하는 편이 안전하다''',
+})
+
 if __name__ == '__main__':
     preview(b)

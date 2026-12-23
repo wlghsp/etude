@@ -88,5 +88,32 @@ b.fill('지난 시각을 시간으로',
        ['+%s', '%Y', '%s', '%y'], [0, 1],
        '`date +%s` 는 지금을, `stat -c %Y` 는 수정 시각을 초로 줍니다. 그 차를 3600 으로 나누면 시간입니다. `stat -c %s` 는 크기, `%y` 는 사람이 읽는 시각 문자열입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 가장 최근 백업과 만든 시각을 본다
+ls -lt /backup | head -3
+date
+
+# 정확한 시간 수는 초로 바꿔 뺀 뒤 3600 으로 나눈다
+echo $((($(date +%s) - $(stat -c %Y /backup/db-20261221.tar.gz)) / 3600))
+
+# 24 이하면 ok, 넘으면 violated 다
+printf '%s\\n' 37 violated > /tmp/rpo.txt
+
+# 백업 작업이 조용히 멈춰도 알림이 없으면 며칠 뒤에야 안다. 가장 최근 백업의 나이를 감시 항목으로 두는 것이 기본이다''',
+    3: EX + '''cd /backup
+
+# 압축이 깨진 백업을 찾는다. 멀쩡한 파일은 아무것도 나오지 않는다
+for f in db-*.tar.gz; do gzip -t $f; done
+
+# 크기순으로 늘어놓는다. 가운데쯤 있는 값의 절반보다 작은 것이 빈 백업이다
+ls -lSr
+
+printf '%s\\n' db-20261213.tar.gz db-20261221.tar.gz > /tmp/bad.txt
+
+# 백업 작업이 "성공" 으로 끝났어도 내용이 비었을 수 있다. 크기 변화도 감시 항목으로 둔다''',
+})
+
 if __name__ == '__main__':
     preview(b)

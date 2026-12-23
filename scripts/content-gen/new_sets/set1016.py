@@ -166,5 +166,47 @@ b.order('고장 난 OSD 디스크 바꾸기',
         ['ceph osd purge 로 그 OSD 를 클러스터에서 지운다', 'ceph osd out 으로 그 OSD 의 데이터를 다른 곳으로 옮기게 한다', '새 디스크를 끼우고 OSD 를 다시 만든다', 'ceph -s 로 모든 PG 가 active+clean 이 될 때까지 기다린다'], [1, 3, 0, 2],
         'out 으로 데이터를 다른 OSD 로 옮기게 하고, 모든 PG 가 active+clean 이 되어 복제가 다 채워진 것을 확인합니다. 그다음 purge 로 OSD 를 지우고, 새 디스크로 OSD 를 다시 만들면 데이터가 다시 고르게 나뉩니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# host 줄 아래의 osd 가 모두 down 인 호스트를 찾는다
+grep -E 'host|osd[.]' /srv/ceph/osd-tree.txt
+
+echo stor01 > /tmp/host.txt
+
+# 한 호스트의 OSD 가 모두 내려가면 디스크보다 그 서버(전원·네트워크·커널)를 먼저 본다. 금방 돌아올 것 같으면 ceph osd set noout 으로 데이터 이동을 막는다''',
+    2: EX + '''# 풀마다 size 와 min_size 만 본다
+grep -o "'.*' replicated size [0-9] min_size [0-9]" /srv/ceph/pool-ls-detail.txt
+
+# size 가 3 보다 작거나 min_size 가 2 보다 작은 풀을 적는다
+printf '%s\\n' rbd volumes backups > /tmp/risky.txt
+
+# min_size 1 이면 복제 하나만 남아도 쓰기를 받는다. 그 하나마저 잃으면 그 사이에 쓴 데이터는 어디에도 없다. ceph osd pool set 이름 size 3 / min_size 2 로 고친다''',
+    3: EX + '''# nearfull_ratio 를 본다. 0.85 라면 85% 다
+cat /srv/ceph/osd-dump-ratio.txt
+
+# %USE 가 그 비율 이상인 OSD 를 찾는다
+cat /srv/ceph/osd-df.txt
+
+printf '%s\\n' osd.0 osd.1 osd.7 osd.11 > /tmp/nearfull.txt
+
+# nearfull 은 경고일 뿐이지만 full(0.95)에 닿으면 쓰기가 멈춘다. 한 OSD 만 차면 ceph osd reweight 로 데이터를 덜 받게 하거나 balancer 를 켜고, 전체가 차면 디스크를 더한다''',
+    4: EX + '''# 규칙마다 chooseleaf 의 type 을 본다. osd 인 규칙의 rule_id 를 찾는다
+grep -E 'rule_id|chooseleaf' /srv/ceph/crush-rule-dump.json
+
+# 그 규칙(1번)을 쓰는 풀을 찾는다
+grep 'crush_rule 1 ' /srv/ceph/pool-ls-detail.txt
+
+printf '%s\\n' rbd volumes backups > /tmp/osd_domain.txt
+
+# 장애 도메인이 osd 면 같은 서버의 디스크 셋에 복제가 모두 놓일 수 있다. 서버가 여러 대면 host 규칙으로 바꾼다(ceph osd pool set 이름 crush_rule replicated_rule). 바꾸면 데이터가 크게 움직인다''',
+    5: EX + '''# STATE 에 active 가 있는 줄을 빼고 본다. -w 는 낱말이 통째로 맞는 것만 찾는다
+grep -vw active /srv/ceph/pg-ls.txt
+
+printf '%s\\n' 2.8 2.b 2.11 2.1a > /tmp/inactive.txt
+
+# peering·down·incomplete·peered(min_size 보다 복제가 적음)는 active 가 아니라 I/O 가 멈춘다. ceph pg 번호 query 로 어느 OSD 를 기다리는지 본다''',
+})
+
 if __name__ == '__main__':
     preview(b)

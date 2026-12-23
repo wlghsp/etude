@@ -295,5 +295,80 @@ b.fill('적용된 옵션을 기본값까지 보기',
        '`exportfs -v` 는 지금 내보낸 항목을 sync·wdelay·root_squash 같은 기본값까지 펼쳐 보여 줍니다. `-ra` 는 /etc/exports 를 다시 읽어 반영하고, '
        '`-u` 는 내보내기를 거두며, `-f` 는 커널의 내보내기 표를 비웁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/nfs
+cat exports clients.txt
+
+# 클라이언트마다 줄에서 맞는 대상을 모두 찾고, 호스트 하나 > 네트워크 > 와일드카드 > * 순서로 먼저인 것의 ro·rw 를 받는다
+# 네트워크가 둘 맞으면 줄에서 앞에 적힌 쪽이다. 맞는 것이 없으면 none
+cat > access.txt <<'EOF'
+/srv/backup ci.dev.example.com none
+/srv/backup web01.example.com none
+/srv/backup mon.ops.example.com rw
+/srv/backup jump.ops.example.com ro
+/srv/backup laptop7.example.com none
+/srv/backup bk01.example.com ro
+/srv/backup app01.example.com none
+/srv/backup db01.dev.example.com none
+/srv/data ci.dev.example.com rw
+/srv/data web01.example.com ro
+/srv/data mon.ops.example.com rw
+/srv/data jump.ops.example.com rw
+/srv/data laptop7.example.com rw
+/srv/data bk01.example.com rw
+/srv/data app01.example.com ro
+/srv/data db01.dev.example.com ro
+EOF
+
+# 예: '*(rw) 192.0.2.0/24(ro)' 이면 192.0.2.x 는 줄 뒤쪽이어도 네트워크 항목(ro)을 받는다. 반대로 같은 종류 둘은 줄 순서를 따른다
+# 실제 서버에서는 exportfs -v 와 클라이언트의 mount 결과로 확인한다. 헷갈리지 않게 한 클라이언트가 두 항목에 맞지 않도록 쓰는 편이 낫다''',
+    3: EX + '''cd /srv/nfs
+
+# async 가 적용된 줄과 그 바로 윗줄을 본다. 줄이 대상으로 시작하면 경로는 윗줄에 있다
+grep -B 1 '(async' exportfs-v.txt
+
+# "경로 대상" 으로 적는다. 대상은 ( 앞까지다
+cat > async.txt <<'EOF'
+/srv/www 192.0.2.40
+/srv/data/projects 192.0.2.40
+/srv/data/projects *.ci.example.com
+/export/vm-images 192.0.2.40
+/export/scratch/render 192.0.2.40
+EOF
+
+# async 는 빠르지만 서버 장애 때 데이터가 조용히 사라진다. 다시 만들 수 있는 캐시·임시 파일이 아니면 sync 로 바꾸고 exportfs -ra 로 반영한다
+# 기본값은 sync 이다. exportfs -v 로 '적지 않았지만 적용된' 옵션까지 확인하는 습관을 들인다''',
+    4: EX + '''cd /srv/nfs
+
+# 마운트 지점과 rsize·wsize 만 뽑아 요청한 값과 실제 값을 나란히 본다
+grep nfs fstab | grep -oE ' /[a-z/-]+ |[rw]size=[0-9]+'
+grep nfs proc-mounts.txt | grep -oE ' /[a-z/-]+ |[rw]size=[0-9]+'
+
+# 실제 값이 요청보다 작아진 마운트 지점만 적는다. fstab 에 크기를 적지 않은 줄은 넣지 않는다
+printf '%s\\n' /data /mnt/media /home > smaller.txt
+
+# 줄어든 것은 오류가 아니라 협상 결과다. 큰 순차 I/O 가 기대만큼 빠르지 않으면 서버의 최대 블록 크기(/proc/fs/nfsd/max_block_size)를 확인한다
+# fstab 을 고치는 것만으로는 바뀌지 않고, 서버 쪽 한도를 올린 뒤 다시 마운트해야 한다''',
+    5: EX + '''cd /srv/nfs
+grep nfs fstab
+
+# 옵션 칸에서 일반 파일의 최대 시간을 정하는 것만 본다
+#   noac 이면 0, actimeo=N 이나 acregmax=N 이면 N, 둘 다 없으면 기본값 60
+#   acregmin(최소)과 acdir…(디렉터리)은 답을 바꾸지 않는다
+cat > stale.txt <<'EOF'
+/data 60
+/home 15
+/etc/app/shared 0
+/mnt/media 60
+/var/spool/jobs 60
+/mnt/logs 5
+EOF
+
+# 설정 파일처럼 다른 서버의 변경을 바로 봐야 하는 디렉터리는 actimeo 를 짧게 하거나 noac 를 쓴다. 대신 속성을 묻는 요청(GETATTR)이 늘어 느려진다
+# 큰 미디어·로그처럼 한 서버만 쓰는 곳은 길게 두면 서버 부하가 준다. 디렉터리 목록이 늦게 보이는 문제는 acdir… 쪽이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

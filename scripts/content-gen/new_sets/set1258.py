@@ -213,5 +213,79 @@ b.nt('칸이 다 찬 MBR 디스크에서 확장 파티션을 늘려 스왑 파�
           f'cd {D} && [ "$(sfdisk -d sdb.img 2>/dev/null | grep -v "^device:" | grep -v "^sdb.img2 " | grep -v "type=82")" = "$(grep -v "^sdb.img2 " /var/tmp/.lab_d4)" ] && '
           'cmp -s fstab /var/tmp/.lab_f4')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/pt
+cat notes.txt
+
+# 파티션마다 든 것을 본다. start 값을 하나씩 넣는다
+sfdisk -d disk.img
+for s in 133120 460800 591872 919552 1411072; do echo $s; blkid -p -O $((s * 512)) disk.img; done
+
+# 붙일 수 있는 종류 이름을 본다
+sfdisk --list-types --label gpt | grep Linux
+
+# 레이블이 root, home, srv, backup 인 파티션과 스왑 파티션의 번호에 맞는 종류를 붙인다. ARM 이면 Linux root (ARM-64) 다
+sfdisk --part-type disk.img 5 "Linux root (x86-64)"
+sfdisk --part-type disk.img 4 "Linux home"
+sfdisk --part-type disk.img 2 "Linux server data"
+sfdisk --part-type disk.img 3 "Linux swap"
+sfdisk --part-type disk.img 6 "Linux filesystem"
+sfdisk -l disk.img
+
+# backup 은 처음에 'Linux home' 종류였다. 그대로 두면 이 파티션이 /home 후보가 된다
+# 사양상 /home·/srv 는 루트와 같은 디스크에 있고 fstab 에 그 마운트 지점이 없을 때 자동으로 마운트되고, 루트는 커널 명령줄에 root= 가 없을 때 찾는다(이 실습 장비에서 부팅해 보지는 않음)
+# 같은 종류가 한 디스크에 둘 있으면 어느 것을 쓸지 모호해지니 역할마다 하나씩만 둔다''',
+    2: EX + '''cd /srv/pt
+cat request.txt
+
+# 지금 UUID 와 레이블을 적어 둔다
+xfs_admin -u -l spool.img
+
+# -n 은 디렉터리 블록, -i 는 inode, -l 은 로그 크기다. 옛 UUID 와 레이블을 그대로 준다
+mkfs.xfs -f -n size=16k -i size=1024 -l size=64m -m uuid=25e916ec-5f66-4993-bcb7-ac68a65bbf3c -L mq0417 spool.img
+
+xfs_info spool.img
+xfs_admin -u -l spool.img
+
+# naming bsize 가 디렉터리 블록, meta-data isize 가 inode, log blocks × bsize 가 로그 크기다. sb 의 dirblklog 는 블록 크기의 2의 거듭제곱 배(16KiB 면 2)
+# 큰 inode 는 확장 속성을 inode 안에 담을 여지가 커진다. 디렉터리 블록·inode 크기는 만든 뒤 바꿀 수 없어 이렇게 다시 만든다
+# 이 버전에서 -i size 는 2048, -n size 는 64k 까지 받았다. UUID 를 그대로 주는 것은 옛 파일시스템을 지우고 새로 만들 때만 한다(두 장치가 같은 UUID 를 가지면 안 된다)''',
+    3: EX + '''cd /srv/pt
+cat request.txt
+
+# 빈 틈을 본다. 맨 아래는 디스크 끝 공간이라 쓰지 않는다
+sfdisk -F disk.img
+
+# 요청한 크기가 들어가는 가장 작은 틈의 Start 를 준다. 56MiB 는 56 x 2048 = 114688 섹터다
+echo 'start=1722368, size=56MiB, type=L, name=cache' | sfdisk --append disk.img
+sfdisk -d disk.img
+
+# 시작을 주지 않으면 sfdisk 2.37 은 가운데 틈이 아니라 마지막 파티션(vol4) 뒤에 놓았다. 그러면 vol4 를 키울 수 없게 된다
+# GPT 는 번호와 디스크 위의 순서가 따로라 cache 는 비어 있는 다음 번호(5)를 받는다. 번호를 디스크 순서로 맞추려면 sfdisk -r''',
+    4: EX + '''cd /srv/pt
+cat notice.txt fstab
+
+# 빈 공간이 확장 파티션(2번) 바로 뒤에 있다. 확장 파티션을 그만큼 늘린다
+sfdisk -d sdb.img
+sfdisk -F sdb.img
+echo ', +' | sfdisk -N 2 sdb.img
+
+# 이제 확장 파티션 안에 논리 파티션 7번이 만들어진다. start 를 봐 둔다
+echo 'size=180MiB, type=82' | sfdisk --append sdb.img
+sfdisk -d sdb.img
+
+# 같은 크기의 파일에 fstab 의 UUID 로 스왑을 만들어 7번 파티션 자리에 넣는다
+truncate -s 180M /tmp/swap.img
+mkswap -U 5509c9cf-0707-46d9-bbb5-3718c7ce8186 /tmp/swap.img
+dd if=/tmp/swap.img of=sdb.img bs=512 seek=823296 conv=notrunc
+blkid -p -O $((823296 * 512)) sdb.img
+
+# 논리 파티션 앞에는 EBR(사슬의 다음 칸을 적는 섹터)이 놓여 옛 확장 끝에서 1MiB 뒤에 시작했다
+# 실제 서버라면 partx -a /dev/sdb(또는 partprobe)로 커널에 알리고 mkswap -U UUID /dev/sdb7, swapon -a 로 켠다
+# 빈 공간이 확장 파티션 바로 뒤가 아니면 이 방법이 안 된다. 칸 문제를 근본적으로 없애려면 GPT 로 옮긴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

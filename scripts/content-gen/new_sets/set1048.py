@@ -121,5 +121,39 @@ b.fill('이름을 가리지 않는 덤프',
        ['-o', '-a', '-g', '-w'], [0],
        '`-o` 는 이름 뒤섞기(obfuscation)를 끕니다. `-a` 는 메타데이터 블록을 통째로(블록 안의 쓰이지 않는 부분까지) 담고, `-g` 는 진행 상황을, `-w` 는 경고를 보여 줍니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cd /root/xfs
+
+# 놓인 블록, 파일 크기, AG 크기를 본다. startblock 66928 (2/1392) count 19 처럼 나온다
+xfs_db -r -c 'path /data/f1.bin' -c 'bmap' -c 'p core.size' data.img
+xfs_db -r -c 'sb 0' -c 'p agblocks blocksize' data.img
+
+# 건너뛸 블록은 AG 번호 x agblocks + AG 안 블록이다. 꺼낸 뒤 core.size 에 맞춰 자른다
+dd if=data.img of=/tmp/f1.bin bs=4096 skip=$((2 * 20480 + 1392)) count=19
+truncate -s 75376 /tmp/f1.bin
+
+# startblock 66928 은 AG 번호를 위쪽 비트에 붙인 값이라 그대로 곱하면 틀린 곳을 읽는다. 조각(extent)이 여러 개면 줄마다 꺼내 offset 자리에 이어 붙인다''',
+    5: EX + '''# 오류가 난 섹터 번호를 본다
+grep 'I/O error' /var/log/kern.log
+
+# 블록의 주인을 모두 읽어 둔 뒤(blockget) 그 섹터로 가서(daddr) 어느 파일인지 묻는다(blockuse)
+xfs_db -r -c 'blockget -n' -c 'daddr 339595' -c 'blockuse -n' /root/xfs/data.img
+
+echo data/f6.bin > /tmp/damaged.txt
+
+# 'logical block' 은 블록 장치의 블록(보통 4KiB) 단위라 섹터와 다르다. 파티션이 있는 디스크라면 섹터에서 파티션 시작 섹터를 빼야 파일시스템 안 위치가 된다''',
+    6: EX + '''# 로그의 inode 번호는 16진수다
+grep corruption /var/log/kern.log
+
+# $((0x...)) 가 10진수로 바꿔 준다
+xfs_db -r -c 'blockget -n' -c "ncheck -i $((0x82b41))" /root/xfs/data.img
+
+echo data/f6.bin > /tmp/inode.txt
+
+# 실제로는 마운트를 풀고 xfs_repair -n 으로 먼저 점검한다. ext4 라면 debugfs 의 ncheck 가 같은 일을 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

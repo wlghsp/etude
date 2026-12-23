@@ -21,7 +21,7 @@ SETUP = (f"rm -rf {R} /root/restore /tmp/*.txt /var/tmp/.lab_*; mkdir -p {R} /ro
          "[ $(( $(od -An -N1 -tu1 /dev/urandom) % 2 )) = 0 ] && x=report.pdf || x=photo.jpg; echo $x > /var/tmp/.lab_broken; "
          f"ino=$(debugfs -R 'ls -d docs' {IMG} 2>/dev/null | tr -s ' ' '\\n' | grep -B2 -x \"$x\" | sed -n 's/^<\\([0-9]*\\)>$/\\1/p'); "
          f"for blk in $(debugfs -R \"blocks <$ino>\" {IMG} 2>/dev/null); do dd if=/dev/urandom of={IMG} bs=4096 seek=$blk count=1 conv=notrunc status=none; done; "
-         f"debugfs -R lsdel {IMG} 2>/dev/null | awk '$1 ~ /^[0-9]+$/ {{print $1}}' | sort -n > /var/tmp/.lab_inos; "
+         f"debugfs -R lsdel {IMG} 2>/dev/null | awk '$2 ~ /^[0-9]+$/ {{print $1}}' | sort -n > /var/tmp/.lab_inos; "
          "cd / && rm -rf /var/tmp/.lab_src")
 
 def sum_of(name):
@@ -44,7 +44,7 @@ INTRO = (f'`{IMG}` 는 누군가 `docs/` 아래 파일 몇 개를 실수로 지�
 b.nt('지운 inode 찾기',
      INTRO + '이미지에서 **지운 inode 번호**를 작은 수부터 한 줄에 하나씩 `/tmp/deleted.txt` 에 쓰세요.',
      'debugfs 의 lsdel 명령은 지웠지만 아직 블록 목록이 남은 inode 를 보여 줍니다. 첫 칸이 inode 번호입니다.',
-     f"debugfs -R lsdel {IMG}\ndebugfs -R lsdel {IMG} 2>/dev/null | awk '$1 ~ /^[0-9]+$/ {{print $1}}' | sort -n > /tmp/deleted.txt\ncat /tmp/deleted.txt\n\n# 파일을 지우면 디렉터리 항목과 inode 가 '쓰지 않음' 으로 표시될 뿐, 데이터 블록은 다른 파일이 쓰기 전까지 남는다. 그래서 지운 뒤에는 디스크를 더 쓰지 않는 것이 가장 중요하다",
+     f"debugfs -R lsdel {IMG}\ndebugfs -R lsdel {IMG} 2>/dev/null | awk '$2 ~ /^[0-9]+$/ {{print $1}}' | sort -n > /tmp/deleted.txt\ncat /tmp/deleted.txt\n\n# 파일을 지우면 디렉터리 항목과 inode 가 '쓰지 않음' 으로 표시될 뿐, 데이터 블록은 다른 파일이 쓰기 전까지 남는다. 그래서 지운 뒤에는 디스크를 더 쓰지 않는 것이 가장 중요하다",
      SETUP,
      [chk('지운 inode 를 모두, 그것만 적었다', '[ -s /tmp/deleted.txt ] && [ "$(grep -v "^$" /tmp/deleted.txt | sort -n)" = "$(cat /var/tmp/.lab_inos)" ]')])
 
@@ -63,7 +63,7 @@ b.nt('이름으로 찾아 꺼내기',
      f"debugfs -R 'ls -d docs' {IMG}   # <번호> budget.xlsx\nino=$(debugfs -R 'ls -d docs' {IMG} 2>/dev/null | tr -s ' ' '\\n' | grep -B2 -x budget.xlsx | sed -n 's/^<\\([0-9]*\\)>$/\\1/p')\ndebugfs -R \"dump <$ino> /root/restore/budget.xlsx\" {IMG}\nsha256sum /root/restore/budget.xlsx; grep budget {R}/SHA256SUMS\n\n# 꺼낸 파일은 반드시 다른 디스크에 저장한다. 같은 디스크에 쓰면 아직 꺼내지 않은 파일의 블록을 덮어쓸 수 있다",
      SETUP,
      [chk('꺼낸 budget.xlsx 가 원래 파일과 같다', f'[ "$(sha256sum /root/restore/budget.xlsx 2>/dev/null | cut -d" " -f1)" = "{sum_of("budget.xlsx")}" ]'),
-      chk('이미지에서는 여전히 지운 상태다', f'[ "$(debugfs -R lsdel {IMG} 2>/dev/null | awk \'$1 ~ /^[0-9]+$/ {{print $1}}\' | sort -n)" = "$(cat /var/tmp/.lab_inos)" ]')])
+      chk('이미지에서는 여전히 지운 상태다', f'[ "$(debugfs -R lsdel {IMG} 2>/dev/null | awk \'$2 ~ /^[0-9]+$/ {{print $1}}\' | sort -n)" = "$(cat /var/tmp/.lab_inos)" ]')])
 
 # 4
 b.nt('덮어써진 파일 가려내기',
@@ -96,6 +96,62 @@ b.fill('지운 inode 목록 보기',
        "debugfs -R {0} disk.img",
        ['lsdel', 'undel', 'dump', 'stat'], [0],
        '`lsdel` 은 지운 inode 를 보여 줍니다. `undel <번호> 경로` 는 되살리고, `dump <번호> 파일` 은 내용을 꺼내고, `stat <번호>` 는 inode 정보를 봅니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 첫 칸이 inode 번호다. 마지막의 "3 deleted inodes found" 는 개수라 적지 않는다
+debugfs -R lsdel /root/rescue/disk.img
+
+printf '%s\\n' 13 14 15 > /tmp/deleted.txt
+
+# 파일을 지우면 디렉터리 항목과 inode 가 '쓰지 않음' 으로 표시될 뿐, 데이터 블록은 다른 파일이 쓰기 전까지 남는다. 그래서 지운 뒤에는 디스크를 더 쓰지 않는 것이 가장 중요하다''',
+    2: '''# 번호가 <13> 처럼 꺾쇠로 싸인 것이 지운 항목이다
+debugfs -R 'ls -d docs' /root/rescue/disk.img
+
+printf '%s\\n' budget.xlsx photo.jpg report.pdf > /tmp/names.txt
+
+# ls -d 의 한 항목은 "inode (레코드 길이) 이름" 이다. 지운 이름은 디렉터리 블록에 남은 흔적이라, 디렉터리에 새 파일을 만들면 덮어써질 수 있다''',
+    3: '''# budget.xlsx 의 번호는 <14> 다
+debugfs -R 'ls -d docs' /root/rescue/disk.img
+debugfs -R 'dump <14> /root/restore/budget.xlsx' /root/rescue/disk.img
+
+# 백업 체크섬과 같은지 본다
+sha256sum /root/restore/budget.xlsx
+grep budget /root/rescue/SHA256SUMS
+
+# 꺼낸 파일은 반드시 다른 디스크에 저장한다. 같은 디스크에 쓰면 아직 꺼내지 않은 파일의 블록을 덮어쓸 수 있다''',
+    4: EX + '''# 지운 파일 셋의 번호를 보고 하나씩 꺼낸다
+debugfs -R 'ls -d docs' /root/rescue/disk.img
+debugfs -R 'dump <13> /root/restore/report.pdf' /root/rescue/disk.img
+debugfs -R 'dump <14> /root/restore/budget.xlsx' /root/rescue/disk.img
+debugfs -R 'dump <15> /root/restore/photo.jpg' /root/rescue/disk.img
+
+# FAILED 가 덮어써진 파일이다. report.pdf 일 수도, photo.jpg 일 수도 있다
+cd /root/restore
+sha256sum -c --ignore-missing /root/rescue/SHA256SUMS
+
+echo photo.jpg > /tmp/broken.txt
+
+# 덮어써진 파일도 크기와 이름은 그대로 나와 겉보기로는 모른다. 그래서 백업 체크섬이나 파일 머리(%PDF, JPEG 의 ff d8)를 보고 판단한다''',
+    5: EX + '''# 4번처럼 먼저 꺼내 어느 것이 덮어써졌는지 본다
+mkdir -p /tmp/chk
+cd /tmp/chk
+debugfs -R 'ls -d docs' /root/rescue/disk.img
+debugfs -R 'dump <13> report.pdf' /root/rescue/disk.img
+debugfs -R 'dump <14> budget.xlsx' /root/rescue/disk.img
+debugfs -R 'dump <15> photo.jpg' /root/rescue/disk.img
+sha256sum -c --ignore-missing /root/rescue/SHA256SUMS
+
+# OK 가 나온 두 파일만 되살린다. photo.jpg 가 FAILED 였다면 이렇다
+debugfs -w -R 'undel <14> docs/budget.xlsx' /root/rescue/disk.img
+debugfs -w -R 'undel <13> docs/report.pdf' /root/rescue/disk.img
+
+debugfs -R 'ls -l docs' /root/rescue/disk.img
+e2fsck -fn /root/rescue/disk.img
+
+# undel 은 지운 inode 를 되살리고 블록을 비트맵에 다시 표시한다. 내용만 덮인 블록이면 e2fsck 는 깨끗해도 파일은 쓰레기다. 블록이 이미 다른 파일에 할당됐다면 두 파일이 한 블록을 나눠 쓰게 되어 e2fsck 가 문제 삼는다''',
+})
 
 if __name__ == '__main__':
     preview(b)

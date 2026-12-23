@@ -252,5 +252,40 @@ b.fill('레이블로 이미지 경로만 뽑기',
        ['device', 'value', 'export', 'udev'], [0],
        '`-o device` 는 조건에 맞는 장치(여기서는 파일) 이름만 한 줄씩 냅니다. `value` 는 태그 값만, `export` 는 `이름=값` 줄을, `udev` 는 `ID_FS_*` 줄을 냅니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''cd /srv/blk
+cat fstab
+
+# 이미지마다 UUID 를 보고 fstab 의 UUID 와 맞춰 본다
+blkid disks/*.img
+
+cat > map.txt <<'EOF'
+/backup -
+/data disk03.img
+/srv/www disk01.img
+/logs disk06.img
+EOF
+
+# 이미지가 많으면 blkid -t UUID=값 -o device disks/*.img 로 하나씩 찾는다. 이미지 파일은 뒤에 적어 주어야 한다
+# 맞는 것이 없는 줄은 그 디스크가 아직 안 붙었거나 다시 포맷돼 UUID 가 바뀐 것이다. 부팅 전에 nofail 을 붙이거나 줄을 고친다''',
+    5: EX + '''cd /srv/blk/new
+
+# -p 로 직접 읽으면 서명이 겹친 이미지에 ambivalent result 라고 나온다
+blkid -p *.img
+
+# 지우지 않고(-n) 서명 목록만 본다. 이름이 두 번 나오는 이미지가 답이다
+wipefs -n *.img
+
+cat > ../ambivalent.txt <<'EOF'
+old2.img xfs ext4 
+old5.img xfs ext3
+EOF
+
+# 두 서명 가운데 어느 쪽이 진짜 데이터인지는 blkid 가 정하지 못한다. 쓰던 쪽을 확인한 뒤(데이터를 꺼내 보거나 점검 도구로) 남은 서명을 wipefs -o 오프셋 으로 지운다
+# 처음부터 이런 디스크를 만들지 않으려면 다른 파일시스템으로 바꿀 때 wipefs -a 로 옛 서명을 먼저 지운다''',
+})
+
 if __name__ == '__main__':
     preview(b)

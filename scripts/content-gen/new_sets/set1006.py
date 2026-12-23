@@ -88,5 +88,31 @@ b.order('다른 용도로 쓰던 디스크를 다시 쓰는 순서',
         ['mkswap 으로 새 스왑 영역을 만든다', 'wipefs 로 남은 시그니처를 읽어 맞는 디스크인지 확인한다', 'blkid 로 swap 으로 보이는지 확인한다', 'wipefs -a -b 로 백업을 남기며 지운다'], [1, 3, 0, 2],
         '먼저 남은 시그니처로 맞는 디스크인지 확인하고, 백업을 남기며 지운 뒤, 새 스왑 영역을 만들고, blkid 로 결과를 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/swap/fstab
+
+# fstab 에 적힌 UUID 를 -U 로, 레이블을 -L 로 준다
+mkswap -U 1cfcb625-cecb-45f5-92b3-88bb52a3b706 -L swap1 /srv/swap/swap.img
+blkid /srv/swap/swap.img
+
+# 스왑을 다시 만들면 UUID 가 바뀌어 부팅 때 swap 이 안 붙는다. 같은 UUID 로 만들거나, 새 UUID 로 fstab 을 고친다''',
+    2: EX + '''# 옵션 없이 치면 지우지 않고 보여 주기만 한다. TYPE 과 OFFSET 칸을 본다
+wipefs /srv/wipe/old.img
+
+echo "swap 0xff6" > /tmp/sig.txt
+
+# ext4 의 표시(매직 넘버 53 ef)는 0x438, 4KiB 페이지 스왑의 표시(SWAPSPACE2)는 0xff6 에 있다. 이 몇 바이트만 지워도 blkid 가 알아보지 못한다''',
+    4: '''# 백업 파일 이름 끝의 0x00000438 이 지운 자리다
+ls /root/wipefs-data.img-*
+
+# 그 자리에 백업 내용을 다시 쓴다
+dd if=/root/wipefs-data.img-0x00000438.bak of=/srv/wipe/data.img bs=1 seek=$((0x438)) conv=notrunc
+blkid /srv/wipe/data.img
+
+# wipefs 는 표시 몇 바이트만 지우므로, 그 바이트만 되돌리면 파일시스템이 그대로 살아난다. notrunc 가 없으면 dd 가 이미지를 잘라 버린다''',
+})
+
 if __name__ == '__main__':
     preview(b)

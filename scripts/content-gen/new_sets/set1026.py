@@ -106,5 +106,21 @@ b.fill('디스크 이미지에서 2048 섹터부터 꺼내기',
        ['skip', 'count', 'seek', 'ibs'], [0, 1],
        '`skip` 은 입력에서 건너뛸 블록 수, `count` 는 복사할 블록 수입니다. `seek` 은 출력 쪽에서 건너뛰는 것이라, 거꾸로 파티션 자리에 이미지를 써 넣을 때 씁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''# 파티션의 start 와 size 를 본다. 단위는 512바이트 섹터다
+cat /srv/disks/disk.layout
+
+# 블록 크기를 512 로 맞추면 start 를 skip 에, size 를 count 에 그대로 쓸 수 있다
+dd if=/srv/disks/disk.img of=/restore/data.img bs=512 skip=6144 count=32768
+
+# ext4 로 보이고 점검이 깨끗하면 제대로 꺼낸 것이다
+blkid /restore/data.img
+e2fsck -fn /restore/data.img
+
+# 실제 장비에서는 losetup -P 나 kpartx 로 파티션을 장치로 보이게 할 수 있지만, 권한이 없거나 다른 곳으로 옮길 때는 dd 의 skip·count 로 잘라 낸다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -251,5 +251,66 @@ b.nt('열린 로그의 앞부분을 복사 없이 잘라내기',
       chk('남길 날짜부터의 기록이 그대로이고, 블록 단위로 뗄 수 있는 만큼 뗐다',
           CK4 + '[ "$(stat -c %s $f)" = "$(($2 - $3))" ] && [ "$(sha256sum < $f | cut -d" " -f1)" = "$5" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/mnt
+cat paths.txt
+
+# 마운트마다 장치 번호(MAJ:MIN)와 장치 안의 위치(FSROOT)를 본다
+findmnt -F app02.mountinfo -o TARGET,MAJ:MIN,FSROOT
+
+# 경로마다 (1) 가장 길게 겹치는 TARGET 의 MAJ:MIN 과 FSROOT 를 보고 (2) MAJ:MIN 이 같고 FSROOT 가 / 인 줄을 찾는다
+# 그 줄의 TARGET + (1)의 FSROOT + 나머지 경로가 답이다. 그런 줄이 없으면 - 를 쓴다
+cat > where.txt <<'EOF'
+/var/www/help/img-165.html /srv/data/exports/help/img-165.html
+/backup/latest/data-463.tar -
+/opt/billing/state/note-837.db /var/lib/billing/note-837.db
+/srv/static/note-301.css /srv/data/exports/help/static/note-301.css
+EOF
+
+# 두 번 겹친 bind(하위 디렉터리를 bind 한 곳의 하위를 또 bind)도 FSROOT 는 늘 장치 루트 기준이라 한 번에 풀린다
+# 장치의 루트가 어디에도 마운트돼 있지 않으면(백업 스냅숏 디렉터리만 붙인 경우) 이 서버에서는 다른 경로로 그 파일에 닿을 수 없다
+# 살아 있는 시스템이라면 findmnt -o TARGET,SOURCE,FSROOT /etc/hosts 처럼 컨테이너의 bind 파일도 같은 방법으로 본다''',
+    2: EX + '''cd /srv/mnt
+
+# 위치와 전파 표시만 본다. /var/lib/kubelet 의 shared 번호가 호스트의 그룹이다
+grep kubelet node7.mountinfo | cut -d' ' -f5,7-8
+
+# 받는 곳: 호스트 그룹 번호가 shared 나 master 로 붙은 것. 그중 다른 번호의 shared 도 붙은 것이 있으면, 그 번호가 붙은 것도 넘겨받는다
+# /metrics 처럼 다른 파일시스템을 붙인 것은 번호가 다르다
+cat > receive.txt <<'EOF'
+/run/ctr/proxy/kubelet
+/run/ctr/agent/kubelet
+/run/ctr/web/kubelet
+/run/ctr/cache/kubelet
+/run/ctr/monitor/kubelet
+/run/ctr/csi-node/kubelet
+EOF
+
+# 돌려주는 곳: 호스트 그룹 번호가 shared 로 붙은 것
+printf '%s\\n' /run/ctr/csi-node/kubelet > back.txt
+
+# 쿠버네티스 mountPropagation: None = private(아무것도 안 받음), HostToContainer = rslave(master:K, 받기만), Bidirectional = rshared(shared:K, 주고받음)
+# shared:S master:K 인 마운트는 K 에서 받은 것을 S 의 동료·종에게 넘기지만, 자기 아래 마운트를 K(호스트)로 돌려보내지는 않는다
+# 다른 그룹의 종(master:다른 번호)이나 private 은 받지 못한다. 컨테이너가 이미 떠 있다면 전파 설정을 바꿔 다시 띄워야 한다''',
+    4: EX + '''cd /srv/log
+cat README
+
+# 남길 첫 줄이 몇 바이트째인지 찾는다. 맨 앞 숫자가 위치다
+grep -b -m1 '^2026-02-19' app.log | cut -c1-60
+stat -f -c %S .
+
+# 위치를 블록 크기 4096 으로 나눈 몫만큼(나머지는 버림) 블록 단위로 떼어 낸다
+fallocate --collapse-range --offset 0 --length $((6902466 / 4096 * 4096)) app.log
+
+# 번호(inode)는 그대로고 크기만 줄었다
+ls -li app.log
+
+# 남은 맨 앞에는 날짜 이전 줄의 끝 조각과 몇 줄이 블록 크기만큼 덜 지워져 남는다(블록 단위의 한계)
+# tail -c +N > 새파일 && mv 는 inode 가 바뀌어, 열어 둔 앱은 지워진 옛 파일에 계속 쓰고 공간도 돌아오지 않는다
+# fallocate(2) 문서상 collapse-range 는 ext4·XFS 등에서 되고 파일시스템마다 지원이 다르다(이 실습 장비는 overlay 위층 ext4 에서 확인). 덧붙여 쓰는 중이라면 짧게라도 쓰기를 멈추고 하는 편이 안전하다''',
+})
+
 if __name__ == '__main__':
     preview(b)

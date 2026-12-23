@@ -301,5 +301,51 @@ b.nt('백업 목록이 3-2-1 규칙을 지키는지 점검하기',
       chk('inventory.csv 는 그대로다',
           f'cd {D} && sha256sum -c --quiet /var/tmp/.lab_inv >/dev/null 2>&1')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/st/backup
+cat POLICY.txt
+
+# 일간: 마지막 7개
+ls db-* | tail -7
+
+# 주간: 날짜 앞에 ISO 주 번호를 붙여 본다. 주 번호가 바뀌기 직전 것이 그 주의 마지막 백업이다
+for f in $(ls db-* | tail -35); do d=${f:3:8}; echo "$(date -d $d +%G-%V) $d"; done
+
+# 월간: 앞 9글자(db-YYYYMM)가 처음 나오는 줄만 남기면 달마다 첫 백업이다
+ls db-* | uniq -w 9 | tail -12
+
+# 남길 목록을 만든다. 주간 4개는 위에서 본 날짜를 적는다
+(ls db-* | tail -7; ls db-* | uniq -w 9 | tail -12; printf 'db-%s.tar.gz\\n' 20261206 20261212 20261220 20261223) | sort -u > /tmp/keep
+
+# 목록에 없는 백업을 먼저 눈으로 보고, 맞으면 지운다
+ls db-* | grep -vxFf /tmp/keep
+ls db-* | grep -vxFf /tmp/keep | xargs rm
+ls
+
+# 세 세대가 겹치는 날(이번 달 첫 백업이 최근 7개 안에 있는 등)이 있어 남는 수는 23개보다 적을 수 있다
+# 일요일이 실패한 주는 토요일 백업이 그 주의 마지막이고, 1일이 실패한 달은 2일 백업이 그 달의 첫 백업이다''',
+    3: EX + '''cd /srv/st/md
+
+# 배열마다 레벨, 장치 수, 디스크 상태만 본다
+grep -E 'Raid Level|Raid Devices|active sync|rebuilding|faulty' md*.txt
+
+# active sync 만 센다. RAID1 은 1장, RAID5 는 하나 모자랄 때, RAID6 은 둘 모자랄 때 남은 디스크를 모두 적는다
+# RAID10 은 0·1, 2·3, 4·5 짝에서 혼자 남은 디스크만 적는다
+cat > /srv/st/next-fatal.txt <<'EOF'
+md1 /dev/sdj
+md3 /dev/sdk
+md3 /dev/sdl
+md3 /dev/sds
+md4 /dev/sdn
+md4 /dev/sdx
+EOF
+
+# 같은 'clean, degraded' 라도 RAID6 은 하나 빠진 채로 한 장 더 견디고, RAID10 은 빠진 디스크의 짝만 위험하다
+# 재구축 중(recovering)인 RAID1 2장은 재구축이 끝나기 전까지 원래 남은 한 장이 유일한 사본이다
+# 위험한 디스크가 있는 배열은 백업이 최근 것인지부터 확인하고, 재구축 중에는 그 배열에 무거운 작업을 미루는 편이 낫다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -205,5 +205,52 @@ b.fill('정확히 1000 섹터짜리 파티션',
        '`+N` 은 끝 섹터를 시작+N 으로 잡아 크기가 N+1 섹터가 됩니다. 1000 섹터면 `+999`(끝 섹터 3047)를 넣거나 끝 섹터 번호 `3047` 을 직접 넣습니다. '
        '`1000` 은 끝 섹터 번호로 읽혀 시작보다 앞이라 받아들여지지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/st
+cat plan.txt
+head -c 440 disk.img | md5sum
+
+# sfdisk 는 새 표를 써도 앞 440바이트의 부트 코드를 남긴다. 한 줄이 파티션 하나고, 크기를 비우면 끝까지다
+sfdisk disk.img <<'EOF'
+label: dos
+size=256MiB, type=83
+type=8e
+EOF
+
+# 앞에서 본 값과 같으면 부트 코드가 그대로다
+head -c 440 disk.img | md5sum
+
+# fdisk 로 한다면 fdisk -B disk.img 로 열어 o, n, n, t, w 를 차례로 친다. -B 없이 o 를 하면 440바이트가 0 이 되어, 재부팅 때 BIOS 가 이 디스크에서 아무것도 실행하지 못한다
+# 디스크 식별자(440~443바이트)는 새로 정해지니 PARTUUID 를 쓰는 fstab 이 있으면 확인한다''',
+    2: EX + '''cd /srv/st
+cat plan.txt
+
+# fdisk ssd.img 로 열어 g(새 GPT), n(새 파티션), 엔터, 엔터, -2G(끝에서 2GiB 앞까지), w(저장)를 차례로 친다
+# 아래는 같은 글쇠를 한 번에 넣는 방법이다
+printf 'g\\nn\\n\\n\\n-2G\\nw\\n' | fdisk ssd.img
+
+# 디스크 섹터 수에서 start + size 를 빼면 비운 섹터 수다. 1GiB 는 2097152 섹터다
+sfdisk -d ssd.img
+
+# 비워 둔 자리를 한 번도 쓰지 않았거나 blkdiscard 로 비웠다면 SSD 컨트롤러가 여유 블록으로 쓴다
+# 늘릴 일이 생기면 나중에 파티션 끝을 늘려 쓸 수도 있다(1107·1141)''',
+    5: EX + '''cd /srv/st
+cat plan.txt
+
+# Partition entries LBA, Allocated partition entries, Alternative LBA 를 본다
+fdisk -x disk.img
+
+# 항목 하나가 128바이트라 한 섹터에 4개 들어간다. 항목 160개면 160 / 4 = 40 섹터다
+# 앞쪽은 항목 표가 시작하는 섹터 2 에 표 크기를 더한 만큼, 뒤쪽은 백업 헤더 앞의 표와 헤더 한 섹터다
+dd if=disk.img of=gpt-head.bin bs=512 count=$((2 + 160 / 4))
+dd if=disk.img of=gpt-tail.bin bs=512 skip=$((4194303 - 160 / 4)) count=$((160 / 4 + 1))
+
+# 되돌릴 때는 dd if=gpt-head.bin of=disk.img conv=notrunc 처럼 같은 자리에 다시 쓴다. 뒤쪽 파일은 seek 에 위의 skip 값을 준다
+# 크기가 다른 디스크로 옮길 때는 백업 헤더 자리가 달라지므로 이 백업이 아니라 sfdisk -d 덤프를 쓴다
+# 보호 MBR 의 부트 코드까지 바이트 그대로 남는다는 점이 sfdisk -d 덤프와 다르다''',
+})
+
 if __name__ == '__main__':
     preview(b)

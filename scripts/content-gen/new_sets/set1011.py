@@ -129,5 +129,17 @@ b.order('NFS 공유를 새로 여는 순서',
         ['클라이언트 fstab 에 줄을 넣고 mount -a 로 붙인 뒤 확인한다', '/etc/exports 에 줄을 더한다', 'exportfs -ra 로 반영하고 exportfs -v 로 확인한다', '클라이언트에서 붙이기 전에 그 서버로 접속(2049 포트)이 되는지 본다'], [1, 2, 3, 0],
         '서버에서 exports 를 고치고 exportfs -ra 로 반영한 뒤 -v 로 실제 옵션을 확인합니다. 클라이언트에서 서버로 접속이 되는지 먼저 보고, fstab 에 넣어 mount -a 로 붙인 뒤 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    5: '''# 지점 줄과 Flags 줄이 짝이다. Flags 가 rw 로 시작하면서 soft 가 있는 것을 찾는다
+cat /srv/nfs/nfsstat-m.txt
+grep -B 1 'rw,.*,soft,' /srv/nfs/nfsstat-m.txt
+
+printf '%s\\n' /mnt/build /mnt/db-dump > /tmp/soft.txt
+
+# soft 는 timeo·retrans 만큼 기다린 뒤 EIO 를 돌려준다. 쓰기 마운트는 hard 로 바꾸고, 응답 없는 서버 때문에 프로세스가 멈추는 것은 감시로 잡는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

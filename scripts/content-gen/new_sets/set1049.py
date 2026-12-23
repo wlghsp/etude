@@ -117,5 +117,26 @@ b.fill('부팅 표시 고치기',
        ['--activate', '--disk-id', '--part-type', '--delete'], [0],
        '`--activate`(-A) 는 적은 파티션에만 부팅 표시를 남깁니다. `--disk-id` 는 디스크 식별자, `--part-type` 은 파티션 종류를 바꾸고, `--delete` 는 파티션을 지웁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# Type 이 Extended 인 것이 확장 파티션이고, 번호가 5 이상인 것이 논리 파티션이다
+sfdisk -l /root/disks/legacy.img
+
+printf '%s\\n' 3 5 6 > /tmp/logical.txt
+
+# MBR 에는 파티션 칸이 4개뿐이라 더 나누려면 한 칸을 확장 파티션으로 잡고 그 안에 논리 파티션을 사슬(EBR)로 잇는다. 확장 파티션 자체에는 파일시스템이 없다''',
+    5: EX + '''# 오류 섹터와 파티션의 start, size 를 본다
+grep sector /var/log/kern.log
+sfdisk -d /root/disks/legacy.img
+
+# 시작이 126976 인 6번 안이라면 파티션 안 위치는 이렇게 구한다. type=5 인 확장 파티션은 빼고 본다
+echo $((132487 - 126976))
+
+echo 6 5511 > /tmp/where.txt
+
+# 파티션 안 섹터를 알면 그 파일시스템에서 어느 파일인지 찾을 수 있다(ext4 는 debugfs icheck·ncheck, XFS 는 xfs_db blockuse). 확장 파티션도 범위에 걸리니 꼭 뺀다''',
+})
+
 if __name__ == '__main__':
     preview(b)

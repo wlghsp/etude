@@ -204,5 +204,72 @@ b.fill('RAW_VALUE 열 고르기',
        ['$10', '$4', '$6', '$2'], [0],
        '시간 수는 RAW_VALUE 인 10번째 열 `$10`(21034)입니다. `$4` 는 정규화 VALUE(079)로, 제조사가 정한 점수라 시간이 아닙니다. `$6` 은 THRESH, `$2` 는 속성 이름입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cd /root/smart
+
+# PASSED 를 받은 SATA 디스크만 추린다
+grep 'test result' sd*.txt
+
+# 세 속성의 맨 끝 칸(RAW_VALUE)이 하나라도 0 이 아닌 디스크를 찾는다
+grep -E 'Reallocated_Sector|Current_Pending|Offline_Uncorr' sd*.txt
+
+printf '%s\\n' sde sdg > /tmp/sector.txt
+
+# Backblaze 의 통계에서도 5·187·188·197·198 의 RAW 가 0 이 아니면 고장 확률이 크게 오른다. 판정은 PASSED 라도 이 값들은 따로 지켜본다''',
+    3: EX + '''cd /root/smart
+
+# CRC 오류의 맨 끝 칸이 0 이 아닌 디스크를 찾는다
+grep UDMA_CRC sd*.txt
+
+# 그 디스크들의 5·197·198 이 모두 0 인지 본다. 0 이 아닌 것이 있으면 디스크 문제도 있는 것이라 뺀다
+grep -E 'Reallocated_Sector|Current_Pending|Offline_Uncorr' sd*.txt
+
+printf '%s\\n' sdd > /tmp/cable.txt
+
+# CRC 오류는 늘지 않는지가 중요하다. 케이블을 바꾼 뒤에도 RAW 값은 0 으로 돌아가지 않으니, 바꾼 뒤 숫자가 더 오르는지 본다''',
+    4: EX + '''cd /root/smart
+
+# SATA 는 RAW_VALUE 의 첫 숫자, NVMe 는 Temperature: 뒤의 숫자가 지금 온도다
+grep Temperature_Celsius sd*.txt
+grep '^Temperature:' nvme*.txt
+
+# 50 을 넘는 것만 이름순으로 적는다
+cat > /tmp/hot.txt <<'EOF'
+nvme1 71
+sdd 58
+EOF
+
+# HDD 는 대개 50도 위에서 오래 돌면 고장률이 오른다. NVMe 는 Warning Comp. Temperature Time(경고 온도를 넘은 시간)도 함께 본다. 온도 문제는 디스크를 바꾸기 전에 냉각을 고친다''',
+    5: EX + '''cd /root/smart
+
+# SATA SSD 는 네 번째 칸(VALUE)이 남은 수명이다
+grep SSD_Life_Left sd*.txt
+
+# NVMe 는 쓴 비율이라 90% 를 넘으면 남은 수명이 10% 미만이다
+grep 'Percentage Used' nvme*.txt
+
+printf '%s\\n' nvme0 sdb > /tmp/worn.txt
+
+# HDD 출력에는 두 줄이 모두 없다. Percentage Used 는 100 을 넘을 수도 있다(보증 쓰기량을 넘김). 예비 영역(Available Spare)이 문턱 아래로 내려가면 Critical Warning 이 켜진다''',
+    6: EX + '''cd /root/smart
+
+# 기준 1: 판정이 FAILED
+grep -l 'test result: FAILED' *.txt
+
+# 기준 2: 197 이나 198 의 맨 끝 칸이 1 이상
+grep -E 'Current_Pending|Offline_Uncorr' sd*.txt
+
+# 기준 3: 남은 수명 10% 미만
+grep SSD_Life_Left sd*.txt
+grep 'Percentage Used' nvme*.txt
+
+# 하나라도 걸린 장치를 한 번씩만 적는다
+printf '%s\\n' nvme1 nvme2 sda sde sdf > /tmp/replace.txt
+
+# 재할당만 늘어난 디스크는 숫자가 계속 오르는지 지켜보고, RAID 라면 교체 전에 예비 디스크를 준비해 둔다. 대기 섹터가 있는 디스크는 다음 읽기에서 오류를 낼 수 있어 RAID 재구성 중 두 번째 장애의 흔한 원인이 된다''',
+})
+
 if __name__ == '__main__':
     preview(b)

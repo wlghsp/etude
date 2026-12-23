@@ -142,5 +142,42 @@ b.nt('지웠는데 공간이 안 돌아온다',
      '''),
      [chk('스냅샷이 가장 많이 붙잡은 데이터셋이다', same_lines('/tmp/zfs.txt', 'zfs'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''cat /srv/lvm/lvs.txt
+
+# 풀마다 Pool 칸에 그 이름이 적힌 씬 볼륨의 크기를 더해 풀 크기로 나눈다. fast 를 예로 들면
+awk 'BEGIN {print (150 + 150 + 200 + 300 + 150) / 200}'
+
+# Data% 나 Meta% 중 하나라도 80 이상이면 위험이다
+cat > /tmp/pools.txt <<'EOF'
+archive 3.5 위험
+pool0 3.5 위험
+vmpool 1.8 정상
+fast 4.8 정상
+EOF
+
+# 배수가 크다고 바로 위험한 것은 아니고, 실제 사용률과 늘어나는 속도가 중요하다
+# 메타데이터(어느 블록이 누구 것인지 적은 표)가 차면 데이터 공간이 남아도 쓰기가 멈추고 복구가 더 까다롭다. 스냅샷을 많이 만들수록 빨리 찬다''',
+    7: EX + '''cd /srv/btrfs
+
+# no errors found 면 정상, Uncorrectable 이 0 이면 고침, 0 이 아니면 손실이다
+grep -E 'Error summary|Uncorrectable' *.scrub
+
+# 체크섬이 틀린 장치는 corruption_errs 가 0 이 아닌 줄의 대괄호 안이다
+grep corruption_errs *.stats
+
+cat > /tmp/scrub.txt <<'EOF'
+archive 손실 /dev/sdb
+media 고침 /dev/sde
+photos 정상
+EOF
+
+# 보통 RAID 1 은 두 디스크의 내용이 다르면 어느 쪽이 맞는지 모른다. 체크섬이 있으면 맞는 쪽을 알아 틀린 쪽을 고쳐 쓴다
+# 고쳤더라도 같은 장치에서 되풀이되면 디스크나 케이블, 메모리를 의심한다. 손실이면 백업에서 그 파일을 되살린다
+# 데이터를 한 벌만 두면 틀린 것을 알아채기만 하고 고치지는 못한다. 손실이 난 파일시스템이 그 경우다(두 벌 두는 메타데이터만 고쳐졌다). scrub 은 한 달에 한 번쯤 돌린다''',
+})
+
 if __name__ == '__main__':
     preview(b)

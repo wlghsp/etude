@@ -190,5 +190,47 @@ b.nt('가장 조각난 파일 찾기',
       chk('이미지를 바꾸지 않았다',
           f'[ "$(md5sum {D}/db.img 2>/dev/null | cut -d" " -f1)" = "$(cat /var/tmp/.lab_md4)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/e2k
+
+# golden.img 와 UUID 가 같은 이미지를 고른다. 레이블은 믿지 않는다
+blkid golden.img vm-*.img
+
+# 고른 이미지마다 점검한 뒤 새 UUID 를 준다
+for f in vm-cache.img vm-mail.img vm-web.img; do e2fsck -fp $f; tune2fs -U random $f; done
+
+blkid golden.img vm-*.img
+
+# metadata_csum 이 켜진 ext4 는 체크섬에 UUID 가 섞여 있어, UUID 를 바꾸면 tune2fs 가 메타데이터 체크섬을 모두 다시 쓴다(그래서 점검을 먼저 요구한다)
+# 처음 만들 때 metadata_csum_seed 기능을 켜 두면 체크섬 씨앗이 따로 저장되어 UUID 만 바꿀 수 있다
+# 운영 디스크라면 마운트를 푼 뒤에 하고, 그 디스크를 UUID= 로 적은 fstab 줄도 새 UUID 로 고친다''',
+    2: EX + '''cd /srv/e2k
+cat note.txt
+dumpe2fs -h backup.img | grep -E 'Inode count|Inode size'
+
+# 덩어리가 4MiB 니 4MiB 마다 inode 를 하나 만든다. -F 는 이미 파일시스템이 있어도 다시 만들라는 뜻이다
+mke2fs -F -t ext4 -L backup -i $((4 * 1024 * 1024)) backup.img
+
+dumpe2fs -h backup.img | grep -E 'Inode count|volume name'
+
+# 8GiB 를 기본값(16KiB 마다)으로 만들면 inode 524288 개 x 256바이트 = 128MiB 가 inode 테이블이다. 2MiB 마다면 4096 개, 1MiB 마다면 8192 개다
+# inode 수는 만든 뒤 늘릴 수 없다(파일시스템을 키우면 그룹마다 같은 비율로만 늘어난다). 작은 파일이 섞일 디스크에 너무 줄이면 공간이 남아도 'No space left' 가 난다
+# -N 으로 개수를 바로 줘도 된다. -i 는 디스크 크기가 달라져도 같은 비율을 쓰는 점이 다르다''',
+    3: EX + '''cd /srv/e2k
+tune2fs -O quota home.img
+
+# space 열이 실제로 차지한 바이트다. 0번(root)을 빼고 가장 큰 줄의 번호를 본다
+debugfs -R 'lq user' home.img
+debugfs -R 'lq group' home.img
+
+printf '%s\\n' 2137 5128 > top.txt
+
+# 마운트된 시스템이라면 mount 옵션(usrquota·grpquota 또는 quota 기능) 뒤 repquota -a 나 quota -u 로 같은 값을 본다
+# 한도는 마운트한 뒤 setquota·edquota 로 건다. 여기 debugfs 1.46.5 에는 set_quota 명령이 없다
+# 그룹 사용량은 파일의 그룹 기준이라, 사용자가 다른 그룹 소유로 만든 파일은 그쪽에 합쳐진다''',
+})
+
 if __name__ == '__main__':
     preview(b)

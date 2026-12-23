@@ -117,5 +117,33 @@ b.nt('페이지 크기가 64KiB 인 서버에서 쓸 스왑 만들기',
       chk('이름표와 크기가 그대로다',
           f'[ "$(blkid -o value -s LABEL {D}/swap-arm.img 2>/dev/null)" = armswap ] && [ "$(stat -c %s {D}/swap-arm.img)" = 268435456 ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/st
+cat raid.txt
+
+# su 는 청크 크기, sw 는 패리티를 뺀 디스크 수다. RAID 6 에 6개면 4 다
+mkfs.xfs -f -d su=256k,sw=4 md0.img
+
+# sunit 과 swidth 는 4KiB 블록 수다. 청크 256KiB 면 sunit=64 다
+xfs_info md0.img
+
+# 실제 md 장치나 LVM 위에서는 mkfs.xfs 가 구성을 읽어 알아서 맞춘다. 하드웨어 RAID 컨트롤러 뒤의 디스크는 운영체제가 구성을 모르므로 직접 준다
+# 스트라이프에 맞추면 큰 쓰기가 청크 경계를 넘지 않아, 패리티를 다시 계산하려고 읽어 오는 일(read-modify-write)이 줄어든다''',
+    3: '''cd /srv/st
+
+# root 는 3번, recovery 는 4번이다
+sfdisk -d disk.img
+
+sfdisk --part-attrs disk.img 3 LegacyBIOSBootable
+sfdisk --part-attrs disk.img 4 RequiredPartition,GUID:63
+
+sfdisk -d disk.img | grep attrs
+
+# 0번 비트(RequiredPartition)는 '플랫폼에 꼭 필요하니 지우지 말라', 2번 비트(LegacyBIOSBootable)는 BIOS 부트로더용 표시, 48~63번은 파티션 종류마다 뜻이 정해진다
+# systemd 의 파티션 자동 찾기는 63번 비트(no-auto)가 켜진 파티션을 자동으로 마운트하지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -267,5 +267,61 @@ b.nt('로그를 읽을 수 없는 XFS 를 사본을 남기고 로그를 비워 �
           f'[ "$(xfs_admin -l {D}/vol.img 2>/dev/null)" = "label = \\"$l\\"" ] && '
           f'[ "$(xfs_db -r -c "ls /" {D}/vol.img 2>/dev/null | awk \'$3 == "regular" {{print $(NF-1)}}\' | sort)" = "$(cat /var/tmp/.lab_n4)" ] && [ -s /var/tmp/.lab_n4 ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cd /srv/st
+cat move.txt fstab
+
+# 덤프에서 last-lba, device 줄과 마지막 파티션의 size= 를 지운다. 편집기로 지워도 된다
+sfdisk -d old.img > /tmp/layout
+sed -i '/^last-lba/d; /^device/d; /^old.img2/s/size= *[0-9]*, //' /tmp/layout
+cat /tmp/layout
+sfdisk new.img < /tmp/layout
+
+# data 파티션의 내용을 같은 자리로 옮긴다. count 는 1번의 size 다
+dd if=old.img of=new.img bs=512 skip=2048 seek=2048 count=917504 conv=notrunc
+
+# 옛 스왑의 UUID 와 레이블을 읽는다. 2번의 start 가 919552 일 때다
+sfdisk -d new.img
+blkid -p -O $((919552 * 512)) old.img
+
+# 새 2번 파티션 크기의 파일에 스왑을 만들어 그 자리에 넣는다
+truncate -s $((4323295 * 512)) /tmp/swap.img
+mkswap -U 2b289f29-70f0-42cc-800f-84a5f6496d39 -L swap0 /tmp/swap.img
+dd if=/tmp/swap.img of=new.img bs=512 seek=919552 conv=sparse,notrunc
+
+# 덤프의 label-id·uuid= 는 그대로 옮겼다. 옛 디스크를 반납하기 전 두 디스크를 한 서버에 같이 붙여 둔다면 겹치지 않게 새로 받는다(1271 참고)
+# 실제 디스크에서는 데이터 파티션을 dd 대신 파일시스템 단위로 옮겨도 된다. XFS 는 줄일 수 없어서 data 파티션 크기는 그대로 둔다
+# 스왑의 UUID 를 지키면 fstab·resume= 같은 설정을 고칠 필요가 없다''',
+    3: EX + '''cd /srv/st
+cat incident.txt fstab
+
+# 1MiB 마다 서명이 있는지 훑는다. 앞의 숫자가 MiB 위치다
+for m in $(seq 1 2047); do blkid -p -O $((m * 1048576)) disk.img > /tmp/hit && echo "$m $(cat /tmp/hit)"; done
+
+# 같은 UUID 가 여러 번 나오면 맨 처음 것이 시작이다. 위치 x 2048 이 시작 섹터다
+# XFS 크기: 시작에서 앞부분만 떼어 dblocks 를 읽는다. 블록이 4096바이트면 dblocks x 8 이 섹터 수다
+dd if=disk.img of=/tmp/sb bs=512 skip=2048 count=64
+xfs_db -r -c 'sb 0' -c 'p dblocks blocksize' /tmp/sb
+
+# 스왑 크기: 시작(386MiB 라면)에서 1028바이트 뒤의 숫자를 읽는다. 여기에 1 을 더하고 8 을 곱하면 섹터 수다
+od -An -tu4 -j $((386 * 1048576 + 1028)) -N4 disk.img
+
+# label-id 는 fstab 의 PARTUUID 앞부분이다
+sfdisk disk.img <<'EOF'
+label: dos
+label-id: 0xc379dda0
+start=2048, size=786432, type=83
+start=790528, size=131072, type=82
+start=921600, size=786432, type=83
+EOF
+sfdisk -d disk.img
+
+# 크기를 보지 않고 서명이 보이는 곳마다 파티션을 세우면 XFS 의 슈퍼블록 사본 자리에 엉뚱한 파티션이 생긴다
+# 처음부터 sfdisk -d 덤프를 디스크 밖에 남겨 두면 이런 일이 sfdisk 한 번으로 끝난다(1037·1107)
+# GPT 였다면 디스크 끝의 백업 GPT 로 먼저 고친다(1133)''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -245,5 +245,26 @@ b.fill('fstab 에서 스왑을 빼고 보기',
        ['noswap', 'swap', '!swap', '-swap'], [0],
        '`-t` 의 종류 목록에서 이름 앞에 `no` 를 붙이면 그 종류를 뺍니다(`-t noswap`, 여러 개는 `-t noswap,notmpfs`). `-t swap` 은 반대로 스왑만 보여 주고, `!`·`-` 는 쓰지 않는 표기입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/fm
+cat paths.txt
+
+# 경로를 하나씩 넣어 어느 마운트에 있는지 본다
+while read p; do echo "$p"; findmnt -n -o TARGET,FSTYPE -T "$p"; done < paths.txt
+
+cat > where.txt <<'EOF'
+/dev/shm/app-20607/lock /dev/shm tmpfs
+/dev/mqueue /dev/mqueue mqueue
+/srv/fm/data/report-20607.csv /      overlay
+/proc/sys/vm/swappiness /proc/sys proc
+/dev/pts/ptmx /dev/pts devpts
+EOF
+
+# 컨테이너의 /etc/hosts·/etc/resolv.conf 는 호스트 파일을 한 장씩 bind 마운트한 것이라 그 파일 자체가 마운트 지점이다
+# /proc/sys 는 /proc 아래에 읽기 전용으로 따로 붙어 있고, /dev/shm·/dev/mqueue 도 /dev 와 다른 파일시스템이다. 그래서 df 도 경로를 주어 df 경로 로 본다''',
+})
+
 if __name__ == '__main__':
     preview(b)

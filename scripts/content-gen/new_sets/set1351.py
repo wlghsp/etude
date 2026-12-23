@@ -300,5 +300,64 @@ b.fill('기본 열에 Used 를 더해 보기',
        '`-o +필드` 는 기본 열 뒤에 필드를 더하고, `-o pv_used` 처럼 + 없이 주면 기본 열 대신 그 필드만 보여 줍니다. '
        '`pv_used,+` 는 필드 이름이 아니라 오류이고, `--units` 는 크기 단위(m, g 등)를 정하는 옵션입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/lvm/plan.txt /srv/lvm/vgdisplay.txt
+
+# 안 1 은 남은 익스텐트(Free PE)의 60%, 안 2 는 전체(Total PE)의 30% 다
+echo $((10600 * 60 / 100)) $((42400 * 30 / 100))
+
+# 안 2 의 수가 Free PE 보다 크면 들어가지 않는다
+cat > /tmp/extents.txt <<'EOF'
+6360
+12720
+no
+EOF
+
+# %FREE 는 남은 공간만, %VG 는 이미 쓴 공간까지 포함한 VG 전체가 기준이다. 그래서 %VG 는 남은 공간보다 클 수 있고, 그러면 남은 공간이 모자라 lvcreate 가 거부한다.
+# 익스텐트 수에 PE Size 를 곱하면 LV 크기다''',
+    2: EX + '''cat /srv/lvm/ticket.txt
+
+# /data 의 장치 이름 vgdb-lv_data 에서 앞이 VG, 뒤가 LV 다
+grep /data /srv/lvm/df-hT.txt
+cat /srv/lvm/lvs.txt /srv/lvm/vgs.txt
+
+# 전체 크기를 말했으니 + 없이 쓰고, -r 로 파일시스템까지 함께 늘린다
+echo "lvextend -r -L 130G /dev/vgdb/lv_data" > /tmp/extend.txt
+
+# -r(--resizefs)는 LV 를 늘린 뒤 그 위의 파일시스템도 늘린다(ext4 는 resize2fs, xfs 는 xfs_growfs). 마운트한 채로 늘릴 수 있다.
+# -L +NG 는 지금보다 N 더, -L NG 는 전체 N 이다. + 를 빠뜨리고 늘릴 양만 적으면 지금보다 작은 크기라 lvextend 가 거부한다''',
+    3: EX + '''cat /srv/lvm/ticket.txt /srv/lvm/lvs.txt /srv/lvm/df-hT.txt
+
+# 100GiB 로 줄인다면 파일시스템을 먼저 그보다 조금 작은 99G 로, 그다음 LV 를 100G 로 줄인다. 쓰고 있는 양(Used)보다는 커야 한다
+cat > /tmp/shrink.txt <<'EOF'
+resize2fs /dev/vg0/lv_home 99G
+lvreduce -L 100G /dev/vg0/lv_home
+EOF
+
+# 파일시스템을 먼저 목표보다 조금 작게 줄이고, LV 를 목표 크기로 줄인 뒤, resize2fs 장치(크기 없이)로 남은 틈까지 다시 채우는 것이 흔한 안전한 방법이다.
+# 순서를 바꿔 LV 를 먼저 줄이면 파일시스템 끝부분이 LV 밖으로 잘려 데이터가 깨진다. lvreduce -r -L NG 는 이 순서를 도구가 맞춰 준다. XFS 는 줄일 수 없다''',
+    4: EX + '''cat /srv/lvm/ticket.txt /srv/lvm/pvs-used.txt
+
+# 비울 PV 의 Used 를 보고, 다른 PV 중 세 가지를 모두 채우는 것을 고른다
+#   VG 가 vgdata, Attr 가 a 로 시작, PFree 가 그 Used 이상
+printf '%s\\n' /dev/sdb /dev/sdg > /tmp/targets.txt
+
+# 대상을 적지 않은 pvmove /dev/sdX 는 VG 의 할당 가능한 다른 PV 들의 빈 곳에 나눠 옮긴다. 다 옮긴 뒤 vgreduce vgdata /dev/sdX, pvremove /dev/sdX 순서로 뺀다.
+# 다른 VG 의 PV 는 pvmove 대상이 될 수 없고, pvchange -x n 으로 막아 둔 PV 에도 옮겨지지 않는다''',
+    5: EX + '''# LV 가 쓰는 PV 를 본다
+grep -A 1 stripes /srv/lvm/backup/vgdata
+
+# PV 마다 장치 이름을 본다
+grep -E 'pv[0-9] [{]|device' /srv/lvm/backup/vgdata
+
+# stripes 에 한 번도 나오지 않은 pvN 의 device 를 적는다
+printf '%s\\n' /dev/sdc /dev/sdb > /tmp/removable.txt
+
+# vgreduce 는 익스텐트가 하나라도 할당된 PV 는 거부한다(먼저 pvmove 로 비운다). device 줄은 'Hint only' 로, 실제로는 PV UUID(id)로 장치를 찾는다.
+# 운영에서는 pvs -o +pv_used 로도 같은 판단을 할 수 있고, 보관 파일은 바꾸기 전 상태를 되짚거나 vgcfgrestore 로 되돌릴 때 쓴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

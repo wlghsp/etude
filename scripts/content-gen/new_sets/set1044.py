@@ -110,5 +110,68 @@ b.fill('캐시 없이 직접 읽기',
        ['-p', '-c', '-l', '-g'], [0],
        '`-p` 는 캐시를 무시하고 장치를 직접 살펴(low-level probe) 시그니처를 읽습니다. `-O` 로 시작 오프셋을 줄 수 있습니다. `-c` 는 캐시 파일을 지정하고, `-l` 은 조건에 맞는 장치 하나만 찾고, `-g` 는 캐시를 정리합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 파티션마다 start 를 본다
+sfdisk -d /root/disks/server.img
+
+# start 에 512 를 곱한 위치를 하나씩 읽는다
+cd /root/disks
+blkid -p -O $((2048 * 512)) -s TYPE -o value server.img
+blkid -p -O $((206848 * 512)) -s TYPE -o value server.img
+blkid -p -O $((731136 * 512)) -s TYPE -o value server.img
+blkid -p -O $((1550336 * 512)) -s TYPE -o value server.img
+
+# 5번은 아무것도 나오지 않는다. 비어 있다는 뜻이다
+blkid -p -O $((2205696 * 512)) -s TYPE -o value server.img
+
+cat > /tmp/types.txt <<'EOF'
+1 ext4
+2 swap
+3 ext4
+4 xfs
+5 none
+EOF
+
+# -p 는 캐시를 쓰지 않고 직접 읽는다(low-level probe). 실제 장치라면 blkid /dev/sdb3 처럼 파티션 장치를 바로 주면 된다''',
+    2: EX + '''# 3번 파티션의 start 는 731136 이다
+sfdisk -d /root/disks/server.img
+blkid -p -O $((731136 * 512)) -s UUID -o value /root/disks/server.img
+
+# 나온 UUID 를 넣어 fstab 줄을 쓴다
+echo "UUID=ba45705d-5dcf-4038-b5c7-d1276dfce383 /data ext4 defaults 0 2" > /tmp/fstab.txt
+
+# 장치 이름(/dev/sdb3)은 디스크를 붙이는 순서에 따라 바뀌니 fstab 에는 UUID 나 LABEL 을 쓴다. 다른 서버에 붙이는 디스크라면 UUID 가 그 서버의 디스크와 겹치지 않는지도 본다''',
+    3: '''# 종류가 swap(0657FD6D-...)인 파티션은 2번과 4번이다
+sfdisk -d /root/disks/server.img
+
+# 두 파티션에 실제로 든 것을 본다. 2번은 swap, 4번은 xfs 다
+blkid -p -O $((206848 * 512)) -s TYPE -o value /root/disks/server.img
+blkid -p -O $((1550336 * 512)) -s TYPE -o value /root/disks/server.img
+
+echo 4 > /tmp/mismatch.txt
+
+# 4번 파티션에는 XFS(레이블 archive)가 들었는데 종류가 swap 이다. 누군가 종류만 보고 mkswap 을 돌리면 XFS 가 지워진다(swapon 은 스왑 헤더가 없어 실패할 뿐이다)''',
+    5: '''# 5번 파티션은 start 2205696, size 1988575 섹터다
+sfdisk -d /root/disks/server.img
+
+# 시작 위치는 바이트로, 크기는 KiB 로 준다. 섹터 하나가 512바이트라 섹터 수를 2 로 나누면 KiB 다
+mke2fs -t ext4 -L logs -E offset=$((2205696 * 512)) /root/disks/server.img $((1988575 / 2))k
+
+blkid -p -O $((2205696 * 512)) /root/disks/server.img
+
+# 실제 장치라면 mkfs.ext4 -L logs /dev/sdb5 처럼 파티션 장치에 만들면 크기가 저절로 맞는다. 이미지 파일 안에 만들 때만 오프셋과 크기를 손으로 준다''',
+    6: EX + '''# 3번 줄의 uuid= 값이 PARTUUID 다
+sfdisk -d /root/disks/server.img
+
+# 파일시스템의 UUID 는 2번처럼 읽는다
+blkid -p -O $((731136 * 512)) -s UUID -o value /root/disks/server.img
+
+printf '%s\\n' 14CC4EFD-FA39-8942-B62B-8AB80B304FC1 14b9237f-6fba-43a5-a920-bd5e27e3fab4 > /tmp/ids.txt
+
+# PARTUUID 는 파티션 테이블에 있어 파일시스템을 다시 만들어도 그대로고, UUID 는 mkfs 할 때마다 바뀐다. 커널 명령줄의 root=PARTUUID= 는 initramfs 없이도 찾을 수 있고, fstab 은 보통 UUID= 를 쓴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

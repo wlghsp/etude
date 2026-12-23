@@ -155,5 +155,39 @@ b.nt('메타데이터 백업으로 망가진 inode 테이블 되살리기',
           f'i={D}/ledger.img; while read f s; do [ "$(debugfs -R "cat /data/$f" $i 2>/dev/null | sha256sum | cut -d" " -f1)" = "$s" ] || exit 1; done < /var/tmp/.lab_sums'),
       chk('e2fsck -fn 이 깨끗하다', f'e2fsck -fn {D}/ledger.img >/dev/null 2>&1')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/e2
+cat note.txt
+
+# 지금 저널 크기를 본다. 32M 이면 4배는 128 이다
+dumpe2fs -h meta.img | grep 'journal size'
+
+# 저널을 없애고 새 크기로 다시 만든다
+tune2fs -O ^has_journal meta.img
+tune2fs -J size=128 meta.img
+
+dumpe2fs -h meta.img | grep 'journal size'
+e2fsck -fn meta.img
+
+# 운영 중이라면 마운트를 풀고 한다. 저널을 없애기 전에 저널에 아직 반영 안 된 내용이 있으면(needs_recovery) 먼저 반영돼야 한다
+# 저널이 크면 몰아치는 메타데이터 쓰기를 더 오래 받아 둘 수 있지만, 비정상 종료 뒤 되살릴(replay) 양도 커진다''',
+    2: '''cd /srv/e2
+dumpe2fs -h arch.img | grep -E 'features|descriptor size|Last checked'
+
+# 오래 점검하지 않은 파일시스템이라 점검부터 해야 바꿀 수 있다
+e2fsck -fp arch.img
+resize2fs -b arch.img
+tune2fs -O metadata_csum arch.img
+
+dumpe2fs -h arch.img | grep -E 'features|descriptor size|Checksum type'
+e2fsck -fn arch.img
+
+# 64bit 를 켜면 그룹 설명자가 32바이트에서 64바이트가 되어, resize2fs 가 설명자 블록 자리를 넓히려고 블록을 옮긴다. 운영 디스크라면 먼저 백업한다
+# 64bit 없이 metadata_csum 을 켜면 tune2fs 가 '64-bit filesystem support is not enabled. The larger fields afforded by this feature enable
+#   full-strength checksumming. Run resize2fs -b to rectify.' 라고 안내한다(64bit 의 넓은 필드가 있어야 체크섬을 온전히 담는다). 그래서 64bit 를 먼저 켰다''',
+})
+
 if __name__ == '__main__':
     preview(b)

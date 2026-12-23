@@ -110,5 +110,41 @@ b.fill('파티션 표를 스크립트로 뜨기',
        ['-d', '-l', '-V', '-n'], [0],
        '`sfdisk -d` 는 파티션 표를 스크립트 형식으로 내보내고, `sfdisk /dev/vdb < vdb.dump` 로 그대로 넣을 수 있습니다. `-l` 은 사람이 읽는 목록, `-V` 는 검사, `-n` 은 실제로 쓰지 않고 해 보기입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''# Start 칸을 본다
+cat /srv/disk/fdisk-l.txt
+
+# 2048 로 나눈 나머지가 0 이 아니면 경계에 맞지 않는 것이다
+echo $((60676130 % 2048))
+
+echo /dev/vdb2 > /tmp/misaligned.txt
+
+# 옛 도구는 63 섹터(실린더 경계)나 34 섹터(GPT 바로 뒤)에서 시작하곤 했다. 요즘 fdisk·parted 는 기본으로 2048 섹터에 맞춘다. 정렬은 파티션을 다시 만들어야 고쳐진다''',
+    3: EX + '''# last-lba 와 vdb2 의 start, size 를 본다
+cat /srv/disk/vdb.dump
+
+# vdb2 가 끝난 다음 섹터를 구하고, 2048 의 배수로 올린다
+echo $((1050624 + 56246129))
+echo $(((57296753 + 2047) / 2048 * 2048))
+
+# 크기는 last-lba 까지다
+echo $((209715166 - 57296896 + 1))
+
+echo '/dev/vdb3 : start=57296896, size=152418271, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4' >> /srv/disk/vdb.dump
+
+# 실제로는 echo ', +' | sfdisk --append /dev/vdb 처럼 하면 남은 공간을 알아서 잡는다. 덤프 파일은 같은 디스크 배치를 여러 서버에 넣거나 백업해 둘 때 쓴다''',
+    4: EX + '''cat /srv/disk/xfs_info.txt
+
+# data 줄의 bsize 와 blocks 를 곱해 GiB 로 바꾼다
+echo $((1024 * 364904448 / 1073741824))
+
+# log 줄의 = 뒤에 internal 이 아니라 장치 경로가 있으면 그 경로를 쓴다
+printf '%s\\n' 348 internal > /tmp/xfs.txt
+
+# 외부 로그를 쓰는 XFS 는 마운트할 때 -o logdev=/dev/vdc1 을 줘야 하고, xfs_repair 에도 -l 로 알려야 한다. 로그 장치를 잃으면 마운트하지 못한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

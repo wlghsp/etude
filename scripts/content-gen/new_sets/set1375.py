@@ -293,5 +293,65 @@ b.fill('세운 플래그 풀기',
        '`ceph osd set 플래그` 로 세운 클러스터 플래그는 `ceph osd unset 플래그` 로 풉니다. `rm-noout` 은 `add-noout` 으로 OSD 마다 건 noout 을 푸는 명령이고, '
        '`ceph osd out` 은 OSD 를 out 으로 표시하는 명령이며 `reset` 이라는 하위 명령은 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cd /srv/ceph
+
+# down 이면서 REWEIGHT 가 0 이 아닌 OSD 를 찾는다
+grep down osd-tree.txt
+cat config.txt now.txt
+
+# 그 OSD 들이 마지막으로 down 된 시각을 본다. boot 줄은 지금 up 인 다른 OSD 의 기록이니 보지 않는다
+cat events.txt
+
+# 03:34:30 에 1800초(30분)를 더하면 04:04:30 이다
+cat > out-at.txt <<'EOF'
+osd.12 04:04:30
+osd.11 04:15:09
+EOF
+
+# 금방 돌아올 정비라면 그 시각 전에 noout 을 세워 두어야 쓸데없는 재복제가 일어나지 않는다
+# 반대로 디스크가 정말 죽었으면 기다리지 않고 ceph osd out osd.N 으로 바로 out 해서 복구를 앞당길 수 있다''',
+    3: EX + '''cd /srv/ceph
+
+# POOLS 표에서 이름이 test- 로 시작하고 OBJECTS 가 0 인 풀을 찾는다
+cat ticket.txt ceph-df.txt config.txt
+
+cat > delete.sh <<'EOF'
+ceph config set mon mon_allow_pool_delete true
+ceph osd pool delete test-bench test-bench --yes-i-really-really-mean-it
+ceph config set mon mon_allow_pool_delete false
+EOF
+
+# 풀을 지우면 그 안의 데이터는 되돌릴 수 없다. 지우기 직전에 rados -p 이름 ls | head 나 ceph df 로 정말 비었는지 한 번 더 본다
+# 허용 설정을 켜 둔 채 두면 다음 실수를 막지 못하니 끝나면 바로 false 로 돌린다''',
+    4: EX + '''cd /srv/ceph
+cat plan.txt
+
+# 풀 번호마다 min_size 를 본다
+grep -o "pool [0-9]* .*min_size [0-9]" pool-ls-detail.txt
+
+# 멈출 OSD 가 12 라면, ACTING 에 12 가 든 PG 만 본다
+grep -w 12 pgs-brief.txt
+
+# ACTING 에서 12 를 뺀 개수가 그 풀의 min_size 보다 작아지는 PG 를 적는다. 지금도 이미 모자란 PG 는 뺀다
+printf '%s\\n' 2.0 5.0 5.1 5.2 5.8 6.4 > would-block.txt
+
+# 실제 클러스터에서는 ceph osd ok-to-stop osd.N 이 같은 계산을 해서 멈춰도 되는지 알려 준다. 안 된다고 하면 고장 난 OSD 의 복구가 끝난 뒤 멈춘다
+# size 2·min_size 2 풀은 OSD 하나만 잃어도 그 PG 가 멈춘다. 그래서 복제 풀은 보통 size 3·min_size 2 를 쓴다''',
+    5: EX + '''cd /srv/ceph
+
+# 정비할 서버의 host 줄 아래에 이어지는 osd 를 본다
+cat plan.txt osd-tree.txt
+
+cat > noout.sh <<'EOF'
+ceph osd add-noout osd.7 osd.8 osd.9 osd.10
+EOF
+
+# 같은 일을 ceph osd set-group noout stor03 처럼 호스트 이름으로도 할 수 있다. 정비가 끝나면 ceph osd rm-noout … 또는 ceph osd unset-group noout … 로 푼다
+# ceph health detail 에는 OSD_FLAGS 경고로 어느 OSD 에 noout 이 걸렸는지 나온다''',
+})
+
 if __name__ == '__main__':
     preview(b)

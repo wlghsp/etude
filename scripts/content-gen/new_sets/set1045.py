@@ -100,5 +100,26 @@ b.fill('디렉터리에서 이미지 채우기',
        ['-d', '-D', '-L', '-E'], [0],
        '`-d 디렉터리` 는 그 내용을 새 파일시스템에 채웁니다. `-L` 은 레이블, `-E` 는 확장 옵션(offset 등), `-D` 는 direct I/O 로 쓰는 옵션입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: EX + '''# tmp 를 뺀 복사본으로 이미지를 만든다(2번과 같다)
+rm -rf /tmp/stage
+cp -a /srv/site /tmp/stage
+rm -rf /tmp/stage/tmp
+truncate -s 64M /root/build/site-clean.img
+mke2fs -t ext4 -L site -d /tmp/stage /root/build/site-clean.img
+
+# 점검한 뒤 최소 크기로 줄인다. 마지막 줄에 줄어든 블록 수가 나온다
+e2fsck -f /root/build/site-clean.img
+resize2fs -M /root/build/site-clean.img
+
+# 파일을 블록 수 x 블록 크기(4k = 4096)로 자른다
+truncate -s $((2202 * 4096)) /root/build/site-clean.img
+e2fsck -fn /root/build/site-clean.img
+
+# 받는 쪽에서는 디스크(또는 LV)에 dd 로 쓴 뒤 resize2fs 로 장치 크기만큼 다시 늘린다. 파일시스템보다 파일을 먼저 자르면 끝부분 데이터가 사라지니 순서가 중요하다''',
+})
+
 if __name__ == '__main__':
     preview(b)

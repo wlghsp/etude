@@ -174,5 +174,61 @@ b.nt('스왑 파일로 최대 절전 모드를 쓸 때 resume_offset 구하기',
       chk('resume 이 루트 파일시스템의 UUID 를 가리킨다',
           f'[ -f {D}/cmdline.txt ] && tr -s " \\t" "\\n\\n" < {D}/cmdline.txt | grep -qix "resume=UUID=$(cut -d" " -f2 /var/tmp/.lab_res4)"')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/st
+cat plan.txt
+
+# 항목 배열은 1024바이트에서 시작한다. 부트로더가 있는 8192바이트 앞에서 끝나려면 항목은 56개까지다
+echo $(((8192 - 1024) / 128))
+
+sfdisk sd.img <<'EOF'
+label: gpt
+table-length: 56
+size=64MiB, type=L, name=boot
+type=L, name=rootfs
+EOF
+sfdisk -d sd.img
+
+# 부트로더가 그대로인지 비교한다. 아무것도 나오지 않으면 같다
+cmp -n $(stat -c %s bootloader.bin) -i 8192:0 sd.img bootloader.bin
+
+# 기본(128개)으로 만들면 항목 배열이 1024~17407 바이트를 써서 부트로더 앞부분을 덮는다. 그 뒤 부트로더를 다시 쓰면 이번엔 주 GPT 항목이 깨져
+# 도구가 'The primary GPT table is corrupt' 를 찍고 디스크 끝의 백업으로 읽는다. UEFI 사양은 항목 배열에 16KiB 이상을 잡게 하지만, 이런 보드는 UEFI 펌웨어가 아니고 sfdisk·fdisk·blkid 는 작은 배열도 그대로 읽는다
+# 부트로더가 128KiB 위치에 오는 보드라면 기본 GPT 로도 겹치지 않는다. 보드 문서에서 부트로더 위치부터 확인한다''',
+    3: EX + '''cd /srv/st
+cat layout.txt
+
+# -r 로 실시간 장치와 할당 단위를, -d rtinherit=1 로 새 파일이 그쪽에 놓이게 한다. 맨 뒤가 데이터 영역 장치다
+mkfs.xfs -L media -d rtinherit=1 -r rtdev=hdd.img,extsize=256k ssd.img
+
+xfs_info ssd.img
+xfs_db -r -c 'inode 128' -c 'p core.rtinherit' ssd.img
+
+# 마운트할 때도 mount -o rtdev=/dev/sdc /dev/sdb /media 처럼 실시간 장치를 알려 줘야 하고, xfs_repair 도 -r 장치를 줘야 한다
+# 실시간 장치는 blkid 로 아무것도 안 보여 빈 디스크로 착각하기 쉽다. 디스크 목록에 용도를 적어 두고, 덮어쓰기 전에 xfs_info 의 realtime 줄을 본다
+# 이 버전(xfsprogs 5.13)에서는 실시간 서브볼륨과 reflink 를 함께 쓸 수 없어 mkfs.xfs 가 reflink 를 끈다''',
+    4: EX + '''cd /srv/st
+cat notes.txt
+
+# 스왑 파일의 첫 블록을 본다. startblock 66183 (1/647) 이면 AG 1 의 647번 블록이다
+xfs_db -r -c 'path /var/swap/swapfile' -c bmap root.img
+
+# 디스크 처음부터 센 512바이트 섹터 번호로 바꾼다. 괄호 안이 10진수다
+xfs_db -r -c 'convert agno 1 agbno 647 daddr' root.img
+
+# 섹터 8개가 4096바이트다. 섹터 번호가 363576 이면 이렇다
+echo $((363576 / 8))
+
+# 루트 파일시스템의 UUID 를 보고 한 줄로 적는다
+xfs_admin -u root.img
+echo "resume=UUID=240b369a-7b85-4d63-b204-3680ee71a517 resume_offset=45447" > cmdline.txt
+
+# daddr 는 512바이트 섹터라 8 로 나누면 4096바이트 단위가 된다. AG 크기가 2의 거듭제곱이 아니면 startblock 을 그대로 쓴 값은 엉뚱한 곳을 가리킨다
+# 스왑 파일은 한 조각(count 가 파일 전체)이어야 한다. 파일을 다시 만들거나 옮기면 위치가 바뀌니 resume_offset 도 다시 구한다
+# resume= 에는 스왑 파일이 든 파일시스템(파티션)의 UUID 를 쓴다. 스왑 파일 자체의 UUID 가 아니다. GRUB 이라면 GRUB_CMDLINE_LINUX 에 넣고, 배포판 방식대로 grub 설정과 (resume 을 initramfs 가 처리하는 경우) initramfs 를 다시 만든다''',
+})
+
 if __name__ == '__main__':
     preview(b)

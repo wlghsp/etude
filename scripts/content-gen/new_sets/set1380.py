@@ -244,5 +244,76 @@ b.fill('마운트 없이 inode 크기 읽기',
        ['core.size', 'core.nblocks', 'icount', 'dblocks'], [0],
        '`inode 번호` 로 inode 를 고르고 `p core.size` 로 파일 크기(바이트)를 찍습니다. `core.nblocks` 는 차지한 블록 수, `icount`·`dblocks` 는 슈퍼블록(sb 0)의 칸입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/st
+cat plan.txt
+
+# 계획의 옵션에 -N 을 붙이면 만들지 않고 정할 값만 보여 준다
+# 이미 XFS 가 있어 -N 만으로는 멈추니 -f 도 붙인다. -N 이 있으면 -f 를 주어도 쓰지 않는다
+mkfs.xfs -N -f -b size=2048 -d agcount=10 -L prod prod.img
+
+# 첫 줄의 agsize, data 줄의 blocks, log 줄의 blocks 를 옮긴다
+cat > preview.txt <<'EOF'
+agsize 52429
+blocks 524288
+log 5120
+EOF
+
+# 같은 크기의 빈 파일(truncate -s)에 -N 을 주어도 같은 값이 나온다. 실제 장치라면 장치가 알려 주는 정렬 값까지 반영되니 대상 장치에 -N 을 주는 편이 정확하다
+# agsize·blocks 는 블록 단위다. 바이트로 보려면 bsize 를 곱한다''',
+    2: EX + '''cd /srv/st
+cat ticket.txt fstab
+
+# data 줄의 bsize 가 블록 크기다
+xfs_info data.img
+
+# 늘릴 크기를 바이트로 바꿔 블록 크기로 나눈다. 1536MiB, 4096바이트면 이렇다
+echo $((1536 * 1024 * 1024 / 4096))
+
+echo "xfs_growfs -D 393216 /srv/data" > grow.sh
+
+# 실제로 돌리기 전에는 xfs_growfs -n /srv/data 로 지금 형상을 다시 본다(바꾸지 않는다)
+# XFS 는 줄일 수 없으니, 블록 수를 바이트로 잘못 넣어 너무 크게 늘리면 되돌릴 수 없다''',
+    3: EX + '''cd /srv/st
+cat ticket.txt fstab
+
+# 볼륨마다 UUID 와 슈퍼블록 값을 본다
+for i in 1 2 3 4; do xfs_admin -u vol$i.img; xfs_db -r -c 'sb 0' -c 'p icount inodesize dblocks blocksize imax_pct' vol$i.img; done
+
+# 한도의 몇 % 를 썼는지 구한다. icount x inodesize x 100 / (dblocks x blocksize x imax_pct / 100)
+echo $((3904 * 512 * 100 / (49152 * 4096 * 1 / 100)))
+
+# 95 이상인 볼륨만 적는다. 마운트 지점은 fstab 에서 UUID 로 찾는다
+cat > fix.sh <<'EOF'
+xfs_growfs -m 25 /srv/spool3
+EOF
+
+# 한도는 비율이라 작은 볼륨일수록 일찍 닿는다. df -i 로 IFree 가 0 에 가깝고 df 의 빈 공간은 넉넉하면 이 경우를 의심한다
+# 비율을 올려도 이미 쓰는 블록을 옮기지는 않는다. 새 inode 를 그만큼 더 만들 수 있게 될 뿐이다''',
+    4: EX + '''cd /srv/st
+cat ticket.txt inventory.txt
+
+# 고친다. junking entry 줄에 망가진 디렉터리 이름이, moving to lost+found 줄에 이름을 잃은 번호가 나온다
+xfs_repair data.img
+xfs_repair -n data.img
+
+# 이름을 잃은 파일의 번호를 보고, 번호마다 크기를 읽는다
+xfs_db -r -c 'ls /lost+found' data.img
+xfs_db -r -c 'inode 535361' -c 'p core.size' data.img
+
+# inventory.txt 에서 크기가 같은 경로를 찾아 번호와 짝지어 적는다
+cat > lost.txt <<'EOF'
+535361 /data/invoices/jan.csv
+535362 /data/invoices/feb.csv
+535363 /data/invoices/mar.csv
+535364 /data/invoices/apr.csv
+EOF
+
+# 크기가 겹치면 내용으로 가린다: xfs_db 의 bmap 으로 블록을 찾아 dd 로 읽고 백업과 체크섬을 비교한다
+# 마운트할 수 있는 서버라면 mkdir /data/reports 뒤 mv /mnt/lost+found/번호 /data/reports/jan.csv 처럼 되돌린다''',
+})
+
 if __name__ == '__main__':
     preview(b)

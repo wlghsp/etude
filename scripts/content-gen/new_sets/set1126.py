@@ -151,5 +151,34 @@ b.nt('외부 로그 XFS 를 맞는 로그 장치로 점검하고 고치기',
           f'cd {D} && set -- $(cat /var/tmp/.lab_log4) && [ "$(blkid -o value -s UUID sdb.img 2>/dev/null)" = "$2" ] && '
           '[ "$(blkid -o value -s LOGUUID $1 2>/dev/null)" = "$2" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''cd /srv/st
+cat request.txt
+
+# 데이터 장치를 맨 뒤에, 로그 장치와 크기는 -l 에 준다
+mkfs.xfs -f -L queue02 -l logdev=nvme-log.img,size=32m data.img
+
+xfs_info data.img
+blkid data.img nvme-log.img
+
+# 외부 로그 XFS 는 마운트할 때도 로그 장치를 알려 줘야 한다: mount -o logdev=/dev/nvme0n1p3 /dev/sdb /var/mail (fstab 네 번째 칸에도 logdev=)
+# 외부 로그를 쓰는 XFS 는 마운트할 때 logdev= 로 그 로그 장치를 함께 줘야 한다''',
+    4: EX + '''cd /srv/st
+
+# LOGUUID 가 sdb.img 의 UUID 와 같은 쪽이 이 파일시스템의 로그다
+blkid sdb.img sdc1.img sdc2.img
+
+# sdc2.img 쪽이 맞았다고 하자. sdc1.img 라면 아래 세 줄을 모두 바꾼다. 남의 로그를 주면 멈추지 않고 망가뜨린다
+# 무엇을 고칠지 먼저 보고(-n), 고친 뒤 다시 확인한다
+xfs_repair -n -l sdc2.img sdb.img
+xfs_repair -l sdc2.img sdb.img
+xfs_repair -n -l sdc2.img sdb.img
+
+# 이 이미지에서 남의 로그(다른 쪽 sdc)로 xfs_repair 를 돌려 보면, 데이터 쪽 슈퍼블록 UUID 가 그 로그의 UUID 로 바뀌고
+# 다시 점검할 때 AG 헤더와 inode 마다 UUID 가 안 맞는다는 오류가 쏟아진다. 외부 로그를 줄 때는 LOGUUID 부터 맞춰 본다''',
+})
+
 if __name__ == '__main__':
     preview(b)

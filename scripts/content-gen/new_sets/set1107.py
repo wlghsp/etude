@@ -141,5 +141,31 @@ b.nt('지워진 파티션 표를 백업으로 되살리기',
       chk('pg 파티션 안의 데이터가 그대로다',
           f's=$(cat /var/tmp/.lab_start); [ "$(dd if={D}/vdd.img bs=512 skip=$s count=1 status=none | tr -d "\\0")" = "PGDATA-MARK $(cat /var/tmp/.lab_mark)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/disk
+cat fstab
+blkid data.img
+
+# fstab 에 적힌 UUID 를 디스크에 준다
+xfs_admin -U 77ad63df-5137-4c3a-99f8-b39d7225c184 data.img
+blkid data.img
+
+# 같은 UUID 의 디스크 둘을 한 서버에 붙이면 XFS 는 두 번째를 마운트하지 않는다(nouuid 옵션이 필요). 복제한 디스크는 xfs_admin -U generate 로 새 UUID 를 준다
+# 실무에서는 fstab 을 새 UUID 로 고치는 쪽도 있다(이 실습은 디스크 쪽을 맞춘다). 여러 서버 설정이 옛 UUID 를 가리킬 때는 디스크 쪽이 빠르다''',
+    5: EX + '''cd /srv/disk
+
+# 계획에서 스왑으로 쓸 파티션의 번호를 본다
+cat plan.txt
+
+sfdisk --part-type vdc.img 2 swap
+sfdisk --part-label vdc.img 2 swap0
+sfdisk -d vdc.img
+
+# 파티션 종류는 표에 적힌 표시일 뿐 안의 데이터를 바꾸지 않는다. 스왑으로 쓰려면 mkswap 을 따로 한다
+# systemd 는 GPT 종류로 스왑·루트 등을 알아서 찾기도 해서(GPT 자동 마운트), 종류를 맞게 두는 것이 좋다''',
+})
+
 if __name__ == '__main__':
     preview(b)

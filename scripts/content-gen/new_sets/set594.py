@@ -91,5 +91,16 @@ b.order('Ceph 경고 대응 순서', '`ceph -s` 에서 `HEALTH_WARN` 이 나왔�
         ['원인에 맞는 조치를 한다(OSD 복구·용량 확보 등)', '`ceph health detail` 로 문제 OSD 번호 등 구체적 원인을 본다', '`ceph -s` 로 전체 상태를 확인한다', '그 OSD 가 어느 호스트에 있는지 `ceph osd tree` 로 확인한다'], [2, 1, 3, 0],
         '전체 요약을 보고, health detail 로 원인을 찾고, osd tree 로 위치를 확인한 뒤 조치합니다. 조치 후에는 다시 `ceph -s` 로 HEALTH_OK 가 되는지 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    5: '''cat /tmp/ceph_df.log
+
+# POOLS 표의 %USED 열을 비교한다
+echo rbd > /tmp/top_pool.txt
+
+# rbd 풀이 1.84% 로 가장 많이 쓴다(%USED 는 끝에서 셋째 칸, MAX AVAIL 값과 단위 앞). 풀의 USED 는 복제본까지 포함한 값(STORED 의 약 3 배)이고 MAX AVAIL 은 복제를 고려한 사용 가능 용량이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

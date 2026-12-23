@@ -224,5 +224,67 @@ b.nt('논리 파티션을 지우면 당겨지는 번호에 맞춰 fstab 고치�
       chk('/ 줄과 주석 줄이 그대로다',
           f'cd {D} && [ "$(grep -E "^#|^UUID=6b1f0f3c" fstab)" = "$(grep -E "^#|^UUID=6b1f0f3c" /var/tmp/.lab_f4)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cd /srv/st
+
+# 파일 크기를 4KiB 블록 수로 바꾼다. 4MiB 면 1024 블록이다
+cat request.txt
+echo $((4 * 1024 / 4))
+
+# 빈 조각을 길이(셋째 칸)순으로 늘어놓고 가장 큰 것만 본다
+for f in db1.img db2.img db3.img; do echo $f; xfs_db -r -c 'freesp -d' $f | awk 'NF == 3' | sort -n -k3 | tail -1; done
+
+# 가장 큰 조각이 그 블록 수 이상인 이미지를 적는다
+printf '%s\\n' db2.img db3.img > fit.txt
+
+# 1MiB = 256 블록(4KiB). freesp -s 의 'from to' 는 구간이라 요청 크기가 구간 가운데에 걸리면 -d 로 실제 길이를 본다
+# 큰 조각이 없는 파일시스템에서는 미리 할당해도 파일이 여러 조각으로 나뉜다. 남은 공간이 넉넉해도 이렇게 나뉠 수 있다''',
+    3: EX + '''cd /srv/st
+cat incident.txt
+
+# 파티션마다 start 와 size 를 본다
+sfdisk -d disk.img
+
+# 파티션 맨 앞의 슈퍼블록만 떼어 XFS 크기를 읽는다. start 를 바꿔 가며 세 번 한다
+dd if=disk.img of=/tmp/sb bs=512 skip=2048 count=64
+xfs_db -r -c 'sb 0' -c 'p dblocks blocksize' /tmp/sb
+
+# dblocks x blocksize / 512 가 XFS 의 섹터 수다. 이 값이 파티션 size 보다 큰 것이 줄어든 파티션이다
+echo $((64000 * 4096 / 512))
+
+# 시작은 비워 두고 크기만 준다. -N 뒤가 파티션 번호다
+echo ', 512000' | sfdisk -N 1 disk.img
+sfdisk -d disk.img
+
+# 줄어든 쪽은 xfs_db 가 'data size check failed' 를 찍는다. 실제 서버라면 고친 뒤 partx -u /dev/sdc 로 커널에 알리고 xfs_repair -n 으로 점검한 뒤 마운트한다
+# 줄인 뒤 그 자리에 다른 파티션을 만들어 썼다면 XFS 끝부분이 덮였을 수 있다. 파티션 끝을 바꾸기 전에는 sfdisk -d 로 덤프를 남겨 둔다''',
+    4: EX + '''cd /srv/st
+cat notice.txt fstab
+
+# 지우면 번호가 바뀌니 먼저 파티션마다 UUID 를 적어 둔다. start 값을 하나씩 넣는다
+sfdisk -d sdb.img
+for s in 2048 311296 518144 878592 1187840; do echo $s; blkid -p -O $((s * 512)) sdb.img; done
+
+# /srv/old 의 번호를 지운다. 뒤 번호가 하나씩 당겨진다
+sfdisk --delete sdb.img 6
+sfdisk -d sdb.img
+
+# 편집기로 fstab 을 열어 /srv/old 줄을 지우고 /dev/sdb… 를 적어 둔 UUID 로 바꾼다. 고친 모습은 이렇다
+cat > fstab <<'EOF'
+# /etc/fstab (이 서버의 것을 옮겨 온 사본)
+UUID=6b1f0f3c-2d55-4f0e-9c7a-0c1d2e3f4a5b /         xfs   defaults          0 1
+UUID=fd4b5c60-d006-4f33-8e47-35b754d10e41 /srv/web xfs defaults 0 2
+UUID=4c31dba4-9371-491b-b2fa-4a6dd017dd74 /srv/data xfs defaults,noatime 0 2
+UUID=65b1a2a2-134b-48a6-ad28-d39306eec071 /srv/logs xfs defaults 0 2
+UUID=34ce1646-8e7c-4f63-896d-d817eddd3d6d none swap sw 0 0
+EOF
+
+# 번호로 적어 둔 채 지우면 /dev/sdb7 자리에 옛 sdb8(스왑)이 오는 식으로 다른 장치를 마운트하려 들거나 부팅이 멈출 수 있다
+# 실제 서버라면 지운 뒤 partx -u /dev/sdb(또는 partprobe)로 커널에 알리고, mount -a 와 swapon -a 전에 findmnt --verify 로 fstab 을 점검한다
+# LABEL= 이나 PARTUUID= 도 번호와 무관하다. MBR 의 PARTUUID 는 '디스크식별자-번호' 꼴이라 논리 파티션을 지우면 이것도 바뀐다''',
+})
+
 if __name__ == '__main__':
     preview(b)

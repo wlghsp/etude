@@ -269,5 +269,92 @@ b.fill('마운트하지 않은 XFS 의 레이블 바꾸기',
        '`xfs_admin -L 레이블` 이 레이블을 바꿉니다. `-l` 은 지금 레이블을, `-u` 는 지금 UUID 를 보여 주고, `-U` 는 UUID 를 바꿉니다. '
        'XFS 레이블은 12자까지라 더 긴 값은 잘려 들어가니 바꾼 뒤 `-l` 로 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/st
+
+# ROTA 가 0 인 디스크가 SSD 다. 그 디스크에 있는 스왑의 UUID 를 본다
+cat lsblk.txt blkid.txt fstab
+
+# 편집기로 fstab 을 열어 스왑 줄의 옵션만 고친다. SSD 스왑은 pri=100, HDD 스왑 둘은 pri=10. 고친 모습은 이렇다
+cat > fstab <<'EOF'
+# /etc/fstab
+UUID=72dcbc0a-5eef-4ae8-915b-2ca53697a5c1 / xfs defaults 0 0
+UUID=83d5ff6c-fd2a-45c0-a201-19c1b703992a /boot xfs defaults 0 0
+UUID=dcbe6c26-ebbb-4ece-a5a4-46d47a07afab none swap sw,pri=100 0 0
+UUID=c1e8d46e-5e23-42ab-a1b5-4a7762902f06 none swap defaults,pri=10 0 0
+UUID=a199a847-0502-4f65-819e-9daf1765965b none swap defaults,pri=10 0 0
+EOF
+
+# 우선순위가 같은 스왑은 커널이 돌아가며(라운드 로빈) 쓴다. 디스크 두 개에 나눠 쓰면 HDD 쓰기가 한쪽에 몰리지 않는다
+# 우선순위를 주지 않으면 커널이 켠 순서대로 -2, -3 처럼 음수 값을 매겨 먼저 켠 것부터 쓴다
+# 실제 서버에서는 swapoff -a && swapon -a 로 다시 켜고 swapon --show 의 PRIO 칸으로 확인한다''',
+    2: EX + '''cd /srv/st
+cat plan.txt fstab
+
+# 편집기로 fstab 을 열어 옵션만 고친다. 비상용 파일에는 noauto, USB 스왑에는 nofail 을 붙인다
+# 주 스왑에 noauto 가 붙어 있으면 뗀다. 고친 모습은 이렇다
+cat > fstab <<'EOF'
+# /etc/fstab
+UUID=bcf6a2dd-c549-4143-87c5-b3306c24a6f1 / xfs defaults 0 0
+/var/swap/emergency-41.swap none swap sw,noauto 0 0
+UUID=5cfa66fc-259f-4c2f-b537-cca8d4405285 none swap defaults,nofail 0 0
+UUID=bf65e4ca-31c2-4ca2-83da-98687ec2aba8 none swap sw 0 0
+EOF
+
+# noauto 줄도 fstab 에 남겨 두면 어느 파일이 비상용 스왑인지 기록이 된다. 켤 때는 swapon /var/swap/... 처럼 경로를 준다
+# nofail 이 없으면 부팅 때 systemd 가 그 장치를 기다리고(기본 90초), 끝내 없으면 그 스왑 유닛이 실패로 남는다. 주 스왑에는 nofail 을 붙이지 않아 문제를 알아채게 한다
+# 실제 서버에서는 swapon -a 를 다시 돌리고 swapon --show 로 비상용 스왑이 빠졌는지 본다''',
+    3: '''cd /srv/st
+cat sample/meminfo sample/swaps
+
+# 첫째 파일에서 MemAvailable 값을 꺼내고, 둘째 파일에서 Used(넷째 칸)가 그보다 작은 줄의 이름을 찍는다
+cat > can-swapoff.sh <<'EOF'
+#!/bin/bash
+avail=$(awk '/^MemAvailable:/ {print $2}' "$1")
+awk -v avail="$avail" 'NR > 1 && $4 < avail {print $1}' "$2"
+EOF
+
+bash can-swapoff.sh sample/meminfo sample/swaps
+
+# MemFree 가 아니라 MemAvailable 을 본다. 페이지 캐시처럼 바로 돌려받을 수 있는 메모리까지 셈한 값이다
+# 둘 이상을 차례로 끌 때는 앞의 스왑을 끈 만큼 MemAvailable 이 줄어드니 하나씩 끄고 다시 본다
+# 실제 서버에서는 swapon --show=NAME,USED --bytes 와 free -k 로 같은 판단을 한다''',
+    4: EX + '''cd /srv/st
+cat plan.txt fstab
+
+# 이미지마다 UUID 를 보고 계획의 어느 줄인지 찾는다
+xfs_admin -u vol1.img
+xfs_admin -u vol2.img
+
+# 레이블이 12자를 넘으면 짧은 이름을 준다
+xfs_admin -L pgwal-arch vol1.img
+xfs_admin -L build-cache vol2.img
+
+# 편집기로 fstab 을 열어 LABEL= 뒤만 고친다. 고친 모습은 이렇다
+cat > fstab <<'EOF'
+# /etc/fstab
+LABEL=pgwal-arch /srv/pg-wal xfs defaults,noatime 0 0
+LABEL=build-cache /srv/build xfs defaults 0 0
+EOF
+
+# xfs_admin -L 은 12자를 넘는 레이블을 경고 한 줄만 찍고 앞 12자로 잘라 쓴다. 그대로 fstab 에 긴 이름을 적으면 부팅 때 장치를 못 찾는다
+# 같은 레이블이 둘이면 LABEL= 이 어느 디스크를 가리킬지 정해져 있지 않다. 복제·재사용 디스크는 레이블과 UUID 를 함께 확인한다
+# 마운트한 XFS 의 레이블은 xfs_io -c 'label -s 새이름' /마운트지점 으로도 바꿀 수 있다''',
+    5: EX + '''cd /srv/st
+cat ticket.txt
+
+# 티켓의 UUID 를 가진 이미지를 찾는다
+blkid -p disk1.img disk2.img disk3.img
+
+# 옛 ext4 가 있어 -f 없이는 멈춘다. UUID 가 맞는지 다시 보고 -f 를 붙인다
+mkfs.xfs -f -L scratch disk1.img
+blkid -p disk1.img disk2.img disk3.img
+
+# -f 는 '이 장치를 덮어써도 된다' 는 확인이다. 습관처럼 붙이면 쓰는 중인 디스크를 지우는 사고가 난다. 늘 UUID·레이블로 대상을 먼저 확인한다
+# 아무 서명이 없는 새 디스크에는 -f 없이도 만들어진다. 그래서 비워 둔 새 디스크를 잘못 고르면 경고 없이 바로 포맷된다''',
+})
+
 if __name__ == '__main__':
     preview(b)

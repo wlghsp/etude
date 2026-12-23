@@ -174,5 +174,87 @@ b.nt('여러 디스크에 같은 XFS 표준을 쓰는 mkfs.xfs 설정 파일',
           f'for n in 1 2; do f={D}/data$n.img; o=$(xfs_info $f 2>/dev/null) && ' + X +
           ' && [ "$(xfs_admin -l $f 2>/dev/null)" = "label = \\"data$n\\"" ] || exit 1; done')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/st
+cat raid.txt plan.txt
+
+# RAID 6 에 7개면 데이터 디스크는 5개다. 스트라이프 폭은 512KiB x 5 = 2560KiB, 섹터로는 5120 이다
+# 크기는 최소 크기(MiB)를 섹터로 바꾼 뒤 폭의 배수로 올린다. 201MiB 와 901MiB 면 이렇다
+echo $(((201 * 2048 + 5119) / 5120 * 5120))
+echo $(((901 * 2048 + 5119) / 5120 * 5120))
+
+# grain 이 시작 위치를 폭의 배수에 맞춘다
+sfdisk array.img <<'EOF'
+label: gpt
+grain: 2560KiB
+size=414720, type=L, name=db
+size=1848320, type=L, name=wal
+type=L, name=data
+EOF
+sfdisk -d array.img
+
+# 기본값인 1MiB 경계에서 시작하면 XFS 의 su/sw 정렬이 RAID 스트라이프와 어긋나, 큰 쓰기도 스트라이프 하나를 통째로 채우지 못한다
+# 그러면 RAID 가 패리티를 다시 계산하려고 옛 데이터를 읽어 오는 일(read-modify-write)이 늘어난다''',
+    3: EX + '''cd /srv/st
+
+# 지금 시작과 크기를 본다. 512바이트 섹터 8개가 4096바이트 섹터 하나니 모두 8 로 나눈다
+sfdisk -d vdc.img
+echo $((2048 / 8)) $(((2048 + 196608) / 8 - 1)) $((264192 / 8))
+
+# fdisk -b 4096 vdc.img 로 열어 한 줄씩 친다. g 새 GPT, n 새 파티션(번호, 시작, 끝), x 전문가 메뉴, n 이름, r 돌아가기, w 저장
+# data 의 끝은 빈 줄(엔터)로 두면 디스크 끝까지다
+fdisk -b 4096 vdc.img <<'EOF'
+g
+n
+1
+256
+24831
+n
+2
+33024
+
+x
+n
+1
+boot
+n
+2
+data
+r
+w
+EOF
+
+fdisk -b 4096 -l vdc.img
+blkid -p -O $((33024 * 4096)) vdc.img
+
+# GPT 의 위치 값은 모두 섹터 번호라, 섹터 크기가 다른 디스크에서는 헤더(LBA 1)부터 다른 바이트에 있다. 그래서 dd 로 옮긴 512 섹터 GPT 는 4Kn 디스크에서 읽히지 않는다
+# fdisk 가 새 표를 쓸 때 옛 512 섹터 GPT 의 앞뒤 헤더를 지운다. 이미지 빌드 도구라면 대상 디스크의 논리 섹터 크기(lsblk -o NAME,LOG-SEC)를 먼저 확인한다''',
+    4: EX + '''cd /srv/st
+cat standard.txt
+
+# 명령줄의 -m bigtime=1 은 [metadata] 아래 bigtime=1 이 된다. 섹터 크기는 [sector], inode 공간 비율은 [inode] 에 적는다
+cat > xfs-4kn.conf <<'EOF'
+[metadata]
+bigtime=1
+inobtcount=1
+rmapbt=1
+
+[inode]
+maxpct=5
+
+[sector]
+size=4096
+EOF
+
+mkfs.xfs -c options=xfs-4kn.conf -L data1 data1.img
+mkfs.xfs -c options=xfs-4kn.conf -L data2 data2.img
+
+# 설정 파일에 적은 옵션을 명령줄에 또 주면(예: -m bigtime=0) xfsprogs 5.13 은 '-m bigtime option respecified' 로 멈춘다. 바꾸려면 설정 파일을 고친다
+# 같은 원리로 배포판은 옛 커널과 맞는 설정 파일을 함께 내기도 한다. 이 버전에서는 [log] size·[naming] size 를 설정 파일로 주면 값을 잘못 읽어 실패하니 명령줄로 준다
+# 4Kn 디스크에 sectsz=512 로 만든 XFS 는 그 디스크에서 마운트되지 않는다. 섹터 크기는 만들 때만 정할 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

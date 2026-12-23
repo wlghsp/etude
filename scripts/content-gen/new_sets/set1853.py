@@ -106,5 +106,33 @@ b.nt('fstrim 이 통하는 마운트 지점',
      '''),
      [chk('TRIM 을 보낼 수 있는 마운트 지점만 적었다', same_lines('/tmp/trim.txt', 'trim'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''cd /srv/host/sys/block
+grep . */queue/rotational
+grep . */queue/scheduler
+
+# rotational 이 1 이면 mq-deadline, 0 이면 none 이 맞다. 대괄호 안(지금 쓰는 것)이 그와 다른 장치만 "장치 지금값 바꿀값" 으로 적는다
+cat > /tmp/sched.txt <<'EOF'
+nvme0n1 bfq none
+sda bfq none
+sdd bfq mq-deadline
+EOF
+
+# 실제 서버에서는 echo mq-deadline > /sys/block/sda/queue/scheduler 로 바로 바뀐다. 재부팅하면 돌아가므로 다음 문제처럼 규칙으로 남긴다
+# RAID 카드 뒤의 디스크는 SSD 인데 rotational 이 1 로 나오기도 한다. 이상하면 실제 장비를 확인한다''',
+    7: EX + '''cd /srv/host
+cat lsblk-D.txt mounts.txt
+
+# mounts.txt 의 장치마다 lsblk 표에서 그 장치의 줄을 찾아, DISC-GRAN 과 DISC-MAX 가 둘 다 0B 가 아닌지 본다
+# 아래 디스크가 아니라 마운트된 그 장치의 줄을 본다. 통과한 장치의 마운트 지점을 적는다
+printf '%s\\n' /boot /srv/data /srv/www > /tmp/trim.txt
+
+# LUKS 는 기본으로 TRIM 을 막는다. 어느 자리가 비었는지 드러나기 때문이다. 괜찮다면 crypttab 에 discard 를 적는다
+# 마운트 옵션 discard 는 지울 때마다 보내고, fstrim.timer 는 일주일에 한 번 모아서 보낸다. 보통 타이머로 충분하다
+# 확인은 fstrim -v 마운트지점''',
+})
+
 if __name__ == '__main__':
     preview(b)

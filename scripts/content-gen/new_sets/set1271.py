@@ -185,5 +185,24 @@ b.nt('RAID 디스크를 더 큰 디스크로 바꿀 때 파티션 표 옮기기'
           f'cd {D} && [ "$(sfdisk -d sdb.img 2>/dev/null | sed -n "s/^last-lba: //p")" = "$(( $(stat -c %s sdb.img) / 512 - 34 ))" ]'),
       chk('sda.img 는 그대로다', f'cd {D} && [ -s /var/tmp/.lab_d4 ] && [ "$(sfdisk -d sda.img 2>/dev/null)" = "$(cat /var/tmp/.lab_d4)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/st
+cat alert.txt
+
+# AG 마다 빈 블록 수를 본다. 눈에 띄게 적은 것을 찾는다
+for i in 0 1 2 3 4 5 6 7; do echo "AG $i"; xfs_db -r -c "agf $i" -c 'p freeblks' data.img; done
+
+# 최상위 디렉터리의 inode 번호(둘째 칸)를 보고, 번호마다 어느 AG 인지 묻는다
+xfs_db -r -c 'ls /' data.img
+xfs_db -r -c 'convert ino 131200 agno' data.img
+
+echo "0 www" > answer.txt
+
+# 빈 공간이 AG 하나에 몰려 부족하면 그 디렉터리 아래 새 파일이 다른 AG 로 흩어지거나 조각나기 쉽다. 큰 데이터는 디렉터리를 나눠 여러 AG 에 퍼지게 한다
+# 'agi 번호' 의 count·freecount 는 같은 방법으로 AG 마다 inode 수를 보여 준다''',
+})
+
 if __name__ == '__main__':
     preview(b)

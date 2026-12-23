@@ -220,5 +220,46 @@ b.fill('마운트된 것은 건너뛰고 점검하기',
        '`-M` 은 마운트된 파일시스템을 점검하지 않고 그 몫의 종료 코드를 0 으로 둡니다. `-R` 은 루트 하나만 뺄 뿐 마운트된 /data 같은 것은 그대로 점검하고, '
        '`-N` 은 아무것도 실행하지 않으며, `-P` 는 루트도 다른 파일시스템과 함께 동시에 점검합니다(fsck(8)).')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''cd /srv/fk
+cat fstab
+
+# 줄마다 맨 끝 숫자만 바꾼다. 편집기로 열어 고쳐도 된다
+sed -i '/ \\/data /s/[0-9]$/2/' fstab
+sed -i '/ \\/ /s/[0-9]$/1/' fstab
+sed -i '/ \\/var\\/log /s/[0-9]$/2/' fstab
+sed -i '/ \\/scratch /s/[0-9]$/2/' fstab
+sed -i '/ \\/backup /s/[0-9]$/0/' fstab
+
+cat fstab
+FSTAB_FILE=/srv/fk/fstab fsck -A -N
+
+# 루트의 1 은 fstab(5) 의 관례다. fsck -A 는 -P 가 없으면 루트를 passno 값과 상관없이(0 만 아니면) 먼저 따로 점검한다
+# 나머지는 passno 가 작은 것부터, 같은 숫자끼리는 동시에 돌고, 0 은 부팅 점검에서 빠진다
+# 떼어 두는 디스크를 2 로 두면 그 디스크가 없을 때 부팅 점검이 실패한다. 네트워크 파일시스템은 fsck 할 것이 없어 0 으로 둔다''',
+    4: EX + '''cd /srv/fk
+cat fstab
+
+# 대괄호 안에 부를 프로그램과 마운트 지점이 나온다
+FSTAB_FILE=/srv/fk/fstab fsck -A -N
+
+# 출력에 없는 줄은 디스크에 서명이 있는지 본다. 아무것도 안 나오면 fsck 가 건너뛰는 것이다
+blkid disks/*.img
+
+cat > checkers.txt <<'EOF'
+/srv/www fsck.ext4
+/home fsck.ext2
+/opt/app fsck.ext3
+/data fsck.xfs
+/logs -
+EOF
+
+# 종류 칸이 auto 면 blkid 로 디스크를 읽어 정한다(ext3 이면 fsck.ext3). 서명이 없으면 부를 것이 없어 건너뛴다
+# 종류를 적어 두면 디스크를 보지 않고 그대로 믿는다. 실제로는 xfs 인데 ext4 라고 적힌 줄은 fsck.ext4 가 xfs 를 열려다 실패한다. 이런 줄은 findmnt --verify 로 미리 잡는다
+# fsck.xfs 는 아무것도 고치지 않고 끝나는 껍데기다. XFS 는 마운트할 때 로그로 복구하고, 점검·수리는 xfs_repair 로 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

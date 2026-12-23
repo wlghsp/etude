@@ -343,5 +343,81 @@ b.fill('성능 저하 없이 멤버 바꾸기',
        '`--replace` 는 표시한 멤버를 스페어로 먼저 복사하고, 복사가 끝나면 옛 멤버를 고장(faulty)으로 표시합니다. 그동안 배열은 중복을 잃지 않습니다. '
        '`--with` 로 어느 스페어를 쓸지 정하고, 빼면 스페어 가운데 하나를 씁니다. 다 끝나면 옛 멤버는 `--remove` 로 뺍니다(mdadm(8)).')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/md
+
+# (F) 가 붙은 멤버가 고장 난 디스크, 그 줄 맨 앞이 배열 이름이다
+grep '(F)' mdstat.txt
+cat note.txt
+
+cat > replace.sh <<'EOF'
+mdadm /dev/md2 --fail /dev/sdd1
+mdadm /dev/md2 --remove /dev/sdd1
+mdadm /dev/md2 --add /dev/sdh1
+EOF
+
+# 넣은 뒤에는 cat /proc/mdstat 의 recovery 진행률과 mdadm --detail 의 State 로 재구축을 지켜본다
+# 고장 난 디스크를 뽑기 전에 ls -l /dev/disk/by-id 나 smartctl -i 로 일련번호를 확인해야 엉뚱한 디스크를 뽑지 않는다''',
+    2: EX + '''cd /srv/md
+
+# 이미지마다 크기와 magic 의 위치를 찍는다. 위치가 안 나오면 슈퍼블록이 없는 것(none)이다
+for f in disk*.img; do echo "$f 크기 $(stat -c %s $f)"; LC_ALL=C grep -obUaP '\\xfc\\x4e\\x2b\\xa9' $f | cut -d: -f1; done
+
+# 위치가 0 이면 1.1, 4096 이면 1.2 다. 끝 쪽이면 크기에서 위치를 뺀다. 8192~12287 이면 1.0, 65536 이상이면 0.90 이다
+echo $((80649216 - 80637952))
+
+cat > versions.txt <<'EOF'
+disk1.img 1.0
+disk2.img none
+disk3.img 1.2
+disk4.img 1.1
+disk5.img 0.90
+disk6.img 1.0
+EOF
+
+# 1.0·0.90 은 슈퍼블록이 끝에 있어서 RAID1 멤버 하나를 따로 꺼내도 파일시스템이 맨 앞부터 보인다. 그래서 예전에는 /boot 에 1.0 을 썼다
+# 그 대신 멤버 하나를 RAID 없이 마운트해 쓰면 두 사본이 어긋나니 조심한다. 1.2 가 mdadm 의 기본값이다''',
+    3: EX + '''cd /srv/md
+
+# 이 서버의 배열 UUID 와, 파티션마다 남은 슈퍼블록의 UUID 를 본다
+grep UUID mdadm.conf
+grep -E '^/dev|Array UUID|No md' examine.txt
+
+# mdadm.conf 에 없는 UUID 를 가진 파티션만 적는다. UUID 앞 여덟 글자만 견줘도 된다
+cat > wipe.sh <<'EOF'
+mdadm --zero-superblock /dev/sdg1
+mdadm --zero-superblock /dev/sde1
+mdadm --zero-superblock /dev/sdd1
+EOF
+
+# 지우기 전에 그 디스크에 남길 데이터가 없는지, 장치 이름이 정말 옮겨 온 디스크인지(일련번호) 한 번 더 본다. 지운 슈퍼블록은 되돌리기 어렵다
+# 옛 배열이 이미 자동으로 조립돼 있으면 먼저 mdadm --stop /dev/md12X 로 멈춰야 지울 수 있다''',
+    4: EX + '''cd /srv/md
+
+# 요청의 숫자와, 자식 줄(파티션)도 FSTYPE 도 없는 disk 를 찾는다
+cat request.txt lsblk.txt
+
+# raid-devices 에는 스페어를 뺀 장수를 적고, 빈 디스크를 모두 이어 적는다
+cat > create.sh <<'EOF'
+mdadm --create /dev/md5 --level=raid10 --raid-devices=4 --spare-devices=1 --chunk=256 /dev/sdb /dev/sdd /dev/sdf /dev/sdj /dev/sdk
+EOF
+
+# 실제로는 만든 뒤 cat /proc/mdstat 로 초기 동기화(resync)를 보고, mdadm --detail --scan >> /etc/mdadm/mdadm.conf 와 update-initramfs -u 로 부팅 때도 같은 이름으로 조립되게 한다
+# 빈 디스크인지는 lsblk 와 wipefs -n /dev/sdX 로 서명이 없는지까지 본다''',
+    5: EX + '''cd /srv/md
+
+# 배열 이름과 두 멤버를 보고, ROTA 가 1 인 디스크가 어느 멤버인지 찾는다
+cat mdstat.txt lsblk-d.txt
+
+cat > wm.sh <<'EOF'
+echo writemostly > /sys/block/md3/md/dev-sda2/state
+EOF
+
+# 실제 서버에서 실행한 뒤 cat /proc/mdstat 를 보면 그 멤버 뒤에 (W) 가 붙는다. 풀 때는 -writemostly 를 쓴다
+# 처음 만들 때 정하려면 mdadm --create ... /dev/SSD --write-mostly /dev/HDD 처럼 HDD 앞에 --write-mostly 를 둔다''',
+})
+
 if __name__ == '__main__':
     preview(b)

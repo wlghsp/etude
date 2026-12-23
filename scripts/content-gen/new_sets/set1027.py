@@ -106,5 +106,76 @@ b.fill('잃은 디스크 되살리기 공식',
        ['P', 'D0', 'D1', '0'], [0],
        'D1 XOR P = D1 XOR (D0 XOR D1) = D0 입니다. 남은 디스크 전부와 패리티를 XOR 하면 잃은 하나를 다시 만들 수 있어서, 패리티 하나로는 디스크 하나까지만 견딥니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cd /srv/raid
+
+# 맨 앞에 ext4 가 보이는 쪽이 첫 번째 디스크다. sdb 가 첫 번째라고 하자
+blkid -p sdb.img sdc.img
+stat -c %s sdb.img
+
+# 16KiB 로 엮어 본다. 두 디스크에서 한 조각씩 번갈아 읽는다. 조각 수는 디스크 크기 ÷ chunk 크기다
+c=16
+for i in $(seq 0 $((4194304 / (c * 1024) - 1))); do
+  dd if=sdb.img bs=${c}K skip=$i count=1 status=none
+  dd if=sdc.img bs=${c}K skip=$i count=1 status=none
+done > /restore/vol.img
+e2fsck -fn /restore/vol.img
+
+# 오류가 나오면 c=32, c=128 로 바꿔 다시 한다. 오류 없이 끝난 크기를 적는다
+echo 16 > /tmp/chunk.txt
+
+# 실제로는 mdadm --examine 의 Chunk Size·Device Role 을 먼저 본다. 메타데이터까지 없으면 이렇게 파일시스템이 말이 되는 조합을 찾는 것이 복구 도구들이 하는 일이다''',
+    5: EX + '''# 가장 작은 디스크를 찾는다
+sort -k2 -n /srv/raid/disks.txt
+
+# GiB 로 바꾼 뒤 RAID 5 는 (4 - 1)장 몫, RAID 6 은 (4 - 2)장 몫이다
+echo $((2025077080064 / 1073741824))
+echo $((1886 * 3)) $((1886 * 2))
+
+cat > /tmp/usable.txt <<'EOF'
+5658
+3772
+EOF
+
+# 큰 디스크의 남는 부분은 버려진다. 크기가 다른 디스크를 섞을 때는 가장 작은 디스크가 기준이고, 나중에 교체 디스크도 그보다 작으면 넣을 수 없다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/root/xor.pl', runs=['perl /root/xor.pl /srv/raid/disk0.img /srv/raid/parity.img > /restore/disk1.img', 'ls -l /restore/disk1.img'], desc=[('두 파일을 바이트끼리 XOR 하는 데는 perl 을 쓸 수 있습니다.', '두 파일을 바이트끼리 XOR 하는 스크립트 `/root/xor.pl` 이 거의 다 만들어져 있으니 TODO 한 줄을 채워 쓰세요.')], code=r'''
+#!/usr/bin/perl
+# 두 파일을 64KiB 씩 읽어 바이트끼리 XOR 한 결과를 화면으로 내보낸다
+# 쓰는 법: perl /root/xor.pl 파일1 파일2 > 결과파일
+open(A, "<:raw", $ARGV[0]) or die "$ARGV[0]: $!\n";
+open(B, "<:raw", $ARGV[1]) or die "$ARGV[1]: $!\n";
+binmode STDOUT;
+while (read(A, $x, 65536)) {
+  read(B, $y, 65536);
+  #[ 두 조각 $x 와 $y 를 바이트끼리 XOR 해 출력한다 (print 와 연산자 ^)
+  #> perl 에서 문자열 두 개에 ^ 를 쓰면 같은 자리 바이트끼리 XOR 한다
+  print $x ^ $y;
+  #]
+}
+'''),
+    4: dict(file='/root/xor.pl', runs=['perl /root/xor.pl /srv/raid/disk0.img /srv/raid/disk1.img > /tmp/expect.img', "pos=$(cmp /tmp/expect.img /srv/raid/parity.img | awk '{print $5}' | tr -d ,)", 'echo $(( (pos - 1) / 65536 )) > /tmp/bad_chunk.txt'], desc=[('숫자만 `/tmp/bad_chunk.txt` 에 쓰세요.', '숫자만 `/tmp/bad_chunk.txt` 에 쓰세요. XOR 스크립트 `/root/xor.pl`(TODO 한 줄)은 3번과 같습니다.')], buttons=['perl /root/xor.pl /srv/raid/disk0.img /srv/raid/disk1.img > /tmp/expect.img', 'cmp /tmp/expect.img /srv/raid/parity.img'], show='perl /root/xor.pl /srv/raid/disk0.img /srv/raid/disk1.img > /tmp/expect.img\n\n# 처음 다른 바이트의 위치가 나온다. differ: char 494398 처럼\ncmp /tmp/expect.img /srv/raid/parity.img\n\n# cmp 는 1 부터 세니 1 을 빼고 chunk 크기로 나눈다. 숫자는 내 화면에 나온 값으로 바꾼다\necho $(((494398 - 1) / 65536)) > /tmp/bad_chunk.txt', code=r'''
+#!/usr/bin/perl
+# 두 파일을 64KiB 씩 읽어 바이트끼리 XOR 한 결과를 화면으로 내보낸다
+# 쓰는 법: perl /root/xor.pl 파일1 파일2 > 결과파일
+open(A, "<:raw", $ARGV[0]) or die "$ARGV[0]: $!\n";
+open(B, "<:raw", $ARGV[1]) or die "$ARGV[1]: $!\n";
+binmode STDOUT;
+while (read(A, $x, 65536)) {
+  read(B, $y, 65536);
+  #[ 두 조각 $x 와 $y 를 바이트끼리 XOR 해 출력한다 (print 와 연산자 ^)
+  #> perl 에서 문자열 두 개에 ^ 를 쓰면 같은 자리 바이트끼리 XOR 한다
+  print $x ^ $y;
+  #]
+}
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

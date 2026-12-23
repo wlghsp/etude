@@ -93,5 +93,54 @@ b.fill('PG 수 계산',
        ['1000', '1024', '512', '3000'], [0, 1],
        '30 × 100 ÷ 3 = 1000 이고, 그 이상인 가장 작은 2의 거듭제곱은 1024 입니다. PG 수가 2의 거듭제곱이 아니면 PG 마다 담기는 데이터 양이 고르지 않게 나뉩니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# STATUS 가 up 이고 REWEIGHT 가 0 이 아닌 OSD 를 센다
+cat /srv/ceph/osd_tree.txt
+grep 'osd[.]' /srv/ceph/osd_tree.txt | grep -c ' up  *[01][.]'
+
+# 23 × 100 ÷ 3 = 766. 그 이상인 가장 작은 2의 거듭제곱은 512 다음인 1024 다
+echo $((23 * 100 / 3))
+cat > /tmp/pg.txt <<'EOF'
+23
+1024
+EOF
+
+# down 이나 out(REWEIGHT 0) 인 OSD 는 PG 를 받지 않는다. 요즘 Ceph 는 pg_autoscaler 가 이 계산을 대신하지만, 너무 적으면 데이터가 고르게 퍼지지 않고 너무 많으면 OSD 메모리·CPU 를 더 쓴다''',
+    2: EX + '''cat /srv/ceph/hosts.txt
+
+# 사용량의 합 ÷ (크기의 합 - 가장 큰 호스트) × 100
+awk 'BEGIN {print (39.32 + 30.37 + 17.01 + 13.22 + 15.27 + 33.99) / (58.2 * 3 + 29.1 * 3 - 58.2) * 100}'
+
+# 소수점 아래를 버리고, 85 이하면 yes 다
+cat > /tmp/headroom.txt <<'EOF'
+73
+yes
+EOF
+
+# 이 값이 nearfull 을 넘으면 호스트 하나가 죽는 순간 복구가 클러스터를 가득 채운다. 호스트 크기가 들쭉날쭉하면 가장 큰 호스트가 기준이 되므로, 고르게 맞추는 것이 좋다''',
+    3: EX + '''cat /srv/ceph/usage_daily.txt
+
+# 하루 증가량 = (마지막 날 - 첫날) ÷ 7
+awk 'BEGIN {print (235.32 - 223.28) / 7}'
+
+# 남은 양(전체의 85% - 마지막 날) ÷ 하루 증가량
+awk 'BEGIN {print (380 * 0.85 - 235.32) / 1.72}'
+
+echo 50 > /tmp/days.txt
+
+# 증설 장비가 도착하고 데이터가 재배치되는 데 걸리는 시간보다 이 값이 짧으면 이미 늦다. 디스크를 넣은 뒤 재배치(backfill)에도 여유 공간이 필요하다''',
+    4: EX + '''# %USE 의 평균을 구한다. SIZE 가 3.6 TiB 처럼 두 칸이라 %USE 는 일곱째 칸이다
+sed 1d /srv/ceph/osd_df.txt | awk '{s += $7} END {print s / NR}'
+
+# %USE 가 큰 순서로 보고, 평균 + 10 을 넘는 OSD 의 번호를 적는다
+sed 1d /srv/ceph/osd_df.txt | sort -k7 -rn | head
+
+printf '%s\\n' 6 12 > /tmp/hot_osds.txt
+
+# 이런 OSD 는 ceph osd reweight(또는 balancer 모듈)로 PG 를 조금 덜어 낸다. 클러스터 전체 사용률만 보면 놓치는 문제다''',
+})
+
 if __name__ == '__main__':
     preview(b)

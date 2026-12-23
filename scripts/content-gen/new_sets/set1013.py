@@ -126,5 +126,27 @@ b.order('실수로 지운 LV 되살리기',
         ['vgcfgrestore -f 보관본 vgdata 로 메타데이터를 되돌린다', '검사가 깨끗하면 마운트해 데이터를 확인한다', 'lvchange -ay 로 LV 를 켜고 fsck -n 으로 읽기만 하며 검사한다', 'vgcfgrestore --list 로 지우기 직전 보관본을 찾는다'], [3, 0, 2, 1],
         '보관본 목록에서 지우기 직전 것을 찾아 vgcfgrestore -f 로 되돌리고, LV 를 켠 뒤 fsck -n 으로 고치지 않고 검사한 다음 마운트합니다. 그동안 그 VG 에 새 LV 를 만들거나 늘리면 지운 LV 의 공간이 덮이므로, 알아챈 즉시 쓰기 작업을 멈춥니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''# 네 디스크의 Events 와 Update Time 을 나란히 본다. Events 가 한참 작고 시각이 며칠 전인 것이 뒤처진 디스크다
+grep -E 'Events|Update Time|Array State' /srv/md/examine-*.txt
+
+echo /dev/sdd1 > /tmp/stale.txt
+
+# 나머지 세 디스크로 mdadm --assemble --force /dev/md0 /dev/sdX1 ... 처럼 이 디스크를 빼고 조립한 뒤, 이 디스크는 --add 로 다시 넣어 재구성한다.
+# 빠진 디스크 자신은 마지막으로 본 상태(AAAA)를 기억하지만 나머지 세 디스크는 그 자리를 . 로 보고한다. Events·Update Time 으로 교차 확인한다''',
+    4: EX + '''# PE Size 와 Free PE 를 본다
+cat /srv/lvm/vgdisplay.txt /srv/lvm/grow_gib.txt
+
+# 늘릴 크기를 MiB 로 바꿔 PE Size 로 나눈다. 100GiB, 16MiB 면 이렇다
+echo $((100 * 1024 / 16))
+
+# Free PE 가 4287 이면 6400 보다 적으니 no 다
+printf '%s\\n' 6400 no > /tmp/extents.txt
+
+# 실제로는 lvextend -L +NG -r 처럼 크기로 주면 계산은 LVM 이 한다. 남은 공간이 모자라면 vgextend 로 PV 를 먼저 더한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

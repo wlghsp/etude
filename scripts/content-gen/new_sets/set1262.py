@@ -193,5 +193,46 @@ b.nt('멀티파트 ETag 로 받은 파일이 온전한지 가리기',
      [chk('broken.txt 가 망가진 파일 목록과 같다',
           f'[ -f {D}/broken.txt ] && [ "$(tr -d " \\r" < {D}/broken.txt | sed "s#^dl/##" | grep . | sort -u)" = "$(cat /var/tmp/.lab_broken)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''cd /srv/st
+
+# 오류가 난 섹터. 같은 섹터가 여러 번 찍히니 한 번씩만 본다
+grep -o 'sector [0-9]*' kern.log | sort -u
+
+# 파티션이 시작하는 섹터를 보고, 그 위치부터 파티션만 떼어 낸다
+sfdisk -d disk.img
+dd if=disk.img of=/tmp/part.img bs=512 skip=6144
+dumpe2fs -h /tmp/part.img | grep 'Block size'
+
+# 섹터마다 파일시스템 블록 번호를 구한다. (섹터 - 시작) x 512 / 블록 크기
+echo $(( (23412 - 6144) * 512 / 4096 ))
+
+# 블록 -> inode -> 경로 순서로 찾는다. block not found 면 아무 파일도 쓰지 않는 자리다
+debugfs -R "icheck 2158" /tmp/part.img
+debugfs -R "ncheck 14" /tmp/part.img
+
+# 나머지 섹터도 같은 방법으로 찾아 경로를 적는다
+printf '%s\\n' /db/ledger.db /db/wal.log > damaged.txt
+
+# 파티션 시작을 빼지 않으면 엉뚱한 블록을 보게 된다. 같은 섹터가 여러 번 찍히는 건 재시도 때문이라 한 번만 센다
+# 운영에서는 이 목록의 파일을 백업에서 되살리고, 디스크는 SMART 를 보고 교체를 정한다''',
+    4: EX + '''cd /srv/st
+cat objects.txt
+
+# ETag 에 -숫자 가 없는 파일은 MD5 를 그대로 비교한다
+md5sum dl/app-config.tar.gz dl/schema.sql
+
+# -숫자 가 붙은 파일은 8MiB 조각마다 MD5 를 구하고, 그 값들을 바이트로 이어 붙여 다시 MD5 를 구한다
+for f in dl/*.dump dl/media* dl/logs*; do echo $f; split -b 8M --filter=md5sum $f | cut -c1-32 | xxd -r -p | md5sum; done
+
+# 목록의 ETag 와 다른 파일을 적는다
+printf '%s\\n' app-config.tar.gz media-2026-12-14.tar logs-2026-12-14.tar.gz > broken.txt
+
+# 조각 수는 ETag 끝(-3)에서 바로 읽힌다. 올린 도구의 조각 크기를 모르면 크기÷조각 수 근처의 MiB 값을 넣어 맞춰 보는 수밖에 없다
+# 받는 쪽 검증을 확실히 하려면 올릴 때 SHA-256 같은 체크섬을 따로 남겨 두는 편이 낫다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -93,5 +93,60 @@ b.fill('요청 하나의 평균 읽기 시간',
        ['읽기에 쓴 ms', '읽기 완료 수', 'I/O 하는 데 쓴 ms', '읽은 섹터'], [0, 1],
        '읽기에 쓴 ms(④)의 차이를 읽기 완료 수(①)의 차이로 나누면 요청 하나의 평균 시간입니다. I/O 하는 데 쓴 ms(⑩)는 %util 계산에, 섹터는 처리량 계산에 씁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 이름 다음 칸이 ① 이다. 두 파일의 sda 줄을 위아래로 놓고 본다
+grep -hw sda /srv/io/diskstats.0 /srv/io/diskstats.1
+
+# ① 읽기 완료 수와 ⑤ 쓰기 완료 수의 차이를 10초로 나눈다
+echo $(( (6361146 - 6360808) / 10 ))
+echo $(( (7917750 - 7916101) / 10 ))
+
+cat > /tmp/sda_iops.txt <<'EOF'
+33
+164
+EOF
+
+# r/s + w/s 가 그 디스크의 IOPS 다. HDD 는 수백 IOPS 가 한계라 이 정도면 꽉 찬 편이다''',
+    2: EX + '''# 이름 다음 칸이 ① 이다. 두 파일의 sda 줄을 위아래로 놓고 본다
+grep -hw sda /srv/io/diskstats.0 /srv/io/diskstats.1
+
+# ⑦ 쓴 섹터의 차이 × 512 바이트 ÷ 1024 ÷ 10초
+echo $(( (36869916 - 36843532) * 512 / 1024 / 10 ))
+
+echo 1319 > /tmp/sda_wkb.txt
+
+# 섹터 수 / 2 = KB. 처리량(kB/s)과 IOPS 를 함께 보면 요청 하나의 평균 크기(wareq-sz)도 나온다''',
+    3: EX + '''# 이름 다음 칸이 ① 이다. 두 파일의 sda 줄을 위아래로 놓고 본다
+grep -hw sda /srv/io/diskstats.0 /srv/io/diskstats.1
+
+# 읽기: ④ 의 차이 ÷ ① 의 차이, 쓰기: ⑧ 의 차이 ÷ ⑤ 의 차이
+echo $(( (6453724 - 6446288) / (6361146 - 6360808) ))
+echo $(( (7441139 - 7385073) / (7917750 - 7916101) ))
+
+cat > /tmp/sda_await.txt <<'EOF'
+22
+34
+EOF
+
+# await 는 디스크가 처리한 시간 + 큐에서 기다린 시간이다. HDD 에서 수십 ms 면 이미 줄이 길게 서 있다는 뜻이다''',
+    4: EX + '''# 세 디스크의 두 표본을 위아래로 놓고 본다. 뒤쪽의 0 앞 두 칸이 ⑩ I/O 하는 데 쓴 ms, ⑪ 가중 ms 다
+for d in sda sdb nvme0n1; do grep -hw $d /srv/io/diskstats.0 /srv/io/diskstats.1; done
+
+# sda 를 예로: %util = ⑩ 의 차이 ÷ 10000 × 100, aqu-sz = ⑪ 의 차이 ÷ 10000
+echo $(( (3395159 - 3385318) * 100 / 10000 ))
+echo $(( (13894863 - 13831361) / 10000 ))
+
+# 나머지 두 디스크도 같은 식으로 계산해 적는다
+cat > /tmp/util.txt <<'EOF'
+sda 98 6
+sdb 1 0
+nvme0n1 99 1
+EOF
+
+# nvme0n1 도 %util 이 100 에 가깝지만 await·aqu-sz 를 보면 여유가 있다. 요청을 동시에 여러 개 처리하는 NVMe·RAID 에서는 %util 100 이 포화를 뜻하지 않는다. sda 는 %util 도 높고 큐도 길어 진짜 병목이다''',
+})
+
 if __name__ == '__main__':
     preview(b)
