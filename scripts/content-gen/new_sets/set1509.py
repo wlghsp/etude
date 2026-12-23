@@ -909,5 +909,188 @@ b.fill('원격 저장소가 밀리면 울리는 알림 식',
        '`ignoring(remote_name, url)` 은 짝을 지을 때 그 두 레이블을 빼고 봅니다. 오른쪽(원격 저장소마다 하나씩)이 여러 시계열이고 왼쪽은 하나라 "많은 쪽이 오른쪽"인 `group_right` 를 써야 결과가 원격 저장소마다 나옵니다. '
        '`on(remote_name, url)` 은 그 레이블로만 짝을 짓는데 왼쪽에는 그 레이블이 없어 빈 결과입니다. `group_left` 는 왼쪽이 많은 쪽일 때 씁니다. `without`·`by` 는 집계 연산자의 꾸밈말이라 이항 연산의 짝 짓기에 쓰지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 밀린 초 = highest_timestamp(1798012311) - 저장소마다의 queue_highest_sent_timestamp
+curl -s 127.0.0.1:9090/metrics | grep -E '^prometheus_remote_storage.*highest'
+cat > /root/lag.txt <<'EOF'
+longterm 668
+analytics 734
+EOF
+
+# 필요한 샤드(shards_desired)가 상한(shards_max)보다 큰 곳이 상한 때문에 밀린 곳이다. longterm 은 상한 6, 필요한 수가 11.36 이다.
+# 새 상한은 필요한 수를 올림한 값에 여유를 조금 더한다. 두 배를 넘기지는 않는다
+curl -s 127.0.0.1:9090/metrics | grep -E '^prometheus_remote_storage_(shards|samples_retried)'
+
+```edit /srv/prom/prometheus.yml
+   - name: longterm
+     url: http://longterm-store:9201/api/v1/write
+     queue_config:
+       capacity: 10000
+-      max_shards: 6
++      max_shards: 14
+```
+
+curl -s -X POST 127.0.0.1:9090/-/reload
+curl -s 127.0.0.1:9090/metrics | grep shards_max
+
+# 밀린 초 = highest_timestamp_in_seconds - queue_highest_sent_timestamp_seconds. 샤드가 상한(shards_max)에 붙어 있고 shards_desired 가 더 크면 상한 때문이다.
+# 다른 하나는 샤드가 상한 아래인데 samples_retried_total 이 빠르게 늘고 보낸 수는 거의 늘지 않는다. 받는 쪽 오류라 샤드를 늘리면 재시도만 더 몰린다''',
+    2: EX + '''# 규칙마다 걸린 시간을 본다. path:http_request_duration_seconds:p99_5m 하나가 27초 넘게 걸려 api 그룹의 합이 주기 30초를 넘는다
+curl -s 127.0.0.1:9090/api/v1/rules | python3 -m json.tool | grep -E '"(name|evaluationTime)"'
+
+# 무거운 규칙과, 그 결과를 쓰는 ApiSlowPath 를 새 그룹(1분 주기)으로 옮긴다. 먼저 지금 자리에서 뺀다.
+# 어느 규칙이 무거운지는 시작할 때마다 다르다. 다른 규칙이 무거우면 그 규칙과 그것을 쓰는 알림을 같은 방법으로 옮긴다
+```edit /srv/prom/rules/api.yml
+-      - record: path:http_request_duration_seconds:p99_5m
+-        expr: histogram_quantile(0.99, sum by (path, le) (rate(http_request_duration_seconds_bucket[5m])))
+-
+       - record: tenant_path:http_requests:rate5m
+```
+
+```edit /srv/prom/rules/api.yml
+-      - alert: ApiSlowPath
+-        expr: path:http_request_duration_seconds:p99_5m > 2
+-        for: 10m
+-        labels:
+-          severity: ticket
+-
+       - alert: TenantTrafficSpike
+```
+
+# 파일 끝에 새 그룹으로 넣는다. 녹화 규칙이 앞, 그것을 쓰는 알림이 뒤다
+```edit /srv/prom/rules/api.yml
+         expr: up{job="api"} == 0
+         for: 2m
+         labels:
+           severity: page
++
++  - name: api-slow
++    interval: 1m
++    rules:
++      - record: path:http_request_duration_seconds:p99_5m
++        expr: histogram_quantile(0.99, sum by (path, le) (rate(http_request_duration_seconds_bucket[5m])))
++
++      - alert: ApiSlowPath
++        expr: path:http_request_duration_seconds:p99_5m > 2
++        for: 10m
++        labels:
++          severity: ticket
+```
+
+curl -s -X POST 127.0.0.1:9090/-/reload
+curl -s 127.0.0.1:9090/metrics | grep ^prometheus_rule_group_last_duration
+
+# 무거운 규칙 하나 때문에 그룹 전체가 주기를 넘어 알림 규칙까지 평가를 건너뛰었다. 그룹을 나누면 따로 돈다.
+# 그 결과를 쓰는 알림은 같은 그룹 뒤에 두어야 방금 계산한 값을 본다(다른 그룹이면 한 주기 늦은 값을 볼 수 있다). 주기를 통째로 늘리면 급한 알림까지 늦어진다''',
+    4: '''# 마지막 다시 읽기가 실패했다(0). 까닭은 로그에 있다
+curl -s 127.0.0.1:9090/metrics | grep last_reload_successful
+tail -n 1 /var/log/prometheus/prometheus.log
+
+# 다시 읽기가 실패한 상태(0)면 참이 되는 규칙
+cat > /srv/prom/rules/prometheus.yml <<'EOF'
+groups:
+  - name: prometheus-self
+    rules:
+      - alert: PrometheusConfigReloadFailed
+        expr: prometheus_config_last_reload_successful == 0
+        for: 10m
+        labels:
+          severity: ticket
+EOF
+
+# 로그에 나온 대로 timeout 이 interval(10초)보다 길다. job 이름 node 도 이미 있는 이름이라,
+# timeout 만 고치면 다음에는 이름이 겹친다는 오류가 난다
+```edit /srv/prom/prometheus.yml
+   # 2026-12-21 추가: 결제 exporter (결제는 10초마다 보고 싶다)
+-  - job_name: node
++  - job_name: payments
+     scrape_interval: 10s
+-    scrape_timeout: 15s
++    scrape_timeout: 8s
+     static_configs:
+```
+
+curl -s -X POST 127.0.0.1:9090/-/reload
+curl -s 127.0.0.1:9090/metrics | grep last_reload_successful
+curl -s 127.0.0.1:9090/api/v1/targets | python3 -m json.tool | grep -E "job|instance|health"
+
+# SIGHUP 은 실패해도 아무 말이 없고 Prometheus 는 옛 설정으로 계속 돈다. prometheus_config_last_reload_successful 이 0 인지, 로그의 'Error reloading config' 로 안다.
+# 고치기 전에 promtool check config 로 미리 거르고, 반영은 /-/reload(실패하면 500)로 하면 바로 안다. 실패 알림은 for 를 두어 고치는 동안의 잠깐 실패에는 울리지 않게 한다''',
+    5: '''cat /srv/am/received.txt        # 두 알림은 replica 값만 다르다
+diff /srv/prom/prom-a.yml /srv/prom/prom-b.yml
+
+# 알림에서만 replica 레이블을 떼어 낸다
+```edit /srv/prom/prom-a.yml
+ alerting:
++  alert_relabel_configs:
++    - action: labeldrop
++      regex: replica
+   alertmanagers:
+```
+
+# b 도 같게 하고, 부하 분산기 대신 두 Alertmanager 에 직접 보낸다
+```edit /srv/prom/prom-b.yml
+ alerting:
++  alert_relabel_configs:
++    - action: labeldrop
++      regex: replica
+   alertmanagers:
+     - static_configs:
+-        - targets: ['am-lb:9093']
++        - targets: ['am-1:9093', 'am-2:9093']
+```
+
+# replica 는 두 대를 가르는 external_label 이라 알림에 붙으면 두 알림의 레이블이 달라 Alertmanager 가 중복을 못 지운다. 알림에서만 labeldrop 으로 뗀다.
+# 정규식은 레이블 이름 전체와 맞으니 replica 라고 써야 replica_set 같은 알림 레이블이 살아남는다. Alertmanager 는 부하 분산기 없이 모든 인스턴스에 직접 보내야 한쪽이 죽어도 클러스터가 알림 상태를 나눈다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/root/promrate', runs=['cat /srv/prom/panel.txt', '/root/promrate /srv/prom/series.txt $(cat /srv/prom/eval_time.txt)'], hint='창에 드는지는 `now - 120 < 시각 <= now` 로 가립니다. `rate` 는 늘어난 양을 첫 샘플과 마지막 샘플 사이의 시간으로 나눈 값이고, `increase` 는 거기에 120 을 곱한 값입니다. `panel.txt` 의 값과 견줘 보세요.', code=r'''
+#!/usr/bin/env python3
+# 사용: promrate 파일 평가시각  ->  rate irate increase (창 2분)
+import sys
+
+now = float(sys.argv[2])
+t, v = [], []                      # 창 안 샘플의 시각과 값
+for line in open(sys.argv[1]):
+    if line.startswith('#') or not line.strip():
+        continue
+    sec, value = line.split()
+    #[ 시각이 창 (now - 120, now] 안에 있을 때만 t 와 v 에 넣는다 (수로 바꿔서)
+    #> 왼쪽 끝은 넣지 않고(>) 오른쪽 끝은 넣는다(<=)
+    if now - 120 < float(sec) <= now:
+        t.append(float(sec))
+        v.append(float(value))
+    #]
+if len(t) < 2:
+    sys.exit()                     # 샘플이 모자라면 아무것도 찍지 않는다
+
+grown = 0                          # 창 안에서 늘어난 양
+for i in range(1, len(v)):
+    #[ 앞 값(v[i - 1])에서 얼마나 늘었는지 grown 에 더한다. 줄었으면 재시작이라 새 값 전체를 더한다
+    #> 재시작하면 0 부터 다시 세므로 지금 값이 곧 재시작 뒤에 늘어난 양이다
+    #| pass
+    if v[i] < v[i - 1]:
+        grown += v[i]
+    else:
+        grown += v[i] - v[i - 1]
+    #]
+last = v[-1] if v[-1] < v[-2] else v[-1] - v[-2]     # 마지막 두 샘플 사이에 늘어난 양
+
+rate = irate = increase = 0
+#[ 세 값을 구한다. 첫 샘플과 마지막 샘플의 시각은 t[0], t[-1] 이고 바로 앞 샘플은 t[-2] 다
+#> rate 는 실제로 본 구간의 시간으로 나누고, increase 는 그 기울기를 120초로 늘린 값이라 소수가 나온다
+rate = grown / (t[-1] - t[0])
+irate = last / (t[-1] - t[-2])
+increase = rate * 120
+#]
+print('%.4f %.4f %.4f' % (rate, irate, increase))
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -581,5 +581,119 @@ b.fill('재시작과 카운터 리셋을 따로 세기',
        '`changes()` 는 구간 안에서 값이 바뀐 횟수라, 재시작마다 새 값이 되는 `process_start_time_seconds` 에 쓰면 재시작 횟수가 됩니다. `resets()` 는 counter 값이 줄어든 횟수로, `rate()`·`increase()` 가 보정하는 곳과 같습니다. '
        '두 값이 다르면 값이 줄지 않은 재시작이 있었다는 뜻이고, 그 사이의 처리량은 increase() 에서 빠집니다. `increase` 는 증가량, `delta`·`idelta` 는 gauge 의 차이라 횟수를 세지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/grafana/latency-panel.txt
+cd /var/log/api; head -n 2 access.jsonl
+
+# 전체 7996건을 작은 것부터 늘어놓고 50%(3998번째), 99%(7917번째) 줄을 본다
+grep -o 'dur_ms": [0-9]*' access.jsonl | cut -d' ' -f2 | sort -n | sed -n '3998p;7917p'
+echo "39 1520" > /tmp/overall.txt
+
+# 고객마다 건수와 p99 를 구한다. 100건이 안 되는 고객은 빼고 가장 큰 고객을 고른다
+for t in $(grep -o '"tenant": "[^"]*' access.jsonl | cut -d'"' -f4 | sort -u); do
+  n=$(grep -c "\\"$t\\"" access.jsonl)
+  p99=$(grep "\\"$t\\"" access.jsonl | grep -o 'dur_ms": [0-9]*' | cut -d' ' -f2 | sort -n | sed -n "$(( (n * 99 + 99) / 100 ))p")
+  echo "$p99 $t $n"
+done | sort -n
+echo stark > /tmp/slow_tenant.txt
+
+# 전체 요청의 2~3% 를 내는 고객 하나가 몇 초씩 걸려도 평균·중앙값은 거의 움직이지 않는다. p99 와 고객별로 나눈 분포를 봐야 보인다.
+# 고객 id 를 메트릭 레이블로 다 넣으면 시계열이 폭증하니, 큰 고객만 레이블로 두거나 로그·trace 에서 나눠 본다(엑젬플러로 느린 요청의 trace 로 건너가기도 한다)''',
+    3: '''# 넣는 순간에만 길어진다. 넣을 때마다 (시각, 깊이)를 적어 두고, 긁을 때 최근 10초 것의 최댓값을 낸다
+```edit /srv/lab/queue.py
+-LK = threading.Lock(); depth = 0; enq = 0
++LK = threading.Lock(); depth = 0; enq = 0; seen = []
+ def add(n):
+     global depth, enq
+     with LK:
+         depth += n; enq += n
++        seen.append((time.time(), depth))
+```
+
+```edit /srv/lab/queue.py
+ def metrics():
+-    with LK: d, e = depth, enq
++    with LK:
++        d, e = depth, enq
++        seen[:] = [(t, x) for t, x in seen if t > time.time() - 10]   # 10초가 지난 것은 버린다
++        m = max([d] + [x for t, x in seen])
+     return ['# HELP lab_queue_depth Orders waiting in the queue right now.', '# TYPE lab_queue_depth gauge', 'lab_queue_depth %d' % d,
++            '# HELP lab_queue_depth_max Highest queue depth in the last 10 seconds.', '# TYPE lab_queue_depth_max gauge', 'lab_queue_depth_max %d' % m,
+```
+
+/srv/lab/start-queue.sh
+curl -s '127.0.0.1:9301/burst?n=300'; sleep 1.5; curl -s 127.0.0.1:9301/metrics | grep ^lab_queue_depth
+
+# 깊이는 넣는 순간에만 커지니 넣을 때마다 기록하면 최댓값을 놓치지 않는다. 긁는 쪽(max_over_time, 짧은 긁기 간격)은 긁은 샘플만 보니 사이의 폭증을 되살릴 수 없다.
+# 긁을 때마다 0 으로 되돌리는 '지난 긁기 이후 최댓값' 은 Prometheus 가 둘(이중화)이면 서로 값을 빼앗는다. 넣은 수 counter 와 대기 시간 히스토그램을 함께 내보내는 것이 더 튼튼하다''',
+    4: '''alert-sim           # 켜졌다 꺼졌다를 되풀이한다
+
+# 튐은 1~2분이니 3분 이어질 때만 켜고, 사고 중에 1~3분 내려가는 것은 5분까지 봐준다
+```edit /srv/prom/rules.yml
+         expr: job:checkout_error_ratio:rate1m > 0.05
+-        for: 0m
++        for: 3m
++        keep_firing_for: 5m
+         labels:
+```
+
+alert-sim
+
+# for 는 짧은 튐을 거르고(켜기 쪽 문턱), keep_firing_for 는 사고 중 잠깐 내려간 값을 넘긴다(끄기 쪽 문턱). 둘이 히스테리시스를 만든다.
+# for 를 너무 길게 하면 늦게 울리고, keep_firing_for 를 너무 길게 하면 끝난 사고가 오래 켜져 다음 사고를 가린다. Alertmanager 의 묶기·반복 설정(group_interval·repeat_interval)도 호출을 일부 줄이지만, 규칙 자체가 켰다 껐다 하는 것은 for·keep_firing_for 로 고친다''',
+    5: '''curl -s 127.0.0.1:8701/metrics | grep '^lab_payments_total'; wc -l /var/log/pay/pay.log
+
+# 결제 줄은 아직 프로세스의 버퍼에 있다. SIGINT(Ctrl+C 와 같은 신호)로 끝내면 python 이 버퍼를 쓰고 끝난다.
+# 그 전에 다시 띄울 때 쓸 스크립트부터 고친다
+# -u 를 붙이면 버퍼에 모으지 않고 바로 쓴다
+```edit /srv/lab/start-pay.sh
+-setsid python3 /srv/lab/pay.py </dev/null >>/var/log/pay/pay.log 2>&1 &
++setsid python3 -u /srv/lab/pay.py </dev/null >>/var/log/pay/pay.log 2>&1 &
+```
+
+# 다시 띄울 때도 도는 프로세스는 꼭 SIGINT 로 먼저 끝낸다. start-pay.sh 만 돌리면 버퍼에 남은 줄이 사라진다
+kill -INT $(cat /run/pay.pid); sleep 1; /srv/lab/start-pay.sh
+curl -s '127.0.0.1:8701/pay?id=T-1&amount=500'; sleep 0.5; tail -n 3 /var/log/pay/pay.log
+
+# python 은 SIGTERM 을 받으면 바로 죽어 버퍼를 버리고, SIGINT 는 KeyboardInterrupt 로 정상 종료하며 버퍼를 쓴다. 버퍼에 갇힌 줄은 죽은 뒤에는 되살릴 수 없다.
+# 단, 셸 스크립트에서 setsid ... & 로 띄운 프로세스는 SIGINT 가 무시된 채 시작할 수 있다(그러면 python 도 KeyboardInterrupt 를 걸지 않는다). 그때는 신호로 버퍼를 비울 수 없으니 처음부터 버퍼를 끈다(이 문제의 첫 프로세스는 setup 이 직접 띄워 SIGINT 가 살아 있다).
+# 컨테이너·서비스에서는 python -u 나 PYTHONUNBUFFERED=1(또는 print(..., flush=True), logging)로 줄마다 내보낸다. 크래시 직전 로그가 비어 있는 흔한 원인이다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/root/increase', runs=['/root/increase /srv/prom/scrapes.txt'], hint='재시작은 두 가지로 압니다. `start != old_start` 이거나 `value < old_value` 이면 재시작입니다. 둘 중 하나만 맞아도 `value` 전체를 더하세요.', code=r'''
+#!/usr/bin/env python3
+# 사용: increase 긁기기록파일  ->  인스턴스마다 "이름 증가량"
+import sys
+
+inc = {}       # 인스턴스 -> 지금까지 더한 증가량
+prev = {}      # 인스턴스 -> (앞 샘플의 시작 시각, 앞 샘플의 값)
+for line in open(sys.argv[1]):
+    if line.startswith('#') or not line.strip():
+        continue
+    ts, name, start, value = line.split()
+    value = int(value)
+    if name not in prev:
+        inc[name] = 0              # 첫 샘플은 기준이라 더하지 않는다
+    else:
+        old_start, old_value = prev[name]
+        #[ 재시작(start 가 바뀌었거나 값이 줄었음)이면 value 전체를, 아니면 앞 값과의 차이를 inc[name] 에 더한다
+        #> 재시작한 뒤 금세 앞 값보다 커지면 값만 봐서는 모른다. 그래서 시작 시각도 함께 본다
+        if start != old_start or value < old_value:
+            inc[name] += value
+        else:
+            inc[name] += value - old_value
+        #]
+    prev[name] = (start, value)
+
+for name in sorted(inc):
+    print(name, inc[name])
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

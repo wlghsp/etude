@@ -884,5 +884,128 @@ b.fill('돌고 있는 프로세스의 스택을 남기는 명령',
        '자바 JVM 은 SIGQUIT(3)을 받으면 스레드 덤프를 표준 출력에 찍고 계속 돕니다(`jstack <PID>` 도 같은 정보). `kill -9` 는 즉시 죽여 증거를 남기지 못하고, `kill -15`(TERM)는 정상 종료를 부탁합니다. '
        '`py-spy dump` 는 돌고 있는 파이썬 프로세스의 지금 스택을 한 번 찍고, `top` 은 함수별 CPU 를 계속 보여 주며, `record` 는 일정 시간 표본을 모아 불꽃 그래프를 만듭니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/incident
+# impact: 2% 를 넘는 분이 3분 넘게 이어지는 첫 구간의 첫 분. 한두 분짜리 튐은 아니다
+awk '$2 > 0.02' checkout_error_ratio.txt
+
+# detect: 운영(prod) CheckoutErrorRate 의 첫 firing,  mitigate: 운영 checkout 의 rollback
+sort deploy.log alerts.log | grep env=prod
+
+# recover: 되돌린 뒤 비율이 2% 이하로 내려와 다시 넘지 않은 첫 분
+grep -A 10 '^02:28' checkout_error_ratio.txt
+
+cat > /root/timeline.txt <<'EOF'
+impact 02:04
+detect 02:16:10
+mitigate 02:28:38
+recover 02:31
+EOF
+
+# impact 분의 0초부터 detect, recover 까지 지난 분(버림)
+echo "12 27" > /root/minutes.txt
+
+# 사고 시작은 전체 배포가 아니라 10% 카나리가 나간 직후다. 탐지는 같은 알림의 반복 발송·스테이징·다른 알림이 아니라 운영의 첫 firing, 완화는 다른 서비스의 배포가 아니라 원인 배포의 롤백이다.
+# TTD(탐지까지)·TTR(회복까지)을 사고마다 같은 정의로 재야 '알림 for 를 줄일까, 롤백을 자동화할까' 같은 개선을 숫자로 비교할 수 있다''',
+    2: '''alert-replay
+
+# 기록에 실제로 있는 이름과 값을 규칙과 견준다
+grep http_errors /srv/prom/replay/last-night.txt | cut -d' ' -f2 | sort | uniq -c      # job 이 checkout-api 로 바뀌었다
+grep p99 /srv/prom/replay/last-night.txt | sort -k3 -n | tail -n 3                     # 단위가 초다. 500ms 는 0.5
+grep 'queue="orders"}' /srv/prom/replay/last-night.txt | awk '$3 > 600'                # 짧게 튄 구간은 5분이 안 되고, 길게 막힌 구간도 30분이 안 된다
+
+```edit /srv/prom/rules.yml
+-        expr: job:http_errors:ratio5m{job="checkout"} > 0.05
++        expr: job:http_errors:ratio5m{job="checkout-api"} > 0.05
+```
+
+```edit /srv/prom/rules.yml
+-        expr: job:http_request_duration_seconds:p99_5m{job="api"} > 500
++        expr: job:http_request_duration_seconds:p99_5m{job="api"} > 0.5
+```
+
+```edit /srv/prom/rules.yml
+         expr: queue_oldest_message_age_seconds{queue="orders"} > 600
+-        for: 30m
++        for: 5m
+```
+
+alert-replay
+
+# 1) 레이블이 checkout-api 로 바뀌어 식이 빈 결과였다(빈 결과는 거짓이라 영원히 조용하다). =~"checkout.*" 처럼 넓히면 스테이징에도 울린다.
+# 2) 메트릭은 초 단위인데 500 과 비교했다(_seconds 는 0.5). 3) 사고가 20분 남짓인데 for 가 30m 라 pending 에서 끝났다. 짧은 튐(4분)은 걸러야 하니 for 는 5m 남짓이 맞다''',
+    3: EX + '''curl -s -m 2 127.0.0.1:8601/order          # 2초 안에 답이 없다
+head -n 6 /srv/lab/orders.py               # SIGUSR1 을 보내면 스택을 남긴다
+
+kill -USR1 $(cat /run/orders.pid); sleep 0.5
+grep -E 'Thread|orders.py' /var/log/orders/stack.log
+
+# 주문 스레드는 모두 같은 줄에서 잠금을 기다린다. nightly_job 스레드만 rotate_audit 안에서 바깥 호출(call)을 기다리고 있다.
+# 그 함수가 잠금을 쥐고 있는지 코드에서 확인한다
+grep -A 6 'def rotate_audit' /srv/lab/orders.py
+echo rotate_audit > /root/culprit.txt
+
+/srv/lab/start-orders.sh
+curl -s -m 3 127.0.0.1:8601/order
+
+# 주문 스레드들은 같은 잠금의 with 줄에서, 야간 정리 스레드는 그 잠금을 쥔 채 제한 시간 없는 내부 호출(call)에서 멈춰 있다. 원인은 '잠금 안에서 기다리는 네트워크 호출'과 '제한 시간 없음'이다.
+# 자바는 jstack 이나 kill -3, 파이썬은 faulthandler·py-spy dump 로 같은 증거를 남긴다. /health 가 프로세스만 보면 이런 멈춤을 못 잡는다''',
+    4: '''# 마지막 핑이 300초 안이면 0, 아니면 1 로 끝난다. 받은 적이 없으면 0(1970년)으로 쳐서 늘 실패한다
+cat > /root/deadman.sh <<'EOF'
+#!/bin/sh
+last=$(cat /var/lib/deadman/last_ping 2>/dev/null)
+now=$(date +%s)
+[ $((now - ${last:-0})) -le 300 ]
+EOF
+chmod +x /root/deadman.sh
+
+# vector(1) 은 늘 값이 있으니 늘 firing 이다
+```edit /srv/prom/rules.yml
+         annotations:
+           summary: '{{ $labels.instance }} 디스크가 하루 안에 찹니다'
++
++      - alert: Watchdog
++        expr: vector(1)
++        labels:
++          severity: none
+```
+
+# 맨 앞에 두어 다른 경로로 새지 않게 한다. repeat 을 1분보다 조금 짧게 두어야 1분마다 다시 나간다
+```edit /srv/am/alertmanager.yml
+   routes:
++    - matchers: ['alertname="Watchdog"']
++      receiver: deadman
++      group_interval: 1m
++      repeat_interval: 50s
+     - matchers: ['severity="ticket"']
+```
+
+curl -s -X POST -d '{}' 127.0.0.1:9095/ping; /root/deadman.sh; echo "종료 코드 $?"
+
+# Watchdog 경로는 맨 앞에 두어 page 로 새지 않게 한다. group_interval 을 물려받은 5m 로 두면 repeat_interval 1m 여도 5분마다만 나간다.
+# 함정: group_interval 1m·repeat_interval 1m 이면 1분 뒤 따질 때 '마지막 전송이 1분보다 더 지남'이 아직 아니라 2분마다 나간다. repeat_interval 을 group_interval 보다 조금 짧게 둔다.
+# 핑이 '한 번도 없음'도 죽음으로 봐야 한다. 감시 대상과 같은 서버·같은 Alertmanager 에서 돌리면 함께 죽으니 dead man's switch 는 바깥(다른 서버나 외부 서비스)에 둔다''',
+    5: '''curl -s -m 2 '127.0.0.1:8711/order?id=probe'          # 답이 없다
+
+# 스레드마다 커널 어디에서 자는지 본다. 하나는 파이프 쓰기(pipe_write)에서, 나머지는 잠금(futex)에서 기다린다
+grep . /proc/$(cat /run/api.pid)/task/*/wchan | cut -d: -f2 | sort | uniq -c
+ls -l /proc/$(cat /run/api.pid)/fd/1                    # 표준 출력이 배송기로 가는 파이프다
+
+# 배송기는 한 줄 보낼 때마다 0.2초가 걸려 초당 5줄밖에 못 보낸다. 한 번에 많이 모아 보내게 한다
+head -n 4 /srv/lab/shipper.py
+```edit /etc/shipper.ini
+-batch_lines = 1
++batch_lines = 500
+```
+
+kill -HUP $(cat /run/shipper.pid); sleep 2
+curl -s -m 2 '127.0.0.1:8711/order?id=after-fix'; sleep 1.5; grep after-fix /var/log/shipped.log
+
+# API 의 한 스레드는 파이프 쓰기(pipe_write 류)에서, 나머지 요청 스레드는 로그 잠금(futex)에서 잠들어 있다. 파이프는 64KiB 가 차면 쓰는 쪽을 막고, 모든 요청이 그 잠금 뒤에 줄 선다.
+# 배송기는 한 줄마다 0.2초 왕복이라 초당 5줄밖에 못 보낸다. 묶어 보내게 바꾸고 HUP 으로 다시 읽힌다. 배송기를 죽이면 파이프가 끊겨 쌓인 로그를 잃고 API 도 쓰기 오류를 낸다''',
+})
+
 if __name__ == '__main__':
     preview(b)

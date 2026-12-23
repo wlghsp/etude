@@ -671,5 +671,114 @@ b.fill('메트릭이 사라지면 울리는 알림',
        '`absent(선택자)` 는 맞는 시계열이 하나도 없을 때 값 1 인 결과를 돌려주고, 하나라도 있으면 빈 결과라 알림이 꺼집니다. `count(...) == 0` 은 시계열이 없으면 결과 자체가 비어 울리지 않습니다. '
        '`for: 10m` 은 조건이 10분 동안 이어져야 firing 이 되게 합니다. `keep_firing_for` 는 조건이 풀린 뒤에도 알림을 더 켜 두는 설정이라 뜻이 반대입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 시간을 넉넉히 주고 직접 긁어, 경로마다 걸린 시간을 본다
+curl -s -m 15 127.0.0.1:9100/metrics | grep lab_dir_scan_seconds
+
+# 몇 초씩 걸리는 /srv/uploads 만 뺀다
+```edit /etc/lab-exporter.ini
+-paths = /srv/data, /var/log, /srv/uploads, /mnt/archive
++paths = /srv/data, /var/log, /mnt/archive
+```
+
+kill -HUP $(cat /run/lab-exporter.pid); sleep 0.5
+time curl -s 127.0.0.1:9100/metrics | grep lab_dir_size_bytes
+
+# timeout 만 늘리면 매 긁기가 몇 초씩 걸리고, 저장소가 아예 멈추면 다시 실패한다. 수집기별 소요 시간(node_exporter 의 node_scrape_collector_duration_seconds)으로 범인을 찾는다.
+# 실제 node_exporter 에서는 --collector.filesystem.mount-points-exclude 로 멈춘 NFS 마운트를 빼는 것이 같은 처방이다''',
+    2: '''# 옛 이름과 새 이름을 설명(HELP)으로 짝짓고, 레이블이 어떻게 바뀌었는지 본다
+grep '^# HELP' /srv/lab/metrics-v1.txt
+curl -s 127.0.0.1:9400/metrics | grep '^# HELP'
+curl -s 127.0.0.1:9400/metrics | grep '^shop_http_requests_total'
+
+# 이름을 바꾸고, status="5xx" 는 code 가 5 로 시작하는 것(code=~"5..")으로 바꾼다
+```edit /srv/grafana/shop.json
+-          "expr": "sum(rate(shop_http_requests[5m]))"
++          "expr": "sum(rate(shop_http_requests_total[5m]))"
+```
+
+```edit /srv/grafana/shop.json
+-          "expr": "sum(rate(shop_http_requests{status=\\"5xx\\"}[5m])) / sum(rate(shop_http_requests[5m]))"
++          "expr": "sum(rate(shop_http_requests_total{code=~\\"5..\\"}[5m])) / sum(rate(shop_http_requests_total[5m]))"
+```
+
+```edit /srv/grafana/shop.json
+-          "expr": "histogram_quantile(0.95, sum by (le) (rate(shop_latency_seconds_bucket[5m])))"
++          "expr": "histogram_quantile(0.95, sum by (le) (rate(shop_request_duration_seconds_bucket[5m])))"
+```
+
+```edit /srv/grafana/shop.json
+-          "expr": "max(shop_queue_depth{queue=\\"mail\\"})"
++          "expr": "max(shop_queue_length{queue=\\"mail\\"})"
+```
+
+python3 -m json.tool /srv/grafana/shop.json > /dev/null && echo ok
+
+# counter 는 _total 로 끝나게, 단위는 이름에 붙이게 바뀌는 업그레이드가 흔하다. status="5xx" 처럼 묶인 값이 code="503" 처럼 풀리면 정규식 =~"5.." 로 고른다.
+# 다시 비지 않게 absent(메트릭) 알림이나 대시보드 식 검사(promtool, 대시보드 lint)를 배포 단계에 둔다''',
+    3: EX + '''# 수집기가 연 파일은 /proc 의 fd 에 보인다. 이름이 바뀐 옛 파일 app.log.1 을 붙들고 있다
+ls -l /proc/$(cat /run/shipper.pid)/fd
+ls -i /var/log/app
+echo 1810525 > /tmp/reading_inode.txt
+
+```edit /etc/shipper.conf
+ path = /var/log/app/app.log
+-follow = descriptor
++follow = name
+```
+
+/srv/lab/start-shipper.sh; sleep 1.5
+cat /var/log/app/app.log* | wc -l; wc -l /var/spool/shipper/sent.log      # 두 수가 비슷하면 따라잡은 것이다
+
+# 파일을 붙들고(descriptor) 읽는 수집기는 회전 뒤에도 이름이 바뀐 옛 inode 만 본다. 경로를 따라가는(name, tail -F 와 같은 뜻) 수집기는 inode 가 바뀌면 옛 파일을 끝까지 읽고 새 파일로 옮긴다.
+# positions 를 지우면 처음부터 다시 읽어 중복이 생기거나, 끝에서 시작해 빠짐이 생긴다. copytruncate 회전은 자르는 순간 쓴 줄을 잃을 수 있어 수집기와 함께 쓰지 않는다''',
+    4: EX + '''# 2초 사이를 두고 두 번 봐서 가장 많이 커진 파일을 찾는다
+ls -l /var/log/svc; sleep 2; ls -l /var/log/svc
+
+```edit /etc/svc/billing.conf
+-level = debug
++level = info
+```
+
+kill -HUP $(cat /run/svc-billing.pid); sleep 0.5
+
+# 서비스가 열어 둔 파일이라 지우지 않고 내용만 비운다
+truncate -s 0 /var/log/svc/billing.log
+sleep 2; ls -l /var/log/svc
+
+# 크기를 비울 때는 rm 이 아니라 truncate(: > 파일, truncate -s 0) 를 쓴다. 서비스가 O_APPEND 로 열어 두었으니 다음 줄부터 파일 앞에서 다시 쓴다.
+# 디버그 수준은 기한을 정해 켜고, 로그 크기·증가 속도를 메트릭으로 보고 알림을 건다(node_filesystem_avail_bytes 의 predict_linear 등)''',
+    5: EX + '''cat /srv/lab/ORDER
+grep ORD-81763 /var/log/edge/access.log /var/log/pay/pay.jsonl /var/log/partner/partner.log
+
+# edge(+0900)는 9시간을 빼고, partner(-0500)는 5시간을 더하면 UTC 다. 손으로 헷갈리면 date 에 맡긴다
+date -u -d '2026-12-15 10:03:12 +0900' +%Y-%m-%dT%H:%M:%SZ
+
+cat > /tmp/timeline.txt <<'EOF'
+2026-12-15T01:17:56Z edge
+2026-12-15T01:18:09Z pay
+2026-12-15T01:18:13Z partner
+2026-12-15T01:18:34Z pay
+2026-12-15T01:18:47Z partner
+2026-12-15T01:18:56Z pay
+2026-12-15T01:19:00Z edge
+EOF
+
+# 같은 형식(ISO 8601, UTC 의 Z)으로 맞추면 글자 순 정렬이 곧 시간 순이 된다. 시간대 없는 지역 시각은 서버 설정을 알아야만 해석된다.
+# 그래서 로그는 처음부터 UTC 와 오프셋을 함께 남기고, 수집기에서 시각을 파싱해 저장 시각으로 쓴다''',
+    6: EX + '''cat /srv/prom/rules.yml /srv/prom/prometheus.yml /srv/am/alertmanager.yml
+
+# 매분 20초의 평가는 바로 앞 15초 샘플을 본다. 그 샘플만 골라 100 을 넘는지 본다
+grep ':15 ' /srv/prom/queue_depth.txt
+
+# 처음으로 끊기지 않고 for(2분)를 채우는 구간: 10:06:20 에 pending, 10:08:20 에 firing. 거기에 group_wait 60초를 더한다
+echo 10:09:20 > /tmp/notify_at.txt
+
+# 최악의 늦음은 대략 긁기 간격 + 평가 주기 + for + group_wait 이다. for 가 길수록 잡음은 줄지만 늦게 온다.
+# 평가 순간에 우연히 낮은 값이 걸리면 for 가 처음부터 다시 시작한다. 들쭉날쭉한 값은 max_over_time(...[2m]) 처럼 구간 값으로 판단하게 바꾸기도 한다''',
+}, vi=[4])
+
 if __name__ == '__main__':
     preview(b)

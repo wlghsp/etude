@@ -986,5 +986,94 @@ b.fill('histogram_quantile 이 값을 추정하는 방식',
        '버킷이 넓으면 실제 값과 크게 다를 수 있어서, 자주 보는 분위수와 SLO 경계 근처에 버킷을 둡니다. '
        '`+Inf` 버킷에는 상한이 없어 보간할 수 없으므로, 그 경우에는 마지막 유한 버킷의 상한을 돌려줍니다. p99 가 그 값에 붙어 움직이지 않으면 위쪽 버킷이 모자란 것입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''curl -s 127.0.0.1:8080/metrics | grep '^api_requests_total' | head
+
+# 레이블 값을 정하는 함수다. 실제 주소(path) 대신 이미 구해 둔 틀(tpl, 없으면 other)을 쓴다
+```edit /srv/lab/api.py
+     ""\"메트릭의 path 레이블에 넣을 값.""\"
+-    return path
++    return tpl
+```
+
+sh /srv/lab/run-api.sh
+curl -s 127.0.0.1:8080/orders/123; curl -s 127.0.0.1:8080/orders/456; curl -s 127.0.0.1:8080/nope
+curl -s 127.0.0.1:8080/metrics | grep ^api_requests_total
+
+# 레이블 값의 가짓수만큼 시계열이 생기고, 히스토그램은 거기에 버킷 수만큼 곱해진다. 주문 번호·사용자 ID 처럼 끝없이 늘어나는 값은 레이블에 넣지 않고 로그·trace 로 남긴다.
+# 틀에 맞지 않는 주소를 그대로 두면 스캐너 한 번에 시계열 수백 개가 생긴다. 그래서 404 는 하나(other)로 묶는다''',
+    2: EX + '''curl -s 127.0.0.1:9091/metrics | grep nightly_backup
+
+# 크기와 수정 시각(유닉스 초)을 함께 본다. 가장 새 db2 파일은 db2-20261223.tar.gz 다
+ls -l --time-style=+%s /srv/backup
+
+# PUT 은 묶음을 통째로 바꾸므로 옛 backup_failed_files 가 사라진다
+curl -s --fail-with-body -X PUT --data-binary @- http://127.0.0.1:9091/metrics/job/nightly_backup/instance/db2 <<'EOF'
+backup_last_success_timestamp_seconds 1798010196
+backup_size_bytes 762984
+EOF
+
+# 내린 서버의 묶음을 지운다
+curl -s --fail-with-body -X DELETE http://127.0.0.1:9091/metrics/job/nightly_backup/instance/db-old
+curl -s 127.0.0.1:9091/metrics | grep nightly_backup
+
+# POST 로 올리면 같은 이름만 바뀌어 backup_failed_files 가 남는다. 묶음을 한 번의 실행 결과로 통째로 바꿀 때는 PUT 을 쓴다.
+# Pushgateway 의 메트릭은 저절로 사라지지 않는다. 내린 서버의 묶음을 지우지 않으면 '백업이 40일째 안 됨' 알림이 계속 울린다. 그래서 알림은 push_time_seconds·마지막 성공 시각으로 건다''',
+    3: '''prom-sim          # exported_job, exported_instance 가 생겼고, federate-edge 는 0 개다
+
+# honor_labels: true 면 긁은 데이터에 든 job, instance 를 그대로 둔다. match[] 는 가져올 시계열을 고른다
+```edit /srv/prom/prometheus.yml
+   - job_name: pushgateway
++    honor_labels: true
+     static_configs:
+       - targets: ['127.0.0.1:9091']
+   - job_name: federate-edge
+     metrics_path: /federate
++    honor_labels: true
++    params:
++      'match[]': ['{__name__=~"job:.*"}']
+     static_configs:
+```
+
+prom-sim
+
+# Pushgateway·federation 은 다른 곳의 시계열을 대신 내주므로 그 안의 job·instance 가 진짜 값이다. honor_labels: true 로 긁은 값을 지킨다.
+# 일반 exporter 에는 켜지 않는다. 앱이 붙인 instance=localhost 가 대상 주소를 덮어 서버 여러 대가 한 시계열로 부딪힌다. match[] 가 없으면 /federate 는 빈 응답이라 up=1 인데 데이터가 없다''',
+    4: EX + '''# 실제 p50, p99: 작은 것부터 늘어놓고 4000줄의 50%, 99% 번째 줄을 본다
+sort -n /srv/lab/data/latency.txt | sed -n '2000p;3960p'       # 0.0517 , 1.2012
+
+# 두 값을 바로 아래와 위에서 감싸는 버킷을 두면 그 사이 폭이 좁아 오차가 작다. 0.3 은 꼭 남긴다
+```edit /etc/default/checkout-exporter
+-ARGS="--buckets=0.1,0.25,0.5,1,2.5,5"
++ARGS="--buckets=0.0501,0.0533,0.1,0.3,1.165,1.237,2.5"
+```
+
+sh /srv/lab/run-exporter.sh
+curl -s 127.0.0.1:9400/metrics | grep _bucket
+
+# 보간 오차는 분위수가 든 버킷의 폭에서 나온다. 버킷을 고르게 늘리는 대신, 자주 보는 분위수와 SLO·알림 경계 근처에만 촘촘히 둔다.
+# 분포가 바뀌면 분위수도 움직이니 버킷은 가끔 다시 본다. 버킷 경계를 바꾸면 옛 시계열과 섞어 계산하지 않는다(le 값이 달라 rate 합이 틀어진다)''',
+    5: EX + '''# 대상마다 마지막 5분(10:05:00 뒤)의 기록만 따로 본다. 여섯 대상을 하나씩 바꿔 가며 읽는다
+grep worker-3 /srv/prom/scrapes.log | tail -n 10
+
+# 마지막 긁기에 있는 시계열: 그 값이 나온다
+# 마지막 긁기에 없는 시계열(항목이 사라짐, fail, removed): stale 표시가 붙어 5분이 안 지났어도 나오지 않는다
+# 뒤에 @시각 이 붙은 시계열: 그 시각이 10:05:00 보다 뒤일 때만 나온다
+cat > /tmp/result.txt <<'EOF'
+worker-1:9100 billing 17
+worker-1:9100 sms 26
+worker-4:9100 mail 20
+worker-4:9100 push 43
+worker-6:9100 image 15
+worker-6:9100 report 53
+worker-7:9100 batch 5
+EOF
+
+# 대상이 죽은 직후에도 그 시계열은 바로 사라진다(stale 표시). 그래서 up==0 알림은 되고, 사라진 시계열에 걸린 알림은 '값 없음' 이 되어 꺼진다.
+# 타임스탬프를 붙인 시계열은 stale 표시가 없어 마지막 값이 5분 동안 남고, 그보다 오래된 타임스탬프는 아예 안 보인다. exporter 는 보통 타임스탬프를 붙이지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

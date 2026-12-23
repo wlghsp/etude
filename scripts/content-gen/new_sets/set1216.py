@@ -616,5 +616,95 @@ b.fill('LogQL: 5분 동안 timeout 이 든 줄 수',
        ['count_over_time', 'rate', '|=', '!=', 'grep'], [0, 2],
        '`|=` 는 문자열이 든 줄만 남기고 `!=` 는 반대로 그 줄을 뺍니다. `count_over_time(...[5m])` 은 5분 동안의 줄 수이고, `rate(...[5m])` 는 같은 것을 초로 나눈 초당 줄 수입니다. 결과를 `sum by (service)` 로 서비스별로 합칩니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 이름만 남기고({ 나 공백 뒤를 지운다) 이름마다 줄 수를 센다
+grep -v '^#' /srv/prom/app_metrics.txt | sed 's/[{ ].*//' | sort | uniq -c | sort -rn | head -5
+
+# 가장 많은 이름을 job app 에서 버린다. relabel_configs 와 같은 깊이에 넣는다
+```edit /srv/prom/prometheus.yml
+         regex: '([^:]+):\\d+'
+         target_label: host
+         replacement: '$1'
++    metric_relabel_configs:
++      - source_labels: [__name__]
++        regex: app_cart_items
++        action: drop
+ 
+   - job_name: node
+```
+
+# 실제 서버에서는 promtool check config 로 확인한 뒤 curl -X POST localhost:9090/-/reload (또는 SIGHUP) 로 다시 읽힌다.
+# 버리는 것은 임시 조치다. 세션 id·검색어 같은 끝없이 늘어나는 값을 레이블에 넣지 않도록 앱을 고친다''',
+    2: EX + '''# 같은 식이 몇 번 나오는지 센다
+grep '"expr"' /srv/prom/dashboards/overview.json | sort | uniq -c | sort -rn
+
+# 가장 많은 식을 규칙으로 만든다. 이름은 묶는레이블:메트릭이름(_total 뺌):연산
+cat /srv/prom/rules/alerts.yml
+cat > /srv/prom/rules/recording.yml <<'EOF'
+groups:
+  - name: recording
+    rules:
+      - record: instance:node_network_receive_bytes:rate5m
+        expr: sum by (instance) (rate(node_network_receive_bytes_total[5m]))
+EOF
+
+```edit /srv/prom/prometheus.yml
+ rule_files:
+   - rules/alerts.yml
++  - rules/recording.yml
+```
+
+# 대시보드는 이제 새 이름(예: job:http_requests:rate5m)을 쓰면 된다. 녹화 규칙은 evaluation_interval 마다 계산해 새 시계열로 저장한다.
+# 실제 서버에서는 promtool check rules rules/recording.yml 로 확인한 뒤 다시 읽힌다''',
+    3: EX + '''cat /srv/prom/df.txt /srv/prom/samples.txt
+
+# 초당 샘플 = 1분 동안 늘어난 만큼 / 60
+echo $(((2759049045 - 2757549045) / 60))                                       # 25000
+
+# 버틸 일수 = 디스크의 80% / (초당 샘플 × 2바이트 × 하루 86400초)
+python3 -c 'print(250 * 0.8 * 1024**3 / (25000 * 2 * 86400))'      # 소수점 아래를 버리면 49일
+python3 -c 'print(250 * 0.8)'                                      # 크기 상한 200GB
+
+```edit /etc/default/prometheus
+-ARGS="--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/var/lib/prometheus --storage.tsdb.retention.time=365d --web.listen-address=:9090"
++ARGS="--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/var/lib/prometheus --storage.tsdb.retention.time=49d --storage.tsdb.retention.size=200GB --web.listen-address=:9090"
+```
+
+# 두 값을 다 주면 먼저 닿는 쪽 기준으로 가장 오래된 블록부터 지운다. size 에는 WAL·head 도 들어가지만 지우는 단위가 블록(보통 2시간~며칠)이라
+# 디스크를 꽉 채운 값으로 잡으면 넘칠 수 있다. 그래서 여유를 둔다. 바꾼 뒤에는 systemctl restart prometheus 로 다시 띄운다''',
+    4: EX + '''# 코어마다 idle 줄이 하나씩 있다
+grep idle /srv/prom/node_1.txt
+grep idle /srv/prom/node_2.txt
+
+# 코어마다 늘어난 idle 초를 더해 30초와 코어 수(2)로 나누면 쉰 비율이다. 1 에서 빼면 사용률이다
+python3 -c 'print(100 * (1 - ((528333.76 - 528320.19) + (446641.47 - 446627.23)) / 30 / 2))'
+echo 53.6 > /tmp/cpu.txt
+
+# iowait 는 CPU 가 디스크를 기다리며 쉰 시간이지만 idle 이 아니라서 이 식에서는 '사용' 으로 잡힌다.
+# 어느 mode 가 큰지 보려면 sum by (mode) (rate(node_cpu_seconds_total{mode!="idle"}[5m])) 를 본다''',
+    5: '''# 로그는 서비스 폴더 한 단계 아래에 있다. .gz 도 섞여 있다
+ls -R /var/log/app
+
+```edit /etc/promtail/config.yml
+           host: web-1
+-          __path__: /var/log/app/*.log
++          __path__: /var/log/app/*/*.log
+```
+
+# /tmp 는 재부팅하면 지워진다. 어디까지 읽었는지는 남는 곳에 적는다
+```edit /etc/promtail/config.yml
+ positions:
+-  filename: /tmp/positions.yaml
++  filename: /var/lib/promtail/positions.yaml
+```
+
+mkdir -p /var/lib/promtail
+
+# 실제 서버에서는 promtail -config.file=/etc/promtail/config.yml -dry-run 으로 읽을 파일과 줄을 미리 볼 수 있고,
+# 다시 띄운 뒤 promtail_files_active_total 이 파일 수만큼 오르는지 본다. .gz 를 읽게 두면 압축 바이트가 깨진 줄로 들어간다''',
+})
+
 if __name__ == '__main__':
     preview(b)

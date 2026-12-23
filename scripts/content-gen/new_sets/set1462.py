@@ -882,5 +882,117 @@ b.fill('relabel_configs 와 metric_relabel_configs',
        '`relabel_configs` 는 서비스 찾기가 돌려준 대상에 적용되어 어떤 대상을 긁을지, 주소·경로·대상 레이블을 무엇으로 할지 정합니다. 이 단계가 끝나면 `__` 로 시작하는 레이블은 사라집니다. '
        '`metric_relabel_configs` 는 긁어 온 시계열마다 저장 직전에 적용되어 메트릭·레이블을 버리거나 바꿉니다(긁기 비용은 그대로). 경보 레이블을 바꾸는 것은 `alert_relabel_configs` 입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/lab/services.csv
+cat /etc/prometheus/prometheus.yml; cat /etc/prometheus/file_sd/legacy.json
+
+# enabled 가 yes 인 서버만, env·team·경로가 같은 것끼리 한 묶음으로 적는다
+cat > /etc/prometheus/file_sd/services.json.tmp <<'EOF'
+[
+  {"targets": ["auth-2.lab:9137"], "labels": {"env": "prod", "team": "platform"}},
+  {"targets": ["search-2.lab:9119"], "labels": {"env": "prod", "team": "search", "__metrics_path__": "/admin/metrics"}},
+  {"targets": ["search-1.lab:9122"], "labels": {"env": "staging", "team": "search", "__metrics_path__": "/admin/metrics"}},
+  {"targets": ["stock-sync-2.lab:9125", "order-api-1.lab:9117", "stock-sync-1.lab:9177"], "labels": {"env": "prod", "team": "order"}},
+  {"targets": ["cart-1.lab:9189"], "labels": {"env": "prod", "team": "order", "__metrics_path__": "/admin/metrics"}}
+]
+EOF
+mv /etc/prometheus/file_sd/services.json.tmp /etc/prometheus/file_sd/services.json
+
+# 목록에 없는 옛 서버가 든 파일도 *.json 이라 함께 읽힌다. 지운다
+rm /etc/prometheus/file_sd/legacy.json
+mini-scrape
+
+# file_sd 는 파일이 바뀌면 Prometheus 가 알아채 다시 읽는다(재시작·reload 없음). 반쯤 쓴 파일을 읽지 않게 임시 파일에 쓰고 mv 로 바꿔치기한다.
+# JSON 이 하나라도 틀리면 그 파일의 대상이 통째로 빠지고, 내린 서버를 담은 옛 파일이 남아 있으면 up=0 이 계속 울린다''',
+    2: EX + '''cat /srv/prom/prometheus.yml
+grep -E 'address|namespace|pod_name|scrape|io_port|}' /srv/prom/discovered.json
+
+# Pod 마다 규칙을 위에서부터 따라간다. 정규식은 값 전체와 맞아야 한다
+# (1) scrape 주석이 정확히 true 인 것만 남는다. 없거나 false, True 면 버린다
+# (2) 네임스페이스가 sandbox 이거나 test- 로 시작하면 버린다. prod-test, sandbox-2 는 맞지 않아 남는다
+# (3) port 주석이 있으면 주소의 포트를 그 값으로 바꾼다
+# (4) 이름 끝이 -8~10자-5자 이면 그 앞이 deployment 다. redis-2 같은 이름은 맞지 않으니 - 로 적는다
+cat > /tmp/targets.txt <<'EOF'
+10.42.3.101:9121 -
+10.42.7.232:9464 search
+10.42.2.201:9187 image-resizer
+10.42.5.110:9095 cart-v2
+10.42.3.185:8080 auth
+10.42.3.203:9100 node
+10.42.3.147:3000 web
+EOF
+
+# 'prod-test' 는 test-.* 와 전체가 맞지 않아 남고, 'True' 는 "true" 와 달라 버려진다. 포트 주석이 없으면 '주소;' 가 \\d+ 를 못 채워 주소가 그대로다.
+# StatefulSet Pod(redis-0)는 해시 두 토막이 없어 deployment 가 생기지 않는다. 그런데 DaemonSet Pod node-exporter-xxxxx 는 'node'+'-exporter'(8자)+'-xxxxx' 로
+# 정규식에 맞아 deployment=node 로 잘못 뽑힌다. 정규식이 느슨하면 이렇게 엉뚱한 값이 생긴다. 실제 결과는 Prometheus 의 /targets 화면(Discovered labels)에서 본다''',
+    4: '''# 위에서부터 처음 맞는 경로로 간다. staging 은 맨 앞에서 끝낸다.
+# critical 뒤에 continue 를 달아야 db 경보가 다음 경로도 본다. critical 이 아닌 web, api 만 web-slack 으로 보낸다
+```edit /srv/am/alertmanager.yml
+   routes:
+-    - matchers: ['team="db"']
+-      receiver: db-slack
++    - matchers: ['env="staging"']
++      receiver: 'null'
+     - matchers: ['severity="critical"']
+       receiver: oncall-pager
+-    - matchers: ['team=~"web|api"']
++      continue: true
++    - matchers: ['team="db"']
++      receiver: db-slack
++    - matchers: ['team=~"web|api"', 'severity!="critical"']
+       receiver: web-slack
+```
+
+# staging 을 맨 앞에서 잡아야 뒤의 critical·db 경로로 새지 않는다. critical 에 continue 를 달아야 db 경보가 db-slack 까지 내려간다.
+# receiver: null 은 YAML 의 빈 값이라 부모의 default-mail 을 물려받는다. 'null' 처럼 따옴표로 문자열을 만든다. 진짜 환경에서는 amtool config routes test 로 확인한다''',
+    5: EX + '''date -u
+cat /srv/am/alerts.json
+cat /srv/am/silences.json
+grep -A20 inhibit_rules /srv/am/alertmanager.yml
+
+# 경보마다 셋을 차례로 본다: 이미 끝났나, 지금 효력이 있는 silence 가 막나, 억제 규칙이 막나. 빠지는 것은 이렇다
+# HighLatency web-1: silence s-8a30 가 막는다
+# SlowQuery web-2: silence s-539c 가 막는다
+# CertExpiring api.example.com: ClusterMaintenance 와 cluster 가 같아(둘 다 없어도 같다) 억제된다
+# HighCPU web-2: silence s-c1db 가 막는다
+# DiskFull db-1: 같은 서버의 NodeDown 이 울리고 있어 억제된다
+# NodeDown web-6: endsAt 이 지났다(해결됨)
+
+cat > /tmp/notify.txt <<'EOF'
+QueueBacklog web-2
+BackupFailed nas-2
+HighCPU db-1
+DiskFull web-6
+NodeDown db-1
+SlowQuery db-1
+CertExpiring shop.example.com
+HighLatency web-11
+ClusterMaintenance -
+EOF
+
+# instance=~"web-1" 은 web-1 만 막고 web-1x 는 막지 않는다. 기한이 지났거나 아직 시작하지 않은 silence 는 아무것도 막지 않는다.
+# 해결된 NodeDown 은 그 서버의 DiskFull 을 막지 못한다. cluster 레이블이 없는 ClusterMaintenance 는 cluster 가 없는 warning 을 모두 막는다(실수로 레이블을 빠뜨린 경보가 엉뚱한 알림을 삼킨다).
+# 근거: Alertmanager 문서 inhibit_rule(https://prometheus.io/docs/alerting/latest/configuration/#inhibit_rule)에 '없는 레이블과 빈 값은 같다. equal 의 레이블이 양쪽 경보에 모두 없으면 억제가 적용된다'고 적혀 있다''',
+    6: '''# 고치기 전 줄 수를 세고, 어느 메트릭이 많은지 본다
+curl -s 127.0.0.1:9300/metrics | grep -vc '^#' > /tmp/before.txt; cat /tmp/before.txt
+curl -s 127.0.0.1:9300/metrics | grep -v '^#' | cut -d'{' -f1 | sort | uniq -c | sort -rn | head
+python3 /srv/lab/shop_exporter.py --help
+
+# 끝없이 느는 user_id 와 쓰지 않는 method, 디버그 항목을 빼고, 버킷은 SLO 경계를 남기고 줄인다
+```edit /etc/default/shop-exporter
+-ARGS="--labels=route,method,code,user_id --buckets=0.005,0.01,0.025,0.05,0.075,0.1,0.15,0.2,0.25,0.3,0.4,0.5,0.75,1,1.5,2,2.5,5,7.5,10 --collect.cache-debug"
++ARGS="--labels=route,code --buckets=0.05,0.1,0.25,0.5,1,2.5"
+```
+
+sh /srv/lab/run-exporter.sh
+echo "$(cat /tmp/before.txt) $(curl -s 127.0.0.1:9300/metrics | grep -vc '^#')" > /tmp/series.txt
+cat /tmp/series.txt
+
+# user_id 처럼 값이 끝없이 늘어나는 레이블이 가장 크고, 히스토그램은 버킷 수만큼 곱해진다. 디버그용 항목별 메트릭은 운영 긁기에서 끈다.
+# metric_relabel 로 버리는 것보다 exporter 에서 덜 만드는 편이 exporter·네트워크·Prometheus 모두 싸다. 버킷은 SLO·알림 경계를 꼭 남긴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

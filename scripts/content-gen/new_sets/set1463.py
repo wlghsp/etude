@@ -767,5 +767,133 @@ b.fill('바른 오류율 PromQL',
        '분자는 서버가 잘못한 5xx 만, 분모는 코드와 상관없이 받은 모든 요청입니다. 분모를 200 만으로 하면 오류가 늘수록 분모가 줄어 비율이 과장되고 201·204 같은 성공이 빠집니다. '
        '4xx 를 분자에 넣으면 스캐너의 404 나 요청 제한 429 처럼 서버가 정상적으로 거절한 요청까지 오류로 셉니다. 또 sum 으로 먼저 합친 뒤 나눠야 인스턴스마다 요청 수에 맞는 무게가 실립니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /var/log/shop
+head -n 3 access.log
+
+# R: ? 뒤와 끝의 숫자 id 를 떼고 경로마다 줄 수를 센다
+grep -o '"path": "[^"?]*' access.log | sed 's/[0-9]*$//' | sort | uniq -c
+
+# E: 5xx 줄만 같은 방법으로 센다. 비율 = 5xx 수 / 요청 수 × 100
+grep '"status": 5' access.log | grep -o '"path": "[^"?]*' | sed 's/[0-9]*$//' | sort | uniq -c
+
+# D: 경로마다 dur_ms 를 작은 것부터 늘어놓고 ceil(0.95 × 요청 수)번째 줄을 본다.
+# /api/orders 는 82건이라 78번째다. 나머지 경로도 이름과 번째 수만 바꿔 되풀이한다
+grep '"/api/orders' access.log | grep -o 'dur_ms": [0-9]*' | cut -d' ' -f2 | sort -n | sed -n '78p'
+
+cat > /tmp/red.txt <<'EOF'
+/api/cart 127 0.0 12
+/api/items/{id} 227 0.0 44
+/api/orders 82 14.6 90
+/api/search 115 1.7 633
+EOF
+
+# RED 는 요청을 받는 서비스라면 무엇이든 처음 붙일 세 값이다(얼마나 오나, 얼마나 실패하나, 얼마나 걸리나). 경로 틀로 묶지 않으면 레이블 값이 id 만큼 늘어 시계열이 폭발한다.
+# 평균 대신 p95 를 쓰는 것은 느린 소수 요청(검색·주문의 꼬리)이 평균에 묻히기 때문이다''',
+    2: EX + '''# 열 이름은 첫 줄에 있다. 볼 열만 고른다 (3 qcur, 5 scur, 7 slim, 14 econ, 15 eresp)
+echo "show stat" | nc -U /run/haproxy.sock | cut -d, -f1,2,3,5,7,14,15
+
+# U = s1 줄의 scur / slim × 100,  S = BACKEND 줄의 qcur,  E = s1 줄의 econ + eresp
+cat > /tmp/use.txt <<'EOF'
+auth 100 6 0
+catalog 0 0 0
+review 0 0 0
+image 0 0 4
+EOF
+
+# 자리가 꽉 찼고(U) 줄까지 서 있는(S) backend 가 포화된 곳이다
+echo auth > /tmp/use-busy.txt
+
+# USE 는 자원(여기서는 서버 자리) 쪽에서 본다. 사용률이 100% 라는 것만으로는 부족하고, 줄 선 요청(qcur)이 있어야 사용자가 기다리는 포화다.
+# 포트가 닫힌 backend 는 사용률이 0 이라 한가해 보이지만 econ 이 쌓인다. 세 값을 함께 봐야 '한가함'과 '고장'을 가른다''',
+    3: EX + '''cat /srv/lab/targets.txt
+
+# 지금 값: 세 인스턴스의 버킷을 le 가 같은 것끼리 더한다 (첫 칸 이름이 같은 줄끼리 둘째 칸을 더한다)
+for a in 127.0.0.1:9246 127.0.0.1:9236 127.0.0.1:9202; do curl -s $a/metrics; done | awk '/_bucket/ {s[$1] += $2} END {for (k in s) print s[k], k}' | sort -n
+
+# 10분 전 값도 똑같이 더한다
+cat /srv/lab/scrape-10m-ago/*.prom | awk '/_bucket/ {s[$1] += $2} END {for (k in s) print s[k], k}' | sort -n
+
+# 같은 le 끼리 (지금 - 10분 전)을 구한다. 전체(+Inf)는 112396 - 108356 = 4040 이고 순위는 0.99 × 4040 = 3999.60 이다.
+# 순위가 처음 들어가는 버킷은 le=1(4018개), 바로 앞은 0.5(3946개)이다. 그 사이를 비율로 나눈다
+python3 -c 'print(0.5 + (1 - 0.5) * (3999.60 - 3946) / (4018 - 3946))'
+echo 0.8722 > /tmp/p99.txt
+
+# rate 를 먼저, 그다음 sum by (le), 마지막에 histogram_quantile 순서다. 인스턴스별 p99 를 구해 평균 내면 틀린 값이 된다(백분위는 더하거나 평균 낼 수 없다).
+# 보간은 버킷 안이 고르게 퍼졌다고 가정한 추정이라, 버킷이 넓으면 오차도 크다. SLO 경계에 버킷 경계를 두는 이유다''',
+    4: EX + '''cat /srv/lab/targets.txt /srv/lab/dashboard.promql
+curl -s 127.0.0.1:9316/metrics | grep code=
+curl -s 127.0.0.1:9346/metrics | grep code=
+curl -s 127.0.0.1:9304/metrics | grep code=
+
+# 바른값: 세 인스턴스의 5xx 를 모두 더해, 세 인스턴스의 모든 요청 수로 나눈다
+python3 -c 'print(100 * (30 + 15 + 50) / (8386 + 55 + 8934))'
+
+# 패널값: 인스턴스마다 (4xx + 5xx) / 200 수 를 구해 셋을 평균 낸다
+python3 -c 'print(100 * (413/7275 + 18/34 + 375/8036) / 3)'
+
+echo "0.55 21.09" > /tmp/errrate.txt
+
+# 바른 오류율은 sum(rate(shop_requests_total{code=~"5.."}[1h])) / sum(rate(shop_requests_total[1h])) 이다. 분모는 성공만이 아니라 모든 요청이고, 4xx(없는 주소·요청 제한)는 클라이언트 쪽 일이다.
+# 합한 뒤 나누면 요청이 많은 인스턴스가 그만큼 무게를 갖는다. 막 뜬 인스턴스 하나의 몇 건이 전체 오류율을 끌어올리지 않는다''',
+    5: '''curl -s 127.0.0.1:8090/metrics        # 프로브와 /metrics 요청이 섞여 있다
+
+# 셀 때 나눈다: 프로브는 따로 세고, /metrics 는 세지 않고, 나머지만 지금처럼 센다
+```edit /srv/lab/app.py
+             body, code = b'not found\\n', 404
+-        count(path if code != 404 else 'other', str(code))
++        if path in ('/healthz', '/ready'):
++            with LOCK:
++                PROBES[path] = PROBES.get(path, 0) + 1
++        elif path != '/metrics':
++            count(path if code != 404 else 'other', str(code))
+```
+
+# 프로브 수를 담을 자리를 만들고, /metrics 에 함께 낸다
+```edit /srv/lab/app.py
+ COUNTS = {}            # (route, code) -> 횟수
++PROBES = {}            # 프로브 경로 -> 횟수
+```
+
+```edit /srv/lab/app.py
+         out.append('app_http_requests_total{route="%s",code="%s"} %d' % (route, code, n))
++    out.append('# HELP app_probe_requests_total Health and readiness probes.')
++    out.append('# TYPE app_probe_requests_total counter')
++    for path, n in sorted(PROBES.items()):
++        out.append('app_probe_requests_total{path="%s"} %d' % (path, n))
+     return '\\n'.join(out) + '\\n'
+```
+
+sh /srv/lab/run-app.sh
+sleep 1; curl -s 127.0.0.1:8090/api/items; curl -s 127.0.0.1:8090/metrics
+
+# 프로브·긁기 요청은 늘 빠르고 늘 성공해서, 사용자 요청과 섞이면 오류율·지연을 좋아 보이게 만든다. 셀 때부터 나눠 두면 대시보드에서 매번 빼는 식을 쓰지 않아도 된다.
+# 아예 세지 않으면 프로브가 멈춘 것을 못 본다. 그래서 따로 센다''',
+    6: '''# 문제가 되는 줄은 모두 남기고(1), 나머지는 10줄에 하나만 남긴다(10). 나머지 9줄은 continue 로 버린다
+```edit /srv/lab/sample.py
+     r = json.loads(line)
+-    # TODO: 규칙대로 남길지 정하고 sample_rate 를 붙인다
++    if r['status'] >= 500 or r['dur_ms'] >= 1000:
++        r['sample_rate'] = 1
++    elif zlib.crc32(r['request_id'].encode()) % 10 == 0:
++        r['sample_rate'] = 10
++    else:
++        continue
+     print(json.dumps(r))
+```
+
+python3 /srv/lab/sample.py < /var/log/shop/access-today.log > /var/log/shop/access-sampled.log
+wc -l /var/log/shop/access-today.log /var/log/shop/access-sampled.log
+
+# sample_rate 는 줄의 맨 끝에 있다. 그 수만 뽑아 더한다
+grep -o 'sample_rate": [0-9]*' /var/log/shop/access-sampled.log | awk '{s += $2} END {print s}' > /tmp/estimate.txt
+cat /tmp/estimate.txt
+
+# 줄마다 sample_rate 를 남겨야 나중에 count 대신 sum(sample_rate) 로 원래 규모를 추정할 수 있다. 오류 줄을 표본에 맡기면 드문 오류가 통째로 사라진다.
+# 단, 남긴 오류는 1 배라서 sample_rate 를 무시하고 줄 수로 오류율을 구하면 오류율이 약 10 배로 부풀어 보인다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -548,5 +548,89 @@ b.fill('1시간 창 오류 비율을 구하는 PromQL',
        '`code=~"5.."` 는 5 로 시작하는 세 자리 상태 코드(서버 오류)만 고릅니다. 4xx 는 보통 사용자 쪽 잘못이라 SLO 오류에서 뺍니다. '
        '분자와 분모를 같은 함수(`rate`)와 같은 창(`[1h]`)으로 계산해야 비율이 맞습니다. `irate` 는 창 안의 마지막 두 샘플만 보므로 1시간 창의 평균 비율이 되지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''grep /checkout /srv/lab/before.prom | grep -E '"0.3"|_count'                          # 218197 , 218832
+curl -s 127.0.0.1:8000/metrics | grep /checkout | grep -E '"0.3"|_count'              # 258799 , 260410
+
+# 0.3초 안에 끝난 수가 늘어난 만큼 / 전체가 늘어난 만큼
+python3 -c 'print(100 * (258799 - 218197) / (260410 - 218832))'
+printf '97.65\\nmissed\\n' > /tmp/latency_sli.txt
+
+# PromQL 이면 sum(increase(api_request_duration_seconds_bucket{route="/checkout",le="0.3"}[1h])) / sum(increase(api_request_duration_seconds_count{route="/checkout"}[1h])) 이다.
+# 분위수(p99)를 재서 목표와 비교하는 것보다, 기준 시간을 버킷 경계(le)로 두고 '기준 안에 끝난 비율'을 세는 쪽이 정확하고 서버끼리 더하기도 쉽다''',
+    2: EX + '''# 예산 = 1 - 99.5/100 = 0.005.  오류 비율로 바꾸면 빠른 소진 14.4 × 0.005 = 0.072, 느린 소진 6 × 0.005 = 0.03
+cat /srv/lab/slo.txt
+
+```edit /srv/prom/rules/slo.yml
+         # 여기를 고친다: 지금은 1시간 오류 비율 하나만 본다
+-        expr: slo:error_ratio:rate1h > 0.001
++        expr: (slo:error_ratio:rate1h > 0.072 and slo:error_ratio:rate5m > 0.072) or (slo:error_ratio:rate6h > 0.03 and slo:error_ratio:rate30m > 0.03)
+         labels:
+```
+
+# 긴 창(1h, 6h)은 '정말 예산을 많이 썼나', 짧은 창(5m, 30m)은 '지금도 그러고 있나'를 본다. 긴 창 하나만 쓰면 장애가 끝난 뒤에도 한참 울린다(다음 문제).
+# 실제로는 promtool check rules /srv/prom/rules/slo.yml 로 문법을 확인하고, 느린 소진은 page 대신 ticket 으로 보내기도 한다''',
+    3: EX + '''cd /srv/lab
+# 앞에서 $1 줄 가운데 마지막 $2 줄의 오류 비율
+rate() { head -n $1 minutes.txt | tail -n $2 | awk '{r += $2; e += $3} END {print e / r}'; }
+
+# 60번째 줄(09:59)부터 분마다 "시각 1시간창 5분창" 을 적는다
+for i in $(seq 60 360); do
+  echo "$(sed -n "${i}p" minutes.txt | cut -d' ' -f1) $(rate $i 60) $(rate $i 5)"
+done > /tmp/windows.txt
+
+awk '$2 > 0.0144 && $3 > 0.0144' /tmp/windows.txt     # 알림 B 가 울린 분들: 첫 줄이 1), 마지막 줄의 다음 분이 2)
+awk '$2 > 0.0144' /tmp/windows.txt | tail -n 1        # 알림 A 가 울린 마지막 분: 그다음 분이 3)
+
+cat > /tmp/alert_times.txt <<'EOF'
+11:13
+11:25
+12:12
+EOF
+
+# 1시간 창은 장애가 끝난 뒤에도 나쁜 분들을 한 시간 가까이 품고 있어 A 는 한참 더 울린다. 5분 창을 함께 보면 장애가 끝나고 몇 분 안에 B 가 꺼진다.
+# 켜지는 시각은 두 알림이 거의 같다. 짧은 창은 '빨리 켜기' 보다 '빨리 끄기' 를 위해 붙인다''',
+    4: '''# code 와 값만 뽑아 본다. 따옴표로 나누면 4번째가 코드, 끝에서 두 번째가 요청 수다
+grep -o '"code": "[^]]*' /srv/lab/increase_1h.json
+grep -o '"code": "[^]]*' /srv/lab/increase_1h.json | awk -F'"' '
+  {all += $(NF-1)}
+  $4 >= 500 {bad += $(NF-1)}
+  END {printf "%.3f\\n", 100 * (1 - bad / all)}' > /tmp/availability.txt
+cat /tmp/availability.txt
+
+# 서버별 비율을 평균 내지 말고, 모두 더한 뒤 한 번만 나눈다
+```edit /srv/prom/rules/sli.yml
+       - record: job:availability:ratio_1h
+-        expr: avg(1 - (sum by (instance) (increase(http_requests_total{job="api",code=~"5.."}[1h])) / sum by (instance) (increase(http_requests_total{job="api"}[1h]))))
++        expr: 1 - sum(increase(http_requests_total{job="api",code=~"5.."}[1h])) / sum(increase(http_requests_total{job="api"}[1h]))
+```
+
+# 비율의 평균은 서버마다 요청 수가 다르면 전체 비율과 다르다. 카나리처럼 요청이 적은 서버가 0% 나 20% 를 내면 평균이 크게 흔들린다.
+# SLI 는 '좋은 사건 수 합 ÷ 전체 사건 수 합' 으로 계산하고, 서버별로 보고 싶으면 sum by (instance) 로 나눈 값을 따로 둔다''',
+    5: EX + '''cd /srv/lab
+cat forecast.txt
+sort -k3 -n daily.txt | tail -n 3          # 오류가 유난히 많은 날(장애)이 언제 창에서 빠지는지가 관건이다
+
+# 쓴 예산의 비율
+awk '{r += $2; e += $3} END {print 100 * e / (r * 0.001)}' daily.txt
+
+# k 일 뒤의 창 = 지금 기록의 마지막 (30 - k)일 + 예상치 k 일. 날마다 오류 비율을 구한다
+for k in $(seq 1 30); do
+  { tail -n $((30 - k)) daily.txt; for j in $(seq $k); do echo "예상 2059889 412"; done; } |
+    awk -v d=$(date -d "2026-12-15 + $k day" +%F) '{r += $2; e += $3} END {print d, e / r}'
+done
+
+# 처음으로 0.001 이하가 된 날짜를 적는다
+cat > /tmp/recover.txt <<'EOF'
+148.0
+2026-12-25
+EOF
+
+# 이동 창에서는 큰 장애 하나가 30일 동안 창에 남아 예산을 묶어 둔다. 하루 오류를 조금 줄여도 회복 날은 거의 바뀌지 않고, 장애 날이 창에서 빠지는 날이 결정한다.
+# 그래서 예산 정책(배포 동결 등)은 '언제 풀리는지'를 함께 계산해 알려 준다''',
+})
+
 if __name__ == '__main__':
     preview(b)

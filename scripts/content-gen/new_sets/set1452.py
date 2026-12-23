@@ -525,5 +525,129 @@ b.fill('히스토그램 버킷의 뜻',
        '`le` 는 less than or equal(이하)이라 버킷은 누적입니다. 0.25~0.5초 사이 요청 수는 `le="0.5"` 값에서 `le="0.25"` 값을 빼서 구합니다. `+Inf` 버킷에는 모든 요청이 들어가니 `_count` 와 같고, '
        '`_sum` 은 걸린 시간의 합이라 `_sum / _count` 가 평균입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 묶음 이름과 종류는 TYPE 줄에 있다
+curl -s 127.0.0.1:9200/metrics | grep '^# TYPE'
+
+# 샘플 줄은 { 앞의 이름만 잘라 이름마다 몇 줄인지 센다
+curl -s 127.0.0.1:9200/metrics | grep -v '^#' | cut -d'{' -f1 | cut -d' ' -f1 | sort | uniq -c
+
+# histogram 은 _bucket, _sum, _count 줄을, summary 는 이름 그대로인 줄과 _sum, _count 줄을 더한다
+cat > /tmp/families.txt <<'EOF'
+process_start_time_seconds gauge 1
+shop_request_duration_seconds histogram 14
+shop_login_failures_total counter 1
+shop_cart_items gauge 6
+shop_orders_total counter 11
+shop_payment_seconds summary 15
+EOF
+
+# histogram 하나는 레이블 조합마다 버킷 수 + _sum + _count 줄을, summary 는 quantile 수 + _sum + _count 줄을 낸다. 시계열 수(=메모리)는 묶음 수가 아니라 이 샘플 줄 수로 늘어난다.
+# counter 는 _total 로 끝나게 짓는 것이 관례이고, gauge 는 늘었다 줄었다 하는 지금 값이라 rate() 를 걸면 안 된다''',
+    2: EX + '''# 5초 사이를 두고 누적 시간(_sum)과 누적 개수(_count)를 두 번 읽는다
+curl -s 127.0.0.1:9200/metrics | grep -E '_(sum|count).*search'     # 52363.357659 , 60478
+sleep 5
+curl -s 127.0.0.1:9200/metrics | grep -E '_(sum|count).*search'     # 52381.387972 , 60643
+
+# 그 사이 늘어난 시간 / 늘어난 개수 가 지금의 평균이다. 초를 밀리초로 바꾼다
+python3 -c 'print((52381.387972 - 52363.357659) / (60643 - 60478) * 1000)'
+echo 109.3 > /tmp/avg_ms.txt
+
+# PromQL 이면 rate(api_request_duration_seconds_sum{route="/api/search"}[5m]) / rate(api_request_duration_seconds_count{route="/api/search"}[5m]) 이다.
+# 누적끼리 나눈 평균은 새벽의 느린 구간이 계속 섞여 지금 상태를 못 보여 준다. 단위도 확인한다(HELP 에 seconds)''',
+    5: '''# 맨 끝에 덧붙인다. set -e 라서 tar 가 실패하면 여기까지 오지 않는다.
+# 수집기가 반쯤 쓴 파일을 읽지 않게, 다른 이름으로 쓴 뒤 mv 로 바꾼다
+```edit /srv/lab/backup.sh
+ tar czf /srv/backup/data-$(date +%Y%m%d%H%M%S)-$$.tgz -C "$DATA_DIR" .
+ echo "backup done: $DATA_DIR"
++D=/var/lib/node_exporter/textfile
++cat > $D/backup.prom.tmp <<EOF
++# HELP backup_last_success_timestamp_seconds Unix time of the last successful backup.
++# TYPE backup_last_success_timestamp_seconds gauge
++backup_last_success_timestamp_seconds $(date +%s)
++EOF
++mv $D/backup.prom.tmp $D/backup.prom
+```
+
+/srv/lab/backup.sh && cat /var/lib/node_exporter/textfile/backup.prom
+DATA_DIR=/nope /srv/lab/backup.sh; echo "exit=$?"     # 실패하면 0 이 아니다
+
+# 알림은 time() - backup_last_success_timestamp_seconds > 26*3600 처럼 '마지막 성공이 너무 오래됨' 으로 건다. 실패 횟수만 세면 cron 자체가 안 돈 날을 놓친다.
+# 임시 파일에 쓰고 mv 로 바꿔치기하면 수집기가 반쯤 쓴 파일을 읽지 않는다. 임시 파일 이름은 .prom 으로 끝나지 않게 한다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    4: dict(file='/srv/lab/app.py', runs=["pkill -f '^python3 /srv/lab/app.py'; sleep 0.5; setsid python3 /srv/lab/app.py </dev/null >/dev/null 2>&1 &\nsleep 1", 'curl -s 127.0.0.1:8000/items; curl -s 127.0.0.1:8000/items/7; curl -s 127.0.0.1:8000/metrics'], desc=[('이 앱에 `/metrics` 를 더해 처리한 요청 수를 내보내세요.', '처리한 요청 수를 `/metrics` 로 내보내려고 합니다. 파일에 경로는 만들어 두었지만 세고 내보내는 곳이 비어 있으니, 그곳을 채우고 앱을 다시 띄우세요.')], code=r'''
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+KNOWN = ('/items', '/pay', '/healthz')   # 이 밖의 경로는 other 로 묶는다
+COUNTS = {}                              # (path, code) -> 횟수
+LOCK = threading.Lock()
+
+
+def count(path, code):
+    # 요청 하나를 센다. 응답을 보낼 때마다 reply 가 부른다
+    #[ /metrics 는 세지 않는다. KNOWN 에 없는 경로는 other 로 바꾼 뒤 COUNTS[(path, code)] 를 1 늘린다
+    #> 경로를 그대로 쓰면 /items/1, /items/2 … 마다 시계열이 하나씩 생긴다
+    #| pass
+    if path == '/metrics':
+        return
+    if path not in KNOWN:
+        path = 'other'
+    with LOCK:
+        COUNTS[(path, code)] = COUNTS.get((path, code), 0) + 1
+    #]
+
+
+def metrics():
+    out = []
+    #[ HELP 줄과 TYPE 줄을 넣고, COUNTS 의 값마다 한 줄씩 넣는다. 모양: 이름{path="...",code="..."} 값
+    #> 쌓이기만 하는 값이라 종류는 counter 다
+    #| pass
+    out.append('# HELP app_http_requests_total HTTP requests handled.')
+    out.append('# TYPE app_http_requests_total counter')
+    with LOCK:
+        for (path, code), n in COUNTS.items():
+            out.append('app_http_requests_total{path="%s",code="%d"} %d' % (path, code, n))
+    #]
+    return '\n'.join(out) + '\n'
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, body):
+        count(self.path.split('?', 1)[0], code)
+        b = body.encode()
+        self.send_response(code)
+        self.send_header('Content-Type', 'text/plain')
+        self.send_header('Content-Length', str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        path = self.path.split('?', 1)[0]
+        if path == '/items':
+            self.reply(200, 'items: apple, pear, plum\n')
+        elif path == '/pay':
+            self.reply(502, 'payment gateway is down\n')
+        elif path == '/healthz':
+            self.reply(200, 'ok\n')
+        elif path == '/metrics':
+            self.reply(200, metrics())
+        else:
+            self.reply(404, 'not found\n')
+
+
+ThreadingHTTPServer(('127.0.0.1', 8000), H).serve_forever()
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

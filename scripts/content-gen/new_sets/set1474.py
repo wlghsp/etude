@@ -692,5 +692,133 @@ b.fill('logrotate 로 파일 로그 회전 정하기',
        '`copytruncate` 는 복사한 뒤 원본을 잘라 다시 열 수 없는 앱에 쓰지만, 복사와 자르기 사이에 쓴 줄을 잃을 수 있습니다. `KILL` 은 앱을 죽입니다. '
        '`delaycompress` 는 가장 최근 회전 파일(`.1`)의 압축을 다음 회전 때까지 미뤄, 아직 옛 파일에 쓰던 앱이나 수집기가 끝까지 읽게 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# 같은 요청인데 두 로그의 trace_id 가 다르다
+curl -s 127.0.0.1:8201/order/O-1; tail -n 1 /var/log/shop/front.log /var/log/shop/back.log
+
+# front 가 뒷단을 부를 때 자기 trace_id 와, 부모 자리에 자기 span_id 를 넣어 보낸다
+```edit /srv/lab/front.py
+ def call_back(order, trace_id, span_id):
+-    headers = {}  # 뒷단으로 보낼 헤더
++    headers = {'traceparent': '00-' + trace_id + '-' + span_id + '-01'}  # 뒷단으로 보낼 헤더
+     req = urllib.request.Request('http://127.0.0.1:8202/stock/' + order, headers=headers)
+```
+
+/srv/lab/start-shop.sh
+curl -s 127.0.0.1:8201/order/O-2; tail -n 1 /var/log/shop/front.log /var/log/shop/back.log
+
+# 받은 traceparent 를 그대로 넘기면 trace_id 는 같아도 back 의 부모가 front 를 건너뛰어, 추적 화면에서 front 구간이 빠진 나무가 된다. 부모 자리에는 자기 span_id 를 넣는다.
+# 실제로는 OpenTelemetry 계측 라이브러리가 HTTP 클라이언트·서버에서 이 헤더를 자동으로 읽고 넣는다. 로그에 trace_id 를 함께 찍으면 로그와 trace 를 오갈 수 있다''',
+    3: EX + '''cat /srv/lab/COMPLAINT
+
+# 그 주문의 줄 가운데 502 로 끝난 줄을 찾고, 그 줄의 trace_id 를 복사한다
+grep O-7593 /var/log/shop/front.log | grep 'order handled' | grep '"status": 502'
+
+# 같은 trace_id 의 줄을 두 로그에서 모아 시각 순으로 늘어놓는다 (-h: 파일 이름을 붙이지 않는다)
+grep -h 6dce4a95f6882112a7eccd9d5e77e06e /var/log/shop/front.log /var/log/shop/back.log | sort > /tmp/trace.log
+cat /tmp/trace.log
+
+# 주문 번호처럼 업무 키는 여러 요청에 걸친다. 요청 하나를 가르는 것은 trace_id 이고, 재시도·하위 호출이 모두 같은 trace_id 로 묶여야 한 번에 모인다.
+# 로그 저장소(Loki·Elasticsearch)에서도 같은 방식이다: trace_id 를 레이블이 아닌 필드로 두고 |= 나 필드 질의로 찾는다(레이블로 두면 스트림이 폭증한다)''',
+    4: '''# 가장 많을 때는 (backupCount + 1) × maxBytes = 16 MiB, 회전 직후에도 backupCount × maxBytes = 12 MiB 가 남는다
+```edit /etc/app4/logging.json
+     "file": {
+-      "class": "logging.FileHandler",
++      "class": "logging.handlers.RotatingFileHandler",
++      "maxBytes": 4194304,
++      "backupCount": 3,
+       "filename": "/var/log/app4/app.log",
+```
+
+/srv/lab/start-app4.sh
+curl -s '127.0.0.1:8401/burst?mb=20'; ls -l /var/log/app4/
+
+# 가장 많을 때 (backupCount+1)×maxBytes = 16 MiB ≤ 20, 회전 직후 backupCount×maxBytes = 12 MiB ≥ 12. 2 MiB × 6~9개도 맞는다.
+# 여러 프로세스가 한 파일을 각자 회전하면 서로 덮어쓴다(gunicorn 워커 등). 그때는 stdout 으로 내보내 수집기·logrotate·journald 한 곳이 회전을 맡게 한다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/root/normalize.py', runs=['head -n 2 /var/log/raw/*.jsonl', 'cat /var/log/raw/*.jsonl | python3 /root/normalize.py | sort > /var/log/unified.jsonl', 'head -n 5 /var/log/unified.jsonl'], code=r'''
+# 세 서비스의 로그를 한 형식(ts, level, service, msg, request_id)으로 바꾼다
+import datetime, json, sys
+
+UTC = datetime.timezone.utc
+# 서비스마다 다른 수준 표기 -> 우리가 쓸 표기
+LEVEL = {'debug': 'debug', 'info': 'info', 'warn': 'warn', 'warning': 'warn', 'error': 'error', 'fatal': 'error', 'critical': 'error',
+         20: 'debug', 30: 'info', 40: 'warn', 50: 'error', 60: 'error'}
+
+
+def to_utc(t):
+    # 시각 글자나 에포크 밀리초 정수를 2026-12-17T01:02:03.045Z 모양으로 바꾼다
+    if isinstance(t, int):
+        d = datetime.datetime.fromtimestamp(t // 1000, UTC).replace(microsecond=t % 1000 * 1000)
+    else:
+        d = datetime.datetime.fromisoformat(t.replace('Z', '+00:00')).astimezone(UTC)
+    return d.isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+
+
+for line in sys.stdin:
+    try:
+        d = json.loads(line)
+    except ValueError:
+        continue                       # JSON 이 아닌 줄은 건너뛴다
+    if 'svc' in d:                     # api
+        out = {'ts': to_utc(d['time']), 'level': LEVEL[d['lvl'].lower()], 'service': d['svc'],
+               'msg': d['msg'], 'request_id': d.get('rid')}
+    #[ api 처럼 worker 를 바꾼다. worker 는 '@timestamp' 키로 알아본다
+    #> d.get('키') 는 키가 없으면 None 을 주고, JSON 으로는 null 이 된다
+    #| elif '@timestamp' in d:
+    #|     continue
+    elif '@timestamp' in d:
+        out = {'ts': to_utc(d['@timestamp']), 'level': LEVEL[d['severity'].lower()], 'service': d['service'],
+               'msg': d['message'], 'request_id': d.get('request_id')}
+    #]
+    #[ 나머지는 billing 이다. level 이 숫자라 lower() 없이 LEVEL 에서 찾는다
+    #> LEVEL 에 20, 30 같은 숫자 키도 들어 있다
+    #| else:
+    #|     continue
+    else:
+        out = {'ts': to_utc(d['time']), 'level': LEVEL[d['level']], 'service': d['name'],
+               'msg': d['msg'], 'request_id': d.get('reqId')}
+    #]
+    print(json.dumps(out, ensure_ascii=False))
+'''),
+    6: dict(file='/srv/lab/labmask.py', runs=['python3 /srv/lab/labmask.py /var/log/app6/app.log; tail -n 2 /var/log/app6/app.log', '/srv/lab/start-app6.sh', "curl -s '127.0.0.1:8601/signup?email=lee.ops3@example.org&phone=010-222-3333&card=4111111111111111&plan=pro'; tail -n 2 /var/log/app6/app.log"], desc=[('`MaskFilter` 가 걸려 있지만 아직 아무것도 하지 않습니다.', '`MaskFilter` 가 걸려 있습니다. 지금 도는 앱의 필터는 아무것도 가리지 않고, 새로 쓰던 `labmask.py` 는 이메일만 가립니다.'), ('`MaskFilter` 를 고쳐', '`labmask.py` 의 `mask` 를 마저 채워')], code=r'''
+import logging, re, sys
+# 로그에 남기 전에 기록(record)을 고치는 필터. logging.json 의 file 핸들러에 걸려 있다
+
+
+def mask(s):
+    # re.sub(찾을 모양, 바꿀 글, s) 에서 \1, \2 는 괄호로 묶은 부분이다
+    s = re.sub(r'\b(\w)[\w.%+-]*@([\w.-]+)', r'\1***@\2', s)          # 이메일: 첫 글자와 @ 뒤만 남긴다
+    #[ 카드: 숫자 4자리가 넷, 사이의 - 는 있을 수도 없을 수도 있다. 마지막 4자리만 남긴다
+    #> -? 는 - 가 있거나 없다는 뜻이다. \b 는 숫자가 더 이어지지 않는 자리다
+    s = re.sub(r'\b\d{4}-?\d{4}-?\d{4}-?(\d{4})\b', r'****-****-****-\1', s)
+    #]
+    #[ 전화: 010-1234-5678 처럼 가운데가 3~4자리다. 앞과 끝을 남긴다
+    #> \d{3,4} 는 숫자 3~4자리다
+    s = re.sub(r'\b(01\d)-\d{3,4}-(\d{4})\b', r'\1-****-\2', s)
+    #]
+    return s
+
+
+class MaskFilter(logging.Filter):
+    def filter(self, record):
+        record.msg = mask(record.getMessage())
+        record.args = None
+        return True
+
+
+if __name__ == '__main__':
+    # python3 labmask.py 파일 : 이미 남은 파일을 같은 규칙으로 가린다
+    text = open(sys.argv[1]).read()
+    open(sys.argv[1], 'w').write(mask(text))
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

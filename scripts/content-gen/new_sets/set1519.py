@@ -114,5 +114,31 @@ b.nt('이번 달에 남은 오류 예산 계산하기',
      setup('budget'),
      [chk('첫 줄이 남은 실패 허용 건수다', line('/tmp/budget.txt', 1, 0.5)), chk('둘째 줄이 배포를 계속할지에 대한 답이다', line('/tmp/budget.txt', 2))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: EX + '''cd /srv/lab
+grep -v ' /healthz ' access.log | wc -l                        # 전체 3955
+grep -v ' /healthz ' access.log | awk '$9 >= 500' | wc -l      # 5xx 29
+
+python3 -c 'print(100 * (3955 - 29) / 3955)'
+printf '99.27\\nno\\n' > /tmp/sli.txt
+
+# 무엇을 좋은 요청으로 볼지, 무엇을 분모에서 뺄지를 먼저 글로 정해 두어야 사람마다 다른 숫자가 나오지 않는다''',
+    5: EX + '''# 달마다 성공 비율을 구한다: 99.9794, 99.9828, 99.9306
+awk '!/^#/ {print $1, 100 * ($2 - $3) / $2}' /srv/lab/months.txt
+
+# 가장 나빴던 달(99.9306)도 지킬 수 있는 후보 가운데 가장 높은 것
+echo 99.9 > /tmp/target.txt
+
+# 지금 실력보다 높은 목표를 세우면 첫 달부터 예산이 바닥나고 아무도 SLO 를 보지 않게 된다. 지킬 수 있는 값으로 시작해 조금씩 올린다''',
+    6: EX + '''# 예산: 3,000,000건의 0.1% = 3000건. 지금까지 실패한 수(셋째 칸)를 더한다
+awk '!/^#/ {s += $3} END {print s}' /srv/lab/december.txt     # 1622
+echo $((3000 - 1622))                                         # 1378
+printf '1378\\ngo\\n' > /tmp/budget.txt
+
+# 하루 크게 실패한 날이 예산의 대부분을 쓰는 일이 흔하다. 예산을 얼마나 빨리 쓰는지(소진 속도)로 알림을 거는 방법은 다음 세트에서 다룬다''',
+})
+
 if __name__ == '__main__':
     preview(b)

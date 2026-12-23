@@ -560,5 +560,80 @@ b.fill('LogQL: JSON 로그에서 경로별 5xx 줄 수',
        '그 뒤 `| status >= 500` 처럼 레이블 필터로 숫자를 비교합니다. `|=` 는 줄 글자를 찾는 필터라 `|= "500"` 은 응답 시간이나 다른 숫자에 든 500 도 잡습니다. '
        '이렇게 뽑은 값은 쿼리할 때만 쓰이고 저장된 스트림 레이블이 되지 않아, 5번처럼 스트림이 늘지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/logs
+# 게이트웨이가 502 를 준 요청 번호만 모은다
+grep '" 502 ' gateway.log | grep -o 'req_id=.*' | cut -d= -f2 > /tmp/ids.txt
+
+# 그 번호가 든 줄에서 pod 와 request_id 만 뽑고, 한 요청의 여러 줄은 하나로 합친다(sort -u)
+grep -hFf /tmp/ids.txt orders/*.jsonl | cut -d, -f2,4 | sort -u > /tmp/hits.txt
+head -n 3 /tmp/hits.txt
+
+# Pod 마다 요청 수를 센다. 가장 많은 것을 적는다
+cut -d, -f1 /tmp/hits.txt | uniq -c
+echo "orders-9e975e87f-rc8z5 13" > /tmp/culprit.txt
+
+# 그 Pod 는 502 요청마다 'request started' 뒤에 아무 줄도 없다(일하던 프로세스가 죽어 연결이 끊김). 다른 Pod 의 502 는 뒷단 호출 실패를 기록하고 끝났다.
+# 게이트웨이가 요청 ID 를 만들어 헤더(X-Request-ID 등)로 넘기고 모든 서비스가 같은 이름으로 찍어야 이렇게 이어 볼 수 있다''',
+    2: '''grep -v '^[0-9]' /var/log/orders/app.log | head      # 앞 기록에 붙어야 하는 줄들
+
+# 날짜와 시각으로 시작하는 줄만 첫 줄로 본다
+```edit /etc/promtail/config.yml
+           # 한 기록의 첫 줄을 알아보는 정규식
+-          firstline: '^\\S'
++          firstline: '^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}'
+```
+
+# '^\\S' 는 들여 쓰지 않은 줄을 모두 새 기록으로 본다. 예외 이름 줄과 Caused by 줄은 들여 쓰지 않아서 쪼개졌다.
+# ^ 없이 날짜만 찾으면 메시지 안에 날짜가 든 줄에서 또 쪼개진다. 바꾼 뒤에는 promtail -dry-run 이나 Grafana 에서 한 번 더 확인한다''',
+    3: EX + '''cd /var/log/shop
+ls -l; head -n 1 app.log
+
+# 따옴표로 나누면 8번째 칸이 service, 16번째 칸이 event 다. 짝마다 줄 길이를 더한다 (zcat -f 는 압축하지 않은 파일도 읽는다)
+zcat -f app.log* | awk -F'"' '{b[$8 " " $16] += length($0) + 1} END {for (k in b) print b[k], k}' | sort -rn | head -n 5
+echo "search price_debug" > /tmp/biggest.txt
+
+# 줄 수는 적어도 한 줄에 큰 덤프를 싣는 debug 로그가 저장소를 채운다. 며칠 전에 켜 둔 debug 가 압축 파일 쪽에 몰려 있어서 오늘 파일만 보면 놓친다.
+# Loki 라면 sum by (service, event) (bytes_over_time({job="shop"} | json [1d])) 로 같은 값을 볼 수 있다''',
+    4: '''grep -o '"level":"[a-z]*"' /var/log/api/app.log | sort | uniq -c        # 소문자 debug 다
+grep -o '"route":"[^"]*"' /var/log/api/app.log | sort | uniq -c
+
+# 줄 전체가 아니라 route 값에 맞추고, ^ 와 $ 로 묶어 정확히 같은 것만 고른다
+```edit /etc/promtail/config.yml
+       - drop:
+           source: level
+-          value: DEBUG
++          value: debug
+       - drop:
+-          expression: /metrics
++          source: route
++          expression: '^/(healthz|metrics)$'
+```
+
+# 원래 설정은 value 가 로그 값과 대소문자가 달라 debug 줄이 남았고, 줄 전체에 /metrics 를 찾아 /api/metrics/summary 같은 줄도 버렸다.
+# source: route 로 뽑은 값에 value 를 쓰거나, 정규식을 ^...$ 로 묶어 값 전체와 맞춘다.
+# drop 단계는 Loki 로 보내기 전에 줄을 버려 저장량과 비용을 줄인다. 무엇을 버렸는지는 promtail 의 /metrics 에서
+# promtail_dropped_entries_total 로 보이니, drop_counter_reason 으로 이유를 달아 두면 나중에 확인하기 쉽다''',
+    5: EX + '''cat /srv/logs/promtail.err
+head -n 3 /var/log/api/access.log
+
+# 레이블이 아닌 값(ts, dur_ms)을 지우고 서로 다른 줄만 세면 그것이 스트림 수다
+sed 's/"ts":"[^"]*",//; s/"dur_ms":[0-9]*,*//' /var/log/api/access.log | sort -u | wc -l
+echo 2987 > /tmp/streams.txt
+
+# 줄마다 값이 다른 user_id, request_id 는 레이블에서 뺀다
+```edit /etc/promtail/config.yml
+           route:
+           status:
+-          user_id:
+-          request_id:
+```
+
+# request_id·user_id 는 거의 줄마다 값이 달라 스트림을 줄 수만큼 만든다. 레이블로 두지 말고 LogQL 에서 {job="api"} | json | user_id="u01234" 처럼
+# 줄 안에서 찾는다(json 단계의 expressions 에서는 그대로 뽑아 두어도 레이블이 되지 않는다). 새 Loki 라면 structured_metadata 단계로 붙일 수도 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

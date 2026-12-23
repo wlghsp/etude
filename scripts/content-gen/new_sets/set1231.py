@@ -435,5 +435,76 @@ b.fill('OpenTelemetry SDK 의 머리 샘플링 설정',
        '`parentbased_traceidratio` 는 부모(위에서 넘어온 traceparent)가 있으면 그 sampled 표시를 그대로 따르고, 부모가 없는 새 trace 에만 trace id 기반 비율을 적용합니다. '
        '`traceidratio` 만 쓰면 위 서비스가 남기기로 한 trace 를 이 앱이 버려 trace 가 중간에 끊길 수 있습니다. 비율 인자는 0~1 사이 값이라 10% 는 `0.1` 입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/lab/ticket.txt
+
+# trace id 는 대문자를 소문자로, span id 는 10진수를 16진수 16자리로 바꾼다
+echo DD45019F5AE3295055D665CF8F18EB98 | tr A-F a-f          # dd45019f5ae3295055d665cf8f18eb98
+printf '%016x\\n' 12596117224656446           # 002cc01a14b98e3e
+
+# 끝의 01 은 "남긴다" 표시다
+curl -s -H "traceparent: 00-dd45019f5ae3295055d665cf8f18eb98-002cc01a14b98e3e-01" 127.0.0.1:9100/reserve
+tail -n 1 /srv/lab/spans.log
+
+# trace id 는 대문자라 tr A-F a-f 로 바꾸고, span id 는 10진수라 printf '%016x' 로 16진수 16자리(앞을 0 으로 채움)로 바꾼다.
+# 같은 trace 라도 도구마다 id 를 다르게 보여 준다(10진수 64비트, 대문자, 하이픈 등). W3C traceparent 는 소문자 16진수에 자리 수가 정해져 있고,
+# 틀리면 받는 쪽이 조용히 새 trace 를 시작해서 화면에서는 '이어지지 않은 trace' 로만 보인다. 끝의 01 이 빠지면 아예 남지 않는다''',
+    2: EX + '''# span, parent, service, start_ms, status 만 골라 시작한 순서로 본다
+cut -d, -f2,3,4,6,8 /srv/lab/trace_err.jsonl | sort -t, -k4.14n
+
+# parent 가 빈 span 에서 시작해, 그 span 값을 parent 로 가진 ERROR 줄로 한 단계씩 내려간다.
+# pricing 는 같은 부모가 다시 불러 OK 로 끝났으니(재시도) 그 아래로는 내려가지 않는다
+# gateway → checkout → payment → bank-adapter → card-gateway
+echo card-gateway > /tmp/origin.txt
+
+# 위쪽 span 의 'payment failed', 'upstream returned 500' 은 아래 오류를 전한 것일 뿐이다. 재시도로 복구된 쪽은 가장 깊고 먼저 시작했지만 결과에 영향이 없다.
+# Jaeger·Tempo 화면에서도 빨간 span 이 여럿이면 같은 방법으로 사슬을 따라 내려간다''',
+    3: EX + '''# 경로와 비율이 같은 줄끼리 세어 본다
+grep -o '"http.route": "[^"]*"\\|"sampler.ratio": [0-9.]*' /srv/lab/roots.jsonl | paste - - | sort | uniq -c
+
+# 줄 수 / 비율 이 추정한 실제 요청 수다. 비율이 둘인 경로는 따로 나눈 뒤 더한다. 경로마다 나눠서 견주면 가장 큰 경로는 /search 다
+python3 -c 'print(51 / 0.05 + 94 / 0.1)'
+echo "/search 1960" > /tmp/busiest.txt
+
+# 남은 trace 로 '몇 건인가' 를 셀 때는 비율로 되돌려 계산해야 한다. 비율을 바꾸면 같은 경로 안에서도 trace 마다 무게가 달라진다.
+# 그래서 요청 수·오류율 같은 숫자는 샘플링하지 않은 메트릭에서 보고, trace 는 '어디서 느린가·왜 실패했나' 를 보는 데 쓴다''',
+    4: EX + '''cat /srv/lab/policy.txt
+
+# 오류 span 이 있거나(셋째 칸) 2000ms 이상인(둘째 칸) 줄이 남는 요청이다. 그 수를 센다
+awk '!/^#/ && ($3 > 0 || $2 >= 2000)' /srv/lab/last_hour.txt | wc -l > /tmp/kept.txt
+cat /tmp/kept.txt
+
+# 오류를 골라야 하는데 OK 를 고르고, 느린 기준과 나머지 비율이 정책과 다르다
+```edit /etc/otelcol/config.yaml
+         status_code:
+-          status_codes: [OK]
++          status_codes: [ERROR]
+       - name: slow
+         type: latency
+         latency:
+-          threshold_ms: 15000
++          threshold_ms: 2000
+       - name: some-of-the-rest
+         type: probabilistic
+         probabilistic:
+-          sampling_percentage: 100
++          sampling_percentage: 10
+```
+
+# 정책을 정의만 하고 파이프라인에 넣지 않았다. batch 앞에 넣는다
+```edit /etc/otelcol/config.yaml
+       receivers: [otlp]
+-      processors: [batch]
++      processors: [tail_sampling, batch]
+       exporters: [otlp]
+```
+
+# 고칠 곳은 넷이다: 오류 정책이 OK 를 고름, 느린 기준 15000 ms 가 정책의 값과 다름, 나머지 비율이 100, tail_sampling 이 파이프라인에 없음.
+# 꼬리 샘플링은 trace 의 span 이 다 모일 때까지(decision_wait) 기다렸다가 정하므로 오류·느린 trace 를 빠짐없이 남길 수 있다.
+# 대신 한 trace 의 span 이 모두 같은 Collector 로 와야 해서, Collector 가 여러 대면 앞에 trace id 로 나눠 보내는 loadbalancing exporter 를 둔다''',
+})
+
 if __name__ == '__main__':
     preview(b)

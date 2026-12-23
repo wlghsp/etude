@@ -385,5 +385,49 @@ b.fill('히스토그램으로 p90 구하는 PromQL',
        ['le', 'instance', 'bucket', 'count', 'sum'], [0, 2],
        '`histogram_quantile` 은 `le` 레이블로 버킷 경계를 압니다. 그래서 서버들을 합칠 때 `sum by (le)` 로 `le` 만 남깁니다(`instance` 만 남기면 경계 정보가 사라집니다). 누적 버킷 시계열은 `_bucket` 으로 끝나고, `_count`·`_sum` 은 전체 개수와 합계라 평균(`_sum / _count`)을 낼 때 씁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''curl -s 127.0.0.1:8000/metrics | grep shop_request_duration_seconds_bucket
+
+# 순위 = 전체 240 × 0.9 = 216
+# 누적 값이 처음으로 216 이상이 되는 버킷은 le="0.2"(240개)이고, 바로 앞 버킷은 0.1(188개)이다
+python3 -c 'print(0.1 + (0.2 - 0.1) * (216 - 188) / (240 - 188))'
+echo 0.154 > /tmp/p90.txt
+
+# PromQL 이면 histogram_quantile(0.9, sum by (le) (rate(shop_request_duration_seconds_bucket[5m]))) 이다.
+# 버킷 안을 고르게 나눈다고 가정하므로 버킷 경계가 성길수록 실제 값과 멀어진다. 목표 값(예: 0.2초) 근처에 경계를 두는 이유다''',
+    2: EX + '''cat /srv/lab/scrapes.txt
+
+# 값이 뚝 떨어진 곳마다 재시작이다. 재시작 직전 값(54310 + 1032)까지는 그대로 처리한 수이고, 그 뒤는 0 부터 다시 셌다.
+# 재시작 직전 값들과 마지막 값(562)을 더하고, 기록을 시작할 때 이미 있던 첫 값(53451)을 뺀다
+echo $((54310 + 1032 + 562 - 53451)) > /tmp/increase.txt
+cat /tmp/increase.txt
+
+# 카운터는 줄지 않는다는 약속이 있어서 Prometheus 는 값이 줄면 재시작으로 보고 보정한다. 그래서 _total 에는 rate()·increase() 를 쓰고,
+# 게이지(줄 수 있는 값)에 rate() 를 쓰면 줄어든 순간마다 엉뚱한 증가가 생긴다''',
+    4: EX + '''# 알아보기 쉬운 trace id 를 직접 정해 요청을 하나 보낸다
+curl -s -H "traceparent: 00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01" 127.0.0.1:9001/checkout
+
+# 이 trace id 로 남은 줄을 본다. gateway → order → payment → ledger 가운데 어디까지 이어졌는지 센다
+grep 0af7651916cd43dd8448eb211c80319c /srv/lab/spans.log
+
+# 마지막으로 남은 서비스가 다음 서비스에 헤더를 넘기지 않은 곳이다
+echo gateway > /tmp/broken.txt
+
+# 그 다음 서비스부터는 parent 가 빈 새 trace 로 남는다. 서비스마다 같은 계측 라이브러리를 쓰고, 직접 만든 HTTP 클라이언트·메시지 큐·스레드 풀을 건널 때
+# 헤더(또는 메시지 속성)에 컨텍스트를 실어 넘기는지 확인한다''',
+    5: EX + '''# 병렬로 부른 세 곳의 줄에서 start_ms + dur_ms 로 끝나는 시각을 구한다
+grep -E 'inventory|pricing|recommend' /srv/lab/trace.jsonl | cut -d, -f4,6,7
+echo "inventory $((15 + 192))  pricing $((16 + 132))  recommend $((17 + 116))"
+
+# payment 는 가장 늦게 끝나는 inventory(207ms)를 기다린다. 30ms 를 줄여도
+# 두 번째로 늦은 곳(148ms)보다 빨라질 수는 없으니, 둘의 차이와 30 가운데 작은 값만 줄어든다
+echo "inventory 30" > /tmp/critical.txt
+
+# 끝에서 끝까지 이어지는 가장 긴 경로(임계 경로)에 있는 span 만 전체 시간을 바꾼다. 병렬로 기다리는 나머지는 줄여도 전체가 그대로다.
+# 자기 시간(dur 에서 자식 시간을 뺀 값)이 큰 곳과 임계 경로 위의 곳은 다를 수 있으니 둘 다 본다''',
+})
+
 if __name__ == '__main__':
     preview(b)

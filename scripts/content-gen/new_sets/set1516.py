@@ -149,5 +149,47 @@ b.order('메트릭이 알림이 되기까지',
          'Prometheus 가 15초마다 읽어 시각과 함께 저장한다'], [1, 3, 0, 2],
         '서비스는 값을 내놓기만 하고, Prometheus 가 정해진 간격으로 읽어(scrape) 시각과 함께 저장합니다. 저장된 값으로 대시보드를 그리고 알림 규칙을 계산하며, 조건이 이어지면 Alertmanager 로 넘깁니다. Alertmanager 는 비슷한 알림을 묶고 받을 사람을 골라 보냅니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''curl -s 127.0.0.1:8000/metrics
+
+# http_requests_in_progress 줄의 값과, method="POST",path="/cart",code="500" 줄의 값을 차례로 적는다
+cat > /tmp/read.txt <<'EOF'
+17
+3229
+EOF
+
+# 이름과 레이블 조합 하나가 시계열 하나다. Prometheus 는 이 글자를 정해진 간격(예: 15초)마다 읽어 시각과 함께 저장한다''',
+    3: EX + '''cd /srv/lab/scrapes
+cat 10-00-00.txt 10-01-00.txt
+
+# 전체 요청 수: 두 번째 칸(값)을 모두 더한다
+awk '/^http_requests_total/ {s += $2} END {print s}' 10-00-00.txt     # 2790641
+awk '/^http_requests_total/ {s += $2} END {print s}' 10-01-00.txt     # 2794256
+
+# 5xx 만: code 가 5 로 시작하는 줄만 더한다
+awk '/code="5/ {s += $2} END {print s}' 10-00-00.txt     # 11655
+awk '/code="5/ {s += $2} END {print s}' 10-01-00.txt     # 11887
+
+# 차이로 계산한다: 초당 = 늘어난 요청 / 60, 비율 = 늘어난 5xx / 늘어난 요청 × 100
+python3 -c 'print((2794256 - 2790641) / 60, 100 * (11887 - 11655) / (2794256 - 2790641))'
+
+printf '60.2\\n6.42\\n' > /tmp/rate.txt
+
+# PromQL 의 rate(http_requests_total[5m]) 이 하는 일이 바로 이것이다: 창 안에서 늘어난 만큼을 초로 나눈다(중간에 재시작해 값이 줄어든 것도 보정한다)''',
+    5: EX + '''curl -s 127.0.0.1:8000/metrics | grep /checkout
+
+# 버킷은 누적이다. 전체는 +Inf 값, 0.5초보다 오래는 (+Inf - 0.5), 0.1~0.5초는 (0.5 - 0.1)
+cat > /tmp/slow.txt <<EOF
+10464
+$((10464 - 10169))
+$((10169 - 8504))
+EOF
+cat /tmp/slow.txt
+
+# 평균(_sum / _count)만 보면 느린 요청이 가려진다. 버킷이 있어야 "0.5초 안에 끝난 비율" 이나 p95 를 구할 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

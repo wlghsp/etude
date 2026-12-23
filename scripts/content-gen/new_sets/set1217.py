@@ -466,5 +466,79 @@ b.fill('점검 작업 동안 알림 잠시 끄기',
        ['silence', 'inhibit', '--duration', '--timeout', 'alert'], [0, 2],
        '`amtool silence add 매처... --duration=2h --comment=...` 는 매처에 맞는 알림을 2시간 동안 보내지 않는 silence 를 만듭니다(`amtool silence query` 로 목록, `amtool silence expire ID` 로 일찍 끝냄). silence 는 사람이 정한 기간 동안 끄는 것이고, inhibit 는 다른 알림이 울리는 동안 자동으로 막는 설정 규칙이라 명령으로 만들지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/prom/memory.txt
+
+# 어제(<)와 오늘(>)을 견준다. 위쪽 표(시계열 수)에서 크게 는 메트릭, 아래쪽 표(값의 개수)에서 크게 는 레이블을 찾는다
+diff /srv/prom/tsdb_1214.json /srv/prom/tsdb_1215.json
+echo "api_calls_total request_id" > /tmp/culprit.txt
+
+# 경로에 주문 번호가 든 path, 사용자 id, 요청 id 처럼 값이 끝없이 늘어나는 레이블이 흔한 원인이다. 당장은 metric_relabel_configs 로 그 메트릭(또는 레이블)을 버리고,
+# 앱에서 값을 묶어(예: /orders/{id}) 내보내게 고친다. 실제 서버에서는 Prometheus 화면의 Status → TSDB Status 에서 같은 표를 볼 수 있다''',
+    2: EX + '''time curl -s -o /dev/null http://127.0.0.1:9300/metrics      # 4.002304초쯤
+
+# timeout 은 잰 시간보다 1초 넘게 길게, interval 은 timeout 보다 길게 둔다
+```edit /srv/prom/prometheus.yml
+   - job_name: batch
+-    scrape_interval: 5s
+-    scrape_timeout: 2s
++    scrape_interval: 30s
++    scrape_timeout: 6s
+     static_configs:
+```
+
+# 실제 서버에서는 promtool check config 로 확인하고 다시 읽힌 뒤 Targets 화면의 Last Scrape Duration 과 up 을 본다.
+# timeout 만 늘리는 것은 증상 처리다. exporter 가 왜 느린지(수집 대상이 많음, 매번 무거운 쿼리) 함께 본다. 느린 exporter 는 결과를 미리 계산해 두게 고치기도 한다''',
+    3: '''grep -E '"(alertname|zone)"' /srv/am/alerts.json | paste - - | sort | uniq -c
+
+# 서버(instance) 대신 구역(zone)으로 묶는다
+```edit /srv/am/alertmanager.yml
+   receiver: oncall
+-  group_by: ['alertname', 'instance']
++  group_by: ['alertname', 'zone']
+   group_wait: 30s
+```
+
+# ZoneDown 이 울리는 동안 zone 이 같은 InstanceDown 을 막는다
+```edit /srv/am/alertmanager.yml
+   repeat_interval: 4h
+ 
++inhibit_rules:
++  - source_matchers: ['alertname="ZoneDown"']
++    target_matchers: ['alertname="InstanceDown"']
++    equal: ['zone']
++
+ receivers:
+```
+
+# 실제 서버에서는 amtool check-config 로 확인한 뒤 curl -X POST localhost:9093/-/reload 로 다시 읽힌다.
+# 묶은 알림 하나에는 서버 목록이 함께 실린다. 같은 장애로 생기는 하위 알림은 억제하고, 원인에 가까운 알림 하나만 사람을 깨우게 한다''',
+    4: '''head -n 2 /var/log/app/app.log     # 옛 형식: 날짜 시각 LEVEL 메시지
+tail -n 2 /var/log/app/app.log     # 새 형식: 날짜T시각Z [LEVEL] 메시지
+
+# 시각은 한 토막이거나 두 토막이다: 둘째 토막을 (?: ...)? 로 감싸 없어도 되게 한다. 대괄호도 \\[? \\]? 로 없어도 되게 한다
+```edit /etc/promtail/config.yml
+       - regex:
+-          expression: '^(?P<ts>\\S+ \\S+) (?P<level>[A-Z]+) (?P<msg>.*)$'
++          expression: '^(?P<ts>\\S+(?: \\S+)?) \\[?(?P<level>[A-Z]+)\\]? (?P<msg>.*)$'
+       - labels:
+```
+
+# 실제 서버에서는 cat app.log | promtail -config.file=... -stdin -dry-run -inspect 로 줄마다 뽑힌 값을 미리 본다.
+# regex 가 안 맞는 줄도 Loki 로는 들어가므로 '로그는 오는데 레이블만 빈' 상태가 된다. 로그 형식은 앱과 수집 설정이 함께 바뀌어야 하는 계약이다''',
+    5: EX + '''# instance 순으로 늘어놓으면 같은 서버의 두 시각이 위아래로 붙는다. 1초 넘게 차이 나는 짝을 찾는다
+grep -o 'instance=.*' /srv/prom/node_time.txt | sort
+
+cat > /tmp/skew.txt <<'EOF'
+web-1.example.com:9100
+db-1.example.com:9100
+EOF
+
+# PromQL 이면 abs(node_time_seconds - timestamp(node_time_seconds)) > 1 이고, node_timex_sync_status == 0 이면 NTP 동기화가 안 된 상태다.
+# 그 서버에서 chronyc tracking 으로 어긋난 정도를 보고 NTP 설정을 고친다. 시계가 어긋나면 로그 순서·인증서·토큰 만료 판단도 함께 틀린다''',
+})
+
 if __name__ == '__main__':
     preview(b)

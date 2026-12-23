@@ -203,5 +203,53 @@ b.fill('서버별 초당 5xx 수',
        ['by', 'rate', 'without', 'delta', 'avg_over_time'], [0, 1],
        '`rate()` 는 카운터의 구간 증가량을 초당으로 바꾸고, `sum by (proxy, server)` 는 그 두 레이블만 남기고 합칩니다. `without` 은 적은 레이블을 빼고 묶는 반대 뜻이고, `delta` 는 게이지용, `avg_over_time` 은 게이지의 구간 평균입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 파일 맨 끝에 메트릭 전용 frontend 를 더한다. 127.0.0.1 에만 묶어 바깥에서는 못 들어온다
+```edit /etc/haproxy/lab.cfg
+   server a1 127.0.0.1:9011 weight 1
+   server a2 127.0.0.1:9012 weight 1
++
++frontend metrics
++  bind 127.0.0.1:8405
++  http-request use-service prometheus-exporter if { path /metrics }
+```
+
+haproxy -c -f /etc/haproxy/lab.cfg && haproxy -f /etc/haproxy/lab.cfg -sf $(cat /run/haproxy-lab.pid)
+curl -s 127.0.0.1:8405/metrics | head
+ss -ltn | grep 8405
+
+# Prometheus 는 이 주소를 scrape 대상으로 적어 긁어 간다. 바깥에서 긁어야 하면 방화벽이나 acl 로 수집 서버만 허락한다''',
+    2: EX + '''# 서버마다 응답 코드 묶음별로 센 값이 있다. 5xx 가 0 이 아닌 줄을 찾는다
+curl -s 127.0.0.1:8405/metrics | grep server_http_responses | grep 5xx
+echo app/s2 > /tmp/bad.txt
+
+# PromQL 이면 sum by (proxy, server) (rate(haproxy_server_http_responses_total{code="5xx"}[5m])) > 0 이다''',
+    3: EX + '''curl -s 127.0.0.1:8405/metrics | grep '^haproxy_backend_http_re' | grep api
+
+# 5xx 응답 10, 전체 요청 41. 셸의 나눗셈은 소수점 아래를 버린다
+echo $((100 * 10 / 41)) > /tmp/ratio.txt
+cat /tmp/ratio.txt
+
+# 누적 카운터의 비율은 '띄운 뒤 전체' 의 비율이다. 지금 상태를 보려면 PromQL 처럼 일정 구간의 증가량끼리 나눈다:
+# sum(rate(haproxy_backend_http_responses_total{proxy="api",code="5xx"}[5m])) / sum(rate(haproxy_backend_http_requests_total{proxy="api"}[5m]))''',
+    4: EX + '''# 10초 사이를 두고 두 번 읽는다
+curl -s 127.0.0.1:8405/metrics | grep 'backend_http_requests_total{proxy="app"'      # 107
+sleep 10
+curl -s 127.0.0.1:8405/metrics | grep 'backend_http_requests_total{proxy="app"'      # 164
+
+# (164 - 107) / 10
+echo 5.7 > /tmp/rate.txt
+
+# PromQL 의 rate(x[1m]) 가 하는 일이 이것이다(구간 안의 증가량 / 초, 재시작으로 카운터가 0 이 되면 보정). 그래서 _total 카운터에는 거의 늘 rate() 를 씌운다''',
+    5: EX + '''# 평균 응답 시간(초)이 서버마다 나온다. app 의 세 줄 가운데 가장 큰 값을 고른다
+curl -s 127.0.0.1:8405/metrics | grep server_response_time_average | grep app
+echo s3 > /tmp/slow.txt
+
+# 이 평균은 최근 요청들에 걸친 값이라 막 뜬 직후에는 실제보다 작게 나온다. 크기보다 서버끼리의 차이를 본다.
+# 평균은 일부 느린 요청을 가린다. 지연 목표는 보통 히스토그램의 p95·p99 로 본다''',
+})
+
 if __name__ == '__main__':
     preview(b)

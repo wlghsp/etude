@@ -839,5 +839,212 @@ b.fill('counter 와 gauge 에 맞는 PromQL 함수',
        '`max_over_time` 은 gauge 의 5분 안 표본 가운데 가장 큰 값입니다. `deriv`·`delta` 는 gauge 가 오르내린 기울기·차이라 최댓값이 아니고, `sum_over_time` 은 표본을 더해 긁기 간격에 따라 값이 바뀝니다. '
        'gauge 에 `rate` 를 쓰면 값이 줄 때마다 리셋으로 오해해 가짜 증가가 생깁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# top 의 둘째 화면은 3초 동안의 CPU 사용이다. 지금 CPU 를 쓰는 것(%CPU)과 메모리가 큰 것(RES, KB)을 찾는다
+top -b -d 3 -n 2 | grep python3
+
+# 파일에 쓴 바이트(wchar)는 3초 사이를 두고 두 번 읽어 늘어난 것을 찾는다
+grep wchar $(pgrep -f '^python3 /srv/lab/worker.py' | sed 's|.*|/proc/&/io|')
+sleep 3
+grep wchar $(pgrep -f '^python3 /srv/lab/worker.py' | sed 's|.*|/proc/&/io|')
+
+# 어디에도 걸리지 않으면 idle 이다
+cat > /tmp/kinds.txt <<'EOF'
+23 idle
+24 idle
+25 io
+26 mem
+27 cpu
+EOF
+
+# CPU 시간·wchar 는 시작부터 쌓인 카운터라 두 번 읽은 차이가 '지금' 이다. 한 번 읽은 큰 값은 예전에 바빴다는 뜻일 수도 있다(top 도 내부에서 같은 차이를 쓴다).
+# wchar 는 write 호출로 넘긴 바이트라 캐시에만 쓴 것도 센다. 실제 디스크까지 간 양은 write_bytes 다. VmRSS 는 지금 값(gauge)이라 한 번만 읽어도 된다''',
+    5: '''curl -s 127.0.0.1:8500/metrics
+
+# 오류가 나면 except 에서 바로 돌아가, 아래의 "빼고 세는" 줄을 지나치는 것이 원인이다.
+# code 를 500 으로 두고 계속 내려가게 하면 오류도 빼고 센다
+```edit /srv/lab/app5.py
+             code = self.work(u)
+         except Exception:
+-            return self.reply(500, 'error\\n')
++            code = 500
+         with LK:
+             INFLIGHT -= 1
+             DONE[code] = DONE.get(code, 0) + 1
+-        self.reply(code, 'ok\\n' if code == 200 else 'not found\\n')
++        self.reply(code, {200: 'ok\\n', 404: 'not found\\n', 500: 'error\\n'}[code])
+```
+
+# 오르내리는 값은 gauge, 쌓이기만 하는 값은 counter 이고 이름이 _total 로 끝난다
+```edit /srv/lab/app5.py
+-        out = ['# HELP app_inflight_requests Requests being processed now.', '# TYPE app_inflight_requests counter', 'app_inflight_requests %d' % INFLIGHT,
+-               '# HELP app_requests Finished requests.', '# TYPE app_requests gauge']
+-        out += ['app_requests{code="%d"} %d' % (c, n) for c, n in sorted(DONE.items())]
++        out = ['# HELP app_inflight_requests Requests being processed now.', '# TYPE app_inflight_requests gauge', 'app_inflight_requests %d' % INFLIGHT,
++               '# HELP app_requests_total Finished requests.', '# TYPE app_requests_total counter']
++        out += ['app_requests_total{code="%d"} %d' % (c, n) for c, n in sorted(DONE.items())]
+```
+
+/srv/lab/restart-app5.sh
+curl -s 127.0.0.1:8500/fail
+curl -s 127.0.0.1:8500/metrics
+
+# 처리 중 수는 오류로 끝난 요청도 내려야 한다. 새는 gauge 는 처리 중 요청이 계속 늘어난다는 거짓 경보를 만든다.
+# counter 는 _total 이름에 TYPE counter 로 내보내야 rate()·increase() 가 재시작(0 으로 돌아감)을 알아채 보정한다''',
+    6: '''# 살아 있음(/livez)은 답만 하면 되고, 받을 준비(/readyz)는 적재·DB·종료 중인지를 함께 본다
+```edit /srv/lab/app6.py
+             return self.reply(200, 'ok\\n') if db_ok() else self.reply(503, 'db down\\n')
++        if p == '/livez':
++            return self.reply(200, 'alive\\n')
++        if p == '/readyz':
++            if WARM.is_set() and db_ok() and not DRAIN.is_set(): return self.reply(200, 'ready\\n')
++            return self.reply(503, 'not ready\\n')
+         if p == '/items':
+```
+
+# SIGTERM 을 받으면 먼저 준비 상태를 내리고(DRAIN), 2초 뒤에 서버를 멈춘다
+```edit /srv/lab/app6.py
+ threading.Thread(target=warm, daemon=True).start()
+ srv = ThreadingHTTPServer(('127.0.0.1', 8600), H)
++DRAIN = threading.Event()
++def on_term(sig, frame):
++    DRAIN.set()
++    threading.Timer(2, srv.shutdown).start()
++signal.signal(signal.SIGTERM, on_term)
+ srv.serve_forever()
+```
+
+```edit /srv/lab/app6.py
+-import socket, threading, time, urllib.parse
++import signal, socket, threading, time, urllib.parse
+ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+```
+
+/srv/lab/restart-app6.sh
+curl -s 127.0.0.1:8600/livez; curl -s 127.0.0.1:8600/readyz                 # alive, not ready
+sleep 2.5; curl -s 127.0.0.1:8600/readyz                                     # ready
+/srv/lab/db.sh stop; curl -s 127.0.0.1:8600/livez; curl -s 127.0.0.1:8600/readyz; /srv/lab/db.sh start
+
+# liveness 에 DB 같은 바깥 의존을 넣으면 DB 가 멈출 때 모든 앱이 함께 재시작돼 장애가 커진다. 바깥 의존·적재 상태는 readiness 로만 보고, 떨어지면 요청만 빠진다.
+# 종료 때 먼저 준비 상태를 내리고 잠시 받는 이유: 로드밸런서·엔드포인트 목록이 이 앱을 빼는 데 시간이 걸려, 그 사이 들어온 요청을 버리지 않으려는 것이다(신호 처리 함수에서 shutdown() 을 바로 부르면 serve_forever 와 같은 스레드라 멈춘다)''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/root/pressure.py', runs=['cat /proc/pressure/io', 'python3 /root/pressure.py /proc/pressure 3'], code=r'''
+# 사용: pressure.py 폴더 초
+import sys, time
+
+folder, sec = sys.argv[1], float(sys.argv[2])
+NAMES = ['cpu', 'memory', 'io']
+
+
+def some_total(name):
+    # 파일의 some 줄에서 total= 뒤의 수를 꺼낸다
+    for line in open(folder + '/' + name):
+        if line.startswith('some'):
+            return int(line.split('total=')[1])
+
+
+before = {n: some_total(n) for n in NAMES}
+pct = {}
+#[ sec 초 기다렸다가 다시 읽어, 자원마다 기다린 비율을 pct[n] 에 넣는다 (소수 첫째 자리로 반올림)
+#> total 은 부팅 뒤 쌓인 값이라 두 번 읽은 차이만 뜻이 있다. 단위가 마이크로초라 초에 1,000,000 을 곱해 나눈다
+#| pct = {n: 0.0 for n in NAMES}
+time.sleep(sec)
+for n in NAMES:
+    pct[n] = round((some_total(n) - before[n]) / (sec * 1000000) * 100, 1)
+#]
+
+for n in NAMES:
+    print(n, pct[n])
+#[ 가장 큰 자원 이름을 worst 뒤에 찍는다. 모두 0.0 이면 none 이다
+#> max(..., key=pct.get) 은 pct 값이 가장 큰 이름을 고른다
+#| print('worst none')
+worst = max(NAMES, key=pct.get)
+print('worst', worst if pct[worst] > 0 else 'none')
+#]
+'''),
+    3: dict(file='/srv/lab/logconf.py', runs=['/srv/lab/restart-app3.sh', 'curl -s 127.0.0.1:8300/items; curl -s 127.0.0.1:8300/boom; tail -n 3 /var/log/app3/app.log'], desc=[('로그 설정(`/srv/lab/logconf.py`)이 평문 형식이라', '지금 도는 앱의 로그 설정이 평문 형식이라'), ('`logconf.py` 만 고쳐', 'JSON 으로 바꾸다 만 새 로그 설정이 `/srv/lab/logconf.py` 에 있습니다. 이 파일만 고쳐')], code=r'''
+# 로그 설정. app3.py 가 시작할 때 import 한다
+import datetime, json, logging
+
+# 모든 기록에 원래 있는 속성 이름들. 여기 없는 속성이 extra 로 넘긴 값이다
+STD = set(vars(logging.makeLogRecord({}))) | {'message', 'asctime'}
+
+
+class JsonFormatter(logging.Formatter):
+    def format(self, r):
+        # r 이 기록 하나다. 돌려준 글자가 로그 한 줄이 된다
+        t = datetime.datetime.fromtimestamp(r.created, datetime.timezone.utc)
+        d = {'ts': t.isoformat(timespec='milliseconds').replace('+00:00', 'Z')}
+        #[ level(소문자), logger, msg 를 넣는다. 쓸 것: r.levelname, r.name, r.getMessage()
+        #> r.msg 는 %s 가 남아 있는 틀이고, getMessage() 가 값을 채운 문장이다
+        d['level'] = r.levelname.lower()
+        d['logger'] = r.name
+        d['msg'] = r.getMessage()
+        #]
+        #[ vars(r) 의 이름과 값 가운데 STD 에 없는 것을 그대로 d 에 넣는다
+        #> 글자로 바꾸지 않고 넣어야 status 가 숫자로 남는다
+        for k, v in vars(r).items():
+            if k not in STD:
+                d[k] = v
+        #]
+        #[ r.exc_info 가 있으면 self.formatException(r.exc_info) 를 exc 에 넣는다
+        #> 줄바꿈이 있어도 json.dumps 가 \n 글자로 바꿔 한 줄이 된다
+        if r.exc_info:
+            d['exc'] = self.formatException(r.exc_info)
+        #]
+        return json.dumps(d, ensure_ascii=False)
+
+
+handler = logging.FileHandler('/var/log/app3/app.log')
+handler.setFormatter(JsonFormatter())
+logging.basicConfig(level=logging.INFO, handlers=[handler])
+'''),
+    4: dict(file='/root/agg.py', runs=['python3 /root/agg.py < /var/log/app4/access.jsonl > /tmp/routes.tsv; cat /tmp/routes.tsv'], code=r'''
+import json, math, sys
+
+count, errors, times = {}, {}, {}   # 경로 -> 요청 수, 5xx 수, dur_ms 목록
+broken = 0
+for line in sys.stdin:
+    #[ line 을 JSON 으로 읽어 d 에 넣는다. JSON 이 아니면(ValueError) broken 을 1 늘리고 다음 줄로 간다
+    #> 깨진 줄을 조용히 버리지 않고 세어 둔다
+    #| d = {}
+    try:
+        d = json.loads(line)
+    except ValueError:
+        broken += 1
+        continue
+    #]
+    if 'http' not in d:
+        continue                    # 요청 기록이 아니다
+    route = d['http']['route']
+    count[route] = count.get(route, 0) + 1
+    errors.setdefault(route, 0)
+    times.setdefault(route, [])
+    #[ status 가 500 이상이면 errors 를 늘리고, dur_ms 가 null(None) 이 아니면 times 에 넣는다
+    #> 시간 초과(null)도 요청 수와 5xx 수에는 들어가고 p95 에서만 빠진다
+    if d['http']['status'] >= 500:
+        errors[route] += 1
+    if d['dur_ms'] is not None:
+        times[route].append(d['dur_ms'])
+    #]
+
+for route in sorted(count):
+    v = sorted(times[route])
+    #[ v 에서 ceil(0.95 × 개수)번째 값을 p95 에 넣는다 (올림은 math.ceil)
+    #> 목록의 첫 값이 0번이라 1 을 뺀다
+    #| p95 = 0
+    p95 = v[math.ceil(0.95 * len(v)) - 1]
+    #]
+    print('%s\t%d\t%d\t%.1f' % (route, count[route], errors[route], p95))
+print('broken\t%d' % broken)
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)
