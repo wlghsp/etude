@@ -145,5 +145,31 @@ b.order('개인키만 남았을 때 서버 접속 되살리기', '개인키 파�
         ['세 번째로, 서버의 authorized_keys 끝에 공개키를 한 줄로 덧붙인다', '마지막으로, ssh 로 접속해 로그인되는지 확인한다', '먼저, 개인키 파일의 권한이 본인만 읽는 600 인지 확인한다', '두 번째로, ssh-keygen -y 로 개인키에서 공개키를 다시 뽑는다'], [2, 3, 0, 1],
         '권한이 느슨하면 ssh 가 개인키를 거부하므로 먼저 600 을 확인하고, 그 개인키로 공개키를 다시 뽑습니다. 공개키를 서버의 authorized_keys 에 등록한 뒤에야 접속 시험이 의미가 있습니다. 개인키는 서버로 보내지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    7: '''# 먼저 돌려 본다. 첫 사람만 처리되고 멈춘다
+cd /srv/lab
+bash provision.sh users.csv
+ls out
+
+# read 에 -r 을 붙이고, 마지막 줄에 줄바꿈이 없어도 처리하게 || [ -n "$name" ] 를 더한다. probe.sh 가 명단의 나머지를 읽어 버리지 않게 입력을 /dev/null 로 막는다
+```edit /srv/lab/provision.sh
+ {
+-  read header
+-  while IFS=, read name team shell; do
+-    /srv/lab/probe.sh "$name"
++  read -r header
++  while IFS=, read -r name team shell || [ -n "$name" ]; do
++    /srv/lab/probe.sh "$name" </dev/null
+     printf '%s\\n%s\\n' "$team" "$shell" > "/srv/lab/out/$name.info"
+```
+
+bash /srv/lab/provision.sh /srv/lab/users.csv
+ls /srv/lab/out
+
+# 반복문 안의 명령이 표준 입력을 읽으면 while read 가 읽을 줄이 사라진다. ssh 를 반복문에서 부를 때도 같은 일이 생기고, ssh -n 이나 </dev/null 로 막는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

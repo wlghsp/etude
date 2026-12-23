@@ -242,5 +242,65 @@ b.order('새 그룹을 돌고 있는 서비스에 적용하는 순서', '서비�
         ['서비스를 다시 띄운다', '/proc/PID/status 의 Groups 에 새 그룹 번호가 있는지 본다', 'usermod -aG 로 계정을 그룹에 넣는다', '떠 있는 서비스를 멈춘다', 'id 로 계정의 그룹 목록에 반영됐는지 본다'], [2, 4, 3, 0, 1],
         '그룹에 넣은 뒤 id 로 계정 쪽을 확인하고, 서비스를 멈췄다 다시 띄워야 새 프로세스가 새 그룹을 가집니다. 마지막으로 새 프로세스의 /proc/PID/status Groups 를 봐서 실제로 반영됐는지 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''# 파일이 적용되는 순서를 본다 (값을 바꾸지 못했다는 오류는 무시한다)
+sysctl --system 2>/dev/null | grep Applying
+
+# 세 키가 적힌 곳을 모두 찾는다
+grep -E '^ *vm\\.(swappiness|vfs_cache_pressure|dirty_ratio)' /etc/sysctl.d/* /run/sysctl.d/* /usr/lib/sysctl.d/* /etc/sysctl.conf
+
+''' + EX + '''# 키마다, 위의 적용 순서에서 가장 나중에 나오는 파일을 적는다. 순서 목록에 없는 파일은 읽히지 않으니 뺀다
+cat > /tmp/winners.txt <<'EOF'
+vm.swappiness /etc/sysctl.d/50-tuning.conf
+vm.vfs_cache_pressure /run/sysctl.d/60-ops.conf
+vm.dirty_ratio /usr/lib/sysctl.d/95-vendor.conf
+EOF
+
+# 폴더와 상관없이 파일 이름 순으로 적용되고, 이름이 같으면 /etc, /run, /usr/lib 순으로 하나만 읽는다. /dev/null 로 이은 링크는 그 이름을 통째로 끈다''',
+    7: '''# 파일에 붙은 capability 를 모두 본다
+getcap -r / 2>/dev/null
+
+''' + EX + '''# 신원을 바꾸는 cap_setuid 와 파일 권한 검사를 건너뛰는 cap_dac_override 가 붙은 것만 뗀다
+setcap -r /usr/local/bin/jobrun
+setcap -r /usr/local/bin/logtail2
+getcap -r / 2>/dev/null
+
+# cap_net_bind_service 는 1024 미만 포트 열기, cap_net_raw 는 ping 같은 네트워크 진단용이라 그대로 둔다''',
+    6: '''# 실제 UID(RUID)와 유효 UID(EUID)를 나란히 본다
+ps -eo pid,ruid,euid,args | grep '[s]leep 31'
+
+''' + EX + '''# 두 칸이 다른 줄의 PID 를 작은 수부터 적는다
+printf '%s\\n' 63 64 66 > /tmp/mixed.txt
+
+# 두 값이 다르면 setuid 같은 방법으로 권한이 바뀐 프로세스다. 일할 때 쓰이는 권한은 유효 UID 다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/audit.sh', runs=['sh /srv/lab/audit.sh /srv/lab/sample'], end='소유자이면 소유자 칸만 적용된다. 그래서 소유자 칸에 w 가 없으면 그룹 칸에 w 가 있어도 쓰지 못한다', code=r'''
+#!/bin/sh
+ls -1A "$1" | LC_ALL=C sort | while IFS= read -r name; do
+  f="$1/$name"
+  #[ 일반 파일이 아니거나 심볼릭 링크면 continue 로 건너뛴다 ([ -f ], [ -L ])
+  #> -f 는 링크를 따라가므로 링크인지도 따로 봐야 한다
+  if [ ! -f "$f" ] || [ -L "$f" ]; then continue; fi
+  #]
+  who=
+  for u in alice bob carol; do
+    #[ runuser 로 그 사용자가 되어 쓸 수 있는지 시험하고(test -w), 되면 who 뒤에 이름을 붙인다
+    #> 소유자, 그룹, 기타 중 어느 칸이 적용되는지 머리로 풀지 않고 실제로 물어보는 방법이다
+    #| :
+    if runuser -u "$u" -- test -w "$f"; then who="$who $u"; fi
+    #]
+  done
+  who=${who# }                      # 맨 앞 공백 떼기
+  echo "$name: ${who:--}"           # 비어 있으면 -
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

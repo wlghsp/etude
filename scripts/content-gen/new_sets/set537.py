@@ -141,5 +141,22 @@ b.choice('xfs 는 줄일 수 있을까',
          ["xfs 는 확장만 되고 축소가 안 되므로, 데이터를 백업한 뒤 작은 LV 를 새로 만들어 복원한다", "`xfs_shrinkfs` 로 마운트한 채 파일시스템을 10G 로 줄인 뒤 `lvreduce` 로 LV 를 줄인다", "`lvreduce -L 10G` 만 실행하면 LVM 이 xfs 를 알아보고 파일시스템도 자동으로 같이 줄여 준다", "마운트를 해제하고 `resize2fs` 로 파일시스템을 10G 로 줄인 뒤 `lvreduce` 로 LV 를 줄인다"], 0,
          'xfs 는 **확장만 가능하고 축소는 지원하지 않습니다**(`xfs_growfs` 는 있지만 줄이는 명령은 없습니다). 줄이려면 백업 → 작은 LV 로 새로 `mkfs.xfs` → 복원 순서로 해야 합니다. 파일시스템을 안 맞춘 채 `lvreduce` 만 하면 데이터가 손상될 수 있고, `resize2fs` 는 ext 계열 전용입니다. 그래서 줄일 일이 있을 법한 곳엔 ext4 가 편합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    10: '''# Type 칸과 맨 끝의 마운트 지점을 읽는다
+cat /tmp/report/df_T.txt
+
+# ext4 는 resize2fs, xfs 는 xfs_growfs 를 적는다
+cat > /tmp/grow.txt <<'EOF'
+/data resize2fs
+/var/log/app xfs_growfs
+/web resize2fs
+/audit xfs_growfs
+EOF
+
+# xfs_growfs 에는 마운트 지점을, resize2fs 에는 장치 이름을 준다''',
+})
+
 if __name__ == '__main__':
     preview(b)

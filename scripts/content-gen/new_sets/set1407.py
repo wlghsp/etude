@@ -328,5 +328,94 @@ b.nt('파일을 주면 파일을, 없으면 파이프로 들어온 입력을 세
       chk('일치하는 줄이 없으면 0 을 찍는다',
           P5 + '[ "$(e /tmp/.o5f0 < /dev/null)" = 0 ] && [ "$(e < /dev/null)" = 0 ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 값을 읽지 못하거나 숫자가 아니면 UNKNOWN(3) 으로 먼저 걸러 내고, 위험(2) → 경고(1) → 정상(0) 순으로 견준다
+```edit /srv/lab/op1/check_usage.sh
++warn=$1; crit=$2
+ f=/srv/lab/op1/usage
+-u=$(cat "$f")
+-echo "usage $u%"
++u=$(cat "$f" 2>/dev/null)
++case "$u" in
++  ''|*[!0-9]*) echo "UNKNOWN - cannot read usage from $f"; exit 3 ;;
++esac
++if [ "$u" -ge "$crit" ]; then
++  echo "CRITICAL - usage $u%"; exit 2
++elif [ "$u" -ge "$warn" ]; then
++  echo "WARNING - usage $u%"; exit 1
++fi
++echo "OK - usage $u%"
++exit 0
+```
+
+# 값을 바꿔 가며 종료 코드를 본다
+echo 87 > /srv/lab/op1/usage; bash /srv/lab/op1/check_usage.sh 80 90; echo $?
+echo 93 > /srv/lab/op1/usage; bash /srv/lab/op1/check_usage.sh 80 90; echo $?
+echo n/a > /srv/lab/op1/usage; bash /srv/lab/op1/check_usage.sh 80 90; echo $?
+
+# 위험을 먼저 봐야 한다. 경고부터 보면 93 도 경고에서 끝난다. Nagios 계열 감시 도구가 이 종료 코드 약속을 쓴다''',
+    2: '''# 첫 인자가 --dry-run 이면 표시해 두고 shift 로 떼어 낸다
+```edit /srv/lab/op2/deploy.sh
+ D=/srv/lab/op2
++DRY=0
++if [ "$1" = "--dry-run" ]; then
++  DRY=1
++  shift
++fi
+ ver=$1
+```
+
+# 바꾸는 명령은 모두 run 이라는 함수를 거치게 한다. 미리보기면 보여 주기만 하고, 아니면 실행한다
+```edit /srv/lab/op2/deploy.sh
+-mkdir -p "$D/releases/$ver"
+-cp "$D/build/app.txt" "$D/releases/$ver/app.txt"
+-ln -sfn "$D/releases/$ver" "$D/current"
+-echo "deployed $ver"
++run() {
++  if [ "$DRY" = 1 ]; then echo "DRY-RUN: $*"; else "$@"; fi
++}
++
++run mkdir -p "$D/releases/$ver"
++run cp "$D/build/app.txt" "$D/releases/$ver/app.txt"
++run ln -sfn "$D/releases/$ver" "$D/current"
++if [ "$DRY" = 1 ]; then echo "dry-run: nothing changed"; else echo "deployed $ver"; fi
+```
+
+bash /srv/lab/op2/deploy.sh --dry-run 1.1.0
+ls /srv/lab/op2/releases
+bash /srv/lab/op2/deploy.sh 1.1.0
+readlink /srv/lab/op2/current
+
+# 보여 준 명령과 실제로 도는 명령이 같은 줄에서 나오므로 미리보기가 거짓말을 할 수 없다''',
+    3: '''# 지우기 전에 인자가 1 이상의 정수인지 본다. 아니면 사용법을 표준 오류로 찍고 2 로 끝낸다. 지울 개수가 0 이하면 할 일이 없으니 그냥 끝낸다
+```edit /srv/lab/op3/prune.sh
++usage() {
++  echo "usage: prune.sh KEEP   (KEEP: 남길 개수, 1 이상의 정수)" >&2
++  exit 2
++}
++case "$keep" in
++  ''|*[!0-9]*) usage ;;
++esac
++keep=$((10#$keep))
++[ "$keep" -ge 1 ] || usage
++
+ total=$(ls "$D" | wc -l)
+ del=$(( total - keep ))
++[ "$del" -gt 0 ] || exit 0
+ ls "$D" | sort | head -n "$del" | while read -r f; do
+```
+
+# 잘못된 값, 가진 것보다 큰 값, 제대로 된 값을 차례로 넣어 본다
+bash /srv/lab/op3/prune.sh abc; echo $?
+bash /srv/lab/op3/prune.sh 10; echo $?
+bash /srv/lab/op3/prune.sh 3
+ls /srv/lab/op3/backups
+
+# 셸 계산에서 abc 같은 글자는 값이 0 인 변수로 읽혀 전부 지우게 된다. head -n 에 음수를 줘도 뜻이 달라져 지운다
+# 10#$keep 은 08 을 8진수로 읽지 않게 10진수라고 못 박는 표기다''',
+})
+
 if __name__ == '__main__':
     preview(b)

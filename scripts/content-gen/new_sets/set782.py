@@ -197,5 +197,29 @@ b.order('하드 링크 스냅샷을 3개만 남기며 새로 찍는 순서',
         ['snap.0 을 snap.1 로 이름을 바꾼다', '원본을 snap.0 에 동기화하되 안 바뀐 파일은 snap.1 과 하드 링크로 건다', 'snap.1 을 snap.2 로 이름을 바꾼다', 'snap.0 의 수정 시각을 지금으로 갱신해 완료를 표시한다', '가장 오래된 snap.2 를 지운다'], [4, 2, 0, 1, 3],
         '먼저 snap.2 를 지워 자리를 비우고, snap.1 을 snap.2 로, snap.0 을 snap.1 로 차례로 한 칸씩 밉니다(순서를 거꾸로 하면 이름을 바꿀 자리가 차 있어 폴더 안으로 들어갑니다). 그다음 snap.0 이 비었으니 새로 만들면서 안 바뀐 파일을 snap.1 과 하드 링크(rsync 의 --link-dest 가 그 일을 합니다)로 걸어 공간을 거의 쓰지 않습니다. 마지막에 완료 표시를 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''# 3초 간격으로 크기를 두 번 보고, 가장 많이 늘어난 파일을 찾는다
+find /srv/lab/var -type f -size +0 -printf '%s %p\\n' | sort -k2
+sleep 3
+find /srv/lab/var -type f -size +0 -printf '%s %p\\n' | sort -k2
+
+''' + EX + '''# 그 경로를 적고, 그 파일을 열어 둔 프로세스를 찾는다. /proc/ 바로 뒤의 숫자가 PID 다
+echo /srv/lab/var/ingest/spool/part-0007.tmp > /tmp/grow.txt
+ls -l /proc/[0-9]*/fd 2>/dev/null | grep -E '^/proc|part-0007.tmp' | grep -B1 part-0007.tmp
+
+# PID 가 둘 나올 수 있다. 하나는 그 스크립트가 띄운 sleep 이다. 이름을 보고 feed.sh 쪽을 고른다
+ps -ef | grep '[f]eed.sh'
+
+# 그 서비스만 끄고, 크기를 두 번 재어 더 늘지 않는지 본다
+kill 57
+ls -l /srv/lab/var/ingest/spool/part-0007.tmp
+sleep 2
+ls -l /srv/lab/var/ingest/spool/part-0007.tmp
+
+# 가장 큰 파일이 범인이라는 법은 없다. 디스크를 채우는 것은 지금 자라는 파일이다. lsof 가 있으면 lsof 파일 로 바로 찾는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

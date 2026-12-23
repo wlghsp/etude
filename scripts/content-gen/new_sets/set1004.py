@@ -104,5 +104,18 @@ b.order('운영 서버에서 캡처하는 순서',
         ['-r 로 파일을 읽으며 필터로 좁혀 원인을 찾는다', '인터페이스와 좁은 필터(-i, host·port)를 정한다', '-w 파일과 -c 개수 제한으로 캡처한다', '필요한 패킷만 -w 로 새 파일에 걸러 넘긴다'], [1, 2, 0, 3],
         '먼저 인터페이스와 필터를 좁혀 정하고, -w 로 파일에 쓰며 -c 로 개수를 제한합니다. 그 뒤 -r 로 여러 필터를 바꿔 가며 읽고, 넘길 것만 새 파일로 걸러 냅니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# ICMP 만 본다. 답장(reply)과 도달 불가(unreachable)도 섞여 있다
+tcpdump -nn -r /srv/cap/day.pcap icmp
+
+''' + EX + '''# 요청(echo request)을 받은 주소는 > 뒤에 있다. 그 수를 센다
+tcpdump -nn -r /srv/cap/day.pcap icmp | grep -c 'echo request'
+echo '127.0.0.140 3' > /tmp/ping.txt
+
+# 필터에서 바로 고르려면 'icmp[icmptype] == icmp-echo' 를 쓴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

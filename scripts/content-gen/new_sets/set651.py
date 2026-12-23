@@ -175,5 +175,18 @@ b.order('장애 구간 로그에서 오류 개수 세기', '장애 시각 사이
         ['awk 로 시작·끝 시각 사이의 줄만 골라 파일에 저장', 'wc -l 로 고른 줄 수 세기', 'head 로 로그 한 줄을 보고 시각이 몇 번째 칸인지 확인', 'grep ERROR 로 구간 파일에서 오류 줄만 고르기'], [2, 0, 3, 1],
         '시각 칸의 위치를 알아야 awk 조건을 쓸 수 있고, 구간을 먼저 줄여야 오류 개수가 "그 구간의" 값이 됩니다. 전체 로그에서 먼저 grep 하거나 먼저 세면 구간 밖의 줄까지 섞입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    5: '''# TERM 신호가 오면 lock 파일을 지우고 끝내라고 trap 으로 걸어 둔다
+```edit /srv/lab/job.sh
+ echo $$ > /srv/lab/job.lock
++trap 'rm -f /srv/lab/job.lock; exit 0' TERM
+ while [ ! -e /srv/lab/job.stop ]; do sleep 1; done
+```
+
+# trap 안에서 exit 를 빼면 lock 은 지워져도 프로세스가 계속 돈다. 정상으로 끝날 때와 한 번에 처리하려면 trap ... EXIT 를 쓴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

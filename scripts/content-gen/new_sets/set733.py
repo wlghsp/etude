@@ -245,5 +245,18 @@ b.order('master 는 두고 워커만 갈아끼우는 순서', '서비스를 끊�
         ['master 가 새 워커를 띄워 워커 수가 원래대로 돌아올 때까지 기다린다', 'master 의 PID 와 그 자식 워커들의 PID 를 적어 둔다', '처음 적어 둔 master PID 가 그대로이고 워커 PID 는 모두 새 번호인지 대조한다', 'master 는 건드리지 않고 그 자식 워커에만 TERM 신호를 보낸다'], [1, 3, 0, 2],
         '먼저 master 와 워커의 PID 를 적어 둬야 나중에 "master 는 그대로, 워커는 새 번호"를 증명할 수 있습니다. 그다음 `pkill -P master번호` 처럼 자식에게만 TERM 을 보내고, master 가 새 워커를 띄우는 것을 기다린 뒤 처음 적어 둔 값과 대조합니다. 대조 없이 끝내면 master 가 함께 재시작되어도 알아채지 못합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''# 부모 PID(PPID)까지 본다
+ps -eo pid,ppid,comm | grep reportd
+
+''' + EX + '''# 이름이 reportd-worker 이면서 PPID 가 1 인 것만 끝낸다
+kill 48 49 71 72 73
+ps -eo pid,ppid,comm | grep reportd
+
+# 부모가 죽은 프로세스는 1번 프로세스가 떠맡아 PPID 가 1 이 된다. pkill reportd-worker 는 정상 워커까지 끝낸다''',
+})
+
 if __name__ == '__main__':
     preview(b)

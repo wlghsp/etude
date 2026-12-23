@@ -145,5 +145,35 @@ b.nt('로그를 못 쓰는 서비스: 어느 계정으로 도는지 보고 폴�
           chk('기타 사용자에게 쓰기를 열지 않았다', 'd=/srv/lab/app/logs; [ -d $d ] && [ $(( 0$(stat -c %a $d) & 2 )) -eq 0 ] && { [ ! -e $d/report.log ] || [ $(( 0$(stat -c %a $d/report.log) & 2 )) -eq 0 ]; }'),
           chk('로그가 계속 쌓이고 있다', 'f=/srv/lab/app/logs/report.log; [ -f $f ] && a=$(wc -l < $f) && sleep 1.5 && c=$(wc -l < $f) && [ "$c" -gt "$a" ] && [ "$(stat -c %U $f)" = "$(cat /var/tmp/.lab1400_5u)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''cd /srv/lab/export
+
+# 맨 앞 칸이 inode 번호다
+ls -li
+
+''' + EX + '''# 깨진 이름의 번호로 찾아서, 맞는 파일인지 먼저 본다
+find . -inum 958639
+
+# 맞으면 지운다
+find . -inum 958639 -delete
+ls -li
+
+# 이름이 아니라 번호로 골랐으니 이름에 무슨 글자가 섞였든 상관없다''',
+    5: '''# 맨 앞 칸이 서비스를 돌리는 계정이다. runuser 는 띄우기만 한 것이고, bash 로 도는 줄이 서비스다
+ps -eo user,pid,cmd | grep '[r]eport.sh'
+ls -ld /srv/lab/app/logs
+
+''' + EX + '''# 폴더 주인을 그 계정으로 바꾼다
+chown mailsvc /srv/lab/app/logs
+
+# 잠시 뒤 로그가 쌓이는지 본다
+sleep 1
+tail -2 /srv/lab/app/logs/report.log
+
+# 새 파일을 만들려면 그 폴더에 쓰기 권한이 있어야 한다. chmod 777 로 열면 다른 모든 계정도 쓰고 지울 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

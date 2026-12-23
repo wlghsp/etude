@@ -278,5 +278,48 @@ b.order('서비스 권한을 낮춰 띄우는 순서', '서비스를 root 로 �
         ['보조 그룹과 기본 그룹(gid)을 `svc` 의 것으로 바꾼다', '실행 중인 서비스의 `/proc/PID/status` 에서 Uid·Gid·Groups 가 모두 `svc` 의 것인지 확인한다', '사용자(uid)를 `svc` 로 바꾸고 서비스 프로그램을 실행한다', 'root 로 서비스가 쓸 폴더를 만들고 소유자를 `svc` 로 바꾼다'], [3, 0, 2, 1],
         '폴더 만들기와 chown 은 root 권한이 필요하므로 권한을 낮추기 전에 끝내야 합니다. 그룹(보조 그룹·gid)을 바꾸는 일도 root 일 때만 할 수 있으므로 uid 를 바꾸기 전에 해야 합니다. uid 를 먼저 바꾸면 그룹을 바꿀 권한이 사라져 root 의 그룹(0)이 남습니다. 앞의 7번 실습이 바로 그 사례입니다. 마지막으로 /proc 에서 결과를 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 일꾼 네 개의 PID 를 본다
+ps -eo pid,args | grep '[w]orker'
+
+''' + EX + '''# 일꾼마다 직접 처리하는 신호(SigCgt)와 무시하는 신호(SigIgn)를 본다. 네 PID 를 모두 넣는다
+grep -E 'SigIgn|SigCgt' /proc/41/status /proc/42/status /proc/43/status /proc/44/status
+
+# HUP 은 1번 신호라 맨 오른쪽 비트다. SigCgt 의 마지막 글자가 홀수(1 3 5 7 9 b d f)인 PID 에만 보낸다
+kill -HUP 42 44
+ps -eo pid,args | grep '[w]orker'
+
+# SigIgn 에 켜져 있으면 무시하고, 어느 쪽에도 없으면 기본 동작인데 HUP 의 기본 동작은 종료다. 그래서 처리하도록 만들어지지 않은 프로세스에 HUP 을 보내면 죽는다''',
+    5: '''# 락 파일의 inode 번호를 본다
+stat -c %i /srv/lab/run/deploy.lock
+
+# 지금 걸려 있는 락을 본다. 다섯째 칸이 쥔 PID, 여섯째 칸이 장치:inode 다
+cat /proc/locks
+
+''' + EX + '''# 여섯째 칸이 위의 inode 로 끝나는 줄의 PID 만 끝낸다
+kill 57
+cat /proc/locks
+
+# 파일을 열기만 한 프로세스는 이 목록에 나오지 않는다. lslocks 명령이 같은 내용을 이름과 함께 보여 준다''',
+    7: '''# Groups 줄에 0(root)이 남아 있는지 본다
+grep -E '^(Uid|Gid|Groups)' /proc/$(cat /srv/lab/svc.pid)/status
+
+# --keep-groups 는 띄운 쪽(root)의 보조 그룹을 그대로 물려준다. svc 계정의 그룹으로 새로 정하는 --init-groups 로 바꾼다
+```edit /srv/lab/launch.sh
+-setpriv --reuid=svc --regid=svc --keep-groups perl /srv/lab/svc.pl </dev/null >/dev/null 2>&1 &
++setpriv --reuid=svc --regid=svc --init-groups perl /srv/lab/svc.pl </dev/null >/dev/null 2>&1 &
+ echo $! > /srv/lab/svc.pid
+```
+
+# 옛 프로세스를 끄고 다시 띄워 확인한다
+kill $(cat /srv/lab/svc.pid)
+sh /srv/lab/launch.sh
+grep -E '^(Uid|Gid|Groups)' /proc/$(cat /srv/lab/svc.pid)/status
+
+# 권한은 UID, GID, 보조 그룹 셋으로 정해진다. UID 만 바꾸면 그룹으로 열린 파일은 계속 읽을 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

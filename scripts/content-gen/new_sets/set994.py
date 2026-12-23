@@ -84,5 +84,18 @@ b.fill('시간대 바꾸기',
        'timedatectl {0} Asia/Seoul', ['set-time', 'set-ntp', 'set-timezone', 'set-local-rtc'], [2],
        '`set-timezone` 은 /etc/localtime 링크를 바꿔 보이는 시각만 바꿉니다. `set-time` 은 시계 자체를 바꾸고(동기화 중이면 거부), `set-ntp` 는 동기화 켜기·끄기, `set-local-rtc` 는 하드웨어 시계를 지역 시각으로 둘지 정합니다(서버는 UTC 권장). 서버 시계는 UTC 로 두고 표시만 시간대로 바꾸는 것이 일반적입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''# ppm 앞의 숫자를 읽는다. 1ppm 은 백만 초에 1초 틀어진다는 뜻이다
+cat /srv/lab/freq.txt
+
+''' + EX + '''# 그 숫자에 하루 86400초를 곱하고 백만으로 나눈다. 셸의 $(( )) 는 소수를 받지 못하므로 awk 로 계산하고, int 로 소수점 아래를 버린다
+awk 'BEGIN {print int(62.700 * 86400 / 1000000)}' > /tmp/day.txt
+cat /tmp/day.txt
+
+# 작아 보여도 한 달이면 1분을 훌쩍 넘는다. Kerberos 는 시계가 5분 넘게 다르면 로그인을 거부한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

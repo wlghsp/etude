@@ -227,5 +227,24 @@ b.order('일반 계정에 capability 한 개 주는 순서', '`/usr/local/bin/ow
         ['setcap 으로 사본에 정한 capability 를 붙인다', '값이 의도대로인 것을 확인한 사본을 일반 계정으로 실행해 본다', 'getcap 으로 사본에 붙은 값을 읽어 확인한다', '프로그램이 어떤 권한을 필요로 하는지 정한다', '원본 프로그램을 사본으로 복사해 둔다'], [3, 4, 0, 2, 1],
         '먼저 필요한 권한을 하나로 좁히고(이 실습에서는 소유자 변경), 사본에만 붙이도록 사본을 만들어 둡니다(붙일 대상이 있어야 setcap 을 쓸 수 있고, 원본 chown 에 붙이면 모든 사용자의 chown 이 권한을 얻습니다). setcap 뒤에 getcap 으로 값이 의도대로(한 개, e·p 포함) 붙었는지 읽고, 확인된 사본을 마지막에 일반 계정으로 실행해 실제로 동작하는지 봅니다.')
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/locked.sh', runs=['bash /srv/lab/locked.sh /srv/lab/lsattr.txt'], end='이 속성은 root 도 막는다. chattr -i 파일 (a 속성이면 chattr -a 파일) 로 풀고 배포한 뒤 다시 거는 것이 순서다', code=r'''
+#!/bin/bash
+# lsattr 의 한 줄은 "속성칸 경로" 모양이다. 폴더 머리글(/srv/app/x:)과 빈 줄도 섞여 있다
+while IFS= read -r line; do
+  attr=${line%% *}            # 첫 공백 앞: 속성 칸
+  path=${line#* }             # 첫 공백 뒤: 경로 (공백이 있어도 그대로)
+  # 속성 칸이 아닌 줄(머리글, 빈 줄)은 건너뛴다. 속성 칸은 - 와 영문자로만 되어 있다
+  [[ $attr =~ ^[-a-zA-Z]{20,}$ ]] || continue
+  #[ attr 에 i 나 a 가 들어 있으면 path 를 출력한다. [[ $attr == *[ia]* ]] 로 본다
+  #> i 는 아무것도 바꿀 수 없음, a 는 덧붙이기만 됨이다. 대문자 A 는 접근 시각을 적지 않는다는 다른 속성이다
+  if [[ $attr == *[ia]* ]]; then printf '%s\n' "$path"; fi
+  #]
+done < "$1"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -262,5 +262,101 @@ for _q in b.Q:
         for _c in _q['checks']:
             _c['cmd'] = '( ' + _c['cmd'] + '\n); r=$?; rm -f /tmp/.[plgsceo][0-9]; exit $r'
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# 작업자 여섯 개의 PID 마다 열린 파일 수를 센다
+for p in $(pgrep -f 'w[.]pl'); do
+  echo "$p $(ls /proc/$p/fd | wc -l)"
+done
+
+''' + EX + '''# 혼자 유난히 많은 PID 하나만 끈다
+kill 22
+
+# /proc/PID/fd 에는 그 프로세스가 지금 열어 둔 파일이 하나씩 들어 있다. 메모리를 많이 쓰는 프로세스가 범인이라는 법은 없다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/tmp/psi.sh', runs=['bash /tmp/psi.sh /srv/lab/sample_a.txt', 'bash /tmp/psi.sh /srv/lab/sample_b.txt'], end='some 은 일부 작업이 기다린 시간, full 은 모든 작업이 한꺼번에 멈춘 시간의 비율이다. load average 와 달리 무엇을 기다리느라 손해 봤는지 알려 준다', code=r'''
+#!/bin/bash
+awk '
+{ split($2, a, "=") }              # avg10=12.30 을 나눠 a[2] 에 12.30
+#[ 첫 칸이 full 이면 full 에, some 이면 some 에 a[2] + 0 을 담는다
+#> + 0 을 하면 글자가 아니라 숫자가 되어 9.99 와 10.50 이 바르게 견줘진다
+$1 == "full" { full = a[2] + 0 }
+$1 == "some" { some = a[2] + 0 }
+#]
+END {
+  #[ full 이 5 이상이면 critical, 아니고 some 이 20 이상이면 busy, 둘 다 아니면 ok 를 출력한다
+  #> 더 나쁜 상태부터 본다. full 줄이 없으면 값이 비어 0 으로 견줘진다
+  if (full >= 5) print "critical"
+  else if (some >= 20) print "busy"
+  else print "ok"
+  #]
+}' "$1"
+'''),
+    4: dict(file='/tmp/gaps.sh', runs=['bash /tmp/gaps.sh /srv/lab/run.log'], end='돌지 않은 작업은 오류도 남기지 않는다. 그래서 기록과 기대한 일정을 견줘야 보인다', code=r'''
+#!/bin/bash
+# backup 이 돈 시(두 자리)를 모은다
+#[ backup 줄(셋째 칸)의 시각($2)에서 앞 두 글자를 뽑아 ran 파일에 담는다. grep, cut, awk 무엇을 써도 된다
+#> 결과가 FAIL 이어도 돈 것이므로 넷째 칸은 보지 않는다
+#| : > /tmp/ran.txt
+awk '$3 == "backup" {print substr($2, 1, 2)}' "$1" > /tmp/ran.txt
+#]
+for h in $(seq -w 0 23); do        # 00, 01 … 23
+  #[ ran.txt 에 h 와 똑같은 줄이 없으면(grep -qx 가 실패하면) h 를 출력한다
+  #> 없는 것은 로그에 적혀 있지 않다. 있어야 할 것을 하나씩 대 보며 찾는다
+  #| :
+  grep -qx "$h" /tmp/ran.txt || echo "$h"
+  #]
+done
+'''),
+    7: dict(file='/tmp/pivot.sh', runs=['bash /tmp/pivot.sh /srv/lab/access.log'], end='awk 의 for (h in host) 는 순서가 정해져 있지 않아 sort 로 맞춘다', code=r'''
+f=$1
+codes=$(awk '{print $5}' "$f" | sort -nu | tr '\n' ' ')     # 나온 상태 코드를 작은 순으로
+codes=${codes% }
+echo "host $codes"
+awk -v codes="$codes" '
+BEGIN { m = split(codes, code, " ") }
+{
+  host[$2] = 1
+  #[ 호스트($2)와 상태 코드($5) 조합의 개수를 하나 늘린다. 배열 번호에 쉼표로 두 값을 쓸 수 있다: n[$2, $5]
+  #> 조합 하나가 표의 한 칸이다
+  n[$2, $5]++
+  #]
+}
+END {
+  for (h in host) {
+    line = h
+    for (i = 1; i <= m; i++) {
+      #[ line 뒤에 공백과 이 칸의 개수를 붙인다. 없는 조합이 0 으로 나오게 + 0 한다
+      #> 머리글과 같은 순서(code[1], code[2] …)로 꺼내야 칸이 맞는다
+      line = line " " (n[h, code[i]] + 0)
+      #]
+    }
+    print line
+  }
+}' "$f" | sort
+'''),
+    8: dict(file='/tmp/streak.sh', runs=['bash /tmp/streak.sh /srv/lab/probe.log 2'], end='이런 판정은 경보 규칙의 "N 회 연속 실패" 조건과 같다', code=r'''
+awk -v n="$2" '
+$3 == "FAIL" {
+  #[ 이 호스트($2)의 연속 실패 수 c[$2] 를 하나 늘리고, n 이상이면 bad[$2] = 1 로 적는다
+  #> 호스트마다 따로 세야 하므로 이름을 배열 번호로 쓴다
+  c[$2]++
+  if (c[$2] >= n) bad[$2] = 1
+  #]
+  next
+}
+#[ 성공한 줄이면 그 호스트의 연속 수를 0 으로 되돌린다
+#> 되돌리지 않으면 연속이 아니라 전체 실패 수를 세게 된다
+{ c[$2] = 0 }
+#]
+END { for (h in bad) print h }' "$1" | sort
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

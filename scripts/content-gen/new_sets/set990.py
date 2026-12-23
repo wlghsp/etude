@@ -93,5 +93,24 @@ b.fill('링크 상태를 /sys 에서',
        'cat /sys/class/net/eth0/{0}', ['operstate', 'linkstate', 'link_status', 'ifstate'], [0],
        '`operstate` 는 up·down·unknown 같은 동작 상태입니다. 나머지 보기는 없는 파일입니다. 같은 폴더의 `carrier` 는 케이블 연결(1·0), `flags` 는 IFF 플래그를 16진수 숫자로 담고, `mtu`·`address`·`speed` 도 같은 폴더에 있습니다. `statistics/` 아래에는 바이트·오류·버림 카운터가 있습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# 꽉 찬 디스크처럼 행동하는 /dev/full 에 쓰게 해 본다. 실패했는데도 saved 라고 하고 0 으로 끝난다
+OUT=/dev/full sh /srv/lab/report.sh; echo "exit=$?"
+
+# 쓰기가 실패하면(||) 이유를 표준 오류로 알리고 1 로 끝낸다
+```edit /srv/lab/report.sh
+-{ echo "report $(date +%F)"; seq 1 200; } > "$OUT"
++{ echo "report $(date +%F)"; seq 1 200; } > "$OUT" || { echo "write failed: $OUT" >&2; exit 1; }
+ echo "saved to $OUT"
+```
+
+OUT=/dev/full sh /srv/lab/report.sh; echo "exit=$?"
+sh /srv/lab/report.sh; echo "exit=$?"
+
+# /dev/full 에 쓰면 늘 No space left on device 로 실패한다. 디스크를 실제로 채우지 않고 꽉 찼을 때를 시험할 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

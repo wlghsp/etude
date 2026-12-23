@@ -181,5 +181,44 @@ b.order('서비스를 정중하게 끝내는 stop 순서', '서비스 스크립�
         ['아직 살아 있으면 강제 종료(KILL)를 보낸다', 'PID 파일에서 PID 를 읽는다', 'PID 파일을 삭제한다', '정해진 시간 동안 kill -0 으로 끝났는지 확인한다', '종료 요청(TERM)을 보낸다'], [1, 4, 3, 0, 2],
         '대상 PID 를 알아낸 뒤 TERM 으로 정리할 기회를 주고, kill -0 으로 일정 시간 기다리며 끝났는지 확인합니다. 그래도 살아 있으면 KILL 로 강제 종료하고, 마지막에 PID 파일을 지웁니다. 먼저 지우면 다음 확인이 어긋나고, KILL 부터 보내면 서비스가 정리(열린 파일 닫기 등)할 기회를 잃습니다.')
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/srv/lab/svc.sh', runs=['bash /srv/lab/svc.sh start', 'bash /srv/lab/svc.sh status', 'bash /srv/lab/svc.sh stop', 'bash /srv/lab/svc.sh status; echo $?'], end='systemd 를 쓰는 서버에서는 유닛 파일이 이 일을 대신한다', code=r'''
+#!/bin/bash
+PIDFILE=/srv/lab/daemon.pid
+# PID 파일이 있고 그 프로세스가 살아 있으면 참
+running() { [ -s "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
+
+case "$1" in
+  start)
+    if running; then echo 'already running'; exit 0; fi
+    #[ daemon.sh 를 뒤에서(&) 띄우고, 그 PID($!)를 PIDFILE 에 적는다. 입출력은 /dev/null 로 돌린다
+    #> 입출력을 떼어 놓지 않으면 터미널을 닫거나 출력을 받는 쪽이 끝나길 기다리다 멈출 수 있다
+    /srv/lab/daemon.sh </dev/null >/dev/null 2>&1 &
+    echo $! > "$PIDFILE"
+    #]
+    ;;
+  stop)
+    #[ running 이면 그 PID 를 kill 하고, 어느 쪽이든 PIDFILE 을 지운다 (rm -f)
+    #> 이미 꺼져 있어도 오류 없이 끝나야 하므로 살아 있을 때만 kill 한다
+    if running; then kill "$(cat "$PIDFILE")"; fi
+    rm -f "$PIDFILE"
+    #]
+    ;;
+  status)
+    #[ running 이면 running 을 출력하고, 아니면 stopped 를 출력하고 exit 3 한다
+    #> 꺼져 있을 때 3 을 돌려주는 것이 리눅스 서비스 스크립트의 약속이다
+    if running; then echo running; else echo stopped; exit 3; fi
+    #]
+    ;;
+  *)
+    echo "usage: $0 start|stop|status" >&2
+    exit 2
+    ;;
+esac
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

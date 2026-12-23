@@ -343,5 +343,31 @@ b.order('바뀐 설정만 반영하고 reload 는 한 번만 하는 순서', '�
         ['다 돌았으면 바뀐 개수가 0 보다 큰지 판단한다', '바뀐 개수를 담을 카운터를 0 으로 만든다', '원본 파일을 하나씩 대상 파일과 내용 비교한다', '바뀐 개수가 0 보다 크면 reload 를 한 번 실행한다', '내용이 다르거나 대상에 없으면 복사하고 카운터를 1 늘린다'], [1, 2, 4, 0, 3],
         '순서는 카운터 0 으로 초기화 → 파일마다 비교 → 다르면 복사하고 카운터 증가 → 반복이 끝난 뒤 카운터 판단 → 0 보다 크면 reload 한 번입니다. 카운터를 반복 안에서 0 으로 만들면 매번 지워지고, reload 를 반복 안에 두면 파일 수만큼 다시 읽게 됩니다. 판단을 반복이 끝나기 전에 하면 아직 안 본 파일의 변경을 놓칩니다.')
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    6: dict(file='/srv/lab/deploy_conf.sh', runs=['bash /srv/lab/deploy_conf.sh /srv/lab/new /srv/lab/live', 'cat /srv/lab/reload.log', 'bash /srv/lab/deploy_conf.sh /srv/lab/new /srv/lab/live', 'cat /srv/lab/reload.log'], end='두 번째 실행에서는 바뀐 것이 없어 reload 가 늘지 않는다. 설정 관리 도구의 handler 가 같은 방식이다', code=r'''
+#!/bin/bash
+src=$1; dest=$2
+changed=0
+for f in "$src"/*.conf; do
+  [ -f "$f" ] || continue
+  name=$(basename "$f")
+  #[ 대상의 같은 이름 파일과 내용이 다르거나 대상에 없으면(cmp -s 가 실패하면) 복사하고 changed=1 로 한다
+  #> cmp -s 는 내용만 견준다. 수정 시각은 내용과 상관없이 바뀔 수 있어 믿을 수 없다
+  if ! cmp -s "$f" "$dest/$name"; then
+    cp "$f" "$dest/$name"
+    changed=1
+  fi
+  #]
+done
+#[ 하나라도 바뀌었으면 /srv/lab/reload.sh 를 한 번 실행한다
+#> 반복문 안에서 부르면 파일마다 reload 가 돈다. 표시만 해 두고 끝난 뒤에 한 번 부른다
+if [ "$changed" = 1 ]; then /srv/lab/reload.sh; fi
+#]
+exit 0
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

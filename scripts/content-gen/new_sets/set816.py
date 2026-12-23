@@ -345,5 +345,22 @@ b.order('중복 파일을 하드 링크로 합치는 순서', '`/srv/assets` 아
         ['해시가 같은 후보끼리 cmp 로 바이트까지 같은지 확인한다', '목록의 정보만으로 크기·권한·소유자가 모두 같은 파일끼리 묶는다', '묶음마다 대표 파일 하나를 두고 나머지를 그 파일의 하드 링크로 바꾼다', '묶음 안에서 sha256 해시가 같은 파일끼리 다시 묶는다', 'du 와 링크 수로 줄어든 공간과 내용이 그대로인지 확인한다'], [1, 3, 0, 2, 4],
         '목록 정보(크기·권한·소유자)는 파일을 읽지 않아 가장 싸므로 먼저 후보를 줄입니다. 남은 묶음에서 해시를 계산해 내용이 같은 후보로 좁히고, 해시가 같아도 우연히 충돌할 수 있으니 마지막 확인으로 cmp 를 합니다. 모든 확인이 끝난 뒤에야 나머지를 대표 파일의 하드 링크로 바꾸고(되돌리기 어려운 변경), 끝으로 du 와 링크 수로 공간이 줄었는지 확인합니다.')
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/srv/lab/ingest/fmt.sh', runs=['bash /srv/lab/ingest/fmt.sh /srv/lab/ingest/stock.tsv | perl /srv/lab/ingest/load.pl'], end='셸의 printf 와 이 환경의 awk 는 폭을 바이트로 센다. 한글은 한 글자가 3바이트라 칸이 어긋난다', hint='bash 의 `printf` 는 한글 이름에서 폭을 바이트로 세어 칸이 어긋납니다(`printf "[%-6s]\\n" 한글` 로 시험해 보세요). 파이썬은 글자 단위로 셉니다. 자르기는 `s[:10]`, 오른쪽을 공백으로 채우기는 `s.ljust(10)` 입니다.', code=r'''
+#!/bin/bash
+python3 -X utf8 - "$1" <<'PY'
+import sys
+for line in open(sys.argv[1], encoding="utf-8"):
+    name, qty, state = line.rstrip("\n").split("\t")
+    #[ 품목명은 10글자, 수량은 5칸 오른쪽, 상태는 6칸 왼쪽 정렬로 한 줄을 출력한다. f"{name[:10]:<10}" 처럼 쓴다
+    #> 파이썬은 글자 수로 폭을 맞춘다. < 는 왼쪽, > 는 오른쪽 정렬이고 [:10] 은 앞 10글자만 남긴다
+    print(f"{name[:10]:<10} {qty:>5} {state:<6}")
+    #]
+PY
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

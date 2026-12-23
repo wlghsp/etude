@@ -255,5 +255,68 @@ b.order('dmesg 의 부팅 후 초를 시각으로 바꾸는 순서', 'OOM 으로
         ['사건 줄 머리의 부팅 후 초를 부팅 시각에 더한다', '`date -u -d @초` 로 사람이 읽는 시각으로 바꾼다', '저장한 시각(epoch)과 uptime 초를 읽는다', '저장한 시각에서 uptime 을 빼 부팅 시각을 구한다', '변환한 사건 시각이 보고된 장애 시각과 맞는지 대조한다'], [2, 3, 0, 1, 4],
         'dmesg 의 초는 부팅 시점부터의 경과 시간이라 시계 시각을 알려면 부팅 시각이 필요합니다. 먼저 저장한 시각과 uptime 을 읽고, 저장한 시각에서 uptime 을 빼 부팅 시각을 구합니다. 거기에 줄 머리의 초를 더하면 그 사건의 epoch 이고, `date -u -d @` 로 읽을 수 있는 시각으로 바꿉니다. 마지막으로 변환한 시각이 보고된 장애 시각과 맞는지 대조합니다. 변환 결과가 있어야 대조할 수 있습니다.')
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/oom_times.sh', runs=['bash /srv/lab/oom_times.sh /srv/lab/dmesg.txt /srv/lab/capture.txt'], code=r'''
+#!/bin/bash
+. "$2"    # captured_at 과 uptime 이 변수로 들어온다
+#[ 부팅한 시각(epoch 초)을 구한다. 소수점 아래를 버린 값은 ${uptime%%.*} 다
+#> 저장한 시각에서 켜져 있던 시간을 빼면 부팅한 시각이다
+#| boot=0
+boot=$(( captured_at - ${uptime%%.*} ))
+#]
+grep 'Killed process' "$1" | while IFS= read -r line; do
+  ts=${line#\[}; ts=${ts%%.*}; ts=${ts// /}        # 줄 머리의 초
+  rest=${line#*Killed process }
+  pid=${rest%% *}
+  name=${rest#*\(}; name=${name%%)*}               # 괄호 안 전체
+  #[ boot 와 ts 를 더한 시각을 date 로 바꾼다 (UTC, 모양은 +%F %T)
+  #> date -d @초 가 epoch 초를 시계 시각으로 바꾼다. -u 는 UTC 로 보여 준다
+  #| when=
+  when=$(date -u -d @$((boot + ts)) '+%F %T')
+  #]
+  echo "$when $pid $name"
+done
+'''),
+    6: dict(file='/srv/lab/slow.sh', runs=['bash /srv/lab/slow.sh /srv/lab/req.log'], end='took= 로 시작하는 칸만 읽으므로 timeout=30s, retry=2s 에 속지 않는다. 1000ms 와 1s 는 정확히 1초라 느린 것이 아니다', code=r'''
+#!/bin/bash
+awk '{
+  id = ""; v = ""
+  # 칸을 하나씩 보며 req= 와 took= 의 값만 꺼낸다
+  for (i = 1; i <= NF; i++) {
+    if ($i ~ /^req=/)  id = substr($i, 5)
+    if ($i ~ /^took=/) v = substr($i, 6)
+  }
+  if (v == "") next
+  #[ v 를 초로 맞춘다. 끝이 ms 면(v ~ /ms$/) 1000 으로 나누고, 아니면 그대로 숫자로 쓴다
+  #> 단위가 다르면 비교할 수 없다. awk 에서 "850ms" + 0 은 앞의 숫자 850 만 읽는다
+  #| s = 0
+  if (v ~ /ms$/) s = (v + 0) / 1000
+  else s = v + 0
+  #]
+  if (s > 1) print id
+}' "$1"
+'''),
+    7: dict(file='/srv/lab/valid_ips.sh', runs=['bash /srv/lab/valid_ips.sh /srv/lab/clients.log'], end='주소 모양만 바로 찾으면 1.2.3.4.5 의 앞부분이나 더 긴 숫자의 일부까지 걸린다. 덩어리를 통째로 뽑은 뒤 검사하면 그런 실수가 없다', code=r'''
+#!/bin/bash
+# 숫자와 점으로 이어진 덩어리를 통째로 한 줄에 하나씩 뽑는다
+grep -oE '[0-9.]+' "$1" | awk -F. '
+#[ 점으로 나눈 칸이 정확히 네 개(NF == 4)인 줄만 남긴다. 아니면 next 로 건너뛴다
+#> -F. 로 나누면 1.2.3.4 는 네 칸이다. 칸이 더 많거나 적으면 주소가 아니다
+NF != 4 { next }
+#]
+{
+  for (i = 1; i <= 4; i++) {
+    #[ $i 가 빈칸이거나, 세 자리를 넘거나, 255 보다 크면 next 로 건너뛴다 (길이는 length)
+    #> 모양이 맞아도 999.1.1.1 처럼 범위를 벗어나면 주소가 아니다
+    if ($i == "" || length($i) > 3 || $i + 0 > 255) next
+    #]
+  }
+  print
+}' | sort -u
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

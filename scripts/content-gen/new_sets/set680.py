@@ -223,5 +223,47 @@ b.order('두 표본으로 프로세스 CPU 사용률 계산하기', '`/proc/PID/
         ['두 시점의 (utime+stime) 차이를 틱 수(초당 100)와 간격(초)으로 나눠 퍼센트로 바꾼다', '정해 둔 간격(예: 5초)만큼 기다린다', '두 번째로 같은 파일에서 utime 과 stime 을 읽는다', '이름의 닫는 괄호 뒤에서 utime 과 stime 을 읽어 첫 번째 표본으로 저장한다'], [3, 1, 2, 0],
         '누적 값은 처음 읽은 값을 기억해 두고, 일정 시간 뒤 다시 읽어 차이를 내야 속도가 됩니다. 계산은 두 번째 표본까지 얻은 뒤에 합니다: (틱 차이 ÷ 100) ÷ 간격(초) × 100. top·ps 의 CPU% 도 같은 원리입니다(ps 는 프로세스 수명 전체 평균).')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 디스크 줄만 골라 두 표본을 견준다. 8번째 칸이 쓰기 횟수다
+grep -E ' vd[a-z] ' /srv/lab/ds1.txt /srv/lab/ds2.txt
+
+# 늘어난 만큼을 10초로 나눈다. 앞이 vda, 뒤가 vdb 다
+echo $(( (5300 - 5000) / 10 )) $(( (93500 - 90000) / 10 ))
+echo 'vdb 350' > /tmp/io.txt
+
+# 값은 모두 부팅 뒤로 쌓인 누적이라 한 번 본 수로는 속도를 알 수 없다. vda1 같은 파티션은 디스크와 같은 일을 한 번 더 센 것이라 뺀다''',
+    4: '''# 이름 (my worker) 이 두 칸으로 갈려 보인다. 닫는 괄호 뒤부터 세면 S 가 3번째 칸이다
+cat /srv/lab/stat1.txt
+cat /srv/lab/stat2.txt
+
+# 14·15번째 값은 첫 표본에서 12000 과 3000, 둘째 표본에서 12250 과 3100 이다. 늘어난 틱을 초당 100틱, 5초로 나눠 백분율로 만든다
+echo $(( (12250 + 3100 - 12000 - 3000) * 100 / (100 * 5) )) > /tmp/cpu.txt
+cat /tmp/cpu.txt
+
+# awk 로 $14 를 바로 꺼내면 이름의 공백 때문에 한 칸씩 밀린 값이 나온다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/tmp/memcheck.sh', runs=['bash /tmp/memcheck.sh 20 /srv/lab/mem_a.txt', 'bash /tmp/memcheck.sh 80 /srv/lab/mem_a.txt', 'bash /tmp/memcheck.sh 5 /srv/lab/mem_b.txt'], end='mem_a 는 MemFree 가 2.5% 뿐이지만 65% 를 쓸 수 있다. MemFree 로 판단하면 멀쩡한 서버에 경보가 울린다', code=r'''
+#!/bin/bash
+limit=$1
+file=${2:-/proc/meminfo}        # 둘째 인자가 없으면 진짜 파일
+#[ 전체(MemTotal)와 쓸 수 있는(MemAvailable) 값을 total 과 avail 에 담는다. awk 로 첫 칸이 맞는 줄의 $2 를 꺼낸다
+#> MemFree 는 캐시를 뺀 값이라 늘 작다. 실제로 쓸 수 있는 양은 MemAvailable 이다
+#| total=1; avail=1
+total=$(awk '$1 == "MemTotal:" {print $2}' "$file")
+avail=$(awk '$1 == "MemAvailable:" {print $2}' "$file")
+#]
+#[ avail 의 비율이 limit 보다 작으면 ALERT, 아니면 OK 를 출력한다. avail * 100 과 total * limit 을 견준다
+#> 셸은 소수를 계산하지 못한다. 나누지 않고 곱해서 견주면 정확하다
+if [ $(( avail * 100 )) -lt $(( total * limit )) ]; then echo ALERT; else echo OK; fi
+#]
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

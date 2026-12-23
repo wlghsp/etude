@@ -451,5 +451,134 @@ b.order('두 서비스 로그에서 장애가 먼저 시작된 쪽 찾기', '서
         ['합친 목록에서 가장 먼저 나오는 오류 줄과 그 직전 줄들을 읽는다', '줄 앞에 같은 기준으로 바꾼 시각을 붙인다', '두 로그의 시각 표기와 시간대가 같은지 먼저 확인한다', '같은 기준이 된 두 로그를 하나로 합쳐 시각 순으로 정렬한다'], [2, 1, 3, 0],
         '표기와 시간대가 다르면 글자를 그대로 비교할 수 없으므로 먼저 둘이 같은지 확인하고, 다르면 모든 줄에 같은 기준(예: UTC)의 시각을 붙입니다. 그렇게 기준이 같아진 뒤에야 두 로그를 합쳐 정렬할 수 있고, 합친 목록에서 첫 오류와 그 직전 줄들을 읽어야 어느 쪽이 먼저인지와 원인 후보가 보입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# ERROR 가 많은 분을 본다. 시각은 둘째 칸이고, 앞 다섯 글자가 시:분이다
+grep ' ERROR ' /srv/lab/app.log | awk '{print substr($2, 1, 5)}' | sort | uniq -c | sort -rn | head -n 30
+
+# 작업들이 도는 시각을 본다
+grep -v '^#' /srv/lab/cron.d/*
+
+''' + EX + '''# 시마다 되풀이되는 분이 6, 21, 36, 51 이면 6분에 시작해 15분 간격이다. 매시 그 분들에 도는 작업은 6-59/15 다
+echo stats-rollup > /tmp/culprit.txt
+
+# */15 는 0, 15, 30, 45 분이라 시작이 다르다. 분이 같아도 시 칸이 숫자면 하루에 한 시간만 돈다''',
+    6: '''# 부팅 첫 줄과 정상 종료 줄만 뽑아 순서대로 본다
+grep -E 'Linux version|systemd\\[1\\]: Shutting down\\.' /srv/lab/messages | cut -c1-80
+
+''' + EX + '''# Shutting down 없이 Linux version 이 이어서 나온 곳이 비정상 종료다. 뒤에 나온 부팅의 시각을 적는다
+cat > /tmp/unclean.txt <<'EOF'
+Nov 15 06:11:12
+Nov 15 12:07:38
+EOF
+
+# watchdog 같은 다른 프로그램도 Shutting down 이라고 적는다. systemd[1] 이 적은 줄만 정상 종료의 증거다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/lab/blame.sh', runs=['bash /srv/lab/blame.sh /srv/lab/deploy.log /srv/lab/app.log'], code=r'''
+#!/bin/bash
+# usage: blame.sh deploy.log app.log
+awk '
+NR == FNR {                         # 첫 파일(배포 기록): 버전이 바뀐 시각을 순서대로 적는다
+  #[ 버전이 정말 바뀐 줄이면 n 을 하나 늘리고 when[n] 에 시각($1 " " $2), ver[n] 에 버전($4)을 적는다
+  #> 바뀐 줄은 rollback 이거나, deploy 이면서 결과($5)가 ok 인 줄이다. failed 는 버전이 그대로다
+  if ($3 == "rollback" || ($3 == "deploy" && $5 == "ok")) { n++; when[n] = $1 " " $2; ver[n] = $4 }
+  #]
+  next
+}
+{                                   # 둘째 파일(앱 로그)
+  while (i < n && when[i + 1] <= $1 " " $2) i++   # 이 줄의 시각에 살아 있던 버전까지 넘어간다
+  if (i == 0) next                                # 첫 배포보다 앞선 줄
+  #[ 버전 ver[i] 의 줄 수 total 을 하나 늘리고, 레벨($3)이 ERROR 면 err 도 늘린다
+  #> 버전 이름으로 세므로 롤백으로 두 번 서비스된 버전도 저절로 합쳐진다
+  total[ver[i]]++
+  if ($3 == "ERROR") err[ver[i]]++
+  #]
+}
+END {
+  for (v in total) { r = err[v] / total[v]; if (r > best) { best = r; bad = v } }
+  print bad
+}' "$1" "$2"
+'''),
+    3: dict(file='/srv/lab/at.sh', runs=["bash /srv/lab/at.sh /srv/lab/logins.txt '2026-11-26 03:30:00'"], code=r'''
+#!/bin/bash
+# usage: at.sh FILE 'YYYY-MM-DD HH:MM:SS'
+#[ 받은 시각($2)을 epoch 초로 바꿔 t 에 담는다 (date -u -d "시각" +%s)
+#> 숫자로 바꾸면 자정을 넘긴 접속도 크기 비교만으로 가릴 수 있다
+#| t=0
+t=$(date -u -d "$2" +%s)
+#]
+while read -r line; do
+  user=${line%% *}
+  case "$user" in reboot|wtmp|"") continue ;; esac
+  # 줄에서 "Thu Nov 26 03:10:00 2026" 모양의 시각을 모두 뽑는다: d[0] 시작, d[1] 끝(없을 수도 있다)
+  mapfile -t d < <(grep -oE '(Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Z][a-z]{2} +[0-9]+ [0-9:]{8} [0-9]{4}' <<< "$line")
+  [ ${#d[@]} -ge 1 ] || continue
+  start=$(date -u -d "${d[0]}" +%s)
+  end=99999999999                       # still logged in 이면 끝이 없다
+  [ ${#d[@]} -ge 2 ] && end=$(date -u -d "${d[1]}" +%s)
+  #[ start 이상이고 end 미만인 때에 t 가 들면 echo "$user" 한다 (-le, -lt)
+  #> 시작 정각은 접속 중이고 끝난 정각은 아니므로 한쪽만 등호를 넣는다
+  if [ "$start" -le "$t" ] && [ "$t" -lt "$end" ]; then echo "$user"; fi
+  #]
+done < "$1" | sort -u
+'''),
+    4: dict(file='/srv/lab/resplit.sh', runs=['bash /srv/lab/resplit.sh /srv/lab/logs', 'ls /srv/lab/logs'], end='새 파일을 다 만들고 줄 수를 견준 뒤에 원본과 바꾸므로 중간에 실패해도 로그를 잃지 않고, 두 번 실행해도 결과가 같다. 앱 쪽에서는 자정마다 파일을 다시 열게 하거나 logrotate 에 맡기는 것이 근본 해결이다', code=r'''
+#!/bin/bash
+# usage: resplit.sh DIR
+dir=${1%/}
+tmp=$(mktemp)
+new=$(mktemp -d)                   # 새 파일은 여기에 먼저 만든다
+# 1) 모든 줄 앞에 "날짜<탭>" 을 붙인다
+cat "$dir"/app-*.log | awk '
+#[ 날짜로 시작하는 줄(/^[0-9][0-9][0-9][0-9]-/)이면 d 에 날짜($1)를 기억한다
+#> 들여쓴 스택 줄에는 날짜가 없으니, 바로 앞 기록의 날짜를 d 에 들고 있다가 그대로 쓴다
+/^[0-9][0-9][0-9][0-9]-/ { d = $1 }
+#]
+{ print d "\t" $0 }' > "$tmp"
+# 2) 붙여 둔 날짜를 떼고 그 날짜의 파일에 쓴다
+awk -F'\t' -v new="$new" '{
+  day = $1
+  sub(/^[^\t]*\t/, "")
+  #[ 이 줄을 new "/app-" day ".log" 파일에 쓴다. awk 는 print > 파일이름 으로 여러 파일에 나눠 쓸 수 있다
+  #> 읽은 순서 그대로 쓰므로 같은 날짜 안의 줄 순서가 바뀌지 않는다
+  file = new "/app-" day ".log"
+  print > file
+  #]
+}' "$tmp"
+# 3) 잃은 줄이 없을 때만 원본과 바꾼다. 덜 채운 채 실행해도 원본은 그대로 남는다
+if [ ! -e "$new/app-.log" ] && [ "$(cat "$new"/* 2>/dev/null | wc -l)" = "$(cat "$dir"/app-*.log | wc -l)" ]; then
+  rm -f "$dir"/app-*.log
+  mv "$new"/* "$dir"/ || exit 1    # 옮기지 못했으면 새 파일을 지우지 않고 멈춘다
+else
+  echo "줄 수가 맞지 않아 원본을 바꾸지 않았다" >&2
+fi
+rm -rf "$tmp" "$new"
+'''),
+    7: dict(file='/srv/lab/peak.sh', runs=['bash /srv/lab/peak.sh /srv/lab/req.log'], end='이렇게 구한 최댓값을 연결 풀 크기와 견주면 풀이 정말 모자랐는지 알 수 있다', code=r'''
+#!/bin/bash
+# usage: peak.sh LOGFILE
+#[ 날짜, 시각, START/END 순서로 정렬한 결과를 awk 로 넘긴다 (sort -k1,1 -k2,2 -k3,3)
+#> 알파벳 순으로 END 가 START 보다 앞이라, 같은 시각이면 끝난 요청을 먼저 빼게 된다
+#| cat "$1" | awk '
+LC_ALL=C sort -k1,1 -k2,2 -k3,3 "$1" | awk '
+#]
+$3 == "START" {
+  run[$4] = 1
+  now++
+  #[ 지금 수(now)가 지금까지의 최댓값(max)보다 크면 max 와 그 시각 at 을 바꾼다
+  #> 클 때만 바꾸면 그 수에 처음 닿은 시각이 남는다
+  if (now > max) { max = now; at = $2 }
+  #]
+}
+$3 == "END" && ($4 in run) { delete run[$4]; now-- }     # START 없는 END 는 무시한다
+END { print max, at }'
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

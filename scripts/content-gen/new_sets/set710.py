@@ -454,5 +454,81 @@ b.order('멈추지 않게 앞에서 돌던 작업을 세션에서 떼어 내기'
         ['bg 로 멈춘 작업을 뒤에서 다시 돌린다', '쉘을 닫고 접속을 끊는다', 'Ctrl+Z 로 앞에서 도는 작업을 멈춘다', 'disown 으로 그 작업을 쉘의 작업 목록에서 뗀다'], [2, 0, 3, 1],
         'Ctrl+Z 로 작업을 멈춰 프롬프트를 되찾고, `bg` 로 뒤에서 다시 돌게 한 다음, `disown` 으로 쉘의 작업 목록에서 떼어야 쉘이 닫힐 때 HUP 을 보내지 않습니다. 떼어 낸 뒤에는 `bg` 가 그 작업을 찾지 못하고, 멈춘 채로 떼면 계속 멈춰 있으므로 반드시 다시 돌게 한 뒤에 뗍니다. 마지막에 쉘을 닫습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# source 로 읽은 파일의 set -e, cd, IFS 는 부른 셸에 그대로 남는다. 셋 다 없애고 파일을 절대 경로로 읽는다. exit 는 부른 셸을 닫으므로 return 으로 바꾼다
+```edit /srv/lab/env.sh
+-set -e
+-cd /srv/lab/app
+-IFS=,
+-if [ ! -f app.conf ]; then
++conf=/srv/lab/app/app.conf
++if [ ! -f "$conf" ]; then
+   echo "app.conf 가 없습니다" >&2
+-  exit 1
++  return 1
+ fi
+```
+
+# 쉼표로 나눠 세는 일은 IFS 를 건드리지 않고 tr 과 wc 로 한다
+```edit /srv/lab/env.sh
+ APP_ENV=staging
+-APP_PORT=$(grep '^port=' app.conf | cut -d= -f2)
+-n=0
+-for f in $(grep '^features=' app.conf | cut -d= -f2); do
+-  n=$((n+1))
+-done
+-APP_FEATURES=$n
++APP_PORT=$(grep '^port=' "$conf" | cut -d= -f2)
++APP_FEATURES=$(grep '^features=' "$conf" | cut -d= -f2 | tr ',' '\\n' | wc -l)
+ export APP_ENV APP_PORT APP_FEATURES
+```
+
+# 폴더가 그대로인지, 값이 들어왔는지 새 셸에서 본다
+bash -c 'cd /usr; . /srv/lab/env.sh; echo "$PWD $APP_PORT $APP_FEATURES"'
+
+# source 로 읽히는 파일은 부른 셸의 일부처럼 돈다. 그래서 변수 말고는 아무것도 남기지 않게 쓴다''',
+    2: '''# 앱을 뒤에서(&) 띄우고 PID 를 기억한 뒤, TERM 을 받으면 앱에 그대로 전한다. wait 는 신호를 받으면 앱이 아직 살아 있어도 돌아오므로(코드 128 초과) 한 번 더 기다린다
+```edit /srv/lab/run.sh
+ echo $$ > /srv/lab/run.pid
+-bash /srv/lab/app.sh
++bash /srv/lab/app.sh &
++child=$!
++trap 'kill -TERM $child 2>/dev/null' TERM
++wait $child
+ rc=$?
++if [ $rc -gt 128 ] && kill -0 $child 2>/dev/null; then
++  wait $child
++  rc=$?
++fi
+ rm -f /srv/lab/run.pid
+```
+
+# 한 번 띄우고 TERM 을 보내 본다
+rm -f /srv/lab/app.log
+bash /srv/lab/run.sh & sleep 1; kill -TERM $(cat /srv/lab/run.pid); wait; cat /srv/lab/app.log
+
+# 컨테이너의 시작 스크립트도 같은 문제를 겪는다. 뒷정리가 없으면 exec 로 앱에 자리를 넘기는 것이 더 간단하다''',
+    7: '''# TERM 을 받으면 표시(stop=1)만 해 두고, 다음 항목을 시작하기 전에 그 표시를 본다. 이미 끝난(.out 이 있는) 항목은 건너뛴다
+```edit /srv/lab/batch.sh
+ . /srv/lab/item_lib.sh
++stop=0
++trap 'stop=1' TERM
+ while read -r item; do
++  [ "$stop" = 1 ] && break
++  [ -e "/srv/lab/out/$item.out" ] && continue
+   process_item "$item"
+```
+
+# 처음부터 돌리다가 중간에 멈춰 보고, 다시 돌려 나머지를 마친다
+rm -rf /srv/lab/out /srv/lab/processed.log
+bash /srv/lab/batch.sh & sleep 1; kill -TERM $!; wait; ls /srv/lab/out
+bash /srv/lab/batch.sh
+sort /srv/lab/processed.log | uniq -c
+
+# trap 안에서 바로 exit 하면 처리하던 항목의 뒷부분을 건너뛰어 .part 가 남는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

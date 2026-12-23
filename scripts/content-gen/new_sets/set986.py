@@ -94,5 +94,50 @@ b.fill('스레드별로 보기',
        'ps {0} -o tid,pcpu,comm -p 1234', ['-L', '-e', '-f', '-u'], [0],
        '`-L` 은 스레드(LWP)마다 한 줄씩 보여 줍니다. `-e` 는 모든 프로세스, `-f` 는 자세한 형식, `-u` 는 사용자로 거르기입니다. `top -H` 도 스레드 단위로 보여 줍니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# busyd 의 스레드(-L)별 CPU 를 본다. TID 가 스레드 번호다
+ps -L -o tid,pcpu,comm -p $(pgrep -x busyd)
+
+''' + EX + '''# CPU 를 쓰는 스레드의 번호를 16진수로 바꾼다
+printf '%x\\n' 25
+
+# 덤프에서 nid 가 그 값인 스레드를 찾는다 (-w 는 값 전체가 맞는 것만)
+grep -w nid=0x19 /srv/dump/threads.txt
+echo http-exec-1 > /tmp/thread.txt
+
+# 자바의 jstack 이 이런 덤프를 찍는다. 덤프의 waiting 표시는 찍힌 순간의 상태일 뿐이라 CPU 사용량으로 찾은 번호를 믿는다''',
+    3: '''# 세 서버의 PID 를 본다
+pgrep -a 'gwd|mqd|idxd'
+
+# 서버마다 열린 fd 수와 soft 한도(첫 숫자)를 본다
+for n in gwd mqd idxd; do
+  echo "== $n"
+  ls /proc/$(pgrep -x $n)/fd | wc -l
+  grep 'open files' /proc/$(pgrep -x $n)/limits
+done
+
+''' + EX + '''# 열린 수가 한도에 가장 가까운(비율이 가장 큰) 서버의 PID 를 적는다
+echo 34 > /tmp/near.txt
+
+# fd 가 가장 많은 프로세스가 가장 위험한 것은 아니다. 한도는 프로세스마다 다르다''',
+    4: '''# 몇 초 간격으로 두 번 세어, 수가 늘어나는 쪽을 찾는다
+ls /proc/$(pgrep -x apid)/fd | wc -l; ls /proc/$(pgrep -x syncd)/fd | wc -l
+sleep 3
+ls /proc/$(pgrep -x apid)/fd | wc -l; ls /proc/$(pgrep -x syncd)/fd | wc -l
+
+''' + EX + '''# 늘어난 프로세스의 PID 를 적고, 어떤 파일이 여러 번 열려 있는지 본다
+pgrep -x syncd > /tmp/leakpid.txt
+ls -l /proc/$(pgrep -x syncd)/fd
+
+# 몇 초 뒤 한 번 더 보면, 새로 생긴 큰 번호들이 모두 같은 파일을 가리킨다. 그 경로를 적는다
+sleep 3
+ls -l /proc/$(pgrep -x syncd)/fd
+echo /srv/app/users.db > /tmp/leakfile.txt
+
+# 누수는 한 번 센 수가 아니라 늘어나는 추세로 판단한다. 처음부터 많이 열어 둔 파일은 누수가 아니다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -379,5 +379,54 @@ b.order('쉘이 명령줄 한 줄을 풀어 가는 순서', '쉘은 명령을 �
         ['경로명 확장: `*`·`?` 를 맞는 파일 이름으로 바꾼다', '중괄호 확장: `{a,b}` 를 여러 낱말로 펼친다', '따옴표 제거: 남은 따옴표를 없애 최종 인자를 만든다', '변수·명령 치환·산술 확장: `$x`, `$(...)`, `$((...))` 를 값으로 바꾼다', '단어 쪼개기: 따옴표 밖의 확장 결과를 공백 등으로 나눈다'], [1, 3, 4, 0, 2],
         '순서는 중괄호 확장 → 변수·명령 치환·산술 확장 → 단어 쪼개기 → 경로명 확장 → 따옴표 제거입니다. 중괄호 확장이 변수보다 먼저라서 `{1..$n}` 은 `$n` 이 값이 되기 전에 처리되어 펼쳐지지 않고, 따옴표로 감싸면 단어 쪼개기와 경로명 확장을 건너뜁니다. 따옴표는 맨 마지막에야 벗겨집니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    6: '''# if 의 조건으로 부른 함수 안에서는 set -e 가 꺼진다. 단계마다 실패하면 바로 return 1 로 빠져나오게 한다
+```edit /srv/lab/deploy.sh
+ deploy() {
+-  /srv/lab/steps/build
+-  /srv/lab/steps/migrate
+-  /srv/lab/steps/restart
++  /srv/lab/steps/build || return 1
++  /srv/lab/steps/migrate || return 1
++  /srv/lab/steps/restart || return 1
+   echo "배포 완료"
+```
+
+# migrate 가 실패하게 해 두고, restart 를 부르지 않고 ROLLBACK 으로 가는지 본다
+echo migrate > /srv/lab/fail_at
+bash /srv/lab/deploy.sh
+cat /srv/lab/calls.log
+rm -f /srv/lab/fail_at /srv/lab/calls.log
+
+# set -e 는 if, while, &&, || 의 조건 자리에서는 듣지 않는다. 그 안에서 부른 함수의 속까지 모두 그렇다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/srv/lab/runall.sh', runs=['time bash /srv/lab/runall.sh /srv/lab/hosts.txt'], end='xargs -P 3 도 동시에 세 개까지 돌리지만, 결과가 끝난 순서로 섞여 나온다', code=r'''
+#!/bin/bash
+out=$(mktemp -d)       # 결과를 작업 번호별 파일에 받아 둘 폴더
+i=0
+while read -r name; do
+  [ -z "$name" ] && continue
+  #[ 돌고 있는 작업(jobs -rp 의 줄 수)이 3개 이상이면 wait -n 으로 하나가 끝나길 기다린다. while 로 감싼다
+  #> 자리가 나면 바로 다음 것을 띄우므로 늘 세 개까지만 돈다
+  while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n; done
+  #]
+  i=$((i + 1))
+  #[ probe.sh 를 뒤에서(&) 돌리고 결과를 "$out/$i" 파일에 받는다
+  #> 끝나는 순서는 제각각이라 화면에 바로 내보내지 않고 번호를 붙여 받아 둔다
+  bash /srv/lab/probe.sh "$name" > "$out/$i" &
+  #]
+done < "$1"
+wait                   # 남은 작업을 모두 기다린다
+for ((k = 1; k <= i; k++)); do cat "$out/$k"; done
+rm -rf "$out"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

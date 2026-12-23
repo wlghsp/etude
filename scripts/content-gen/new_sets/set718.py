@@ -261,5 +261,26 @@ b.order('두 목록을 comm 으로 비교하는 순서', '두 서버의 목록 �
         ['뽑힌 줄 수를 세어 예상과 맞는지 본다', '`LC_ALL=C comm -3` 으로 한쪽에만 있는 줄을 뽑는다', '`LC_ALL=C sort -c` 로 두 파일이 정렬되어 있는지 검사한다', '정렬이 깨진 파일만 `LC_ALL=C sort` 로 정렬해 새 파일에 저장한다'], [2, 3, 1, 0],
         '`comm` 은 정렬된 입력을 전제하므로 먼저 `sort -c` 로 검사하고, 깨진 파일만 같은 기준으로 정렬해 새 파일로 둡니다(원본은 그대로). 그다음 같은 `LC_ALL` 기준으로 `comm` 을 돌려야 순서가 어긋나지 않고, 마지막에 줄 수를 확인합니다.')
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    4: dict(file='/srv/lab/wait_ready.sh', runs=['rm -f /srv/lab/app.log; /srv/lab/start_app.sh >/dev/null 2>&1 &', "bash /srv/lab/wait_ready.sh /srv/lab/app.log 'server listening on 0.0.0.0:8080' 10; echo rc=$?"], end='tail -f | grep -m1 은 문장이 나온 뒤에도 로그에 다음 줄이 써질 때까지 끝나지 않는다. 짧게 쉬며 되풀이해 보는 것이 단순하고 안전하다', code=r'''
+#!/bin/bash
+log=$1; msg=$2; limit=$3
+end=$((SECONDS + limit))              # SECONDS 는 셸이 켜진 뒤 지난 초
+while [ $SECONDS -lt $end ]; do
+  #[ 로그에 문장이 있으면 exit 0 한다. 글자 그대로 찾는 grep -qF -- "$msg" "$log" 를 쓴다
+  #> -F 가 없으면 문장 속 점이 아무 글자와 맞는다. 파일이 아직 없을 수 있어 오류는 버린다
+  if grep -qF -- "$msg" "$log" 2>/dev/null; then exit 0; fi
+  #]
+  sleep 0.2
+done
+#[ 시간 안에 나타나지 않았다. 0 이 아닌 코드로 끝낸다
+#> 부른 쪽이 종료 코드로 성공과 실패를 가린다
+exit 1
+#]
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

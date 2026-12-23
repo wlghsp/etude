@@ -188,5 +188,24 @@ b.order('두 파일을 합치는 awk 프로그램 짜기', '`users.txt`(`사번 
         ['END { for (n in total) print n, total[n] }', 'NR==FNR { name[$1] = $2; next }', 'BEGIN { OFS = "\\t" }', '{ total[name[$1]] += $2 }'], [2, 1, 3, 0],
         'BEGIN 은 입력을 읽기 전에 한 번 실행됩니다. 첫 파일(users)을 읽는 동안에는 NR 과 FNR 이 같으므로 NR==FNR 블록이 이름 표를 만들고 next 로 그 줄을 끝냅니다. 둘째 파일(orders)의 줄은 마지막 블록에서 이름 표를 조회해 합산하고, 입력이 다 끝난 뒤 END 에서 한 번 출력합니다. 파일 순서나 블록 순서가 바뀌면 표가 비어 있을 때 조회하게 됩니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    8: '''# 두 프로세스의 상태가 T(멈춤)가 될 때까지 몇 초 기다린다
+sleep 6
+ps -o pid,stat,ni,time -p $(cat /srv/lab/a.pid),$(cat /srv/lab/b.pid)
+
+# 14번째 값(utime)을 본다
+awk '{print $14}' /proc/$(cat /srv/lab/a.pid)/stat
+awk '{print $14}' /proc/$(cat /srv/lab/b.pid)/stat
+
+''' + EX + '''# 두 값을 적고, 더 작은 쪽의 이름을 적는다
+echo a=9 > /tmp/cpu_share.txt
+echo b=470 >> /tmp/cpu_share.txt
+echo a > /tmp/starved.txt
+
+# nice 는 CPU 를 두고 다툴 때만 효과가 있다. CPU 가 남으면 nice 19 도 마음껏 쓴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

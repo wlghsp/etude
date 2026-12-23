@@ -334,5 +334,199 @@ b.order('장애 구간의 오류 폭주 사용자 상위 3명을 구하는 순�
         ['사용자 칸만 뽑아 정렬하고 uniq -c 로 사용자별 오류 줄 수를 센다', '구간 밖 줄과 사용자가 아닌 줄을 걷어 낸다', '줄 수가 큰 순서로 정렬해 위 세 명의 값을 더한다', '상태 코드가 500 이상인 줄만 남긴다'], [1, 3, 0, 2],
         '구간·사용자 조건으로 먼저 줄을 줄인 뒤 오류 줄만 남기고, 사용자 칸을 뽑아 sort | uniq -c 로 사용자별 줄 수를 만들고, 마지막에 큰 순서로 놓아 위 세 명을 더합니다. uniq -c 는 이웃한 줄만 합치므로 사용자 칸을 먼저 정렬해야 하고, 개수가 나오기 전에는 상위를 고를 수 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: '''cd /srv/lab/t4
+
+# 구간을 읽고, 로그의 모양을 본다
+cat incident.txt
+head -n 3 app.log
+
+''' + EX + '''# 구간 안(시각은 글자 그대로 견줘도 된다)의 5xx 줄에서 사용자만 뽑아, 사람별로 몇 줄인지 센다
+awk '$2 >= "06:21:00" && $2 <= "06:51:00" && $5 >= 500 {print $3}' app.log | grep -v -x -e user=- -e user=monitor | sort | uniq -c | sort -rn > /tmp/users.txt
+head -n 3 /tmp/users.txt
+
+# 줄 수가 사람 수, 첫 칸의 합이 오류 줄 수, 위 세 줄의 합이 top3 다
+wc -l < /tmp/users.txt
+awk '{n += $1} END {print n}' /tmp/users.txt
+head -n 3 /tmp/users.txt | awk '{n += $1} END {print n}'
+
+# 읽은 세 값을 적는다
+echo 'affected=98 errlines=297 top3=137' > /tmp/affected.txt
+
+# 재시도를 퍼붓는 몇 명이 줄 수를 크게 부풀린다. 피해 규모는 줄 수가 아니라 사람 수로 말한다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/onset.sh', runs=['bash /srv/lab/onset.sh', 'cat /tmp/onset.txt'], run=True, code=r'''
+#!/bin/bash
+# 1) 모든 파일을 한꺼번에 읽어 "분 전체줄수 ERROR줄수" 표를 만든다 (zcat -f 는 압축 안 된 파일도 읽는다)
+zcat -f /srv/lab/t1/app.log* | awk '
+{
+  min = substr($1, 12, 5)          # 2026-11-19T18:00:04Z 에서 18:00 만
+  #[ 이 분의 전체 줄 수 all[min] 을 하나 늘리고, 둘째 칸이 level=ERROR 면 err[min] 도 늘린다
+  #> 에러율을 구하려면 분마다 두 수가 필요하다
+  all[min]++
+  if ($2 == "level=ERROR") err[min]++
+  #]
+}
+END { for (m in all) print m, all[m], err[m] + 0 }' | sort > /tmp/rate.txt
+
+# 2) 표를 위에서부터 내려가며 조건에 맞는 분이 다섯 번 이어지는 곳을 찾는다
+awk '
+#[ 전체($2)가 20 이상이고 ERROR($3)가 전체의 10% 이상인 줄만 아래 { } 로 들어가게 조건을 적는다
+#> 나누는 대신 $3 * 10 >= $2 로 견주면 간단하다
+#| 0 {
+$2 >= 20 && $3 * 10 >= $2 {
+#]
+  if (run == 0) first = $1         # 이어지기 시작한 분
+  run++
+  if (run == 5) { print first; exit }
+  next
+}
+{ run = 0 }                        # 끊기면 처음부터 다시 센다
+' /tmp/rate.txt > /tmp/onset.txt
+'''),
+    2: dict(file='/srv/lab/hop.sh', runs=['bash /srv/lab/hop.sh', 'cat /tmp/hops.txt', 'cat /tmp/hop.txt'], end='깊은 서비스부터 보면 처음 발견된 곳이 그 요청이 마지막으로 닿은 곳이다. 줄 수가 아니라 번호로 세야 재시도가 두 번 세어지지 않는다', run=True, code=r'''
+#!/bin/bash
+cd /srv/lab/t2
+# 1) 번호마다 마지막 상태를 남겨, 5xx 로 끝난 요청 번호만 모은다
+awk '
+{ sub(/^rid=/, "", $3); sub(/^status=/, "", $4) }
+#[ 번호($3)별 상태를 배열 last 에 적는다. 같은 번호가 또 나오면 덮어쓰게 둔다
+#> 게이트웨이 로그는 시간 순이라, 덮어쓰면 재시도의 마지막 결과만 남는다
+{ last[$3] = $4 }
+#]
+END { for (id in last) if (last[id] >= 500) print id }' gateway.log | sort > /tmp/failed.ids
+
+# 2) 서비스마다 실패 번호가 보이는지 확인한다. 깊은 쪽부터 보고, 찾은 번호는 목록에서 뺀다
+cp /tmp/failed.ids /tmp/left.ids
+for s in ledger payments orders gateway; do
+  #[ 이 서비스의 로그에서 8자리 16진수 번호를 뽑아 소문자로 바꾸고 중복을 없앤다 (grep -oiE "[0-9a-f]{8}", tr A-F a-f, sort -u)
+  #> 서비스마다 적는 모양은 달라도 번호 여덟 글자는 같다
+  #| : > /tmp/seen.ids
+  grep -oiE '[0-9a-f]{8}' $s.log | tr 'A-F' 'a-f' | sort -u > /tmp/seen.ids
+  #]
+  echo "$s $(comm -12 /tmp/left.ids /tmp/seen.ids | wc -l)"      # 양쪽에 다 있는 번호의 수
+  comm -23 /tmp/left.ids /tmp/seen.ids > /tmp/next.ids           # 아직 못 찾은 번호만 남긴다
+  mv /tmp/next.ids /tmp/left.ids
+done | sort -k2,2nr | tee /tmp/hops.txt | head -n 1 > /tmp/hop.txt
+'''),
+    3: dict(file='/srv/lab/p95.sh', runs=['bash /srv/lab/p95.sh', 'cat /tmp/p95_yesterday.txt', 'cat /tmp/p95_today.txt', 'cat /tmp/regress.txt'], end='평균이 가장 많이 오른 곳은 극단값 몇 개가 만든 착시일 수 있다. p95 는 느린 5% 를 빼고 남은 것 가운데 가장 느린 값이라 여러 사람이 겪는 느림을 보여 준다', run=True, code=r'''
+#!/bin/bash
+cd /srv/lab/t3
+for day in yesterday today; do
+  # "메서드 경로 응답시간" 만 남긴다
+  awk '{
+    method = $6; sub(/"/, "", method)
+    path = $7
+    #[ path 에서 ? 뒤를 지우고(sub), 숫자뿐인 조각 /숫자 를 모두 /:id 로 바꾼다(gsub)
+    #> 번호만 다른 주소를 같은 엔드포인트로 묶는 일이다. sub 는 한 번, gsub 는 모두 바꾼다
+    sub(/\?.*/, "", path)
+    gsub(/\/[0-9]+/, "/:id", path)
+    #]
+    ms = $NF; sub(/time_ms=/, "", ms)
+    if (ms != "-") print method, path, ms
+  }' $day.log | sort -k1,1 -k2,2 -k3,3n | awk '
+  # 엔드포인트별로 작은 값부터 들어온다. 값을 모았다가 엔드포인트가 바뀌면 p95 를 낸다
+  function flush(  r) {
+    if (n == 0) return
+    #[ 순위 r 을 ceil(0.95 * n) 으로 구한다. 정수로는 int((95 * n + 99) / 100) 이다
+    #> 정렬해 둔 값의 r 번째가 p95 다
+    #| r = 1
+    r = int((95 * n + 99) / 100)
+    #]
+    print key, v[r]
+    n = 0
+  }
+  $1 " " $2 != key { flush(); key = $1 " " $2 }
+  { v[++n] = $3 }
+  END { flush() }' > /tmp/p95_$day.txt
+done
+# 오늘 p95 / 어제 p95 가 가장 큰 줄
+awk 'NR == FNR { old[$1 " " $2] = $3; next }
+{ ratio = $3 / old[$1 " " $2]; if (ratio > best) { best = ratio; line = $0 } }
+END { print line }' /tmp/p95_yesterday.txt /tmp/p95_today.txt > /tmp/regress.txt
+'''),
+    5: dict(file='/srv/lab/new_error.sh', runs=['bash /srv/lab/new_error.sh', 'cat /tmp/new_error.txt'], end='많이 찍히는 오류가 새 오류는 아니다. 문장의 종류로 견주면 줄 수가 적어도 처음 나온 오류를 찾을 수 있다', run=True, code=r'''
+#!/bin/bash
+cd /srv/lab/t5
+# ERROR 줄에서 [worker-N] 뒤의 메시지만 남기고, 숫자만 다른 메시지가 같은 글이 되게 만든다
+norm() {
+  #[ 숫자가 이어진 곳을 모두 N 한 글자로 바꾼다 (sed -E 의 s/[0-9]+/N/g)
+  #> 번호와 주소가 사라지면 같은 오류는 같은 문장이 된다
+  #| grep ' ERROR ' "$1" | sed 's/^.*\[worker-[0-9]*\] //'
+  grep ' ERROR ' "$1" | sed 's/^.*\[worker-[0-9]*\] //' | sed -E 's/[0-9]+/N/g'
+  #]
+}
+norm yesterday.log | sort -u > /tmp/old.sig
+norm today.log | sort -u > /tmp/new.sig
+#[ 오늘 목록에만 있는 문장을 /tmp/only.sig 에 담는다. comm -13 은 둘째 파일에만 있는 줄을 보여 준다
+#> 어제 한 번이라도 나온 오류는 아무리 늘었어도 여기서 빠진다
+#| : > /tmp/only.sig
+comm -13 /tmp/old.sig /tmp/new.sig > /tmp/only.sig
+#]
+cat /tmp/only.sig
+# 그 문장과 같은 오늘의 줄 수와 첫 시각. paste 로 "시각<탭>문장" 을 나란히 붙인다
+paste <(grep ' ERROR ' today.log | cut -d' ' -f2) <(norm today.log) |
+  grep -F -f /tmp/only.sig | cut -f1 | sort > /tmp/times.txt
+echo "$(wc -l < /tmp/times.txt) $(head -n 1 /tmp/times.txt)" > /tmp/new_error.txt
+'''),
+    6: dict(file='/srv/lab/root.sh', runs=['bash /srv/lab/root.sh', 'cat /tmp/causes.txt', 'cat /tmp/root.txt'], end='grep "Caused by" 로 세면 중간 원인과 WARN 기록까지 섞인다. 스택 트레이스는 아래로 갈수록 처음 원인에 가깝다', run=True, code=r'''
+#!/bin/bash
+awk '
+# 기록 하나가 끝났을 때: 근본 원인을 하나 센다
+function flush() {
+  if (error && cause != "") count[cause]++
+  cause = ""
+}
+/^[0-9][0-9][0-9][0-9]-/ {          # 날짜로 시작하면 새 기록의 첫 줄
+  flush()
+  error = ($3 == "ERROR")
+  next
+}
+/^Caused by: / {
+  #[ 예외 이름($3)에서 끝의 콜론을 떼어 cause 에 담는다 (sub(/:$/, "", 변수)). 앞의 값은 덮어쓴다
+  #> 만날 때마다 덮어쓰면 기록이 끝났을 때 맨 마지막 Caused by 가 남는다
+  cause = $3
+  sub(/:$/, "", cause)
+  #]
+  next
+}
+/^[A-Za-z]/ {
+  #[ 맨 위 예외 줄이다. cause 가 아직 비어 있을 때만 예외 이름($1)을 콜론을 떼고 담는다
+  #> Caused by 가 하나도 없는 기록은 이 값이 그대로 근본 원인이 된다
+  if (cause == "") { cause = $1; sub(/:$/, "", cause) }
+  #]
+}
+END { flush(); for (c in count) print c, count[c] }' /srv/lab/t6/app.log | sort -k2,2nr > /tmp/causes.txt
+head -n 1 /tmp/causes.txt > /tmp/root.txt
+'''),
+    7: dict(file='/srv/lab/gap.sh', runs=['bash /srv/lab/gap.sh', 'cat /tmp/gap.txt'], end='이런 구간은 오류 줄을 찾아서는 나오지 않는다. 서비스가 규칙적으로 줄을 남긴다면 조용한 것 자체가 신호다', run=True, code=r'''
+#!/bin/bash
+# 모든 파일의 시각을 "초 시:분:초" 로 바꿔 초 순서로 놓는다 (zcat -f 는 압축 안 된 파일도 읽는다)
+zcat -f /srv/lab/t7/app.log* | awk '{
+  split($2, t, ":")
+  #[ 시(t[1])·분(t[2])·초(t[3])를 하루가 시작된 뒤의 초로 바꿔 sec 에 담는다
+  #> 숫자로 바꿔야 빼기를 할 수 있다
+  #| sec = 0
+  sec = t[1] * 3600 + t[2] * 60 + t[3]
+  #]
+  print sec, $2
+}' | sort -n | awk '
+NR > 1 {
+  #[ 앞 줄과의 차이($1 - prev)가 지금까지의 최대 max 보다 크면, max 와 앞 줄의 시각 at = prevtime 을 바꾼다
+  #> 멈춘 구간은 줄이 없는 곳이라, 이웃한 두 줄의 차이로만 보인다
+  if ($1 - prev > max) { max = $1 - prev; at = prevtime }
+  #]
+}
+{ prev = $1; prevtime = $2 }
+END { print at, max }' > /tmp/gap.txt
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

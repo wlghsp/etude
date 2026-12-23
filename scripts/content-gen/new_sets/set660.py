@@ -297,5 +297,53 @@ b.order('배포 전에 설정 폴더 비교하고 반영하기', '운영 설정 
         ['cp 로 달라진 파일을 새 설정으로 덮어쓴다', 'diff -rq 로 두 폴더에서 어느 파일이 다른지 목록만 본다', 'cmp -s 로 반영한 파일이 새 파일과 같은지 확인한다', 'diff -u 로 다른 파일의 바뀐 줄을 읽어 의도한 변경인지 확인한다', 'cp -a 로 현재 설정 폴더를 통째로 백업해 둔다'], [1, 3, 4, 0, 2],
         '먼저 diff -rq 로 어느 파일이 다른지 넓게 보고, diff -u 로 바뀐 줄을 읽어 의도한 변경인지 확인합니다. 그다음 문제가 생겨도 되돌릴 수 있게 cp -a 로 백업하고, cp 로 반영한 뒤, 마지막에 cmp -s 로 반영한 파일이 새 파일과 같은지 확인합니다. 백업 없이 덮어쓰면 되돌릴 방법이 없고, 반영 전에 확인하는 단계가 빠지면 의도하지 않은 변경이 그대로 운영에 들어갑니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    8: '''# 먼저 돌려 본다. calc 가 부른 쪽의 sum 과 n 을 덮어써서 합계가 틀린다
+bash /srv/lab/avg.sh
+
+# 함수 안에서만 쓸 변수는 local 로 선언한다
+```edit /srv/lab/avg.sh
+ calc() {
+-  sum=0
++  local sum=0 n
+   for n in "$@"; do
+```
+
+bash /srv/lab/avg.sh
+
+# 셸 함수의 변수는 따로 말하지 않으면 스크립트 전체가 함께 쓴다. avg 는 부른 쪽이 읽어야 하므로 local 로 만들지 않는다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    4: dict(file='/srv/lab/runall.sh', runs=['bash /srv/lab/runall.sh; echo "exit=$?"'], end='인자 없는 wait 만 쓰면 모두 끝난 뒤에야 알 수 있고, 누가 실패했는지도 모른다', code=r'''
+#!/bin/bash
+declare -A name                 # PID 를 넣으면 작업 이름이 나오는 표
+for f in /srv/lab/jobs/*.sh; do
+  bash "$f" &
+  #[ 방금 띄운 작업의 PID($!)에 작업 이름(basename "$f" .sh)을 짝지어 name 에 적는다
+  #> 끝났다는 소식은 PID 로 오므로 이름을 찾을 표가 있어야 한다
+  name[$!]=$(basename "$f" .sh)
+  #]
+done
+fail=0
+while [ ${#name[@]} -gt 0 ]; do
+  #[ 아무 작업이나 하나 끝나길 기다리며 그 PID 를 pid 에 받는다 (wait -n -p pid). 종료 코드 $? 는 rc 에 담는다
+  #> wait -n 은 가장 먼저 끝난 작업의 종료 코드를 돌려준다. -p 는 bash 5.1 부터 쓸 수 있다
+  #| break
+  wait -n -p pid
+  rc=$?
+  #]
+  echo "${name[$pid]} rc=$rc"
+  unset "name[$pid]"
+  [ $rc -ne 0 ] && fail=1
+done
+exit $fail
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -376,5 +376,50 @@ b.nt('백업이 실패하거나 끊겨도 heartbeat 도우미가 계속 돈다',
                'while [ -d /proc/$p ] && [ "$(cut -d" " -f3 /proc/$p/stat 2>/dev/null)" != Z ]; do i=$((i + 1)); [ $i -gt 30 ] && { kill -9 $p; break; }; sleep 0.1; done; '
                'sleep 0.5; pkill -f "^sleep 31$"; [ $i -le 30 ] && ! alive')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''# 인자 없는 wait 는 진행 표시 도우미까지 기다린다. 도우미의 PID 를 따로 적어 두고, 내려받기 작업만 기다린 뒤 도우미를 끈다
+```edit /srv/lab/fn4/fetch_all.sh
+ "$D/progress.sh" &
++prog=$!
+ 
++pids=""
+ for r in $(cat "$D/regions.txt"); do
+   "$D/fetch.sh" "$r" > "$D/out/$r.txt" &
++  pids="$pids $!"
+ done
+ 
+-wait
++wait $pids
++kill "$prog"
+ echo "all fetched"
+```
+
+time bash /srv/lab/fn4/fetch_all.sh
+
+# $! 는 방금 뒤에서 띄운 작업의 PID 다. 끝나지 않는 도우미가 있으면 기다릴 작업의 PID 를 골라 줘야 한다''',
+    5: '''# 어떻게 끝나든 도우미를 끄도록, 띄우자마자 EXIT 에 걸어 둔다
+```edit /srv/lab/fn5/backup.sh
+ "$D/heartbeat.sh" &
++hb=$!
++trap 'kill "$hb" 2>/dev/null' EXIT
+ 
+```
+
+# 맨 끝에서만 끄던 줄은 이제 필요 없다
+```edit /srv/lab/fn5/backup.sh
+-kill $!
+ echo "backup done"
+```
+
+# 일부러 실패하는 이름(bad1)을 넣고, 도우미가 남지 않는지 본다
+bash /srv/lab/fn5/backup.sh db1 bad1 db2; echo "exit=$?"
+sleep 1
+pgrep -af heartbeat || echo "no heartbeat left"
+
+# set -e 로 중간에 끝나면 맨 끝의 kill 까지 가지 못한다. trap ... EXIT 는 정상, 실패, Ctrl+C 모두에서 돈다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -343,5 +343,68 @@ b.order('윈도우에서 받은 UTF-16 탭 파일에서 마지막 칸이 일치�
         ['tr -d "\\r" 로 줄 끝의 캐리지 리턴을 지운다', 'awk -F"\\t" 로 마지막 칸이 같은 행만 고른다', 'xxd 로 파일 첫 바이트를 보고 인코딩을 확인한다', 'iconv 로 UTF-8 로 바꿔 새 파일로 저장한다'], [2, 3, 0, 1],
         '먼저 xxd 로 첫 바이트(FF FE 이면 BOM 이 있는 UTF-16)를 보고 인코딩을 확인합니다. 그다음 iconv 로 UTF-8 로 바꿔야 tr 과 awk 가 글자를 제대로 읽습니다. UTF-16 원본에 tr 을 쓰면 바이트가 깨집니다. 변환 뒤 tr 로 \\r 을 지운 다음에야 awk 의 마지막 칸 비교(==)가 맞습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    8: '''# 머리글을 떼고 이름 순으로 정렬한다
+cd /tmp
+tail -n +2 /srv/lab/yesterday.csv | sort > y.csv
+tail -n +2 /srv/lab/today.csv | sort > t.csv
+
+# 호스트 이름만 뽑아 견준다. comm -13 은 둘째 파일에만, -23 은 첫 파일에만 있는 줄이다
+cut -d, -f1 y.csv | sort > y.host
+cut -d, -f1 t.csv | sort > t.host
+comm -13 y.host t.host > added.txt
+comm -23 y.host t.host > removed.txt
+
+# 줄 전체로 견주면 새 줄과 바뀐 줄이 나온다. 거기서 새 호스트를 빼면 값이 바뀐 호스트만 남는다
+comm -13 y.csv t.csv | cut -d, -f1 | sort > new_or_changed
+comm -23 new_or_changed added.txt > changed.txt
+cat changed.txt
+
+# comm 은 두 파일이 모두 정렬돼 있어야 한다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/lab/closed.sh', runs=['bash /srv/lab/closed.sh /srv/lab/tickets.csv'], end='따옴표 안에 줄바꿈이 든 CSV 는 grep, awk, wc 처럼 줄 단위로 읽는 도구로는 정확히 셀 수 없다. CSV 를 읽을 줄 아는 도구에 맡긴다', hint='`cut -d,` 나 줄 단위 awk 는 칸 안의 쉼표·줄바꿈에서 칸이 어긋납니다. 뼈대가 쓰는 파이썬 `csv` 모듈은 따옴표 안의 쉼표와 줄바꿈을 알아서 처리합니다.', code=r'''
+#!/bin/bash
+python3 - "$1" <<'PY'
+import csv, sys
+count = total = 0
+with open(sys.argv[1], newline="", encoding="utf-8") as f:
+    # csv.DictReader 는 따옴표 안의 쉼표와 줄바꿈을 알아서 한 칸으로 읽는다
+    for row in csv.DictReader(f):
+        #[ row["status"] 가 closed 면 count 를 1, total 을 int(row["minutes"]) 만큼 늘린다
+        #> 칸 이름으로 꺼내므로 메모 안에 ,closed, 가 적혀 있어도 속지 않는다
+        #| pass
+        if row["status"] == "closed":
+            count += 1
+            total += int(row["minutes"])
+        #]
+print(count, total)
+PY
+'''),
+    3: dict(file='/srv/lab/missing.sh', runs=['bash /srv/lab/missing.sh /srv/lab/hr_names.txt /srv/lab/roster_mac.txt'], end='맥에서 온 파일 이름이 리눅스에서 찾아지지 않는 것도 같은 까닭이다. xxd 로 바이트를 보면 차이가 드러난다', hint='`od -c` 나 `xxd` 로 같은 이름의 바이트를 양쪽에서 나란히 비교해 보세요. 눈에는 같아도 저장된 바이트가 다릅니다. 파이썬에서는 `unicodedata.normalize` 로 한 가지 모양으로 맞춥니다.', code=r'''
+#!/bin/bash
+# 맥은 한글을 자모로 풀어 저장하고(NFD), 리눅스는 완성형으로 저장한다(NFC). 보기에는 같아도 바이트가 다르다
+python3 -X utf8 - "$1" "$2" <<'PY'
+import sys, unicodedata
+hr = open(sys.argv[1], encoding="utf-8").read().splitlines()
+roster = open(sys.argv[2], encoding="utf-8").read().splitlines()
+#[ roster 의 이름을 모두 완성형으로 바꾼다. 함수는 unicodedata.normalize("NFC", 이름)
+#> 두 명단의 모양을 먼저 맞춰야 견줄 수 있다
+roster = [unicodedata.normalize("NFC", n) for n in roster]
+#]
+#[ hr 에는 있고 roster 에는 없는 이름을 정렬해 한 줄에 하나씩 출력한다
+#> 인사 명단에 적힌 그대로 내보내야 하므로 hr 쪽 이름을 쓴다
+for n in sorted(hr):
+    if n not in roster: print(n)
+#]
+PY
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

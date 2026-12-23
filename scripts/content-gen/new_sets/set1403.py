@@ -341,5 +341,29 @@ b.nt('시각 도장이 든 머리말은 빼고, 본문이 바뀐 덤프만 가�
       chk('본문이 바뀐 파일 목록이 맞다',
           f'[ -s {D5}/changed.txt ] && [ "$(sed "s/[[:space:]]*$//; s#.*/##; /^$/d" {D5}/changed.txt | sort -u)" = "$(cat {H5}/changed)" ]')])
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    4: dict(file='/srv/lab/e4/clean.sh', runs=['bash /srv/lab/e4/clean.sh', 'cat /srv/lab/e4/app.clean.env'], end='정리본으로 바꾸기 전에 diff 로 지워지는 줄을 한 번 훑어보는 것이 안전하다', run=True, code=r'''
+#!/bin/bash
+cd /srv/lab/e4
+awk '
+/^[ \t]*(#|$)/ { next }              # 주석과 빈 줄
+{
+  #[ 첫 = 앞까지를 key 에 담는다. 위치는 index($0, "="), 자르기는 substr($0, 1, 길이)
+  #> 값 안에도 = 가 있을 수 있어 = 로 나누면 값이 잘린다. 첫 번째 = 만 찾아야 한다
+  #| key = $0
+  key = substr($0, 1, index($0, "=") - 1)
+  #]
+  if (!(key in line)) order[++n] = key    # 처음 나온 순서
+  #[ line[key] 에 지금 줄 전체($0)를 적는다
+  #> 나올 때마다 덮어쓰면 마지막 값이 남는다
+  line[key] = $0
+  #]
+}
+END { for (i = 1; i <= n; i++) print line[order[i]] }' app.env > app.clean.env
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

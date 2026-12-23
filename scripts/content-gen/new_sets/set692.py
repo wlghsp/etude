@@ -235,5 +235,30 @@ b.order('이름 있는 파이프로 두 프로그램 잇기', 'FIFO 로 생산�
         ['wait 로 읽는 쪽이 끝나기를 기다린다', '쓰는 쪽을 실행해 FIFO 로 내보낸다', 'mkfifo 로 FIFO 를 만든다', '다 쓴 FIFO 를 rm 으로 지운다', '읽는 쪽을 백그라운드로 먼저 띄운다'], [2, 4, 1, 0, 3],
         'FIFO 를 만든 뒤, 읽는 쪽을 백그라운드로 먼저 열어 두어야 쓰는 쪽이 열 때 멈추지 않습니다. 쓰는 쪽이 끝나 FIFO 를 닫으면 읽는 쪽이 EOF 를 받고 끝나므로, wait 로 그것을 기다린 뒤 FIFO 를 지웁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 파이프(|) 뒤의 while 은 별도의 셸에서 돌아 n 과 last 가 밖으로 나오지 않는다. 파이프를 없애고 파일을 < 로 넣는다
+```edit /srv/lab/count_err.sh
+ last=none
+-cat /srv/lab/access.log | while read -r ip code; do
++while read -r ip code; do
+   if [ "$code" = 500 ]; then
+```
+
+# 파일은 반복문 전체의 입력이므로 done 뒤에 적는다
+```edit /srv/lab/count_err.sh
+   fi
+-done
++done < /srv/lab/access.log
+ echo "$n $last" > /srv/lab/err_summary.txt
+```
+
+bash /srv/lab/count_err.sh
+cat /srv/lab/err_summary.txt
+
+# 명령의 출력을 꼭 넣어야 하면 done < <(명령) 을 쓴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

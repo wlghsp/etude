@@ -135,5 +135,24 @@ b.order('Too many open files 점검 순서', '앱이 `Too many open files` 로 �
         ['문제 프로세스의 PID 를 `ps`·`pgrep` 으로 찾는다', '`ls /proc/PID/fd | wc -l` 로 지금 열려 있는 파일 수를 센다', '한도가 모자라면 서비스 설정을 고치고 재시작한 뒤 `/proc/PID/limits` 를 다시 확인한다', '앱 로그에서 `Too many open files` 메시지를 확인한다', '`cat /proc/PID/limits` 의 `Max open files` 로 그 프로세스의 한도를 본다'], [3, 0, 4, 1, 2],
         '로그로 증상을 확인(`Too many open files`) → PID 찾기 → `/proc/PID/limits` 로 한도 보기 → `ls /proc/PID/fd | wc -l` 로 사용량 세기 → 한도와 비교해 모자라면(또는 누수면 앱 수정) 조치하고 재확인합니다. 한도는 프로세스마다 다를 수 있어 **셸의 `ulimit -n` 이 아니라 그 프로세스의 `/proc/PID/limits`** 를 봐야 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 표를 본다. r_await 와 w_await 칸이 20 이상인 줄을 찾는다
+cat /srv/lab/iostat.txt
+
+# sda 의 w_await 가 48.00 이다. nvme0n1 은 훨씬 많이 쓰지만 0.42 라 빠르다
+echo sda > /tmp/slow.txt
+
+# 장치가 많으면 awk 로 칸 번호를 골라 거를 수 있다. 바쁜 장치와 느린 장치는 다르다''',
+    4: '''# 맨 끝 칸이 %idle 이다. 가장 작은 줄을 찾는다
+cat /srv/lab/sar-u.txt
+
+# 10:30:01 줄이 6.40 으로 가장 작다
+echo 10:30:01 > /tmp/peak.txt
+
+# 그 시각에 %iowait 도 38.50 으로 높다. 이때의 병목은 CPU 가 아니라 디스크일 가능성이 크다''',
+})
+
 if __name__ == '__main__':
     preview(b)

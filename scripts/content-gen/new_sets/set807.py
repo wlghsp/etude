@@ -645,5 +645,125 @@ b.order('첫 실패에서 나머지를 끊고 그 종료 코드로 끝나는 작
         [3, 2, 5, 0, 4, 1],
         '작업을 모두 띄운 뒤 `wait -n` 으로 먼저 끝나는 작업의 종료 코드를 받고, 0 이 아니면 `$?` 가 사라지기 전에 변수에 담습니다. 그다음 `kill $(jobs -p)` 로 남은 작업에 TERM 을 보내고 `wait` 로 정리를 마친 뒤 담아 둔 코드로 `exit` 합니다. 끊은 뒤에 기다려야 다른 작업이 끝나기를 기다리지 않고 정리만 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 파이프 뒤의 while 은 별도의 셸이라 거기서 띄운 작업을 밖의 wait 가 기다리지 못한다. 목록을 < 로 넣고, 띄울 때마다 PID 와 이름을 짝지어 둔 뒤 하나씩 wait 로 종료 코드를 받는다
+```edit /srv/lab/probe_all.sh
+-cat "$1" | while read -r h; do
++declare -A name
++while read -r h; do
+   /srv/lab/probe.sh "$h" &
+-done
+-wait
++  name[$!]=$h
++done < "$1"
++fail=0
++for p in "${!name[@]}"; do
++  wait "$p"; rc=$?
++  if [ "$rc" -ne 0 ]; then
++    echo "FAIL ${name[$p]} rc=$rc"
++    fail=1
++  fi
++done
+ echo "all done"
++exit $fail
+```
+
+bash /srv/lab/probe_all.sh /srv/lab/hosts.txt; echo rc=$?
+
+# wait 만 쓰면 모두 기다리지만 누가 실패했는지는 알 수 없다. wait PID 는 그 작업의 종료 코드를 돌려준다''',
+    3: '''# wait -n 은 아무 작업이나 하나 끝나면 돌아온다. 그때 실패한 것이 있으면 나머지(jobs -p)를 끊고 그 코드로 끝낸다
+```edit /srv/lab/deploy_all.sh
+ done
+-wait
++rc=0
++for _ in "$@"; do
++  wait -n; r=$?
++  if [ "$r" -ne 0 ]; then
++    rc=$r
++    kill $(jobs -p) 2>/dev/null
++    wait
++    break
++  fi
++done
++exit $rc
+```
+
+rm -f /srv/lab/worker.log
+bash /srv/lab/deploy_all.sh seoul tokyo paris; echo rc=$?
+cat /srv/lab/worker.log
+
+# kill 뒤의 wait 는 끊은 작업이 정말 끝날 때까지 기다린다. 빼면 스크립트가 끝난 뒤에도 잠깐 남아 돌 수 있다''',
+    5: '''# 시작할 때 export.<PID> 폴더를 하나씩 보며, 뒤가 숫자이고 그 PID 가 살아 있지 않은(kill -0 이 실패하는) 폴더만 지운다
+```edit /srv/lab/exporter.sh
++for d in /srv/lab/tmp/export.*; do
++  [ -d "$d" ] || continue
++  pid=${d##*.}
++  case $pid in ''|*[!0-9]*) continue;; esac
++  kill -0 "$pid" 2>/dev/null || rm -rf "$d"
++done
+ work=/srv/lab/tmp/export.$$
+```
+
+ls /srv/lab/tmp
+bash /srv/lab/exporter.sh
+ls /srv/lab/tmp
+
+# kill -0 은 신호를 보내지 않고 그 PID 가 있는지만 본다. 폴더의 나이로 지우면 오래 도는 정상 작업까지 망가뜨린다''',
+    6: '''# 명령을 "$@" 로 부르면 공백이나 빈 인자도 그대로 간다. 75 가 아니면 그 코드로 바로 끝내고, 75 면 기다렸다가 다시 한다. 기다리는 시간은 두 배씩 늘리되 cap 을 넘기지 않는다
+```edit /srv/lab/retry.sh
+-n=0
+-while [ $n -lt 5 ]; do
+-  $*
+-  [ $? -eq 0 ] && exit 0
++delay=${RETRY_BASE:-1}
++cap=${RETRY_MAX:-8}
++n=1
++while true; do
++  "$@"
++  rc=$?
++  [ "$rc" -eq 75 ] || exit "$rc"
++  [ "$n" -ge 5 ] && exit "$rc"
++  [ "$delay" -gt "$cap" ] && delay=$cap
++  sleep "$delay"
++  delay=$((delay*2))
+   n=$((n+1))
+-  sleep 1
+ done
+-exit 1
+```
+
+rm -f /srv/lab/flaky.count
+bash /srv/lab/retry.sh /srv/lab/flaky.sh 'a b'; echo rc=$?
+
+# 고칠 수 없는 오류(잘못된 인자, 권한 없음)를 되풀이하면 시간만 쓴다. 다시 해 볼 만한 오류를 종료 코드로 구분하는 것이 핵심이다''',
+    8: '''# 결과를 같은 폴더의 임시 파일에 먼저 쓰고, 끝까지 성공했을 때만 mv 로 바꿔치기한다. pipefail 이 있어야 sort 앞의 gen.sh 가 실패한 것을 알 수 있다
+```edit /srv/lab/export_report.sh
++set -o pipefail
+ out=/srv/lab/pub/report.csv
+-/srv/lab/gen.sh | sort > "$out"
+-echo published
++tmp=$(mktemp /srv/lab/pub/.report.XXXXXX)
++trap 'rm -f "$tmp"' EXIT
++trap 'exit 143' TERM INT
++if /srv/lab/gen.sh | sort > "$tmp"; then
++  mv "$tmp" "$out"
++  echo published
++else
++  echo "export failed" >&2
++  exit 1
++fi
+```
+
+# 일부러 실패시켜 이전 보고서가 그대로인지 보고, 제대로 한 번 더 돌린다
+GEN_FAIL=1 bash /srv/lab/export_report.sh; echo rc=$?
+cat /srv/lab/pub/report.csv
+bash /srv/lab/export_report.sh
+ls -A /srv/lab/pub
+
+# 같은 파일시스템 안의 mv 는 이름만 바꾸는 일이라 읽는 쪽은 옛 파일이나 새 파일 중 하나만 본다. EXIT 의 trap 이 어떤 경우든 임시 파일을 치운다''',
+})
+
 if __name__ == '__main__':
     preview(b)

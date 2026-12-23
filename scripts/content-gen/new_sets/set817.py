@@ -283,5 +283,42 @@ b.order('PAM 설정을 고칠 때 잠기지 않게 하는 순서', '운영 서�
 
 b.advanced = True  # 심화: PAM·capability·sysctl 순서 등 중급 이상 (점검 권고, docs/specs/spec_advanced_sets.md)
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: '''# 지금 도는 작업기를 끈다
+kill $(cat /srv/lab/run/worker.pid)
+
+# 계정을 svc 로 바꾸고, 소유자 변경(chown) 능력 하나만 넘겨 뒤에서 띄운다
+setpriv --reuid=svc --regid=svc --clear-groups --inh-caps=+chown --ambient-caps=+chown sh /srv/lab/worker.sh </dev/null >/dev/null 2>&1 &
+
+# 계정과 능력을 확인한다
+sleep 1
+grep -E '^(Uid|CapEff|CapAmb)' /proc/$(pgrep -f '^sh /srv/lab/worker.sh')/status
+
+# root 에서 일반 계정으로 바뀌면 능력이 모두 사라진다. ambient 에 넣어 둔 것만 남고, 작업기가 부르는 chown 명령까지 이어진다''',
+    7: '''# 계정마다 도는 프로세스 수를 센다
+ps -eo user | sort | uniq -c
+
+# 계정마다 프로세스 하나를 골라 한도를 본다. 첫 숫자가 지금 적용되는 한도다
+for u in ingest report mailer exporter; do
+  echo "== $u"
+  grep 'Max processes' /proc/$(pgrep -o -u $u)/limits
+done
+
+''' + EX + '''# 수가 한도와 같거나 큰 계정을 이름 순으로 적는다
+printf '%s\\n' ingest mailer > /tmp/blocked.txt
+
+# 한도는 프로세스 하나가 아니라 그 계정의 전체 수로 센다. 스레드도 하나로 센다''',
+    6: '''# 커널이 임시로 나눠 주는 포트 범위와 서비스 목록을 본다
+cat /proc/sys/net/ipv4/ip_local_port_range
+cat /srv/lab/services.conf
+
+# 32768~60999 안에 드는 서비스를 이름 순으로 적는다. 포트 범위는 한 포트라도 겹치면 넣는다
+printf '%s\\n' billing ingest mailer reports search > /tmp/atrisk.txt
+
+# 나가는 연결이 먼저 그 포트를 임시로 쓰고 있으면 서비스가 자리를 잡지 못한다. 포트를 범위 밖으로 옮기거나 ip_local_reserved_ports 에 적어 비워 둔다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -361,5 +361,52 @@ b.order('일정 시간 안의 실패 횟수를 awk 로 세는 순서', 'IP 마�
         ['목록에 남은 시각의 개수가 N 이상이면 그 IP 를 기록한다', '입력이 모두 끝나면 기록된 IP 를 한 줄에 하나씩 출력한다', '결과가 FAIL 이 아닌 줄은 여기서 처리를 끝낸다', '그 IP 의 시각 목록 맨 뒤에 현재 줄의 시각을 넣는다', '한 줄에서 시각·IP·결과를 읽는다', '현재 시각보다 W 초를 넘게 앞선 시각을 목록 앞에서 버린다'], [4, 2, 3, 5, 0, 1],
         '줄에서 값을 읽어야 결과를 볼 수 있고, FAIL 이 아닌 줄은 목록에 넣기 전에 걸러야 OK 줄이 개수에 섞이지 않습니다. 현재 시각을 넣은 다음 그 시각을 기준으로 오래된 것을 버려야 남은 개수가 "창 안의 실패 수"가 되고, 그 개수로 판정합니다. 기록은 입력 전체를 읽은 뒤에야 확정되므로 출력은 END 에서 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    7: '''# NLWP 칸이 스레드 수다
+ps -eo pid,nlwp,rss,pcpu,args | grep '[a]gent.pl'
+
+''' + EX + '''# 스레드가 가장 많은 줄의 PID 와 스레드 수를 적는다
+echo 24 > /tmp/leak_pid.txt
+echo 22 > /tmp/leak_threads.txt
+
+# 스레드 폭주는 CPU 나 메모리가 아니라 이 숫자로 드러난다. 한도에 닿으면 새 프로세스도 만들지 못한다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    4: dict(file='/srv/lab/burst.sh', runs=['bash /srv/lab/burst.sh /srv/lab/auth.log 3 60'], end='하루 전체 개수로 세면 띄엄띄엄 틀린 사람도 걸린다. fail2ban 의 findtime·maxretry 가 같은 방식이다', code=r'''
+awk -v n="$2" -v w="$3" '
+$2 == "FAIL" {
+  ip = $4
+  cnt[ip]++
+  t[ip, cnt[ip]] = $1              # 이 IP 의 몇 번째 실패가 몇 초였는지 적어 둔다
+  #[ 지금 것까지 n 번이 모였으면(cnt[ip] >= n), n 번 묶음의 첫 실패 시각과 지금의 차이가 w 이하인지 보고 hit[ip] = 1 로 한다
+  #> 시각 순이라 지금부터 거꾸로 n 번째 실패만 보면 된다. 그 번호는 cnt[ip] - n + 1 이다
+  if (cnt[ip] >= n && $1 - t[ip, cnt[ip] - n + 1] <= w) hit[ip] = 1
+  #]
+}
+END { for (ip in hit) print ip }
+' "$1"
+'''),
+    5: dict(file='/srv/lab/merge.sh', runs=['bash /srv/lab/merge.sh /srv/lab/monthly'], end='sed 를 큰따옴표로 감싸야 $month 가 값으로 바뀐다', hint='파일마다 `tail -n +2` 로 머리글을 떼고, 줄 앞에 월을 붙이면 됩니다. 줄 앞에 글자를 붙이는 것은 `sed` 의 `s/^/글자/` 입니다.', code=r'''
+#!/bin/bash
+echo "month,id,item,qty"                 # 머리글은 한 번만
+for f in "$1"/*.csv; do                  # 이름 순서로 나온다
+  #[ 파일 이름에서 폴더와 .csv 를 뺀 값을 month 에 담는다 (basename 파일 .csv)
+  #> basename 은 폴더를 떼고, 둘째 인자로 준 끝부분도 떼어 준다
+  #| month=
+  month=$(basename "$f" .csv)
+  #]
+  #[ 둘째 줄부터(tail -n +2) 모든 줄 앞에 "$month," 를 붙여 내보낸다 (sed "s/^/.../")
+  #> 머리글만 있는 파일은 둘째 줄이 없어 아무것도 나오지 않는다
+  tail -n +2 "$f" | sed "s/^/$month,/"
+  #]
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

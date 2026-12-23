@@ -299,5 +299,145 @@ b.order('따옴표 안 가짜 키를 피해 사용자별로 합산하는 awk 의
         ['user 가 있고 bytes 가 숫자인 줄이면 user 별 합계 배열에 bytes 를 더한다', '입력을 다 읽은 뒤(END)에 합계 배열을 돌며 `사용자 합계` 를 출력한다', '그 출력을 합계 큰 순서로 정렬하는 sort 로 보낸다', '줄에서 큰따옴표로 묶인 부분을 지운다', '`user=` 와 `bytes=` 를 정규식으로 찾아 값만 잘라낸다'], [3, 4, 0, 1, 2],
         '먼저 따옴표로 묶인 부분을 지워야 msg 안의 가짜 키에 속지 않습니다. 그다음 진짜 키를 찾아 값을 자르고, 조건에 맞는 줄만 합계에 더합니다. 합계는 다 읽은 뒤(END)에야 확정되므로 그때 출력하고, 마지막에 sort 로 큰 순서로 정렬합니다.')
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/hotcore.sh', runs=['/srv/lab/hotcore.sh /srv/lab/stat_before.txt /srv/lab/stat_after.txt'], end='guest 는 user 안에 이미 들어 있어 더하면 두 번 센다. 전체 평균만 보면 한 코어가 꽉 찬 것을 놓친다', code=r'''
+#!/bin/sh
+awk '
+$1 !~ /^cpu[0-9]+$/ { next }                                  # 코어 줄만 본다
+NR == FNR { for (k = 2; k <= 9; k++) old[$1, k] = $k; next }  # 첫 파일의 값을 기억한다
+{
+  for (k = 2; k <= 9; k++) d[k] = $k - old[$1, k]             # 두 표본의 차이
+  # d[2] user, d[3] nice, d[4] system, d[5] idle, d[6] iowait, d[7] irq, d[8] softirq, d[9] steal
+  #[ busy(바쁜 시간의 합)와 total(여덟 칸 전체의 합)을 구한다
+  #> 바쁜 시간은 user+nice+system+irq+softirq 이고, 전체는 여기에 idle·iowait·steal 을 더한 것이다
+  #| busy = 0; total = 0
+  busy = d[2] + d[3] + d[4] + d[7] + d[8]
+  total = busy + d[5] + d[6] + d[9]
+  #]
+  #[ total 이 0 보다 크고 바쁜 비율이 90% 이상이면 코어 번호(substr($1, 4))를 출력한다
+  #> 나누기 대신 곱해서 비교하면 0 으로 나누는 일이 없다. cpu 세 글자 뒤가 번호다
+  if (total > 0 && busy * 100 >= 90 * total) print substr($1, 4)
+  #]
+}' "$1" "$2" | sort -n
+'''),
+    2: dict(file='/srv/lab/cronlint.sh', runs=['/srv/lab/cronlint.sh /srv/lab/cron_sample.txt'], code=r'''
+#!/bin/sh
+awk '
+# 시간 칸 f 가 lo~hi 안의 올바른 표기면 1, 아니면 0
+function ok(f, lo, hi,   n, part, i, p, step, r) {
+  n = split(f, part, ",")                       # 쉼표 목록을 하나씩 본다
+  for (i = 1; i <= n; i++) {
+    p = part[i]; step = 0
+    if (p ~ /\/[0-9]+$/) {                      # 간격 /n 을 떼어 낸다
+      step = p; sub(/.*\//, "", step); sub(/\/[0-9]+$/, "", p)
+      if (step + 0 < 1) return 0
+    }
+    if (p == "*") continue
+    if (p ~ /^[0-9]+$/ && !step) {
+      #[ 숫자 하나 p 가 lo~hi 를 벗어나면 0 을 돌려준다
+      #> 분 60 이나 월 13 처럼 범위 밖의 숫자를 잡는 줄이다
+      if (p + 0 < lo || p + 0 > hi) return 0
+      #]
+      continue
+    }
+    if (p ~ /^[0-9]+-[0-9]+$/) {
+      split(p, r, "-")
+      #[ 범위 r[1]-r[2] 가 lo~hi 를 벗어나거나 시작이 끝보다 크면 0 을 돌려준다
+      #> 5-1 처럼 거꾸로 된 범위도 틀린 줄이다. + 0 을 붙여야 글자가 아니라 숫자로 비교한다
+      if (r[1] + 0 < lo || r[2] + 0 > hi || r[1] + 0 > r[2] + 0) return 0
+      #]
+      continue
+    }
+    return 0
+  }
+  return n > 0
+}
+BEGIN { while ((getline line < "/etc/passwd") > 0) { split(line, a, ":"); user[a[1]] = 1 } }
+/^[ \t]*(#|$)/ { next }                         # 빈 줄과 주석
+/^[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*=/ { next } # 이름=값 줄
+$1 ~ /^@/ {
+  if ($1 !~ /^@(reboot|hourly|daily|weekly|monthly|yearly)$/ || NF < 3 || !($2 in user)) print NR
+  next
+}
+{
+  bad = (NF < 7 || !($6 in user))
+  #[ 다섯 칸을 ok 로 검사해 하나라도 틀리면 bad = 1 로 한다 (분 0-59, 시 0-23, 일 1-31, 월 1-12, 요일 0-7)
+  #> 한 칸을 검사하는 일을 함수로 빼 두었으니 칸마다 범위만 다르게 부르면 된다
+  if (!ok($1, 0, 59) || !ok($2, 0, 23) || !ok($3, 1, 31) || !ok($4, 1, 12) || !ok($5, 0, 7)) bad = 1
+  #]
+  if (bad) print NR
+}' "$1"
+'''),
+    3: dict(file='/srv/lab/usage.sh', runs=['/srv/lab/usage.sh /srv/lab/app.log'], end='gsub 가 줄을 바꾸면 awk 가 칸($1, $2 …)을 다시 나눈다. 값에 공백이 든 로그는 따옴표부터 처리하는 것이 순서다', code=r'''
+#!/bin/sh
+awk '{
+  #[ 따옴표로 묶인 부분("...")을 줄에서 모두 지운다. 함수는 gsub(/정규식/, "")
+  #> msg 안의 가짜 user= 와 bytes= 를 먼저 없애면, 남은 칸은 공백으로 나눠 읽어도 된다
+  gsub(/"[^"]*"/, "")
+  #]
+  u = ""; v = ""
+  for (i = 1; i <= NF; i++) {
+    #[ $i 가 user= 로 시작하면 그 뒤를 u 에, bytes=숫자 꼴이면 그 뒤를 v 에 담는다 (substr)
+    #> ^ 로 칸의 맨 앞을 고정하면 rx_bytes= 나 src_user= 는 걸리지 않는다. $ 까지 고정해 숫자만 받는다
+    if ($i ~ /^user=./)          u = substr($i, 6)
+    if ($i ~ /^bytes=[0-9]+$/)   v = substr($i, 7)
+    #]
+  }
+  if (u != "" && v != "") sum[u] += v
+}
+END { for (u in sum) printf "%s %.0f\n", u, sum[u] }' "$1" | LC_ALL=C sort -k2,2nr -k1,1
+'''),
+    4: dict(file='/srv/lab/hist.sh', runs=['/srv/lab/hist.sh /srv/lab/latency.log 100'], code=r'''
+#!/bin/sh
+awk -v w="$2" '
+$NF ~ /^[0-9]+(\.[0-9]+)?$/ {          # 마지막 칸이 숫자인 줄만
+  #[ 이 값이 몇 번 구간인지 b 에 담는다. 값($NF)을 폭(w)으로 나누고 int() 로 소수점을 버린다
+  #> 폭이 100 이면 0~99 는 0번, 100~199 는 1번 구간이다
+  #| b = 0
+  b = int($NF / w)
+  #]
+  c[b]++
+  if (b > max) max = b
+  seen = 1
+}
+END {
+  if (!seen) exit
+  for (i = 0; i <= max; i++) {
+    #[ "시작-끝 개수" 를 출력한다. 시작은 i*w, 끝은 i*w+w-1, 개수는 c[i]+0
+    #> 한 번도 안 나온 구간은 c[i] 가 비어 있다. + 0 을 하면 0 으로 나온다
+    print i*w "-" (i*w + w - 1), c[i] + 0
+    #]
+  }
+}' "$1"
+'''),
+    5: dict(file='/srv/lab/dropsite.sh', runs=['/srv/lab/dropsite.sh /srv/lab/sites.conf old.example.com', 'cat /srv/lab/sites.conf'], code=r'''
+#!/bin/sh
+awk -v name="$2" '
+!inb && $0 == "server {" { inb = 1; buf = ""; hit = 0 }   # 블록 시작
+inb {
+  buf = buf $0 "\n"                                       # 줄을 바로 내보내지 않고 모아 둔다
+  #[ 이 줄이 server_name 이고 이름이 정확히 name 이면 hit = 1 로 한다 (둘째 칸은 이름 뒤에 ; 가 붙어 있다)
+  #> 칸끼리 == 로 비교하면 이름이 비슷한 블록이나 주석, proxy_pass 줄에 속지 않는다
+  if ($1 == "server_name" && $2 == name ";") hit = 1
+  #]
+  if ($0 == "}") {                                        # 블록 끝: 여기서 버릴지 정한다
+    inb = 0
+    #[ hit 이면 모은 블록을 버리고 skip = 1, 아니면 printf "%s", buf 로 내보낸다
+    #> 닫는 줄까지 와야 지울 블록인지 알 수 있다. skip 은 바로 뒤 빈 줄 한 줄을 지우는 표시다
+    #| printf "%s", buf
+    if (hit) skip = 1
+    else printf "%s", buf
+    #]
+  }
+  next
+}
+skip && $0 == "" { skip = 0; next }                       # 지운 블록 바로 뒤의 빈 줄
+{ skip = 0; print }' "$1" > "$1.new" && cat "$1.new" > "$1"   # cat 으로 덮어써야 권한이 그대로다
+rm -f "$1.new"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

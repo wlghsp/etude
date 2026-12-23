@@ -320,5 +320,41 @@ b.nt('마지막 줄바꿈이 없는 조각을 가려내고 줄이 붙지 않게 
           f'[ -s {D5}/no_eol.txt ] && [ "$(sed "s/[[:space:]]*$//; /^$/d" {D5}/no_eol.txt | sort)" = "$(cat {H5}/noeol)" ]'),
       chk('합친 all.csv 가 한 줄에 한 레코드씩 빠짐없이 들어 있다', f'sha256sum -c --quiet {H5}/all.sha')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cd /srv/lab/i1
+
+# 마커가 몇 번째 줄인지 본다. 두 줄이 나오는데, 마커만 적힌 줄이 진짜다
+grep -an __ARCHIVE_BELOW__ agent-installer.sh | cut -c1-80
+
+# 11번째 줄이 마커이므로 12번째 줄부터가 묶음이다. 먼저 목록만 본다
+tail -n +12 agent-installer.sh | tar -tzvf -
+
+# 폴더를 만들어 그 안에 푼다
+mkdir -p payload
+tail -n +12 agent-installer.sh | tar -xzf - -C payload
+find payload -type f
+
+# tail -n +N 은 N번째 줄부터 끝까지 그대로 내보낸다. 한 줄이라도 어긋나면 tar 가 gzip 형식이 아니라고 한다''',
+    3: '''cd /srv/lab/h3
+
+# 실패한 요청의 ID 를 본다
+grep status=500 gateway.log
+
+''' + EX + '''# 그 ID 의 조각만 골라, part= 뒤의 번호 순으로 놓는다 (-t= 로 나누면 셋째 칸이 번호로 시작한다)
+grep 'req=379d6fe9 part=' gateway.log | sort -t= -k3,3n > parts.txt
+cat parts.txt
+
+# hex= 뒤만 남겨 16진수를 원래 바이트로 되돌린다
+sed 's/.*hex=//' parts.txt | xxd -r -p > body.gz
+zcat body.gz
+
+# 화면에 나온 order_id 값을 적는다
+echo 66019919 > order_id.txt
+
+# 글자 순서로 정렬하면 10 이 2 앞에 온다. 숫자로 정렬(n)해야 조각이 제자리에 놓인다''',
+})
+
 if __name__ == '__main__':
     preview(b)

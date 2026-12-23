@@ -213,5 +213,29 @@ b.order('백분위수를 구하는 순서', '95번째 백분위수를 구합니�
         ['순위의 줄을 정렬된 목록에서 꺼내 출력한다', '줄 선 목록의 전체 개수 N 을 센다', '값을 숫자 크기가 작은 것부터 정렬한다', 'N × 0.95 를 올림해 순위를 구한다'], [2, 1, 3, 0],
         '정렬해 두어야 몇 번째가 어떤 값인지 정해지고, 순위는 그 목록의 전체 개수 N 을 알아야 계산할 수 있으며, 값은 순위가 나온 뒤에야 꺼낼 수 있습니다. 정렬은 숫자 기준(sort -n)이어야 하고, 순위는 올림이어서 N 이 7 이면 7번째가 됩니다.')
 
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    6: dict(file='/tmp/risky.sh', runs=['bash /tmp/risky.sh /srv/lab/inv.txt'], end='grep down 으로 찾으면 note 줄 때문에 엉뚱한 호스트가 섞이고, grep "disk: 9" 로 찾으면 9% 까지 걸린다', code=r'''
+awk '
+#[ BEGIN 에서 RS 를 "" 로, FS 를 "\n" 으로 정한다
+#> RS="" 이면 빈 줄로 나뉜 한 덩어리가 레코드 하나가 되고, FS="\n" 이면 그 안의 줄이 칸이 된다
+BEGIN { RS = ""; FS = "\n" }
+#]
+{
+  h = ""; s = ""; d = 0
+  for (i = 1; i <= NF; i++) {
+    if ($i ~ /^host: /)  h = substr($i, 7)
+    if ($i ~ /^state: /) s = substr($i, 8)
+    if ($i ~ /^disk: /)  d = substr($i, 7) + 0
+  }
+  #[ 상태 s 가 down 이거나 디스크 d 가 90 이상이면 호스트 h 를 출력한다
+  #> 이름표로 찾은 값을 비교하므로 줄 순서가 달라도, note 줄에 down 이 적혀 있어도 틀리지 않는다
+  if (s == "down" || d >= 90) print h
+  #]
+}' "$1"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

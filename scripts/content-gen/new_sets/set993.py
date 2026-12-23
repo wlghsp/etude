@@ -90,5 +90,28 @@ b.fill('fstab 를 고친 뒤 미리 점검',
        'findmnt {0}', ['--verify', '--check', '--fstab-test', '--lint'], [0],
        '`findmnt --verify` 는 fstab 의 각 줄을 읽어 장치가 있는지, 파일시스템 종류와 옵션이 맞는지 알려 줍니다. `mount -a` 로 실제로 마운트해 보는 방법도 있지만, 루트에서 잘못되면 위험하니 점검을 먼저 합니다. systemd 는 fstab 을 고친 뒤 `systemctl daemon-reload` 를 해야 새 내용을 마운트 유닛에 반영합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# root= 뒤의 UUID 를 읽고, 그 UUID 를 가진 장치를 찾는다
+cat /srv/lab/cmdline
+cat /srv/lab/blkid.txt
+
+''' + EX + '''# UUID 의 앞 몇 글자로 찾아 장치 이름을 적는다
+grep af9fe413 /srv/lab/blkid.txt
+echo /dev/nvme0n1p3 > /tmp/rootdev.txt
+
+# 장치 이름은 디스크를 꽂은 순서에 따라 바뀔 수 있어 부팅 설정에는 UUID 로 적는다''',
+    2: '''# fstab 의 UUID 가운데 blkid 에 없는 것을 찾는다
+cat /srv/lab/fstab
+cat /srv/lab/blkid.txt
+
+''' + EX + '''# 그 줄(여기서는 /archive)의 옵션 defaults 뒤에 ,nofail 을 붙인다. vi 로 열어 고쳐도 된다
+sed -i '/\\/archive/s/defaults/defaults,nofail/' /srv/lab/fstab
+cat /srv/lab/fstab
+
+# fstab 의 마운트가 하나라도 실패하면 부팅이 emergency 모드로 떨어진다. nofail 을 주면 그 마운트는 실패해도 계속한다. noauto 는 다시 붙여도 자동으로 올라오지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

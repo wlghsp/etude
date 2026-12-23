@@ -374,5 +374,153 @@ b.order('cpu.stat 을 두 번 읽어 최근 스로틀 비율을 내는 순서',
         ['두 번째 값을 읽는다', '늘어난 nr_throttled 를 늘어난 nr_periods 로 나눠 비율을 본다', '서비스가 평소처럼 일하도록 일정 시간 둔다', '첫 번째 값을 읽어 적어 둔다', '두 번째 값에서 첫 번째 값을 빼 그 시간의 증가분을 구한다'], [3, 2, 0, 4, 1],
         '시작 값을 먼저 적어 두고, 서비스가 일하는 시간을 둔 뒤, 다시 읽어야 두 값 사이에 측정 구간이 생깁니다. 두 값의 차이가 그 구간의 증가분이고, 마지막으로 증가분끼리 나눠 비율을 봅니다. 누적 값을 한 번만 읽어 나누면 cgroup 이 생긴 뒤 전체 평균이라 지금의 문제가 묻힙니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''# cron 처럼 돌려 보고, 세 작업의 오류를 읽는다
+perl /srv/lab/cronrun.pl /srv/lab/jobs.cron
+find / -name etl-report 2>/dev/null
+
+# [[ ]] 는 bash 문법이고 etl-report 는 PATH 에 없다. 맨 위에 셸과 PATH 를 적는다. crontab 에서 % 는 줄바꿈이라 \\% 로 적는다
+```edit /srv/lab/jobs.cron
+-*/5 * * * * echo "stamp $(date +%s)" > /srv/lab/out/stamp.txt
++SHELL=/bin/bash
++PATH=/opt/etl/bin:/usr/bin:/bin
++*/5 * * * * echo "stamp $(date +\\%s)" > /srv/lab/out/stamp.txt
+ 10 2 * * * etl-report > /srv/lab/out/report.txt
+```
+
+perl /srv/lab/cronrun.pl /srv/lab/jobs.cron
+cat /srv/lab/out/*
+
+# note.txt 작업의 % 는 일부러 쓴 것이다. 첫 % 뒤의 글이 명령의 입력으로 들어가고, 그 뒤의 % 는 줄바꿈이 된다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/lab/mempress.sh', runs=['bash /srv/lab/mempress.sh /srv/lab/mem'], code=r'''
+#!/bin/bash
+for d in "$1"/*/; do
+  name=$(basename "$d")
+  cur=$(cat "$d/memory.current")
+  max=$(cat "$d/memory.max")
+  [ "$max" = max ] && continue                 # 한도가 없는 서비스
+  #[ memory.stat 에서 첫 칸이 file 인 줄의 값을 file 에 담는다 (awk 로 $1 == "file")
+  #> file 이 페이지 캐시의 크기다. grep file 로 찾으면 file_mapped, file_dirty 까지 걸린다
+  #| file=0
+  file=$(awk '$1 == "file" {print $2}' "$d/memory.stat")
+  #]
+  #[ (cur - file) 이 max 의 80% 이상이면 "이름 REAL", 아니고 cur 가 80% 이상이면 "이름 CACHE" 를 출력한다
+  #> 셸은 정수만 계산하므로 양쪽에 100 과 80 을 곱해 견준다
+  if [ $(( (cur - file) * 100 )) -ge $(( max * 80 )) ]; then
+    echo "$name REAL"
+  elif [ $(( cur * 100 )) -ge $(( max * 80 )) ]; then
+    echo "$name CACHE"
+  fi
+  #]
+done | LC_ALL=C sort
+'''),
+    3: dict(file='/srv/lab/waiters.sh', runs=['bash /srv/lab/waiters.sh /srv/lab/ps_sample.txt'], end='이 서버는 CPU 를 늘려도 빨라지지 않는다. 작업들이 몰려 있는 곳(디스크, 네트워크 저장소)을 봐야 한다', code=r'''
+#!/bin/bash
+# 가장 많이 몰린 WCHAN 이름
+top=$(awk '
+#[ 첫 줄(머리글)이 아니고 STAT($2)이 D 로 시작하는 줄이면 WCHAN($3)을 출력한다
+#> D 는 입출력을 기다리며 깨울 수 없는 상태다. load average 는 이런 작업도 센다
+NR > 1 && $2 ~ /^D/ { print $3 }
+#]
+' "$1" | sort | uniq -c | sort -rn | awk 'NR == 1 {print $2}')
+echo "$top"
+# 그곳에서 기다리는 작업 이름
+awk -v top="$top" '
+#[ STAT 이 D 로 시작하고 WCHAN 이 top 과 같은 줄의 COMMAND($4)를 출력한다
+#> 같은 곳에 있어도 S 상태인 작업은 load 에 들어가지 않으니 뺀다
+$2 ~ /^D/ && $3 == top { print $4 }
+#]
+' "$1" | LC_ALL=C sort -u | paste -sd, -
+'''),
+    5: dict(file='/srv/lab/dups.sh', runs=['bash /srv/lab/dups.sh /srv/lab/cron_all.txt'], end='같은 작업이 두 번 도는 것이 위험하면 명령을 flock 으로 감싸 두는 것이 안전하다', code=r'''
+#!/bin/bash
+awk '
+# 칸 f 를 풀어 set 에 담는다. "*/15" 는 0 15 30 45 가 된다
+function expand(f, lo, hi, set,   n, part, i, p, step, r, x) {
+  split("", set)                                   # 비우기
+  n = split(f, part, ",")
+  for (i = 1; i <= n; i++) {
+    p = part[i]; step = 1
+    if (split(p, r, "/") == 2) { p = r[1]; step = r[2] }
+    if (p == "*") p = lo "-" hi
+    if (split(p, r, "-") == 1) r[2] = r[1]         # 숫자 하나는 시작과 끝이 같다
+    #[ r[1] 부터 r[2] 까지 step 씩 늘리며 set[숫자] = 1 로 적는다. r[1] + 0 으로 숫자로 만들어 시작한다
+    #> 배열의 번호로 적으므로 목록이 겹쳐도 한 번만 남는다
+    for (x = r[1] + 0; x <= r[2] + 0; x += step) set[x] = 1
+    #]
+  }
+}
+/^[ \t]*(#|$)/ || /^[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*=/ { next }
+{
+  cmd = $6
+  for (i = 7; i <= NF; i++) cmd = cmd " " $i
+  expand($1, 0, 59, mins); expand($2, 0, 23, hours)
+  for (h in hours) for (m in mins) {
+    key = sprintf("%02d:%02d %s", h, m, cmd)
+    #[ 이 시각에 이 명령이 도는 줄의 수 count[key] 를 하나 늘린다
+    #> 줄마다 한 번씩만 늘어나므로 2 이상이면 서로 다른 두 줄이 겹친 것이다
+    count[key]++
+    #]
+  }
+}
+END { for (k in count) if (count[k] > 1) print k }' "$1" | LC_ALL=C sort
+'''),
+    6: dict(file='/srv/lab/burst.sh', runs=['bash /srv/lab/burst.sh /srv/lab/pidstat.log'], end='치솟은 순간에 가장 많이 쓴 프로세스가 원인이라는 법은 없다. 늘 많이 쓰던 프로세스는 평소와 견주면 늘지 않았다', code=r'''
+#!/bin/bash
+awk '
+$1 ~ /^[0-9][0-9]:[0-9][0-9]:[0-9][0-9]$/ && $3 ~ /^[0-9]+$/ {   # 데이터 줄만
+  t = $1; pid = $3; name[pid] = $10
+  cpu[t, pid] = $8
+  #[ 이 시각의 합 total[t] 와 이 프로세스의 합 sum[pid] 에 %CPU($8)를 더한다
+  #> 시각별 합은 치솟은 때를, 프로세스별 합은 평소 평균을 구하는 데 쓴다
+  total[t] += $8
+  sum[pid] += $8
+  #]
+}
+END {
+  for (t in total) { n++; if (peak == "" || total[t] > total[peak]) peak = t }   # 치솟은 시각
+  first = 1
+  for (pid in sum) {
+    now = cpu[peak, pid]
+    #[ 나머지 시각의 평균 usual 을 구한다. 전체 합에서 now 를 빼고 나머지 시각의 수(n - 1)로 나눈다
+    #> 줄이 없던 시각은 0 으로 친 셈이 된다
+    #| usual = 0
+    usual = (sum[pid] - now) / (n - 1)
+    #]
+    if (first || now - usual > best) { first = 0; best = now - usual; who = pid }
+  }
+  print who, name[who]
+}' "$1"
+'''),
+    7: dict(file='/srv/lab/cpubudget.sh', runs=['bash /srv/lab/cpubudget.sh /srv/lab/cgdemo /srv/lab/loadavg_demo', 'bash /srv/lab/cpubudget.sh'], end='컨테이너 안의 nproc 와 load 는 호스트 이야기일 수 있다. 판단은 그 컨테이너의 한도로 한다', code=r'''
+#!/bin/bash
+dir=${1:-/sys/fs/cgroup}
+load=${2:-/proc/loadavg}
+# cpuset 의 "0-1,4-5" 를 세어 코어 수를 구한다
+cores=$(tr ',' '\n' < "$dir/cpuset.cpus.effective" | awk -F- 'NF == 2 {n += $2 - $1 + 1} NF == 1 {n++} END {print n}')
+read -r quota period < "$dir/cpu.max"
+read -r load1 rest < "$load"
+awk -v cores="$cores" -v quota="$quota" -v period="$period" -v load1="$load1" 'BEGIN {
+  can = cores
+  #[ quota 가 max 가 아니고 quota / period 가 cores 보다 작으면 can 을 quota / period 로 바꾼다
+  #> 쿼터 150000 에 주기 100000 이면 1.5개만큼 쓸 수 있다는 뜻이다. 코어 수보다 커도 코어 수가 상한이다
+  if (quota != "max" && quota / period < cores) can = quota / period
+  #]
+  printf "cpus %.2f\n", can
+  #[ load1 이 can 보다 크면 OVERLOADED, 아니면 OK 를 출력한다. + 0 으로 숫자로 만들어 견준다
+  #> load 2.8 은 8코어에서는 여유지만 1.5 만 쓸 수 있는 컨테이너에서는 넘친 것이다
+  if (load1 + 0 > can + 0) print "OVERLOADED"; else print "OK"
+  #]
+}'
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

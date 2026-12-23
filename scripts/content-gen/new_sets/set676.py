@@ -146,5 +146,50 @@ b.order('출처가 불분명한 tar 묶음을 안전하게 풀기', '인터넷�
         ['tar -xzf 로 -C 옵션을 줘서 준비한 폴더에 푼다', 'ls -lR 로 풀린 파일의 위치와 권한을 확인한다', 'mkdir 로 비어 있는 풀 폴더를 만든다', 'tar -tzf 로 풀지 않고 안의 경로 목록을 읽는다'], [3, 2, 0, 1],
         '먼저 `tar -tzf` 로 목록을 읽어 절대 경로나 `../` 로 바깥에 쓰는 항목이 없는지 봅니다. 문제가 없으면 비어 있는 폴더를 만들고 `-C` 로 그 안에만 풉니다. 마지막으로 `ls -lR` 로 의도한 위치와 권한으로 풀렸는지 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# 풀지 않고 목록만 자세히 본다. 첫 칸이 권한, 둘째 칸이 소유자/그룹이다
+tar -tvf /srv/lab/release.tar
+
+# 권한이 -rw------- 인 파일과 bin/run 의 소유자를 적는다
+echo app-2.0/conf/db.ini > /tmp/secret_path.txt
+echo ops > /tmp/run_owner.txt
+
+# 묶음 안의 소유자는 이 서버에 없는 계정일 수도 있다. 풀기 전에 목록으로 경로와 권한을 보는 습관이 안전하다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    8: dict(file='/srv/lab/pack.sh', runs=["bash /srv/lab/pack.sh --out x.tgz -v 'a b' c", 'bash /srv/lab/pack.sh a -- -v', 'bash /srv/lab/pack.sh --what; echo $?'], end='getopts 는 -v 같은 한 글자 옵션만 읽는다. 긴 옵션은 이렇게 직접 읽거나 다른 언어의 도구를 쓴다', code=r'''
+#!/bin/bash
+out=out.tgz
+verbose=no
+files=()                       # 파일 이름을 담는 배열. 더할 때는 files+=("$1")
+while [ $# -gt 0 ]; do         # 인자가 남아 있는 동안
+  case "$1" in
+    -v|--verbose) verbose=yes; shift ;;
+    #[ --out 이면 다음 인자를 out 에 담고 인자 두 개를 밀어낸다 (shift 2)
+    #> 값이 따로 붙는 옵션은 옵션과 값, 두 칸을 함께 없앤다
+    --out) out=$2; shift 2 ;;
+    #]
+    #[ -- 이면 shift 로 떼고, 남은 인자("$@")를 모두 files 에 더한 뒤 break 로 끝낸다
+    #> -- 뒤는 - 로 시작해도 파일 이름이다. "$@" 는 공백이 든 이름도 하나씩 지킨다
+    --) shift; files+=("$@"); break ;;
+    #]
+    #[ 그 밖에 - 로 시작하는 것(-*)은 표준 오류(>&2)에 알리고 exit 2 한다
+    #> 위에서 걸리지 않은 - 는 모두 모르는 옵션이다. case 는 위에서부터 견준다
+    -*) echo "unknown option: $1" >&2; exit 2 ;;
+    #]
+    *) files+=("$1"); shift ;;
+  esac
+done
+echo "out=$out"
+echo "verbose=$verbose"
+for f in "${files[@]}"; do echo "file=$f"; done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

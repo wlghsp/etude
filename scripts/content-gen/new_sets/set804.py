@@ -366,5 +366,63 @@ b.order('시계가 틀어진 서버를 찾아 바로잡는 순서',
         ['고친 서버를 쓰는 서비스를 다시 시작하고 그동안 어긋난 시각으로 찍힌 로그를 구분해 둔다', '같은 요청이 두 서버에 찍힌 시각을 맞대어 받은 시각이 보낸 시각보다 이른 서버를 가린다', '서버의 시계를 시각 동기화로 맞추고 어긋남이 줄었는지 동기화 상태로 확인한다', '새 요청을 보내 서버마다 찍힌 시각이 전달 순서대로 이어지는지 본다', '가린 서버에서 현재 시각을 정확한 시각과 비교해 시계가 틀어졌다고 확인한다'], [1, 4, 2, 0, 3],
         '먼저 로그의 모순(받은 시각이 보낸 시각보다 이름)으로 의심 서버를 가립니다. 그 서버에서 실제 현재 시각을 기준 시각과 비교해 시계 문제임을 확인하고, 동기화로 시계를 맞춘 뒤 확인합니다. 시계를 고쳐도 이미 어긋난 시각으로 찍힌 로그는 그대로이므로 시각에 민감한 서비스는 다시 시작하고 문제 구간의 로그를 구분해 둡니다. 마지막으로 새 요청이 서버를 거치며 시각이 순서대로 이어지는지 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# hosts 에 적힌 이름과 주소를 본다
+cat /etc/hosts
+
+# 이름마다 hosts 의 답과 DNS 의 답을 나란히 본다 (hosts 파일에 적힌 이름을 모두 넣는다)
+for n in billing orders reports search old-nas mailer auth; do
+  echo "== $n"
+  getent -s files hosts $n.example.com
+  getent -s dns hosts $n.example.com
+done
+
+# 두 답의 첫 주소가 다른 이름만 적는다. DNS 의 답이 없는 이름은 뺀다
+cat > /tmp/stale.txt <<'EOF'
+billing.example.com
+mailer.example.com
+orders.example.com
+search.example.com
+EOF
+
+# getent -s files 는 hosts 파일만, -s dns 는 DNS 만 본다. 같은 이름이 여러 줄이면 앞 줄의 주소가 쓰인다''',
+    6: '''# 요청 하나를 골라 네 서버의 시각을 견준다
+grep r6a3c /srv/lab/logs/*.log
+
+# web 만 4분 넘게 뒤처져 있다. 같은 요청을 lb 가 보낸 시각과 web 이 받은 시각의 차이를 초로 구한다
+echo $(( $(date -d 12:16:35 +%s) - $(date -d 12:21:00 +%s) ))
+
+# 다른 요청으로도 같은 차이가 나는지 본다
+grep r9372 /srv/lab/logs/*.log
+echo 'web -265' > /tmp/skew.txt
+
+# 요청 하나만 보면 우연히 느렸던 것일 수 있어 두세 개를 본다. 받을 때는 과거로, 넘길 때는 다시 제자리로 돌아오면 그 서버의 시계가 틀린 것이다''',
+    7: '''# 파일마다 패킷 줄만 차례로 본다
+cd /srv/lab/caps
+grep -H IP cap_a.txt
+grep -H IP cap_b.txt
+grep -H IP cap_c.txt
+grep -H IP cap_d.txt
+grep -H IP cap_e.txt
+grep -H IP cap_f.txt
+
+# a 는 443 포트에서 서버가 7바이트만 보내고 끊었다. 그 내용의 첫 바이트를 본다 (0x0020 줄의 다섯째 묶음이 1503 이면 경고다)
+grep -A3 'length 7$' cap_a.txt
+
+# d 는 SYN 만 되풀이(drop), e 는 SYN 에 바로 R(refused), b 는 요청 뒤에 R(reset), c 는 응답만 4초 뒤(slowapp), f 는 SYN 의 답부터 0.35초(slownet)다
+cat > /tmp/cap_class.txt <<'EOF'
+a alert
+b reset
+c slowapp
+d drop
+e refused
+f slownet
+EOF
+
+# SYN 과 SYN-ACK 사이의 시간은 커널이 답하므로 순수한 왕복 시간이다. 그것이 짧은데 응답이 늦으면 서버 프로그램이 느린 것이다''',
+})
+
 if __name__ == '__main__':
     preview(b)
