@@ -356,5 +356,73 @@ b.fill('그룹이 리밸런싱 중인지 보기',
        '`--state` 는 그룹의 코디네이터 브로커, 할당 전략, 상태(STATE), 멤버 수를 한 줄로 보여 줍니다. 리밸런싱이 잦으면 이 값이 Stable 과 PreparingRebalance 를 오갑니다. '
        '`--members` 는 컨슈머마다 client.id·호스트·맡은 파티션 수를, `--offsets` 는 파티션마다 커밋 위치와 lag 을(기본값), `--verbose` 는 `--members`·`--state` 에 붙여 더 자세히 보여 주는 옵션입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 계속 실패하는 메시지의 partition 과 offset 을 본다
+grep ERROR /srv/lab/pricer.log | tail -1
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group pricer
+
+# 그 메시지 하나를 '키:값' 으로 꺼내 DLQ 에 보낸다
+kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic prices --partition 2 --offset 9 --max-messages 1 --property print.key=true --property key.separator=: > /tmp/poison.txt
+cat /tmp/poison.txt
+kafka-console-producer.sh --bootstrap-server localhost:9092 --topic prices-dlq --property parse.key=true --property key.separator=: < /tmp/poison.txt
+
+# 9번을 건너뛰고 다음인 10번부터 읽게 한다
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group pricer --topic prices:2 --reset-offsets --to-offset 10 --execute
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group pricer
+
+# 독 메시지(poison message)는 몇 번을 다시 해도 실패하므로, 그대로 두면 그 파티션 전체가 막힌다. 다른 곳(DLQ)에 남기고 넘겨야 잃지도 막히지도 않는다.
+# 키를 지켜 DLQ 에 두어야 나중에 고쳐 다시 넣을 때 같은 키의 순서를 따질 수 있다. 앱이 이 일을 스스로 하게 만드는 것이 근본 해결이다''',
+    2: EX + '''kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group ledger-writer
+
+# DB 에 쓴 기록의 파티션·오프셋만 뽑아 번호 순서로 본다(로그에는 순서가 섞여 있다)
+grep -o 'partition=[0-9]* offset=[0-9]*' /srv/lab/processed.log | sort -V
+
+# 파티션마다 가장 큰 오프셋의 다음 번호로 옮긴다. 기록이 없는 파티션은 적지 않는다
+cat > /tmp/commit.csv <<'EOF'
+ledger,1,11
+ledger,2,17
+EOF
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group ledger-writer --reset-offsets --from-file /tmp/commit.csv --dry-run
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group ledger-writer --reset-offsets --from-file /tmp/commit.csv --execute
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group ledger-writer
+
+# '처리 → 커밋' 순서는 최소 한 번 전달이다. 처리와 커밋 사이에 죽으면 다시 뜬 앱이 같은 메시지를 또 처리한다.
+# 위치를 처리 기록에 맞추는 것은 사고 뒤의 수습이다. 근본적으로는 DB 쪽에서 같은 tx 를 두 번 쓰지 않게(멱등) 하거나, 오프셋을 결과와 같은 DB 트랜잭션에 함께 저장한다''',
+    3: '''cat /srv/lab/ticket.txt
+
+# invoices 가 아닌 reports 를 맡은 컨슈머가 끼어든 작업이다. client.id 로 프로세스를 찾아 끝낸다
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group billing --members --verbose
+ps -ef | grep [C]onsoleConsumer
+pkill -f client.id=report-batch
+
+# 다음에 떠도 billing 에 끼지 않게 그룹 이름을 바꾼다
+```edit /srv/lab/report-batch.properties
+-group.id=billing
++group.id=report-batch
+```
+
+# 떠난 작업이 남긴 reports 위치를 지운다
+sleep 3; kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group billing --delete-offsets --topic reports
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group billing
+
+# 그룹은 group.id 로만 묶인다. 다른 토픽을 읽는 작업이 같은 이름을 쓰면, 그 작업이 뜨고 질 때마다 billing 쪽 파티션도 멈췄다가 다시 나눠진다.
+# 떠난 작업의 커밋 오프셋은 offsets.retention.minutes(기본 7일) 동안 남아 lag 경보를 울리므로 --delete-offsets 로 치운다. 새 그룹 report-batch 는 earliest 로 처음부터 읽게 된다(필요하면 위치를 옮겨 둔다)''',
+    5: '''# 브로커가 아니라 프로듀서가 max.request.size(기본 1MB)를 넘었다며 거부했다
+grep -m1 RecordTooLarge /srv/lab/producer.log
+wc -c /srv/lab/report.json
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name exports --describe
+
+# 보고서보다 크고 토픽 한도(4000000)를 넘지 않는 값을 맨 아래에 더한다
+echo 'max.request.size=4000000' >> /srv/lab/producer.properties
+cat /srv/lab/producer.properties
+kafka-console-producer.sh --bootstrap-server localhost:9092 --topic exports --producer.config /srv/lab/producer.properties < /srv/lab/report.json
+kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic exports
+
+# 메시지 크기 한도는 세 곳에 있다: 프로듀서 max.request.size(기본 1MB), 토픽 max.message.bytes(브로커 기본 message.max.bytes). 프로듀서 쪽은 보내기 전에 걸러 브로커 로그에는 아무것도 남지 않는다.
+# 세트 1209 는 토픽 쪽 한도였다. 큰 메시지가 잦으면 한도를 올리기보다 파일은 저장소에 두고 위치만 보내는 방식을 검토한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

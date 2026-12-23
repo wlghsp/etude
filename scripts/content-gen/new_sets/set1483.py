@@ -462,5 +462,142 @@ b.fill('다른 릴레이가 잡은 행은 건너뛰고 고르기',
        '`FOR UPDATE SKIP LOCKED` 는 다른 트랜잭션이 잠근 행을 기다리지 않고 결과에서 빼, 여러 릴레이가 서로 다른 행을 나눠 갖게 합니다(보내고 sent_at 을 적은 뒤 COMMIT). '
        '`NOWAIT`·`WAIT 0` 은 잠긴 행을 만나면 기다리지 않고 **오류로 끝나고**, `LOCK IN SHARE MODE` 는 공유 잠금이라 여러 릴레이가 같은 행을 함께 고릅니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''mariadb shop -e 'SELECT * FROM orders; SELECT id, aggregate_id, payload FROM outbox'
+
+# 세 쓰기를 한 트랜잭션으로 묶는다. 중간에 실패하면 COMMIT 까지 가지 못해 앞의 쓰기도 남지 않는다
+```edit /srv/lab/place_order.sh
+ c=$1; a=$2; sku=$3; n=$4
+-mariadb shop -e "INSERT INTO orders (customer, amount, status) VALUES ('$c', $a, 'placed')"
+-id=$(mariadb -N shop -e "SELECT MAX(id) FROM orders")
+-mariadb shop -e "INSERT INTO outbox (aggregate_id, event_type, payload) VALUES ($id, 'OrderPlaced', '{\\"order\\":$id,\\"amount\\":$a}')"
+-# 재고를 줄인다. 재고가 모자라면(qty 가 0 아래로 가면 CHECK 제약 오류) 주문을 지운다
+-if ! mariadb shop -e "UPDATE stock SET qty = qty - $n WHERE sku = '$sku'"; then
+-  mariadb shop -e "DELETE FROM orders WHERE id = $id"
+-  echo "out of stock: order $id cancelled"; exit 1
+-fi
+-echo "order $id placed"
++mariadb shop -e "START TRANSACTION;
++INSERT INTO orders (customer, amount, status) VALUES ('$c', $a, 'placed');
++SET @id = LAST_INSERT_ID();
++INSERT INTO outbox (aggregate_id, event_type, payload) VALUES (@id, 'OrderPlaced', CONCAT('{\\"order\\":', @id, ',\\"amount\\":$a}'));
++UPDATE stock SET qty = qty - $n WHERE sku = '$sku';
++COMMIT;" || { echo 'order failed, nothing written'; exit 1; }
++echo 'order placed'
+```
+
+# 주문 없이 남은 이벤트를 지운다
+mariadb shop -e "DELETE o FROM outbox o LEFT JOIN orders r ON r.id = o.aggregate_id WHERE o.event_type = 'OrderPlaced' AND r.id IS NULL"
+
+# 재고보다 많이 주문하면 아무것도 남지 않아야 한다
+/srv/lab/place_order.sh choi 5000 B2 9; echo rc=$?
+mariadb shop -e 'SELECT * FROM orders; SELECT id, aggregate_id, payload FROM outbox; SELECT * FROM stock'
+
+# 세 쓰기를 한 트랜잭션에 묶으면 재고 오류(CHECK 위반)에서 클라이언트가 멈추고 커밋 없이 끝나 주문·이벤트도 함께 되돌려진다.
+# 나중에 지워 '보상' 하는 방식은 그 사이에 릴레이가 이벤트를 이미 보낼 수 있다. 이벤트는 업무 행과 같은 커밋에만 들어가야 한다''',
+    2: '''# 늦게 커밋된 작은 번호가 sent_at 이 NULL 인 채 남아 있다
+cat /srv/lab/broker.log; cat /srv/lab/relay.pos
+mariadb shop -e 'SELECT id, aggregate_id, created_at, sent_at FROM outbox ORDER BY id'
+
+# 마지막 번호 대신, 아직 안 보낸 행(sent_at 이 NULL)을 고른다
+```edit /srv/lab/relay.sh
+ cd /srv/lab
+-last=$(cat relay.pos 2>/dev/null || echo 0)
+-mariadb -N shop -e "SELECT id, payload FROM outbox WHERE id > $last ORDER BY id" > /tmp/.relay.$$
++mariadb -N shop -e "SELECT id, payload FROM outbox WHERE sent_at IS NULL ORDER BY id" > /tmp/.relay.$$
+ while read -r id payload; do
+```
+
+# 이제 쓰지 않는 마지막 번호 저장은 지운다
+```edit /srv/lab/relay.sh
+   mariadb shop -e "UPDATE outbox SET sent_at = NOW(3) WHERE id = $id"
+-  echo "$id" > relay.pos
+ done < /tmp/.relay.$$
+```
+
+/srv/lab/relay.sh; cat /srv/lab/broker.log
+
+# AUTO_INCREMENT 는 INSERT 순서로 번호를 주지만 커밋 순서는 다르다. 긴 트랜잭션의 작은 번호는 큰 번호보다 늦게 보인다.
+# 그래서 '마지막 번호보다 큰 것' 은 늦게 커밋된 행을 영영 놓친다. 행마다 보냄 표시를 두고 '아직 안 보낸 것' 을 고르면 빠지지 않는다''',
+    3: '''# 보내기 전에 아무도 안 맡은 행을 10개까지 내 이름으로 맡고, 내가 맡은 행만 고른다. 맡은 행이 없으면 끝낸다
+```edit /srv/lab/relay.sh
+ cd /srv/lab
+-mariadb -N shop -e "SELECT id, payload FROM outbox WHERE sent_at IS NULL ORDER BY id" > /tmp/.relay.$$
++me=${RELAY_ID:-relay}-$$
++while :; do
++mariadb shop -e "UPDATE outbox SET claimed_by = '$me', claimed_at = NOW(3) WHERE sent_at IS NULL AND claimed_by IS NULL ORDER BY id LIMIT 10"
++mariadb -N shop -e "SELECT id, payload FROM outbox WHERE sent_at IS NULL AND claimed_by = '$me' ORDER BY id" > /tmp/.relay.$$
++[ -s /tmp/.relay.$$ ] || break
+```
+
+# 위에서 연 while 을 닫는다
+```edit /srv/lab/relay.sh
+ done < /tmp/.relay.$$
++done
+ rm -f /tmp/.relay.$$
+```
+
+# 둘을 동시에 돌린다. 겹친 이벤트(uniq -d)는 0 이고, 둘 다 몇 건씩 보냈어야 한다
+cd /srv/lab; : > broker.log; mariadb shop -e 'UPDATE outbox SET sent_at = NULL, claimed_by = NULL'; RELAY_ID=a PUBLISH_DELAY=0.03 ./relay.sh & RELAY_ID=b PUBLISH_DELAY=0.03 ./relay.sh & wait
+cut -d' ' -f1 /srv/lab/broker.log | sort | uniq -d | wc -l; cut -d' ' -f3 /srv/lab/broker.log | sort | uniq -c
+
+# 한 UPDATE 문은 고른 행에 잠금을 걸고 바꾸므로 두 릴레이가 같은 행을 맡을 수 없다(먼저 맡은 쪽 커밋 뒤 다른 쪽은 claimed_by 가 차 있어 건너뜀).
+# 맡은 채 죽은 릴레이의 행은 claimed_at 이 오래된 것을 다시 풀어 주는 정리가 필요하다. 한 연결 안에서는 SELECT ... FOR UPDATE SKIP LOCKED 로도 나눌 수 있다''',
+    4: '''mariadb shop -e 'SELECT id, payload, sent_at, attempts FROM outbox'
+
+# 다섯 번 실패한 행과 아직 기다릴 행은 고르지 않는다
+```edit /srv/lab/relay.sh
+-mariadb -N shop -e "SELECT id, payload FROM outbox WHERE sent_at IS NULL ORDER BY id" > /tmp/.relay.$$
++mariadb -N shop -e "SELECT id, payload FROM outbox WHERE sent_at IS NULL AND attempts < 5 AND (next_try_at IS NULL OR next_try_at <= NOW(3)) ORDER BY id" > /tmp/.relay.$$
+```
+
+# 실패하면 멈추지 않고 횟수·다음 시각·오류를 적은 뒤 다음 행으로 넘어간다
+```edit /srv/lab/relay.sh
+-  ./publish.sh "$id" "$payload" || exit 1
+-  mariadb shop -e "UPDATE outbox SET sent_at = NOW(3) WHERE id = $id"
++  if err=$(./publish.sh "$id" "$payload" 2>&1); then
++    mariadb shop -e "UPDATE outbox SET sent_at = NOW(3) WHERE id = $id"
++  else
++    mariadb shop -e "UPDATE outbox SET attempts = attempts + 1, next_try_at = NOW(3) + INTERVAL POW(2, attempts) SECOND, last_error = LEFT('$err', 100) WHERE id = $id"
++  fi
+```
+
+/srv/lab/relay.sh; mariadb shop -e 'SELECT id, payload, sent_at, attempts, next_try_at, last_error FROM outbox'
+
+# 실패 행에서 멈추면 그 뒤 이벤트가 모두 갇힌다(머리 막힘). 실패는 기록하고 미룬 뒤 넘어가고, 간격을 2·4·8초로 늘려 브로커가 회복할 틈을 준다.
+# 늘 실패하는 행은 상한(5번)에서 멈춰 사람이 보게 한다. 다만 같은 주문의 뒤 이벤트까지 앞질러 보내면 순서가 바뀌니, 실제로는 같은 aggregate 의 뒤 행도 함께 미룬다''',
+    5: '''# 이벤트id 기록과 적립을 한 트랜잭션에 넣는다. 이미 있는 id 면 첫 INSERT 가 중복 키로 실패해 적립도 되지 않는다
+```edit /srv/lab/points_consumer.sh
+-  mariadb crm -e "INSERT INTO points (customer, pts) VALUES ('$cust', $pts) ON DUPLICATE KEY UPDATE pts = pts + $pts"
++  mariadb crm -e "START TRANSACTION;
++    INSERT INTO processed_events (event_id) VALUES ('$eid');
++    INSERT INTO points (customer, pts) VALUES ('$cust', $pts) ON DUPLICATE KEY UPDATE pts = pts + $pts;
++    COMMIT;" 2>/dev/null || echo "skip $eid (already processed)"
+```
+
+# 표를 비우고 두 파일을 처음부터 다시 처리한다
+mariadb crm -e 'DELETE FROM points; DELETE FROM processed_events'; /srv/lab/points_consumer.sh /srv/lab/events-1.txt; /srv/lab/points_consumer.sh /srv/lab/events-2.txt
+mariadb crm -e 'SELECT * FROM points; SELECT * FROM processed_events'
+
+# 적어도 한 번 배달에서는 받는 쪽이 멱등해야 한다. 이벤트id 를 기본 키로 기록하면 두 번째 기록이 중복 키로 거부되고, 같은 트랜잭션의 적립도 커밋되지 않는다.
+# 기록과 효과를 다른 트랜잭션에 두면, 그 사이에서 죽었을 때 두 번 적립되거나 한 번도 안 된다''',
+    6: EX + '''cat /srv/lab/ticket.txt
+
+# 날짜마다 아직 안 보낸(sent_at 이 NULL) 행 수를 본다
+mariadb shop -e "SELECT DATE(created_at) d, COUNT(*), SUM(sent_at IS NULL) FROM outbox WHERE created_at < '2026-12-19' GROUP BY d"
+
+# 안 보낸 행이 0 인 날짜의 파티션만 떼어 낸다. 파티션 이름은 꼭 위 표에서 확인한 내 날짜로 바꾼다
+mariadb shop -e "ALTER TABLE outbox DROP PARTITION p20261214, p20261215, p20261216, p20261218"
+
+# 남긴 p20261217 에서는 보낸 행만 지운다
+mariadb shop -e "DELETE FROM outbox WHERE created_at < '2026-12-19' AND sent_at IS NOT NULL"
+mariadb shop -e "SELECT id, created_at, sent_at FROM outbox WHERE created_at < '2026-12-19'"
+
+# DROP PARTITION 은 파티션 파일을 통째로 버려 행 수와 상관없이 빠르고, 큰 DELETE 처럼 잠금·undo·복제 지연을 만들지 않는다.
+# 아직 안 보낸 이벤트는 날짜가 오래돼도 지우면 영영 사라지니, 그 파티션은 남기고 원인(릴레이 실패)을 따로 본다'''
+})
+
 if __name__ == '__main__':
     preview(b)

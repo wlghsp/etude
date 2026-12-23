@@ -143,5 +143,52 @@ b.order('큐에 메시지가 쌓일 때 보는 순서',
         ['소비자 앱의 로그와 처리 시간을 본다', 'list_queues 로 ready·unacked·consumers 를 본다', 'consumers 가 0 이면 소비자 앱이 떠 있고 맞는 큐에 붙었는지 본다', '원인을 고친 뒤 쌓인 메시지가 줄어드는지 본다'], [1, 2, 0, 3],
         '먼저 큐 상태로 소비자가 없는지(ready 증가), ack 를 안 하는지(unacked 증가) 가릅니다. 소비자가 없으면 앱과 큐 이름을, 있으면 앱의 처리 속도와 오류를 봅니다. 고친 뒤 줄어드는지 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# messages_ready 는 많은데 consumers 가 0 인 큐를 찾는다
+cat /srv/rabbit/queues.txt
+
+echo 'payment.done' > /tmp/noconsumer.txt
+
+# 소비자가 0 이면 앱이 죽었거나 다른 큐 이름으로 붙었을 수 있다. 큐 길이 제한(x-max-length)이나 TTL 이 없으면 디스크·메모리가 찰 때까지 쌓인다''',
+    2: EX + '''# messages_unacknowledged 가 유난히 큰 큐를 찾는다. consumers 는 0 이 아니다
+cat /srv/rabbit/queues.txt
+
+echo 'sms.send' > /tmp/unacked.txt
+
+# unacked 가 쌓이면 소비자가 ack 를 빼먹었거나 처리 중 멈춘 것이다. 소비자 연결이 끊기면 다시 ready 로 돌아간다. prefetch 로 한 번에 받는 양을 제한한다''',
+    3: EX + '''cat /srv/rabbit/bindings.txt /srv/rabbit/routing_key.txt
+
+# 라우팅 키 payment.created 를 점으로 나눠, 바인딩의 routing_key 와 앞에서부터 한 단어씩 맞춰 본다.
+# * 는 아무 단어나 꼭 하나, # 는 0개 이상이다. 단어 수가 남거나 모자라면 맞지 않는다
+
+cat > /tmp/routed.txt <<'EOF'
+q.all
+q.created
+q.payment
+EOF
+
+# # 하나만 있는 바인딩은 모든 메시지를 받는다(fanout 처럼). order.* 는 order.created 는 받지만 order.created.kr 은 받지 않는다''',
+    4: EX + '''# durable 칸이 false 인 큐를 찾는다. 하나도 없으면 NONE 이다
+cat /srv/rabbit/durable.txt
+
+echo 'audit.log' > /tmp/transient.txt
+
+# 큐가 durable 이어도 메시지를 persistent(delivery_mode 2)로 보내야 메시지까지 남는다. 재시작 전에 non-durable 큐의 메시지를 비우거나 소비자가 다시 만들게 한다''',
+    5: '''# 거절되거나 만료된 메시지를 보낼 exchange 를 큐의 인자에 적는다. 앞줄 끝에 쉼표를 더한다
+```edit /srv/rabbit/definitions.json
+       "arguments": {
+-        "x-queue-type": "quorum"
++        "x-queue-type": "quorum",
++        "x-dead-letter-exchange": "order.dlx"
+       }
+```
+
+python3 -m json.tool /srv/rabbit/definitions.json
+
+# 실제로는 큐 인자 대신 정책(rabbitmqctl set_policy ... '{"dead-letter-exchange":"order.dlx"}' --apply-to queues)으로 거는 편이 바꾸기 쉽다. 이미 선언된 큐의 인자는 나중에 바꿀 수 없기 때문이다. DLX 에 바인딩된 큐가 없으면 메시지는 거기서도 버려진다''',
+})
+
 if __name__ == '__main__':
     preview(b)

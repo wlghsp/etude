@@ -459,5 +459,84 @@ b.fill('한 vhost 가 만들 수 있는 큐 수 묶기',
        '`set_user_limits` 는 vhost 가 아니라 사용자 한 명의 연결·채널 수를 묶고, `set_policy` 는 이름 패턴에 맞는 큐·exchange 하나하나에 거는 설정이라 큐의 개수를 셀 수 없습니다. '
        '`set_parameter` 는 shovel·federation 같은 플러그인 설정을 넣는 명령입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''redis-cli -p 6390 XPENDING mails senders
+
+# poison.txt 의 메시지는 스트림에서 지워졌는데 pending 에는 남아 있다
+cat /srv/lab/poison.txt
+redis-cli -p 6390 XPENDING mails senders - + 1000 | paste - - - -
+
+# 그 메시지들만 처리 확인을 보내 pending 에서 뺀다
+for id in $(cat /srv/lab/poison.txt); do redis-cli -p 6390 XACK mails senders $id; done
+
+# 앞으로는 지우기 전에 처리 확인부터 보내게 한다
+```edit /srv/lab/cleanup.sh
+ for id in $(cat /srv/lab/poison.txt); do
++  $R XACK mails senders "$id" > /dev/null
+```
+
+redis-cli -p 6390 XPENDING mails senders
+
+# 그룹은 '누가 무엇을 받아 갔는지' 를 따로 기억한다. 메시지를 지워도 PEL 항목은 남아 pending 수·감시가 틀어진다.
+# 지울 때는 그 메시지를 읽는 모든 그룹에서 먼저 XACK 한다. Redis 6.0 의 XCLAIM 은 지운 항목에 빈 결과를 주고 PEL 에서 빼지 않는다''',
+    4: EX + '''# 추적을 켜기 전에 사본을 받을 큐를 묶는다
+rabbitmqadmin declare queue name=trace.tmp durable=false
+rabbitmqadmin declare binding source=amq.rabbitmq.trace destination=trace.tmp routing_key=publish.orders
+
+# 8초만 켰다가 끈다
+rabbitmqctl trace_on; sleep 8; rabbitmqctl trace_off
+
+# 메시지마다 줄을 바꾸고, payload 가 JSON({ 로 시작)이 아닌 것의 사용자와 주문 번호만 뽑는다
+rabbitmqadmin -f raw_json get queue=trace.tmp count=200 | sed 's/},{/},\\n{/g' | grep -v '"payload":"{' | grep -o '"user":"[^"]*"\\|order_id=[0-9]*'
+
+echo 'partner-gw' > /tmp/bad_sender.txt
+cat > /tmp/bad_orders.txt <<'EOF'
+36307
+18763
+63713
+29715
+EOF
+rabbitmqctl delete_queue trace.tmp
+
+# firehose 는 vhost 의 모든 보내기(publish.<exchange>)와 배달(deliver.<큐>)을 amq.rabbitmq.trace 로 복사한다. 헤더의 user·connection 으로 보낸 쪽을 알 수 있다.
+# 모든 메시지를 한 번 더 라우팅하므로 운영에서는 짧게 켜고 바로 끈다. 사본을 받던 큐도 치워야 쌓이지 않는다''',
+    5: '''# 앱이 도는지, 알람이 없는지, 포트가 연결을 받는지를 차례로 본다. && 라서 하나라도 실패하면 거기서 끝난다
+```edit /srv/mq/health.sh
+-rabbitmq-diagnostics -q ping
++rabbitmq-diagnostics -q check_running &&
++rabbitmq-diagnostics -q check_local_alarms &&
++rabbitmq-diagnostics -q check_port_connectivity
+```
+
+sh /srv/mq/health.sh; echo rc=$?
+
+# 포트를 닫으면 0 이 아니어야 한다. 바로 다시 연다
+rabbitmqctl suspend_listeners; sh /srv/mq/health.sh; echo rc=$?; rabbitmqctl resume_listeners
+
+# ping 은 Erlang 노드만 보므로 알람 중에도 0 이다. check_local_alarms 는 이 노드의 알람,
+# check_port_connectivity 는 리스너 포트에 실제로 붙어 본다. && 로 이으면 처음 실패한 것의 종료 코드로 끝난다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/reclaim.sh', runs=['redis-cli -p 6390 XPENDING jobs render - + 10 | paste - - - -', 'sh /srv/lab/reclaim.sh', 'redis-cli -p 6390 XPENDING jobs render'], desc=[('`/srv/lab/reclaim.sh` 를 완성하세요.', '`/srv/lab/reclaim.sh` 는 pending 을 읽는 데까지만 쓰여 있습니다. TODO 를 채워 완성하세요.'), ('다 쓰면 `sh', '채우면 `sh')], code=r'''
+#!/bin/sh
+# 멈춘 작업 회수 스크립트 (rescue 작업자가 넘겨받아 처리한다)
+R="redis-cli -p 6390"
+
+# 처리 확인을 기다리는 작업을 한 줄에 하나씩 읽는다: ID, 가진 소비자, 쉰 시간(밀리초), 배달 횟수
+$R XPENDING jobs render - + 10000 | paste - - - - | while read -r id owner idle count; do
+  :
+  #[ idle 이 60000(60초) 이상이면 그 id 를 소비자 rescue 에게 넘긴다($R XCLAIM 스트림 그룹 새소비자 최소쉰시간 ID)
+  #> 최소 쉰 시간(60000)을 XCLAIM 에도 주면, 그사이 누가 처리하기 시작한 작업은 빼앗지 않는다
+  if [ "$idle" -ge 60000 ]; then $R XCLAIM jobs render rescue 60000 "$id" JUSTID; fi
+  #]
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -184,5 +184,78 @@ b.nt('릴레이 지연 재기',
      S6,
      [chk('가장 늦은 이벤트와 지연을 맞게 적었다', '[ -s /srv/.lab_slow ] && [ "$(grep . /tmp/slowest.txt 2>/dev/null | tr -s " \\t" " " | sed "s/ $//")" = "$(cat /srv/.lab_slow)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 주문과 이벤트를 START TRANSACTION 과 COMMIT 사이에 함께 쓴다. LAST_INSERT_ID() 는 방금 넣은 주문의 id 다.
+# FAIL=1 이면 COMMIT 을 빼서, 다 쓰기 전에 끊긴 상황을 만든다. COMMIT 없이 끝나면 DB 가 둘 다 되돌린다
+```edit /srv/lab/place_order.sh
+ c=$1; a=$2
+-mariadb shop -e "INSERT INTO orders (customer, amount) VALUES ('$c', $a)"
+-id=$(mariadb -N shop -e "SELECT MAX(id) FROM orders")
++commit='COMMIT;'; [ "$FAIL" = 1 ] && commit=''
++mariadb shop -e "START TRANSACTION;
++  INSERT INTO orders (customer, amount) VALUES ('$c', $a);
++  INSERT INTO outbox (aggregate_id, type, payload) VALUES (LAST_INSERT_ID(), 'OrderPlaced', '{\\"customer\\":\\"$c\\",\\"amount\\":$a}');
++  $commit" || exit 1
+ [ "$FAIL" = 1 ] && { echo "crash!"; exit 1; }
+-mariadb shop -e "INSERT INTO outbox (aggregate_id, type, payload) VALUES ($id, 'OrderPlaced', '{\\"customer\\":\\"$c\\",\\"amount\\":$a}')"
+-echo "order $id placed"
++echo "order placed"
+```
+
+FAIL=1 /srv/lab/place_order.sh park 5000; echo rc=$?
+/srv/lab/place_order.sh choi 7000
+mariadb shop -e 'SELECT * FROM orders; SELECT * FROM outbox'
+
+# 메시지 브로커와 DB 를 한 트랜잭션으로 묶을 수는 없다. 그래서 이벤트를 같은 DB 의 outbox 표에 같이 쓰고, 보내는 일은 릴레이가 따로 한다''',
+    3: '''# 죽기 직전에 보낸 id 가 스트림에 이미 들어 있다
+cat /srv/lab/crash-after
+redis-cli -p 6471 XRANGE orders.events - + | grep -A1 outbox_id | tail -2
+
+# 스트림에서 outbox_id 바로 아랫줄들을 뽑아, 이 id 가 이미 있으면 보내지 않고 표시만 한다
+```edit /srv/lab/relay.sh
+-  $R XADD orders.events '*' outbox_id "$id" type "$type" payload "$payload" >/dev/null
++  if ! $R XRANGE orders.events - + | grep -A1 '^outbox_id$' | grep -qx "$id"; then
++    $R XADD orders.events '*' outbox_id "$id" type "$type" payload "$payload" >/dev/null
++  fi
+```
+
+# 꼭 고친 뒤에 돌린다. 먼저 돌리면 그 이벤트가 스트림에 또 들어간다
+rm -f /srv/lab/crash-after; /srv/lab/relay.sh
+redis-cli -p 6471 XRANGE orders.events - + | grep -A1 '^outbox_id$' | grep -E '^[0-9]+$' | sort -n | uniq -d    # 비어 있어야 한다
+
+# 처음부터 스트림 ID 를 아웃박스 id 로 정해 두면(XADD orders.events "$id-0") Redis 가 마지막 ID 이하를 모두 거부한다. 그 오류는 '이미 보냄' 으로 보고 표시만 한다(자동 ID 항목이 이미 있는 스트림에서는 쓸 수 없다)
+# Kafka 의 멱등 프로듀서도 한 프로듀서 세션 안의 재시도 중복만 막는다. 릴레이를 다시 시작한 뒤의 재전송은 받는 쪽이 이벤트의 아웃박스 id 로 걸러 낸다''',
+}, no_run=[3])
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/lab/relay.sh', runs=['/srv/lab/relay.sh', "redis-cli -p 6471 XRANGE orders.events - + COUNT 3; mariadb shop -e 'SELECT COUNT(*) FROM outbox WHERE sent_at IS NULL'"], buttons=[], desc=[('보내는 릴레이 `/srv/lab/relay.sh` 를 쓰고 한 번 돌리세요.', '보내는 릴레이 `/srv/lab/relay.sh` 가 쓰다 만 채로 있습니다. TODO 를 모두 채운 뒤에 한 번 돌리세요(보냄 표시 없이 돌리면 같은 이벤트가 또 들어갑니다).')], code=r'''
+#!/bin/bash
+# 아웃박스 릴레이: 안 보낸 이벤트를 Redis 스트림 orders.events 로 보내고 보냄 표시를 한다
+R="redis-cli -p 6471"
+sql="SELECT 0 LIMIT 0"
+#[ 아직 안 보낸 행의 id, type, payload 를 id 순서대로 고르는 SQL 을 sql 에 담는다
+#> sent_at 이 NULL 인 행만 고르므로, 다시 돌려도 보낸 행은 나오지 않는다
+sql="SELECT id, type, payload FROM outbox WHERE sent_at IS NULL ORDER BY id"
+#]
+
+# 결과의 한 줄(탭으로 나뉨)이 id, type, payload 로 들어온다
+mariadb -N shop -e "$sql" | while IFS=$'\t' read -r id type payload; do
+  echo "보낼 이벤트 $id"
+  #[ 스트림 orders.events 에 필드 outbox_id, type, payload 를 가진 항목을 하나 넣는다($R XADD). 넣지 못하면 1 로 끝낸다
+  #> 보내기를 먼저 한다. 실패하면 표시하지 않고 끝내, 다음에 다시 보낸다
+  $R XADD orders.events '*' outbox_id "$id" type "$type" payload "$payload" > /dev/null || exit 1
+  #]
+  #[ 보낸 행의 sent_at 에 지금 시각을 적는다
+  #> 보낸 뒤에 표시한다. 순서를 바꾸면 그 사이에 죽을 때 이벤트를 잃는다
+  mariadb shop -e "UPDATE outbox SET sent_at = NOW(3) WHERE id = $id"
+  #]
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

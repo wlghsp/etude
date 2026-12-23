@@ -394,5 +394,77 @@ b.fill('위치를 잃으면 건너뛰지 말고 멈추게 하기',
        '`latest` 는 오류 없이 끝으로 뛰어 1번처럼 남은 기록을 건너뛰고, `earliest` 는 남은 처음부터 읽습니다. `error`·`disabled`·`committed` 는 이 설정에 없는 값이라 컨슈머가 뜨지 않습니다. '
        'none 은 새 그룹이 처음 붙을 때도 예외가 나므로, 처음 위치는 kafka-consumer-groups 로 미리 정해 둡니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/lab/ticket.txt
+
+# 잘못 걸린 보관 크기를 먼저 없앤다(더 지워지지 않게)
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name settlements --describe
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name settlements --alter --delete-config retention.bytes
+
+# 멈추기 전 위치(CURRENT-OFFSET)가 지금 남은 첫 오프셋보다 앞이면, 그 파티션은 이어 읽지 못하고 끝으로 뛰었다
+cat /srv/lab/before.txt
+kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic settlements --time -2
+
+# 그런 파티션(0,1)만 남아 있는 첫 기록으로 옮긴다
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group settle --topic settlements:0,1 --reset-offsets --to-earliest --dry-run
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group settle --topic settlements:0,1 --reset-offsets --to-earliest --execute
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group settle
+
+# 커밋 위치가 남은 범위 밖이면 컨슈머는 OffsetOutOfRange 를 받고 auto.offset.reset 대로 옮긴다. latest 는 오류 없이 조용히 끝으로 뛰어 남아 있던 기록까지 건너뛴다.
+# 그래서 되돌릴 파티션은 '멈추기 전 커밋 < 지금 남은 첫 오프셋' 인 것뿐이다. 그 사이(커밋~남은 첫 오프셋)는 보관 설정이 이미 지워 되살릴 수 없다''',
+    2: '''grep -m2 -E 'NOT_ENOUGH|NotEnough' /srv/lab/producer.log
+
+# Isr 에 1만 있다. 브로커 2 가 빠져 있으니 다시 띄운다
+kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic payments
+kafka-server-start.sh -daemon /etc/kafka-lab/broker2.properties
+
+# Isr 에 1과 2가 모두 보이면 보낸다(안 보이면 몇 초 뒤 다시 본다)
+sleep 15; kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic payments
+kafka-console-producer.sh --bootstrap-server localhost:9092 --topic payments --property parse.key=true --property key.separator=: < /srv/lab/pending.txt
+kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic payments
+
+# acks=all 은 'ISR 의 모든 복제본이 받았다' 는 뜻이라, ISR 이 1 로 줄면 min.insync.replicas=2 가 쓰기를 거부해 한 대만 가진 데이터를 막는다.
+# min.insync.replicas 를 1 로 낮추면 당장은 써지지만, 그 브로커 디스크가 죽으면 결제가 사라진다. 빠진 복제본을 되살리는 것이 맞는 수리다''',
+    3: EX + '''cat /srv/lab/ticket.txt
+
+# orders 와 비슷하지만 잘못 적힌 이름을 찾는다
+kafka-topics.sh --bootstrap-server localhost:9092 --list
+
+# '키:값' 으로 파일에 받아, 같은 꼴로 orders 에 보낸다
+kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ordres --from-beginning --property print.key=true --property key.separator=: --timeout-ms 5000 > /tmp/moved.txt
+cat /tmp/moved.txt
+kafka-console-producer.sh --bootstrap-server localhost:9092 --topic orders --property parse.key=true --property key.separator=: < /tmp/moved.txt
+
+# 옮긴 것을 확인한 뒤 오타 토픽을 지운다
+kafka-topics.sh --bootstrap-server localhost:9092 --delete --topic ordres
+kafka-topics.sh --bootstrap-server localhost:9092 --list
+
+# 자동 생성이 켜져 있으면 오타 이름도 오류 없이 새 토픽이 되어 메시지가 조용히 쌓인다(기본 파티션 수, 기본 설정). 운영 클러스터는 보통 auto.create.topics.enable=false 로 둔다.
+# 옮길 때 키를 지켜야 기본 파티셔너가 같은 고객을 같은 파티션에 넣어 고객별 순서가 이어진다. 지우기는 옮긴 수를 확인한 뒤에 한다''',
+    4: EX + '''# LAG 이 가장 큰 파티션과 그 줄의 CURRENT-OFFSET(다음에 읽을 위치)을 본다
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group notifier
+echo 0 > /tmp/partition.txt
+
+# 그 위치부터 끝까지 읽어 키(첫 칸)만 세고, 많은 키가 맨 아래에 오게 정렬한다
+kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic notifications --partition 0 --offset 74 --property print.key=true --timeout-ms 5000 2>/dev/null | cut -f1 | sort | uniq -c | sort -n
+echo tenant-1935 > /tmp/key.txt
+
+# 한 키가 몰리면(대형 고객, 같은 키로 보내는 버그) 그 키의 파티션 하나만 밀리고 컨슈머를 늘려도 나아지지 않는다(파티션 하나는 그룹 안에서 컨슈머 하나만 읽는다).
+# 컨슈머가 죽은 것이라면 그 컨슈머가 맡은 파티션이 모두 함께 밀리고 키는 고르게 섞여 있다. 몰린 키는 키 설계(키에 하위 값 붙이기)나 그 고객 전용 토픽으로 푼다''',
+    5: EX + '''# 토픽이 없어서(UNKNOWN_TOPIC_OR_PARTITION) 실패했다
+grep -m3 -E 'UNKNOWN|not present' /srv/lab/producer.log
+cat /srv/lab/topic-request.txt
+
+# 2일 × 86400초 × 1000 = 172800000 밀리초
+kafka-topics.sh --bootstrap-server localhost:9092 --create --topic shipment-events --partitions 6 --config retention.ms=172800000
+kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic shipment-events
+kafka-console-producer.sh --bootstrap-server localhost:9092 --topic shipment-events --property parse.key=true --property key.separator=: < /srv/lab/pending.txt
+
+# 자동 생성이 꺼진 클러스터에서 없는 토픽으로 보내면 프로듀서는 오류 대신 메타데이터를 기다리다 max.block.ms 뒤에 실패한다. 그동안 send() 가 막혀 앱이 멈춘 것처럼 보인다.
+# 자동 생성에 기대지 않고 토픽을 미리 만들어야 파티션 수·보관 기간을 정한 대로 쓸 수 있다'''
+})
+
 if __name__ == '__main__':
     preview(b)

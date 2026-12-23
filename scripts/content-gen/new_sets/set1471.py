@@ -375,5 +375,47 @@ b.fill('메모리를 무엇이 쓰는지 영역별로 보기',
        '`rabbitmq-diagnostics memory_breakdown` 은 connection_readers·queue_procs·binary·mgmt_db 처럼 영역별로 얼마나 쓰는지 크기 순으로 보여 줍니다(`--unit mb` 로 단위를 정함). '
        '`alarms` 는 알람이 났는지만, `status` 는 합계와 기준만, `environment` 는 설정 값만 보여 줍니다. binary 가 크면 큐에 쌓인 메시지 본문, connection_* 가 크면 연결 수를 먼저 의심합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 알람 때문에 보내는 연결이 막혀(blocked) 있고, 기준이 100MB 로 너무 낮다
+rabbitmq-diagnostics alarms; rabbitmqctl list_connections name state
+rabbitmq-diagnostics status | grep -iE 'total memory|watermark'
+
+# 지금 도는 노드의 기준을 기본값(메모리의 40%)으로 돌린다
+rabbitmqctl set_vm_memory_high_watermark 0.4
+
+# 재시작해도 다시 막히지 않게 설정 파일에서도 지운다
+```edit /etc/rabbitmq/rabbitmq.conf
+-vm_memory_high_watermark.absolute = 100MB
+```
+
+rabbitmq-diagnostics alarms; rabbitmqctl list_queues name messages
+
+# 메모리가 알람 기준을 넘으면 노드는 발행하는 연결을 모두 blocked 로 멈춘다(소비는 계속된다). 빈 노드도 100MB 보다 커서 바로 알람이 났다.
+# set_vm_memory_high_watermark 는 실행 중인 값만 바꾼다. 설정 파일을 같이 고치지 않으면 재시작 뒤 다시 막힌다''',
+    2: EX + '''rabbitmqctl list_queues name messages_ready messages_unacknowledged consumers
+
+# 연결 pid 와 앱이 붙인 이름만 뽑아 본다. invoice-worker-2 바로 앞의 pid 가 끊을 연결이다
+rabbitmqctl list_connections pid client_properties | grep -o '<rabbit[^>]*>\\|invoice-worker-[0-9]'
+rabbitmqctl close_connection '<rabbit@localhost.1798022806.822.0>' 'stuck consumer'
+
+sleep 3; rabbitmqctl list_queues name messages_ready messages_unacknowledged consumers
+
+# ack 를 받지 못한 메시지는 채널·연결이 닫힐 때 큐로 돌아가(redelivered=true) 다른 소비자에게 간다. 멈춘 소비자가 있는 한 그대로 묶여 있다.
+# 3.8 이후는 consumer_timeout(기본 30분)이 지나면 브로커가 그 채널을 닫는다. 처리 시간이 긴 작업은 이 값과 함께 정한다''',
+    5: EX + '''# 메시지를 JSON 으로 엿보고 reason 만 뽑아 센다
+rabbitmqadmin -f raw_json get queue=notify.dead count=100 | grep -o '"reason":"[a-z]*"' | sort | uniq -c
+
+cat > /tmp/reasons.txt <<'EOF'
+expired 6
+maxlen 8
+rejected 4
+EOF
+
+# 같은 큐에서도 사유가 다르면 고칠 곳이 다르다: rejected 는 소비자(형식 오류), maxlen 은 소비자가 멈춘 동안 넘친 것, expired 는 TTL 안에 처리하지 못한 것.
+# x-death 는 큐·사유별 count 를 쌓는 배열이고, 가장 최근 것이 맨 앞이다. 조사할 때는 requeue 로 읽어 증거를 남긴다'''
+})
+
 if __name__ == '__main__':
     preview(b)

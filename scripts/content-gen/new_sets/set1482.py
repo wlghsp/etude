@@ -279,5 +279,30 @@ b.fill('30분 전부터 다시 읽기',
        '`--by-duration PT30M` 은 지금으로부터 30분 전 시각을 계산해 그 뒤 첫 메시지로 옮깁니다. `--shift-by` 는 메시지 개수만큼 앞뒤로 옮기고, `--to-datetime` 은 정해진 시각 문자열을, '
        '`--to-offset` 은 오프셋 번호를 받으므로 `PT30M` 을 읽지 못합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cat /srv/lab/request.txt
+
+# 그 키로 값이 null 인 메시지(tombstone)를 보낸다
+echo 'user-30576:NULL' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic user-profile --property parse.key=true --property key.separator=: --property null.marker=NULL
+
+# 정리가 돌 때까지 기다린 뒤 찾는다. 아무것도 안 나오면 지워진 것이다(나오면 조금 뒤 다시 본다)
+sleep 20; kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic user-profile --from-beginning --property print.key=true --timeout-ms 4000 2>/dev/null | grep -w user-30576
+
+# compaction 은 tombstone 을 만나면 그 키의 옛 값을 모두 지우고, tombstone 자체는 delete.retention.ms 동안 남겨 둔다(늦게 읽는 컨슈머도 삭제를 알게).
+# 그 시간이 지난 다음 정리에서 tombstone 도 사라져 키가 완전히 없어진다. 값이 빈 문자열이거나 'null' 글자인 메시지는 그냥 새 값이다''',
+    4: EX + '''# 보고서의 시각은 한국 시각인데 이 컨테이너는 UTC 다
+cat /srv/lab/incident.txt; date
+
+# 날짜와 시각 사이에 T, 끝에 .000+09:00 을 붙인다. 먼저 미리 본다
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group settle --topic payments --reset-offsets --to-datetime 2026-12-23T19:45:22.000+09:00
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group settle --topic payments --reset-offsets --to-datetime 2026-12-23T19:45:22.000+09:00 --execute
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group settle
+
+# --to-datetime 은 파티션마다 그 시각 이후 첫 메시지의 오프셋으로 옮긴다(메시지 타임스탬프 기준). 시간대가 없으면 도구가 도는 곳의 시간대로 읽는다.
+# KST 를 그대로 주면 UTC 로 9시간 뒤가 되어 모든 파티션이 끝으로 간다(다시 읽을 것이 없다). --topic 을 주어 다른 토픽 위치는 건드리지 않는다'''
+})
+
 if __name__ == '__main__':
     preview(b)

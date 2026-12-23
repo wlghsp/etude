@@ -277,5 +277,50 @@ b.fill('커넥터처럼 다른 서버의 binlog 읽기',
        '`--to-last-log` 는 그 뒤의 binlog 까지 이어 읽고, `--raw` 는 해석하지 않고 원본 그대로 파일로 저장하며, `--stop-never` 는 끝에 닿아도 기다리며 계속 받습니다. '
        '이 셋은 모두 원격 읽기와 함께 쓰는 옵션이라 그것만으로는 서버에서 받지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cat /srv/lab/missing.txt
+
+# GTID, 원래 SQL(#Q>), 그 번호의 행만 순서대로 본다
+cd /var/lib/mysql; mariadb-binlog -v --base64-output=DECODE-ROWS mysql-bin.000001 | grep -E 'GTID [0-9]|^#Q>|@1=1764$'
+
+# @1=1764 바로 위의 DELETE 문장과 그 위의 GTID 를 적는다(처음 넣은 INSERT 는 아니다)
+cat > /tmp/culprit.txt <<'EOF'
+0-41-8
+DELETE FROM orders WHERE st = 'cancel' AND amt < 318
+EOF
+
+# binlog_annotate_row_events(기본 켜짐)는 행 이벤트 앞에 원래 SQL 을 Annotate_rows 이벤트로 남긴다. 행 이벤트만으로는 '누가 왜' 를 알 수 없을 때 쓴다.
+# 한 트랜잭션에 문장이 여럿이면 문장마다 #Q> 가 붙으니 그 행 바로 앞의 것을 고른다. 행 값이 FULL 로 남아야 지운 행을 번호로 찾을 수 있다''',
+    4: EX + '''# 표 넷 가운데 TRUNCATE 한 줄만 남은 표는 어느 행이 지워졌는지 알 수 없다
+cd /var/lib/mysql; mariadb-binlog -v --base64-output=DECODE-ROWS mysql-bin.000001 | grep -E '^(TRUNCATE|### DELETE)' | sort | uniq -c
+
+# 그 표도 행마다 삭제 이벤트가 남는 DELETE 로 비운다. 내 파일에 TRUNCATE 가 여러 줄이면 모두 바꾼다
+```edit /srv/lab/nightly.sh
+-mariadb shop -e 'TRUNCATE TABLE cart_items'
++mariadb shop -e 'DELETE FROM cart_items'
+ mariadb shop -e 'DELETE FROM sessions'
+ mariadb shop -e 'DELETE FROM search_tmp'
+ mariadb shop -e 'DELETE FROM login_fail'
+```
+
+sh /srv/lab/nightly.sh
+
+# TRUNCATE 는 표를 지우고 다시 만드는 DDL 이라 ROW 형식에서도 문장 하나(Query 이벤트)로만 남는다. 행을 읽는 커넥터는 어떤 행이 사라졌는지 모른다.
+# CDC 로 이어진 표는 DELETE 로 비워 행마다 삭제 이벤트를 남긴다. 행이 아주 많으면 몇천 행씩 나눠 지워 큰 트랜잭션을 피한다''',
+    5: EX + '''# active 인 소비자들의 오프셋 파일만 견준다. 폐기한(retired) 소비자는 뺀다
+cat /srv/cdc/consumers.conf
+tail -n +1 /srv/cdc/*.offset
+mariadb -e 'SHOW BINARY LOGS'
+
+# 가장 뒤처진 소비자가 읽을 mysql-bin.000003 앞까지만 지운다
+mariadb -e "PURGE BINARY LOGS TO 'mysql-bin.000003'"
+mariadb -e 'SHOW BINARY LOGS'
+
+# 오프셋은 '다음에 읽을 위치' 라 그 파일은 아직 필요하다. 가장 뒤처진 활성 소비자의 파일 바로 앞까지만 지운다.
+# rm 으로 지우면 binlog 색인과 어긋난다. 평소에는 binlog_expire_logs_seconds 를 가장 느린 소비자의 지연보다 넉넉하게 둔다'''
+})
+
 if __name__ == '__main__':
     preview(b)

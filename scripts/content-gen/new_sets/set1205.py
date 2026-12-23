@@ -292,5 +292,82 @@ b.fill('넘치면 생산자에게 거절 알리기',
        '`reject-publish` 는 상한에 닿으면 새 메시지를 버리고, confirm 을 켠 생산자에게 nack 을 보냅니다. 기본값 `drop-head` 는 맨 앞(가장 오래된) 메시지를 버립니다. '
        '`reject`·`dead-letter` 라는 값은 없습니다. 거절한 메시지를 DLX 로도 보내려면 `reject-publish-dlx` 를 씁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 넷째 칸이 ack_required, 다섯째 칸이 prefetch_count 다
+grep invoice.process /srv/rabbit/consumers.txt
+
+# ack_required 가 true 인 줄의 prefetch 만 더한다. 여러 줄이면 $(( 20 + 30 )) 처럼 모두 적는다
+echo $(( 20 )) > /tmp/prefetch.txt
+
+# 전체에서 ack_required 가 true 인데 prefetch 가 0 인 줄을 찾는다
+cut -f1,4,5 /srv/rabbit/consumers.txt
+echo 'sms.send' >> /tmp/prefetch.txt
+cat /tmp/prefetch.txt
+
+# 큐의 messages_unacknowledged 는 이 합을 넘지 못한다. prefetch 가 0(무제한)인 소비자는 큐의 메시지를 한꺼번에 가져가 메모리를 쓰고, 다른 소비자는 논다.
+# 처리 시간이 길면 작게(1~10), 짧고 많으면 크게(수십~수백) 잡는다. autoAck(ack_required=false)는 빠르지만 소비자가 죽으면 들고 있던 메시지를 잃는다''',
+    2: EX + '''cat /srv/rabbit/policies.txt /srv/rabbit/queues.txt
+
+# 큐마다 이렇게 고른다.
+# 1. apply-to 가 exchanges 인 정책은 뺀다
+# 2. pattern 이 이름에 맞는 정책만 남긴다. ^ 는 이름의 처음, $ 는 끝이다. 둘 다 없으면 가운데에 들어 있어도 맞는다
+# 3. 남은 것 가운데 priority(맨 끝 칸)가 가장 큰 것을 적는다
+
+cat > /tmp/policy.txt <<'EOF'
+orders.created orders-dlx
+orders.paid orders-dlx
+audit.archive ttl-all
+old-orders.archive orders-dlx
+reorders.batch orders-dlx
+mail.send ttl-all
+EOF
+
+# 정책은 합쳐지지 않는다. 우선순위가 높은 정책이 걸리면 낮은 정책의 설정(TTL·DLX)은 모두 빠진다. 필요한 키를 높은 정책에도 함께 넣는다.
+# 우선순위가 같은 정책이 둘 다 맞으면 어느 쪽이 걸릴지 정해지지 않는다. 실제로 걸린 정책은 rabbitmqctl list_queues name policy 로 확인한다''',
+    3: EX + '''# 큐마다 상한(x-max-length)과 넘쳤을 때의 동작(x-overflow), 그리고 보낸 수를 본다
+cat /srv/rabbit/definitions.json
+grep -c queue=sms.send /srv/rabbit/publisher.log
+grep -c queue=pay.request /srv/rabbit/publisher.log
+
+# sms.send 는 정한 것이 없으니 오래된 것부터 버린다(drop-head). 맨 뒤 100건만 남으니 120 - 100 + 1 번째가 처음이다
+# pay.request 는 새 메시지를 거절한다. 1번부터 100건이 남고, 못 들어간 수는 208 - 100 다
+cat > /tmp/overflow.txt <<'EOF'
+sms-00021
+pay-00001
+108
+EOF
+
+# drop-head 는 오래된 메시지를 조용히 버린다(DLX 가 있으면 그쪽으로 간다). 문자처럼 최신이 중요한 큐에 맞다.
+# reject-publish 는 새 메시지를 거절하고, 생산자가 publisher confirm 을 켰다면 nack 을 받아 다시 보내거나 알릴 수 있다. 결제처럼 잃으면 안 되는 큐에 맞다''',
+    4: EX + '''# published_at 에 expiration_ms 를 더한 시각이 지금보다 뒤면 살아 있다(60000 은 1분, 600000 은 10분, 3600000 은 1시간, 86400000 은 하루)
+cat /srv/rabbit/notify.txt
+
+# 맨 앞부터 보면 position 3 이 처음으로 살아 있다. 그 앞은 이미 버려졌고, 3 부터는 모두 큐에 남아 있다.
+# 남은 것 가운데 만료된 것은 position 5, 7, 8, 9 이다
+cat > /tmp/ttl.txt <<'EOF'
+9
+4
+EOF
+
+# 큐 단위 TTL(x-message-ttl)은 모든 메시지의 기간이 같아 만료 순서가 큐 순서와 같으므로 바로 지워진다.
+# 메시지마다 기간이 다르면 짧은 메시지가 긴 메시지 뒤에 막혀 메모리·디스크를 계속 쓴다. 기간별로 큐를 나누거나 큐 단위 TTL 을 쓴다''',
+    5: '''# audit-copy 에도 같은 이름의 칸이 있다. orders.legacy 를 옮기는 move-orders 쪽만 고친다
+```edit /srv/rabbit/definitions.json
+         "dest-queue": "orders.legacy",
+-        "ack-mode": "no-ack",
+-        "src-delete-after": "never"
++        "ack-mode": "on-confirm",
++        "src-delete-after": "queue-length"
+       },
+```
+
+python3 -m json.tool /srv/rabbit/definitions.json
+
+# on-publish 는 새 클러스터로 보낸 직후 ack 하므로 그 사이 장애에 잃을 수 있다. on-confirm 은 가장 느리지만 잃지 않는다.
+# 실제로는 rabbitmqctl set_parameter shovel move-orders '{...}' 로 넣고, rabbitmqctl shovel_status 로 진행을 본다''',
+})
+
 if __name__ == '__main__':
     preview(b)

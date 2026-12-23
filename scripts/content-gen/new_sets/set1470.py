@@ -413,5 +413,43 @@ b.fill('HTTP API 로 기본 exchange 에 보내기',
        '관리 HTTP API 와 화면은 기본 exchange 를 `amq.default` 로 부릅니다(AMQP 로는 빈 문자열). 응답 `{"routed":true}` 면 큐에 들어간 것입니다. '
        '`amq.direct` 는 따로 있는 direct exchange 라 큐를 바인딩해야 받고, `default` 라는 exchange 는 없으며, `%2F` 는 주소 앞쪽에 이미 있는 vhost `/` 입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''rabbitmqctl list_channels name prefetch_count messages_unacknowledged
+
+# 한 번에 하나만 받아 처리하게 한다
+```edit /srv/mq/worker.conf
+ # prefetch: 처리 확인(ack) 없이 한 번에 받아 들고 있을 메시지 수. 0 은 제한 없음
+-prefetch=0
++prefetch=1
+```
+
+/srv/mq/workers.sh
+sleep 3; rabbitmqctl list_consumers queue_name ack_required prefetch_count
+rabbitmqctl list_channels name prefetch_count messages_unacknowledged
+
+# 브로커는 소비자에게 ack 대기 메시지가 prefetch 개 찰 때까지 계속 보낸다. 0 이면 상한이 없어 먼저 붙은 쪽이 다 가져간다.
+# 작업이 길고 소비자가 여럿이면 prefetch 를 작게(1~몇 개) 두어야 일이 고르게 나뉜다. 끊긴 소비자의 unacked 는 큐로 돌아온다''',
+    4: EX + '''cat /srv/mq/app.log
+
+# 큐를 지우면 바인딩도 사라진다. payments 에서 payment 로 가는 키를 먼저 봐 둔다
+rabbitmqadmin list bindings source destination routing_key
+
+rabbitmqadmin delete queue name=payment
+rabbitmqadmin declare queue name=payment durable=true arguments='{"x-queue-type":"quorum"}'
+
+# 봐 둔 키마다 한 줄씩 다시 묶는다
+rabbitmqadmin declare binding source=payments destination=payment routing_key=pay.card
+rabbitmqadmin declare binding source=payments destination=payment routing_key=pay.coupon
+rabbitmqadmin declare binding source=payments destination=payment routing_key=pay.point
+
+/srv/mq/app.sh
+rabbitmqctl list_queues name type durable consumers; rabbitmqadmin list bindings source destination routing_key
+
+# 큐의 인자(x-queue-type 등)는 바꿀 수 없어 다른 값으로 다시 선언하면 PRECONDITION_FAILED(inequivalent arg) 로 채널이 닫힌다.
+# 지우고 다시 만들면 바인딩이 함께 사라진다. 메시지가 남아 있다면 새 이름 큐로 옮긴(shovel) 뒤 바꾼다'''
+})
+
 if __name__ == '__main__':
     preview(b)

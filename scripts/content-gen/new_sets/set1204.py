@@ -263,5 +263,84 @@ b.fill('재배치가 끝났는지 확인하기',
        '`--verify` 는 파티션마다 재배치가 끝났는지 보여 주고, 모두 끝났으면 throttle 설정을 지웁니다. 끝난 뒤 verify 를 돌리지 않으면 throttle 이 남아 이후 복제가 계속 느립니다. '
        '`--generate` 는 계획만 만들고, `--execute` 는 시작, `--cancel` 은 진행 중인 재배치를 되돌립니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/kafka/plan.txt
+
+# 키마다 파티션이 3개일 때와 5개일 때 갈 번호를 나란히 본다
+for k in $(cat /srv/kafka/keys.txt); do echo "$k $(python3 /srv/kafka/partitioner.py $k 3) $(python3 /srv/kafka/partitioner.py $k 5)"; done
+
+# 두 번호가 다른 키를 적는다
+cat > /tmp/moved.txt <<'EOF'
+order-10690
+order-14561
+order-33043
+order-57016
+order-79762
+order-80743
+order-82082
+order-87436
+EOF
+
+# 키 → 파티션은 '해시 % 파티션 수' 라서 파티션 수가 바뀌면 많은 키의 파티션이 바뀐다. Kafka 는 기존 메시지를 옮기지 않는다.
+# 순서가 중요한 토픽은 처음부터 파티션을 넉넉히 만들거나, 늘릴 때 프로듀서를 멈추고 기존 파티션을 다 소비한 뒤 다시 보낸다''',
+    2: EX + '''# 키(둘째 칸)끼리 모으되, 같은 키 안에서는 원래 순서를 지킨다(-s)
+sort -s -k2,2 /srv/kafka/user-profile.txt
+
+# 키마다 맨 아래 줄이 남는 값이다. 그 값이 null 이면 지워진 키라 적지 않는다
+
+cat > /tmp/compacted.txt <<'EOF'
+user-1127 plan=gold
+user-3114 plan=free
+user-4102 plan=gold
+user-5938 plan=silver
+user-6209 plan=gold
+user-7948 plan=gold
+EOF
+
+# compaction 은 '키마다 최신 값' 을 보장할 뿐, 옛 값이 바로 사라지지는 않는다(활성 세그먼트는 정리하지 않고, min.cleanable.dirty.ratio 를 넘어야 돈다).
+# tombstone 은 delete.retention.ms 동안 남아 있어, 늦게 읽는 컨슈머도 '지워졌다' 를 볼 수 있다. 지운 뒤 다시 넣은 키는 새 값으로 남는다''',
+    3: EX + '''# 보관 기간은 retention.ms 밀리초, 곧 172800초다. 지금부터 그만큼 앞의 시각을 구한다
+cat /srv/kafka/clicks-config.txt
+date -d '-172800 seconds' '+%F %T'
+
+# 세그먼트마다 마지막 메시지의 시각을 본다. 위 시각보다 이른 것이 지워진다
+ls -l --time-style='+%F %T' /srv/kafka/data/clicks-0/*.log
+
+# 지워지지 않는 첫 파일의 이름(앞자리 0 은 뺀다)과, 지워지는 파일 수를 적는다
+cat > /tmp/retention.txt <<'EOF'
+179601
+3
+EOF
+
+# 그래서 메시지는 retention.ms 보다 오래 남을 수 있다(세그먼트가 닫히고, 그 안의 마지막 메시지까지 기간이 지나야 한다).
+# 드물게 쓰는 토픽은 segment.ms(기본 7일)마다 세그먼트를 닫으므로, 보관 기간을 짧게 잡았다면 segment.ms 도 함께 줄인다''',
+    4: '''python3 -m json.tool /srv/kafka/current.json | head -20
+
+# 목록 안의 4 는 맨 앞([4,), 가운데(,4,), 맨 뒤(,4])에 있다. 세 꼴만 바꾸면 "partition":4 는 그대로다
+sed 's/\\[4,/[5,/g; s/,4,/,5,/g; s/,4]/,5]/g' /srv/kafka/current.json > /tmp/reassign.json
+
+# 바꾸기 전과 뒤의 목록을 견준다
+grep -oE '"replicas":[^]]*]' /srv/kafka/current.json
+grep -oE '"replicas":[^]]*]' /tmp/reassign.json
+
+# 실제로는 이 파일로 --execute 한 뒤 --verify 로 끝났는지 확인한다. 선호 리더가 4 였던 파티션은 5 가 선호 리더가 된다.
+# --generate 가 제안하는 계획은 복제본을 많이 섞어 옮기는 양이 커질 수 있어, 바꿀 브로커만 바꾼 계획을 직접 쓰는 경우가 많다''',
+    5: EX + '''# --throttle 뒤의 숫자가 1초에 옮기는 바이트 수다
+cat /srv/kafka/plan.txt
+
+# payments 파티션의 크기만 본다(audit 은 옮기지 않는다)
+grep -oE '"payments-[0-9]+","size":[0-9]+' /srv/kafka/log-dirs.txt
+
+awk 'BEGIN { print (41004362805 + 6451469024 + 15812803553 + 14529149584) / 120000000 / 60 }'
+
+# 소수점 아래가 있으면 올린다
+echo 11 > /tmp/minutes.txt
+
+# throttle 이 없으면 복제 트래픽이 디스크·네트워크를 다 써서 서비스 요청이 느려진다. 너무 낮으면 새 메시지 유입을 못 따라가 끝나지 않는다.
+# 끝나면 --verify 를 돌려야 걸어 둔 throttle 설정이 지워진다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -171,5 +171,66 @@ b.fill('정책을 쿼럼 큐에만 걸기',
        ['quorum_queues', 'exchanges', 'streams', 'all'], [0],
        '`--apply-to` 는 정책을 걸 대상(queues, classic_queues, quorum_queues, streams, exchanges, all)을 정합니다. delivery-limit 는 쿼럼 큐의 기능이라 `quorum_queues` 로 좁힙니다. exchanges 에는 이 키가 의미가 없고, all 은 이름이 맞는 exchange 까지 포함합니다. quorum_queues·classic_queues 값은 RabbitMQ 3.12 부터 쓸 수 있고, 그 전 버전은 queues 로 겁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''grep -i 'alarm on' /srv/rabbit/alarms.txt
+
+# state 칸(셋째)만 모아 센다. blocking 은 아직 막히지 않은 연결이라 넣지 않는다
+cut -f3 /srv/rabbit/connections.txt | sort | uniq -c
+
+cat > /tmp/alarm.txt <<'EOF'
+rabbit@mq1
+15
+EOF
+
+# 메모리가 vm_memory_high_watermark 를 넘거나 디스크 여유가 disk_free_limit 아래로 내려가면 클러스터 전체의 발행이 멈춘다(소비는 계속된다).
+# 소비자를 살리거나 늘려 큐를 비우는 것이 먼저다. 상한만 올리면 노드가 메모리 부족으로 죽을 수 있다''',
+    2: EX + '''# peer_host 칸(둘째)만 모아 센다
+cut -f2 /srv/rabbit/connections.txt | sort | uniq -c
+
+cat > /tmp/leak.txt <<'EOF'
+192.0.2.22
+354
+EOF
+
+# 요청마다 연결을 새로 열고 닫지 않는 코드가 흔한 원인이다. 연결은 오래 쓰고, 일은 채널로 나눈다.
+# 연결마다 채널이 하나뿐이면 연결을 다시 쓰지 않는다는 신호다''',
+    3: EX + '''# 되돌린 메시지의 번호만 모아 센다. 여러 번 나오는 것이 계속 되돌아오는 메시지다
+grep 'result=nack' /srv/rabbit/consumer.log | grep -o 'message_id=[^ ]*' | sort | uniq -c
+
+cat > /tmp/poison.txt <<'EOF'
+inv-71171
+inv-74838
+EOF
+
+# 고칠 수 없는 메시지(형식 오류)를 requeue 하면 큐 맨 앞에 다시 와서 영원히 실패한다(poison message).
+# 몇 번 실패하면 requeue=false 로 거절해 DLX 로 보내거나, 쿼럼 큐의 배달 횟수 상한을 둔다''',
+    4: '''# 되돌아온 횟수가 5번을 넘으면 위에 적힌 DLX 로 보낸다. 앞줄 끝에 쉼표를 더한다
+```edit /srv/rabbit/definitions.json
+         "x-queue-type": "quorum",
+-        "x-dead-letter-exchange": "invoice.dlx"
++        "x-dead-letter-exchange": "invoice.dlx",
++        "x-delivery-limit": 5
+       }
+```
+
+python3 -m json.tool /srv/rabbit/definitions.json
+
+# 쿼럼 큐는 메시지마다 되돌아온(실패한 배달) 횟수를 센다. 상한을 넘으면 메시지를 버리거나, DLX 가 있으면 그쪽으로 보낸다.
+# 실제로는 정의 파일 대신 정책으로 거는 경우가 많다: rabbitmqctl set_policy ... '{"delivery-limit":5}' --apply-to quorum_queues''',
+    5: EX + '''# 큐마다 members(복제본이 있는 노드)와 online(그중 살아 있는 노드)의 수를 센다.
+# 3개면 2개, 5개면 3개가 살아 있어야 과반이다. 모자란 큐를 적고, 없으면 NONE 이다
+cat /srv/rabbit/quorum.txt
+
+cat > /tmp/unavailable.txt <<'EOF'
+audit.log
+report.build
+EOF
+
+# 쿼럼 큐는 Raft 로 복제본 과반이 동의해야 쓰고 읽는다. 과반을 잃으면 리더를 뽑지 못해 그 큐만 멈춘다(데이터는 남은 복제본에 있다).
+# 내려간 노드를 되살리는 것이 먼저다. 복제본을 5개로 둔 큐는 두 대가 내려가도 버틴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

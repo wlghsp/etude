@@ -362,5 +362,70 @@ b.fill('재배치가 운영 트래픽을 잡아먹지 않게 하기',
        '`--throttle 바이트/초` 는 재배치 복제에 쓰는 속도 상한을 브로커·토픽 설정(`leader/follower.replication.throttled.*`)으로 걸어 둡니다. '
        '재배치가 끝난 뒤 `--verify` 를 돌려야 이 상한이 지워집니다(안 지우면 이후 정상 복제도 느려질 수 있음). `--replica-rate`·`--max-bytes`·`--quota` 는 이 도구에 없는 옵션입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/lab/ticket.txt
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name clicks --describe --all | grep ' retention.ms'
+
+# 클러스터 기본값: 2일 × 86400초 × 1000 = 172800000 밀리초
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type brokers --entity-default --alter --add-config log.retention.ms=172800000
+
+# clicks 에 따로 건 값을 지우면 새 기본값을 따른다
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name clicks --alter --delete-config retention.ms
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --describe --all | grep -E '^All|  retention.ms='
+
+# --entity-default 로 건 브로커 설정(DYNAMIC_DEFAULT_BROKER_CONFIG)은 재시작 없이 모든 브로커에 바로 적용되고 server.properties 값보다 앞선다.
+# 토픽에 따로 건 값(DYNAMIC_TOPIC_CONFIG)은 그보다도 앞서므로 audit 의 30일은 그대로이고, clicks 는 따로 건 값을 지워야 새 기본값을 따른다''',
+    2: EX + '''# 쿼터가 모든 클라이언트 기본값(default)으로 걸려 있어 web-app 까지 느리다
+cat /srv/lab/ticket.txt; kafka-configs.sh --bootstrap-server localhost:9092 --describe --entity-type clients --entity-default
+sh /srv/lab/measure.sh web-app
+
+# bulk-loader 에만 걸고, 기본값에 걸린 것은 지운다
+kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type clients --entity-name bulk-loader --add-config producer_byte_rate=229376
+kafka-configs.sh --bootstrap-server localhost:9092 --alter --entity-type clients --entity-default --delete-config producer_byte_rate
+
+kafka-configs.sh --bootstrap-server localhost:9092 --describe --entity-type clients; sh /srv/lab/measure.sh web-app; sh /srv/lab/measure.sh bulk-loader
+
+# --entity-default 에 건 쿼터는 따로 쿼터가 없는 모든 client.id 에 적용된다. 한 작업에만 걸려면 --entity-name 으로 그 client.id 를 고른다.
+# 쿼터를 넘은 클라이언트는 오류를 받지 않고 응답이 늦어진다(throttle). 그래서 증상이 '실패' 가 아니라 '느려짐' 으로 보인다''',
+    4: '''cat /srv/lab/ticket.txt; kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic logs
+
+# 파티션 1과 3을 브로커 2 로 옮기는 배치를 적는다
+cat > /tmp/move.json <<'EOF'
+{"version":1,"partitions":[
+  {"topic":"logs","partition":1,"replicas":[2]},
+  {"topic":"logs","partition":3,"replicas":[2]}
+]}
+EOF
+
+# 시작하면서 찍는 지금 배치(첫 JSON 줄)를 되돌리기용으로 남긴다
+kafka-reassign-partitions.sh --bootstrap-server localhost:9092 --reassignment-json-file /tmp/move.json --execute | tee /tmp/execute.out
+grep -m1 '^{' /tmp/execute.out > /tmp/rollback.json; cat /tmp/rollback.json
+
+# 모두 complete 가 될 때까지 다시 돌려 본다
+sleep 5; kafka-reassign-partitions.sh --bootstrap-server localhost:9092 --reassignment-json-file /tmp/move.json --verify
+kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic logs
+
+# 새 브로커를 붙여도 기존 파티션은 저절로 옮겨지지 않는다. 재배치로 옮겨야 그 브로커가 디스크·요청을 나눠 맡는다.
+# --execute 가 찍는 지금 배치를 파일로 남겨 두면, 문제가 생겼을 때 그 파일로 다시 --execute 해 되돌릴 수 있다''',
+    5: EX + '''cat /srv/lab/ticket.txt
+
+# 출력이 JSON 한 줄이라 { 마다 줄을 바꾸고 크기가 든 줄만 본다
+kafka-log-dirs.sh --bootstrap-server localhost:9092 --describe --topic-list media,clicks,audit | tr '{' '\\n' | grep '"size"'
+
+# 토픽마다 size 를 더해 견준다
+echo media 592591
+echo clicks $((145561 + 245318 + 100011 + 255837 + 111102 + 222903))
+echo audit $((19872 + 29738))
+echo 'clicks 1080732' > /tmp/top.txt
+
+# size 가 가장 큰 파티션 하나
+echo 'media-0' > /tmp/part.txt
+
+# kafka-log-dirs 의 size 는 파티션 로그(세그먼트) 크기다. du -sb 는 활성 세그먼트의 미리 잡은 .index·.timeindex(각 10MB, 대부분 빈 곳)까지 세어 파티션 수가 많을수록 부풀린다.
+# 가장 큰 파티션과 가장 큰 토픽은 다를 수 있다. 파티션이 많은 토픽은 하나하나 작아도 합이 크다'''
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -337,5 +337,88 @@ b.fill('멈춘 트랜잭션 끝내기',
        '`kafka-transactions ... abort --topic T --partition P --start-offset N` 은 그 오프셋에서 시작한 트랜잭션에 ABORT 표시를 써서 끝냅니다(KIP-664, Kafka 3.0 이상). '
        '`find-hanging` 은 이런 트랜잭션을 찾고, `describe-producers` 는 파티션에 쓰는 프로듀서와 열린 트랜잭션의 시작 오프셋을 보여 줍니다. `list` 는 트랜잭션 목록입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 배치마다 시작 오프셋, 레코드 수(count), 프로듀서, 트랜잭션인지, 제어 배치인지만 본다. 제어 배치의 결과는 따로 본다
+grep '^baseOffset' /srv/kafka/dump.txt | cut -d' ' -f1,2,5,6,11,12,17-20
+grep endTxnMarker /srv/kafka/dump.txt | cut -d' ' -f2,3,14,15
+
+# 제어 배치(isControl: true)를 뺀 count 를 모두 더하면 21 이다
+echo 21 > /tmp/visible.txt
+
+# ABORT 로 끝난 것은 producerId 4002(오프셋 17), producerId 4001(오프셋 26) 이다.
+# 그 앞에 있는 같은 producerId 의 배치가 취소된 메시지다. 앞쪽에 그 프로듀서의 끝난 트랜잭션이 또 있으면 그 뒤부터만 센다
+echo $(( 21 - (3 + 3 + 1) )) >> /tmp/visible.txt
+cat /tmp/visible.txt
+
+# 취소된 레코드도 로그에는 남아 오프셋을 차지한다. 그래서 read_committed 컨슈머의 오프셋은 받은 메시지 수보다 빨리 늘어난다.
+# 트랜잭션으로 쓰는 프로듀서를 두었다면 읽는 쪽도 read_committed 여야 취소된 결과를 처리하지 않는다''',
+    2: EX + '''# 배치마다 시작 오프셋, 프로듀서, 트랜잭션인지, 제어 배치인지만 본다. 제어 배치의 결과는 따로 본다
+grep '^baseOffset' /srv/kafka/dump.txt | cut -d' ' -f1,2,11,12,17-20
+grep endTxnMarker /srv/kafka/dump.txt | cut -d' ' -f2,3,14,15
+
+# 트랜잭션 배치(isTransactional: true isControl: false)를 쓴 producerId 가운데, 뒤에 제어 배치가 없는 것이 아직 안 끝난 트랜잭션이다.
+# 둘 이상이면 먼저 시작한 쪽이다. 그 트랜잭션의 첫 배치의 오프셋이 LSO 다
+
+cat > /tmp/hung.txt <<'EOF'
+4002
+5
+EOF
+
+# 프로듀서가 트랜잭션을 연 채 죽거나 멈추면 transaction.timeout.ms 가 지나 코디네이터가 취소할 때까지 LSO 가 멈춘다.
+# 그래도 끝나지 않는 트랜잭션은 kafka-transactions find-hanging 으로 찾고 abort 로 끝낸다''',
+    3: EX + '''# 두 파일이 같은 transactional.id 를 쓴다. 배포 기록에서 어느 쪽이 나중에 더한 것인지 본다
+grep -H '^transactional.id' /srv/kafka/processor-*.properties
+cat /srv/kafka/deploy.log
+
+# 나중에 더한 east-2 에 자기 이름을 붙인다
+```edit /srv/kafka/processor-east-2.properties
+-transactional.id=payments-tx-west-2
++transactional.id=payments-tx-east-2
+```
+
+grep -H '^transactional.id' /srv/kafka/processor-*.properties
+
+# transactional.id 는 인스턴스가 재시작해도 같아야 한다(그래야 죽기 전 열려 있던 트랜잭션을 정리한다). 그래서 무작위 값이 아니라 인스턴스 이름처럼 고정된 값을 쓴다.
+# 설정을 복사해 인스턴스를 늘릴 때 이 값까지 복사되면 두 인스턴스가 서로를 계속 펜싱한다''',
+    4: EX + '''# 상태를 바꾼 것(APPLIED)만 계좌끼리 모아 본다. 같은 계좌 안에서는 일어난 순서다
+grep APPLIED /srv/kafka/processing.log | sort -s -b -k3,3
+
+# 계좌마다 맨 아래 줄이 지금 상태다. 그 버전보다 큰 버전이 위에 있으면, 늦게 온 재시도가 옛 값으로 덮은 것이다
+
+cat > /tmp/stale.txt <<'EOF'
+acct-24
+acct-28
+EOF
+
+# 재시도 토픽은 원래 토픽을 막지 않는 대신 같은 키의 순서를 깬다. 순서가 중요한 상태는 버전(또는 이벤트 시각)을 비교해 더 오래된 것은 버리게 하거나,
+# 키 하나가 재시도 중이면 그 키의 뒤 이벤트도 함께 재시도 쪽으로 보내 순서를 지킨다''',
+    5: EX + '''cat /srv/kafka/replay-policy.txt /srv/kafka/replayed.txt
+
+# 일시적인 장애로 들어온 것의 파티션과 오프셋만 본다. 같은 줄은 한 번만 나온다
+grep -E 'SocketTimeoutException|errors.TimeoutException|GatewayUnavailableException' /srv/kafka/dlq.txt | cut -d, -f2,3 | sort -u
+
+# replayed.txt 에 있는 것을 빼고 적는다
+
+cat > /tmp/replay.txt <<'EOF'
+0:18119
+0:18266
+2:18064
+2:18316
+3:18125
+3:18126
+3:18228
+4:18059
+4:18088
+4:18194
+5:18212
+5:18217
+EOF
+
+# 일시적인 장애로 들어간 것만 다시 넣는다. 데이터가 잘못된 메시지는 다시 넣어도 또 실패해 DLQ 로 돌아온다.
+# 다시 넣어도 안전하려면 컨슈머가 같은 결제를 두 번 처리하지 않게(멱등) 되어 있어야 한다''',
+}, vi=[3])
+
 if __name__ == '__main__':
     preview(b)

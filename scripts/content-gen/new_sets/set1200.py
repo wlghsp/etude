@@ -158,5 +158,64 @@ b.fill('토픽 하나의 보관 기간 줄이기',
        ['--add-config', '--set-config', '--config', '--update-config'], [0],
        '`kafka-configs --alter ... --add-config 키=값` 이 토픽 단위 설정을 더하거나 바꿉니다(지우는 것은 `--delete-config`). 토픽 설정은 브로커 기본값(log.retention.hours)보다 우선합니다. 줄인 뒤 오래된 세그먼트는 브로커의 정리 주기에 맞춰 지워지므로 디스크가 바로 줄지 않을 수 있습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''grep UNKNOWN /srv/kafka/app.log
+cat /srv/kafka/topics.txt
+
+# 로그에 없다고 나온 이름을, 토픽 목록에 있는 결제 이벤트 원본 토픽의 이름으로 바꾼다
+```edit /srv/kafka/app.properties
+ bootstrap.servers=kafka-0:9092,kafka-1:9092,kafka-2:9092
+-topic=payment
++topic=payments
+ acks=all
+```
+
+cat /srv/kafka/app.properties
+
+# 브로커가 토픽을 자동으로 만들지 않으면(auto.create.topics.enable=false) 오타 난 이름은 메타데이터 조회에서 계속 실패하다가 시간 초과가 난다.
+# 자동 생성이 켜져 있으면 오히려 기본 설정(파티션 1개 등)의 엉뚱한 토픽이 조용히 생기므로 더 늦게 발견된다''',
+    2: EX + '''# 어떤 토픽이 있는지 보고, 토픽마다 파티션을 모두 더한 크기를 잰다(-c 가 마지막에 합계를 찍는다)
+ls /srv/kafka/data
+for t in __consumer_offsets audit-log clickstream order-events orders payments; do echo "$t $(du -sc /srv/kafka/data/$t-* | tail -1)"; done
+
+echo 'order-events' > /tmp/top_topic.txt
+
+# 파티션 하나만 보면 다른 토픽이 커 보일 수 있다. 토픽 단위로 더해야 보관 기간(retention.ms)이나 압축을 손볼 대상이 나온다''',
+    3: EX + '''cat /srv/kafka/df.txt /srv/kafka/usage.log
+
+# 남은 공간(Avail)을 한 시간에 늘어난 양으로 나눈다. 셸의 나눗셈은 소수점 아래를 버린다
+echo $(( 328 / (672 - 659) )) > /tmp/hours.txt
+cat /tmp/hours.txt
+
+# 브로커 디스크가 가득 차면 그 로그 디렉터리가 오프라인이 되고 브로커가 멈출 수 있다. 그 전에 큰 토픽의 retention 을 줄이거나 디스크를 늘린다''',
+    4: EX + '''grep 'batch done' /srv/kafka/consumer.log
+cat /srv/kafka/consumer.properties
+
+# elapsed_ms 를 records 로 나눠 보면 records=500 elapsed_ms=350500 인 배치가 가장 느리다.
+# max.poll.interval.ms 의 절반(150000) 동안 그 속도로 몇 개를 처리할 수 있는지 센다
+echo $(( 150000 * 500 / 350500 ))
+
+# 나온 수를 한 번에 받는 상한으로 쓴다
+```edit /srv/kafka/consumer.properties
+-max.poll.records=500
++max.poll.records=213
+```
+
+cat /srv/kafka/consumer.properties
+
+# poll() 사이가 max.poll.interval.ms 를 넘으면 컨슈머는 그룹에서 빠지고(LeaveGroup) 파티션이 다른 컨슈머로 넘어간다. 커밋 전이던 배치는 다시 처리된다.
+# 한 번에 받는 양을 줄이면 배치가 짧아진다. 간격을 늘리는 방법도 있지만 진짜 멈춘 컨슈머를 알아채는 시간도 함께 늘어난다''',
+    5: EX + '''cat /srv/kafka/describe.txt /srv/kafka/earliest.txt
+
+# 남은 첫 오프셋이 그룹의 CURRENT-OFFSET 보다 뒤인 파티션만 고른다. 그 차이가 읽기 전에 지워진 수다
+echo $(( (473545 - 450732) + (327115 - 316576) )) > /tmp/lost.txt
+cat /tmp/lost.txt
+
+# 이런 파티션을 다시 읽으면 오프셋이 범위 밖이라 auto.offset.reset 에 따라 earliest(남은 것부터) 나 latest(지금부터)로 옮겨진다. 어느 쪽이든 지워진 구간은 되살릴 수 없다.
+# 컨슈머가 오래 멈출 수 있는 토픽은 보관 기간을 그만큼 길게 잡거나 lag 알림을 둔다''',
+})
+
 if __name__ == '__main__':
     preview(b)

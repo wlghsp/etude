@@ -152,5 +152,71 @@ b.nt('커넥터가 저장해 둔 위치부터 이어 읽기',
      [chk('저장된 위치 이후의 shop.orders 변경만 순서대로 담겼다',
           '[ -f /tmp/resume.txt ] && [ "$(sed "s/[[:space:]]*$//" /tmp/resume.txt | grep -v "^$")" = "$(cat /var/tmp/.lab_ev4)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cat /srv/cdc/connector-req.txt
+mariadb -e 'SELECT @@binlog_format, @@binlog_row_image'
+
+# binlog_format 이 두 번 나온다. 어느 파일에 적혀 있는지 찾는다
+my_print_defaults --mysqld | grep binlog
+grep -r binlog_format /etc/mysql
+
+# 행 단위(ROW)로, 바뀐 열만이 아니라 행 전체(FULL)를 남기게 한다
+```edit /etc/mysql/mariadb.conf.d/90-repl.cnf
+ server_id=41
+-binlog_format=STATEMENT
+-binlog_row_image=MINIMAL
++binlog_format=ROW
++binlog_row_image=FULL
+```
+
+# 뒤에 읽히는 이 파일이 앞의 설정을 덮고 있었다. 이 줄을 지운다
+```edit /etc/mysql/mariadb.conf.d/95-tune.cnf
+ max_connections=200
+-binlog_format=MIXED
+```
+
+my_print_defaults --mysqld | grep binlog
+mariadb-admin shutdown; sleep 2; nohup mysqld_safe >/dev/null 2>&1 & sleep 8; mariadb -e 'SELECT @@log_bin, @@server_id, @@binlog_format, @@binlog_row_image'
+
+# 문장(STATEMENT)이나 MIXED 로는 '어느 행이 어떻게 바뀌었는지'가 binlog 에 없을 수 있어 커넥터가 행 이벤트를 만들 수 없다
+# MINIMAL 이면 UPDATE·DELETE 이벤트에 바뀐 열과 키만 남아, 커넥터가 행 전체(before/after)를 보내지 못한다
+# 운영 중이라면 SET GLOBAL 로 먼저 바꾸고(새 세션부터 적용) 설정 파일도 같이 고쳐 둔다''',
+    3: EX + '''# binlog 파일을 순서대로 읽어, shop.orders 의 행 이벤트마다 아래 두 줄까지 본다. @1 이 첫 번째 열(id)이다
+cd /var/lib/mysql; mariadb-binlog -v --base64-output=DECODE-ROWS mysql-bin.00000? | grep -A2 '^### .*`shop`.`orders`$'
+
+# INSERT INTO 는 c, UPDATE 는 u, DELETE FROM 은 d 로 바꿔 나온 순서대로 적는다
+
+cat > /tmp/changes.txt <<'EOF'
+c 2223
+c 2224
+c 2225
+u 2223
+u 2225
+d 2224
+c 2226
+u 2226
+EOF
+
+# 행 이벤트에는 열 이름이 없고 순서(@1, @2 ...)만 있다. 커넥터는 표 구조를 따로 기억해 두고 이름을 붙인다(그래서 스키마 변경 기록이 따로 필요하다)
+# 파일이 바뀌어도(FLUSH BINARY LOGS, 재시작, 크기 초과) 순서는 mysql-bin.index 에 적힌 순서다''',
+    4: EX + '''cat /srv/cdc/offset.json
+mariadb -e 'SHOW BINARY LOGS'
+
+# 저장된 파일부터 마지막 파일까지 읽는다. --start-position 은 첫 파일에만 적용된다
+cd /var/lib/mysql; mariadb-binlog -v --base64-output=DECODE-ROWS --start-position=886 mysql-bin.000002 mysql-bin.000003 | grep -A2 '^### .*`shop`.`orders`$'
+
+cat > /tmp/resume.txt <<'EOF'
+d 1004
+u 1003
+u 1005
+c 1006
+EOF
+
+# 커넥터는 트랜잭션 경계(커밋이 끝난 곳)의 위치나 GTID 를 저장한다. 처리 도중 죽으면 마지막 커밋부터 다시 보내므로, 받는 쪽은 같은 이벤트가 두 번 올 수 있다고 가정한다
+# 저장된 파일이 보관 기간이 지나 지워졌다면 이어 읽을 수 없다. 그때는 스냅숏부터 다시 해야 하니, binlog 보관 기간은 커넥터가 멈출 수 있는 시간보다 길게 둔다''',
+})
+
 if __name__ == '__main__':
     preview(b)

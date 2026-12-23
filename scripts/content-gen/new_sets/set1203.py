@@ -275,5 +275,67 @@ b.fill('처리를 끝냈다고 알리기',
        ['XACK', 'XDEL', 'XTRIM', 'XCLAIM'], [0],
        '`XACK` 은 그룹의 pending 목록에서 메시지를 빼서 "처리 끝" 으로 기록합니다. 메시지 자체는 스트림에 남아 다른 그룹이 계속 읽을 수 있습니다. XDEL·XTRIM 은 스트림에서 메시지를 지우고, XCLAIM 은 다른 소비자의 pending 메시지를 넘겨받습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# jobs 는 작업자가 다 꺼내 가서 비었고, events 에는 처리한 뒤에도 그대로 남아 있다
+redis-cli -p 6395 LLEN jobs
+redis-cli -p 6395 XLEN events
+
+# 이벤트 하나가 5줄로 나온다. 한 줄로 붙여 refund 와 09시대만 고른다
+redis-cli -p 6395 XRANGE events - + | paste - - - - - | grep refund | grep '2026-12-14 09:'
+redis-cli -p 6395 XRANGE events - + | paste - - - - - | grep refund | grep -c '2026-12-14 09:' > /tmp/refunds.txt
+cat /tmp/refunds.txt
+
+# 큐(List, RabbitMQ 큐)는 소비자가 꺼내 처리하면 메시지가 사라진다. 로그(Stream, Kafka 토픽)는 다 읽은 뒤에도 보관 기간 동안 남아 있어 다시 읽을 수 있다.
+# 그래서 로그에는 새 소비자를 나중에 붙이거나, 버그를 고친 뒤 다시 처리하는 일이 가능하다''',
+    3: '''cat /srv/lab/consumer.sh
+
+# ack 를 처리가 끝난 뒤로 옮긴다. 처리하다 죽으면 이 줄까지 오지 못해 메시지가 그룹에 남는다
+```edit /srv/lab/consumer.sh
+   order=$(echo "$msg" | sed -n 4p)
+-  $R XACK payments billing "$id" >/dev/null
+   /srv/lab/process.sh "$order" || exit 1
+   echo "$order" >> /srv/lab/processed.log
++  $R XACK payments billing "$id" >/dev/null
+ done
+```
+
+sh /srv/lab/consumer.sh
+redis-cli -p 6395 XPENDING payments billing
+
+# 받자마자 ack(커밋)하고 처리하면 at-most-once: 처리 중에 죽으면 그 메시지는 잃는다.
+# 처리한 뒤 ack 하면 at-least-once: 죽은 메시지는 pending 에 남아 다시 처리할 수 있다. 대신 처리와 ack 사이에 죽으면 두 번 처리될 수 있다(다음 문제)''',
+    4: '''cat /srv/lab/apply.sh
+
+# event_id 를 키로 남긴다. SET … NX 는 처음 보는 event_id 일 때만 OK 를 돌려주므로, 그때만 더한다
+```edit /srv/lab/apply.sh
+   amount=$(echo "$msg" | sed -n 8p)
+-  $R INCRBY "balance:$user" "$amount" >/dev/null
++  if [ "$($R SET "done:$ev" 1 NX)" = OK ]; then
++    $R INCRBY "balance:$user" "$amount" >/dev/null
++  fi
+   $R XACK points.events points "$id" >/dev/null
+```
+
+sh /srv/lab/apply.sh
+redis-cli -p 6395 MGET balance:alice balance:bob
+
+# at-least-once 에서는 중복이 생긴다(생산자 재전송, ack 전에 죽은 소비자). 메시지 ID 가 아니라 업무 ID(event_id)로 걸러야 재전송도 막는다.
+# 실제로는 '반영' 과 '기록' 을 한 트랜잭션에 넣는다(여기서는 SET NX 를 먼저 해서, 그 사이에 죽으면 반영이 빠질 수 있다). 기록에는 EX 로 보관 기간을 준다''',
+    5: EX + '''cat /srv/lab/group.txt
+
+# 멤버 ID 를 사전 순으로 늘어놓는다. 나머지는 늘 앞쪽 멤버가 받으니 첫 멤버가 가장 많이 받는다
+grep '  billing-' /srv/lab/group.txt | sort
+
+# 토픽마다 파티션 수를 멤버 수(3)로 나눠 올린 값이 첫 멤버의 몫이다. 셋을 더한다
+echo 'billing-03b6-e47d6731-2268' > /tmp/assign.txt
+echo $(( 4 + 3 + 3 )) >> /tmp/assign.txt
+cat /tmp/assign.txt
+
+# 토픽마다 앞쪽 멤버가 나머지를 받으니, 토픽이 많을수록 사전 순 첫 멤버에 파티션이 몰린다.
+# 고르게 나누려면 partition.assignment.strategy 를 RoundRobinAssignor 나 CooperativeStickyAssignor 로 바꾼다''',
+})
+
 if __name__ == '__main__':
     preview(b)

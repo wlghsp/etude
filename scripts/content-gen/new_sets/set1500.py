@@ -317,5 +317,81 @@ b.fill('리더만 받으면 확인하는 acks',
        '`acks=1` 은 리더가 자기 로그에 쓰면 확인을 보냅니다. 확인 직후 팔로워가 복제하기 전에 리더가 죽으면 그 메시지는 잃을 수 있습니다. '
        '`acks=0` 은 확인을 기다리지 않고, `acks=all`(-1)은 ISR 모두가 받은 뒤 확인합니다. `leader` 라는 값은 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''head -3 /srv/lab/pending.txt
+
+# 기본 꼴은 '이름:값,이름:값<탭>메시지' 다. 줄 앞의 추적번호를 이 꼴로 바꾼다
+sed -E 's/^([^ ]+) /trace-id:\\1,source:batch-import\\t/' /srv/lab/pending.txt > /tmp/headers.txt
+head -3 /tmp/headers.txt
+kafka-console-producer.sh --bootstrap-server localhost:9092 --topic imports --property parse.headers=true < /tmp/headers.txt
+kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic imports --from-beginning --property print.headers=true --timeout-ms 5000
+
+# parse.headers=true 의 기본 꼴은 '이름:값,이름:값<탭>메시지 값' 이다(헤더끼리 쉼표, 이름과 값은 콜론, 헤더와 값 사이는 탭).
+# 헤더 없이 보낸 메시지는 print.headers 에 NO_HEADERS 로 찍힌다. 같은 줄을 두 번 보내면 메시지도 두 개가 된다''',
+    2: EX + '''cat /srv/lab/ticket.txt
+
+# 그 이벤트 줄의 CreateTime 뒤 숫자를 적는다
+kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic audit --from-beginning --property print.timestamp=true --timeout-ms 5000 | grep -w evt-919-203
+echo 1798023067930 > /tmp/ts.txt
+
+# 이제부터 브로커가 받은 시각을 찍게 한다
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name audit --alter --add-config message.timestamp.type=LogAppendTime
+
+# 하나 보내 보면 새 메시지에는 LogAppendTime 이 찍힌다
+echo test | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic audit
+kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic audit --from-beginning --property print.timestamp=true --timeout-ms 5000 | tail -2
+
+# 기본(CreateTime)은 프로듀서가 메시지를 만들 때의 시각이라 앱 서버 시계가 틀리면 그대로 틀린다. LogAppendTime 은 브로커가 로그에 붙일 때 시각으로 덮어쓴다.
+# 토픽에 따로 걸면 그 토픽만 바뀐다(브로커 전체 기본값은 log.message.timestamp.type). 바꾸기 전에 쓴 메시지의 시각은 그대로 남는다''',
+    3: EX + '''# 따로 건 설정만 나온다. = 앞의 이름을 적는다
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name events --describe
+cat > /tmp/overrides.txt <<'EOF'
+cleanup.policy
+min.cleanable.dirty.ratio
+segment.bytes
+EOF
+
+# 위에 없는 max.message.bytes 는 --all 로 본다. 맨 앞의 값이 지금 쓰이는 값이다
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name events --describe --all | grep max.message.bytes
+echo 2032398 > /tmp/max.txt
+
+# --describe 는 토픽에 따로 건 값(DYNAMIC_TOPIC_CONFIG)만 보여 주므로, 보이지 않는 설정이 Kafka 기본값이라고 단정하면 틀린다.
+# --all 의 synonyms 는 이 값을 정한 곳을 우선순위대로 보여 준다. 여기서는 브로커 server.properties 의 message.max.bytes 가 토픽의 max.message.bytes 가 된다''',
+    4: EX + '''cat /srv/lab/ticket.txt
+
+# Empty 인 그룹 가운데, 남기라고 한 settle-nightly 를 뺀 것만 지운다
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --list --state
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --delete --group mailer --group thumbs
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --list --state
+
+# Empty 는 지금 붙은 컨슈머가 없을 뿐 위치는 남아 있는 그룹이다. 지우면 그 위치가 사라져, 다음에 그 그룹으로 붙으면 auto.offset.reset 대로 처음이나 끝에서 시작한다.
+# 그래서 밤에만 도는 배치처럼 낮에 비어 있는 그룹은 지우면 안 된다. Stable(멤버 있음) 그룹은 --delete 가 거부한다''',
+    5: '''cat /srv/lab/ticket.txt /srv/lab/producer.properties /srv/lab/send.sh
+
+# 어제 쓴 배치를 열어 보면 설정과 달리 compresscodec 이 none 이다. 어느 파티션에 들어갔는지 모르니 둘 다 연다
+kafka-dump-log.sh --files /var/lib/kafka/paylog-0/00000000000000000000.log,/var/lib/kafka/paylog-1/00000000000000000000.log | grep -o 'compresscodec: [a-z]*'
+
+# 모든 복제본이 받은 뒤 확인하게 한다
+```edit /srv/lab/producer.properties
+-acks=0
++acks=all
+```
+
+# 콘솔 프로듀서는 설정 파일의 compression.type 을 쓰지 않아 옵션으로 준다
+```edit /srv/lab/send.sh
+-kafka-console-producer.sh --bootstrap-server localhost:9092 --topic paylog --producer.config /srv/lab/producer.properties < "$1"
++kafka-console-producer.sh --bootstrap-server localhost:9092 --topic paylog --compression-codec gzip --producer.config /srv/lab/producer.properties < "$1"
+```
+
+# 꼭 고친 뒤에 한 번만 보낸다. 새로 생긴 배치는 gzip 이어야 한다
+sh /srv/lab/send.sh /srv/lab/pending.txt; kafka-dump-log.sh --files /var/lib/kafka/paylog-0/00000000000000000000.log,/var/lib/kafka/paylog-1/00000000000000000000.log | grep -o 'compresscodec: [a-z]*'
+
+# 콘솔 프로듀서는 압축을 자기 옵션 --compression-codec(주지 않으면 none)으로 정해 설정 파일의 compression.type 을 덮는다(이 이미지에서 확인). 설정은 디스크의 배치로 확인한다.
+# acks=0 은 확인을 기다리지 않아 실패해도 모른다. acks=all 은 ISR 모두가 받은 뒤 확인하고 멱등 프로듀서가 켜져 producerId 가 붙는다
+# 토픽에 compression.type=gzip 을 걸어도 통과한다(브로커가 gzip 으로 다시 압축해 쓴다). 다만 브로커가 압축하느라 CPU 를 쓰고 네트워크로는 압축 안 된 채 오가므로, 보통은 프로듀서에서 압축한다'''
+}, no_run=[5])
+
 if __name__ == '__main__':
     preview(b)

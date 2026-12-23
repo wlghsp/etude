@@ -351,5 +351,81 @@ b.fill('돌고 있는 노드의 로그 끝 보기',
        '`log_location` 은 로그 파일 경로만, `alarms` 는 알람 여부만, `listeners` 는 열린 포트만 보여 줍니다. '
        '노드가 아예 뜨지 않을 때는 이 명령도 노드에 닿지 못하니, 시작 출력이나 로그 파일을 직접 읽습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 노드가 뜨지 못한 이유가 로그에 있다
+grep -A4 'Error preparing configuration' /var/log/rabbitmq-lab.out | head
+tail -n 4 /etc/rabbitmq/rabbitmq.conf
+
+# 하트비트는 단위 없이 숫자만, 키 이름은 absolute 다
+```edit /etc/rabbitmq/rabbitmq.conf
+ # 2026-12-17 점검 요청서 반영: 하트비트 30초, 디스크 여유 하한 500MB
+-heartbeat = 30s
+-disk_free_limit.absolut = 500MB
++heartbeat = 30
++disk_free_limit.absolute = 500MB
+```
+
+sh /srv/mq/start-node.sh
+rabbitmqctl eval 'application:get_env(rabbit, heartbeat).'
+rabbitmq-diagnostics status | grep -A2 -i 'disk'; rabbitmqctl list_queues name messages
+
+# rabbitmq.conf 는 노드가 뜰 때 한 번 검사한다. 값의 꼴(30s 대신 30)이나 키 이름(absolut)이 틀리면 노드 전체가 뜨지 않으니, 고친 뒤 로그부터 본다.
+# 같은 키가 두 번 있으면 뒤의 줄이 쓰인다(앞의 disk_free_limit.absolute = 50MB 는 덮인다). 데이터를 지우는 초기화 스크립트로 띄우면 남은 메시지를 잃는다''',
+    2: '''# 보고서를 만드는 동안 3초(consumer_timeout)가 지나 채널이 끊긴다
+tail -n 4 /srv/mq/report_worker.log
+grep -i 'timed out' /var/log/rabbitmq/rabbit@localhost.log | tail -n 2
+
+# 지금 도는 노드의 값을 30분(1800000 밀리초)으로 올린다
+rabbitmqctl eval 'application:set_env(rabbit, consumer_timeout, 1800000).'
+
+# 재시작해도 남게 설정 파일도 고친다
+```edit /etc/rabbitmq/rabbitmq.conf
+-consumer_timeout = 3000
++consumer_timeout = 1800000
+```
+
+rabbitmqctl eval 'application:get_env(rabbit, consumer_timeout).'
+
+# 작업자가 다시 붙어 보고서를 끝낼 때까지 기다린다(비어 있으면 조금 뒤 다시 본다)
+sleep 30; cat /srv/mq/done.log; tail -n 3 /srv/mq/report_worker.log
+
+# consumer_timeout 이 지나도록 ack 가 없으면 브로커는 채널을 PRECONDITION_FAILED 로 닫고 메시지를 큐로 돌려보낸다. 긴 작업은 끝까지 가지 못하고 끝없이 다시 시작한다.
+# 값은 채널이 열릴 때 읽으므로 set_env 뒤 다시 연결한 채널부터 적용된다. 실행 중 값만 바꾸면 재시작 때 되돌아가니 설정 파일도 함께 고친다''',
+    3: EX + '''cat /srv/mq/backup/README.txt; rabbitmqctl list_bindings source_name destination_name routing_key
+
+# 백업에서 source 가 orders 인 바인딩의 destination 과 routing_key 를 본다
+python3 -m json.tool /srv/mq/backup/definitions-2026-12-17.json | grep -B4 '"source": "orders"'
+
+# 일부러 지운 legacy.reports 만 빼고 다시 묶는다
+rabbitmqadmin declare binding source=orders destination=analytics routing_key='order.#'
+rabbitmqadmin declare binding source=orders destination=shipping routing_key='order.cancelled'
+rabbitmqadmin declare binding source=orders destination=billing routing_key='order.paid'
+rabbitmqadmin declare binding source=orders destination=shipping routing_key='order.paid'
+
+sleep 2; rabbitmqctl list_queues name messages
+
+# exchange 를 지웠다 다시 만들면 이름이 같아도 바인딩은 새로 시작한다. 생산자는 오류 없이 계속 보내고 메시지는 맞는 큐가 없어 버려진다.
+# import_definitions 는 파일에 있는 것을 더하기만 해서, 일부러 지운 큐까지 되살린다. 필요한 바인딩만 골라 다시 만든다''',
+    5: '''tail -n 3 /srv/mq/notifier.log; rabbitmqctl list_connections name channels
+
+# 채널을 되풀이 밖에서 한 번만 연다
+```edit /srv/mq/notifier.py
++ch = c.channel()
+ i = 0
+```
+
+```edit /srv/mq/notifier.py
+-    ch = c.channel()  # 알림마다 채널을 새로 연다
+```
+
+# 채널 수가 더 늘지 않아야 한다
+sleep 8; rabbitmqctl list_connections name channels; rabbitmqctl list_queues name messages
+
+# 채널은 가벼운 대신 닫지 않으면 연결마다 쌓인다. 상한(channel_max)에 닿으면 새 채널을 못 열어 앱이 죽고, 브로커 메모리도 채널마다 든다.
+# 채널은 오래 쓰는 것이 원칙이다(스레드마다 하나). 상한을 올리면 터지는 시점만 늦어진다'''
+})
+
 if __name__ == '__main__':
     preview(b)

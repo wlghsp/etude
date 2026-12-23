@@ -167,5 +167,52 @@ b.fill('필요할 때 스냅숏 다시 뜨기',
        ['when_needed', 'initial', 'never', 'always_new'], [0],
        '`when_needed` 는 시작할 때 오프셋이 없거나 그 위치를 더 이상 읽을 수 없으면 스냅숏을 다시 뜹니다. `initial`(기본값)은 오프셋이 없을 때만 스냅숏을 뜨고, 지워진 위치를 가리키면 오류로 멈춥니다. `never` 는 스냅숏 없이 binlog 만 읽습니다(최신 버전 이름은 no_data). `always_new` 라는 값은 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 커넥터 이름(들여쓰기 네 칸)과 상태만 본다. 이름 아래 첫 state 가 커넥터, 더 들여 쓴 그 뒤의 state 가 작업이다
+python3 -m json.tool /srv/connect/status.json | grep -E '^    "|"state"'
+
+# 아래에 FAILED 가 하나라도 있는 이름을 적는다
+cat > /tmp/failed.txt <<'EOF'
+billing-invoices
+mail-outbox
+EOF
+
+# 커넥터 상태만 보는 감시는 작업 실패를 놓친다. 작업 하나가 테이블 몇 개를 맡으므로 그 테이블만 조용히 멈춘다.
+# 감시는 커넥터와 작업 상태를 모두 본다''',
+    3: EX + '''# 커넥터 이름(name)과 state 가 FAILED 인 작업의 id 를 찾는다
+python3 -m json.tool /srv/connect/one.json
+
+echo 'curl -s -X POST localhost:8083/connectors/shop-orders/tasks/2/restart' > /tmp/restart.sh
+cat /tmp/restart.sh
+
+# 또는: curl -s -X POST 'localhost:8083/connectors/<이름>/restart?includeTasks=true&onlyFailed=true'
+# 옵션 없이 /connectors/<이름>/restart 를 부르면 커넥터 인스턴스만 다시 시작하고 실패한 작업은 그대로 남는다(Kafka 3.0 전 동작과 같음)''',
+    4: EX + '''# 토픽마다 첫 줄에 설정이 있다. connect- 로 시작하는데 cleanup.policy 가 compact 가 아닌 것을 찾는다
+grep cleanup.policy /srv/connect/topics.txt
+
+cat > /tmp/bad_policy.txt <<'EOF'
+connect-configs
+connect-status
+EOF
+
+# delete 정책이면 보관 기간이 지나 오프셋·설정이 지워질 수 있어서, 워커는 시작할 때 configs·offsets 토픽의 정책을 확인하고 compact 가 아니면 뜨지 않는다. status 토픽도 문서가 compact 를 요구한다.
+# 바로잡기: kafka-configs --alter --entity-type topics --entity-name connect-offsets --add-config cleanup.policy=compact''',
+    5: EX + '''# 커넥터마다 서버(server)와 마지막으로 읽은 파일(file)을 본다
+cat /srv/connect/offsets.txt
+
+# 서버마다 남아 있는 파일을 본다. 저장된 파일이 목록에 없는 커넥터를 적는다
+grep -H mysql-bin /srv/connect/binlogs-*.txt
+
+cat > /tmp/resync.txt <<'EOF'
+shop-orders
+audit-events
+EOF
+
+# DB 가 binlog 를 보관 기간(binlog_expire_logs_seconds) 뒤에 지우면 커넥터는 그 자리부터 읽을 수 없다. 이런 커넥터는 다시 스냅숏을 떠야 한다.
+# 커넥터가 멈출 수 있는 시간보다 binlog 보관 기간을 길게 잡고, 커넥터 중단을 알림으로 받는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

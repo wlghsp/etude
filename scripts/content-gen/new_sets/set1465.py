@@ -420,5 +420,104 @@ b.fill('막고 기다리며 가장 급한 작업 꺼내기',
        '`BZPOPMIN 키 초` 는 점수가 가장 작은 멤버를 꺼내고, 비어 있으면 지정한 초만큼 기다립니다(0 이면 끝없이). 시간 단위는 초라 5000 은 80분이 넘습니다. '
        '`ZPOPMIN` 은 기다리지 않고 바로 빈 결과를 돌려주고, `BZPOPMAX` 는 가장 큰 점수를, `BRPOP` 은 List 에서 꺼냅니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''redis-cli -p 6395 ZRANGE jobs 0 -1 WITHSCORES | paste - - | head
+
+# 넣을 때마다 1씩 느는 순번을 점수 뒤쪽에 더한다. 우선순위에는 큰 수를 곱해 순번이 넘보지 못하게 한다
+```edit /srv/lab/enqueue.sh
+-redis-cli -p 6395 ZADD jobs "$1" "$2" >/dev/null
++n=$(redis-cli -p 6395 INCR jobs:seq)
++redis-cli -p 6395 ZADD jobs $(( $1 * 1000000000000 + n )) "$2" >/dev/null
+```
+
+# 남은 작업은 비우고, 들어온 순서대로 고친 스크립트로 다시 넣는다
+redis-cli -p 6395 DEL jobs; while read p j; do bash /srv/lab/enqueue.sh $p $j; done < /srv/lab/enqueued.log
+redis-cli -p 6395 ZRANGE jobs 0 -1
+
+# 점수가 같으면 이름 사전순이라 job-120 이 job-95 보다 먼저 나간다. 점수 = 우선순위 × 10^12 + 순번 이면 2^53 안에서 정확하다
+# 우선순위마다 List 를 두고 BRPOP high normal low 로 꺼내는 방법도 있지만, 급한 큐가 계속 차면 낮은 큐는 굶는다''',
+    2: '''# 작업자마다 작업 이름을 한 번씩만 남기고(sort -u), 합쳤을 때 겹치는 이름을 찾는다(uniq -d)
+cd /srv/lab; for w in a b c; do cut -d' ' -f2 worker-$w.log | sort -u; done | sort | uniq -d > /tmp/dups.txt
+cat /tmp/dups.txt
+
+# ZREM 은 지운 개수를 돌려준다. 1 을 받은 작업자만 가져가고, 0 이면 남이 먼저 가져갔으니 다음 작업을 본다
+```edit /srv/lab/take.sh
+-j=$($R ZRANGEBYSCORE delayed -inf "$(date +%s)" LIMIT 0 1)
+-[ -n "$j" ] || exit 1
+-$R ZREM delayed "$j" >/dev/null
++while :; do
++  j=$($R ZRANGEBYSCORE delayed -inf "$(date +%s)" LIMIT 0 1)
++  [ -n "$j" ] || exit 1
++  [ "$($R ZREM delayed "$j")" = 1 ] && break
++done
+```
+
+bash /srv/lab/take.sh
+
+# 보기(ZRANGEBYSCORE)와 지우기(ZREM) 사이에 다른 작업자가 끼어들 수 있다. 지우기는 하나만 성공하므로 그 결과로 주인을 정한다. 두 명령을 Lua 스크립트(EVAL)로 묶어 한 번에 돌리는 방법도 맞다
+# 어느 쪽이든 가져간 뒤 실행 전에 죽으면 작업을 잃으니, 잃으면 안 되는 작업은 processing 목록에 옮겨 두고 실행한다''',
+    4: '''redis-cli -p 6395 INFO stats | grep total_connections_received
+
+# 줄마다 앞에 'RPUSH jobs ' 를 붙여 redis-cli 하나에 모두 흘려 보낸다. 표준 입력의 한 줄이 명령 하나가 된다
+```edit /srv/lab/enqueue-batch.sh
+-while read -r j; do
+-  redis-cli -p 6395 RPUSH jobs "$j" >/dev/null
+-done < /srv/lab/batch.txt
++sed 's/^/RPUSH jobs /' /srv/lab/batch.txt | redis-cli -p 6395 >/dev/null
+```
+
+# 한 번만 돌린다. 연결 수가 거의 늘지 않아야 한다
+bash /srv/lab/enqueue-batch.sh; redis-cli -p 6395 LLEN jobs; redis-cli -p 6395 INFO stats | grep total_connections_received
+
+# 명령마다 연결·왕복을 하면 네트워크 왕복 시간이 작업 수만큼 쌓인다. 한 연결로 몰아 보내면(파이프라인) 왕복을 거의 없앤다
+# 응용에서는 클라이언트의 pipeline() 을 쓰되, 한 번에 수만 개를 쌓으면 응답이 메모리에 쌓이니 1000 개쯤씩 끊어 보낸다''',
+    6: '''# NX 는 키가 없을 때만 쓰므로, 먼저 표시를 남긴 한 번만 OK 를 받는다. 표시는 600초 뒤 저절로 사라진다
+```edit /srv/lab/enqueue.sh
++[ "$(redis-cli -p 6395 SET queued:report:$1 1 NX EX 600)" = OK ] || exit 0
+ redis-cli -p 6395 RPUSH jobs "report:$1" >/dev/null
+```
+
+# 작업을 꺼낸 바로 뒤에 표시를 지워, 이제부터 온 요청은 다시 들어가게 한다
+```edit /srv/lab/worker.sh
+ [ -n "$j" ] || exit 1
++redis-cli -p 6395 DEL "queued:$j" >/dev/null
+```
+
+# 두 번 불러도 하나만 들어간다
+bash /srv/lab/enqueue.sh 9; bash /srv/lab/enqueue.sh 9; redis-cli -p 6395 LRANGE jobs -3 -1
+
+# 표시를 처리 끝난 뒤에 지우면, 만드는 도중 들어온 요청이 버려져 바뀐 내용이 반영되지 않는다. 꺼낼 때 지운다
+# 만료 시간은 큐가 가장 밀렸을 때의 대기 시간보다 길게 잡는다. 짧으면 기다리는 중에 표시가 풀려 중복이 다시 생긴다'''
+}, no_run=[4])
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/lab/reap.sh', runs=['bash /srv/lab/reap.sh', 'redis-cli -p 6395 LRANGE jobs 0 -1'], desc=[('`/srv/lab/reap.sh` 를 만드세요. 실행하면:', '쓰다 만 `/srv/lab/reap.sh` 의 TODO 두 곳을 채우세요. 실행하면:'), ('만든 뒤 지금 상태에도', '채운 뒤 지금 상태에도')], code=r'''
+#!/bin/bash
+# 죽은 작업자의 processing 목록에 남은 작업을 jobs 로 되돌린다
+R='redis-cli -p 6395'
+now=$(date +%s)
+
+for key in $($R --scan --pattern 'jobs:processing:*'); do
+  name=${key#jobs:processing:}   # 작업자 이름
+  beat=$($R GET hb:$name)        # 마지막 하트비트(유닉스 초). 키가 없으면 빈 값
+  dead=no
+  #[ beat 가 비었거나, now 와 beat 의 차이가 30초를 넘으면 dead=yes 로 바꾼다
+  #> 만료 없이 쓴 옛 하트비트는 키가 남아 있으니 값(시각)까지 본다
+  if [ -z "$beat" ] || [ $((now - beat)) -gt 30 ]; then dead=yes; fi
+  #]
+  [ $dead = yes ] || continue
+  echo "죽은 작업자: $name"
+  #[ key 목록이 빌 때까지 작업을 하나씩 jobs 로 옮긴다(옮길 것이 없으면 RPOPLPUSH 는 빈 값을 준다)
+  #> 하나씩 한 명령으로 옮기면 중간에 멈춰도 작업을 잃지 않는다. 목록은 비면 저절로 사라진다
+  while [ -n "$($R RPOPLPUSH $key jobs)" ]; do :; done
+  #]
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -498,5 +498,107 @@ b.fill('처리 확인을 보내는 때와 전달 보장',
        '처리 뒤에 ack 하면 ack 전에 죽은 메시지는 다시 오므로 잃지는 않지만 두 번 처리될 수 있습니다. 적어도 한 번(at-least-once)입니다. '
        '정확히 한 번(exactly-once)은 브로커의 ack 만으로는 얻을 수 없고, 적어도 한 번에 받는 쪽의 멱등 처리(같은 id 거르기)를 더해 결과를 한 번으로 만듭니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 이 명령은 한 번만 돌린다. 다시 엿보면 모두 redelivered 가 True 로 바뀐다
+rabbitmqadmin get queue=mail.send count=30
+
+# redelivered 가 True 인 메시지의 payload 를 적는다
+cat > /tmp/redelivered.txt <<'EOF'
+mail-1152-07
+mail-1152-08
+mail-1152-09
+mail-1152-10
+mail-1152-11
+mail-1152-12
+EOF
+
+# 그 가운데 보낸 기록에 있는 것만 적는다
+cat /srv/mq/sent.log
+echo 'mail-1152-07' > /tmp/dup.txt
+
+# 브로커는 ack 받지 못한 메시지를 연결이 끊길 때 돌려놓고 redelivered 를 붙인다. 작업자가 받아만 두고 보지 못한 메시지(prefetch)도 포함된다.
+# 묶음 ack 는 마지막 ack 뒤에 처리한 것까지 다시 오게 해 중복 범위를 넓힌다. at-least-once 에서는 redelivered 메시지를 '이미 했을 수도 있는 일' 로 다룬다''',
+    2: '''rabbitmqctl list_queues name durable exclusive auto_delete; rabbitmqadmin list bindings source destination
+
+# 이름 있는 durable 큐를 써서, 꺼져 있는 동안에도 큐가 남아 메시지를 모으게 한다
+```edit /srv/mq/indexer.py
+ ch.exchange_declare("price.changes", "fanout", durable=True)
+-q = ch.queue_declare("", exclusive=True).method.queue  # 이름은 브로커가 짓는다
++q = ch.queue_declare("search.indexer", durable=True).method.queue  # 꺼져 있어도 남아 메시지를 모아 두는 큐
+ ch.queue_bind(q, "price.changes")
+```
+
+# 받자마자가 아니라 색인한 뒤에 처리 확인을 보낸다
+```edit /srv/mq/indexer.py
+ def on(ch, m, p, body):
+-    log.write("indexed %s\\n" % body.decode())  # 검색 색인의 가격을 고쳤다
+-ch.basic_consume(q, on, auto_ack=True)
++    log.write("indexed %s\\n" % body.decode())
++    ch.basic_ack(m.delivery_tag)  # 색인한 뒤에 처리 확인
++ch.basic_consume(q, on)
+ ch.start_consuming()
+```
+
+# 고친 코드로 다시 띄운다
+pkill -f indexer.py; sleep 1; nohup python3 /srv/mq/indexer.py > /srv/mq/indexer.out 2>&1 &
+sleep 2; rabbitmqctl list_queues name durable exclusive consumers
+
+# exclusive 큐는 연결이 끊기면 바로 지워져, 꺼진 동안 온 메시지는 갈 큐가 없어 버려진다(구독 중에만 받는 최대 한 번).
+# 이름 있는 durable 큐는 소비자가 없어도 남아 메시지를 모아 둔다. 처리 뒤 ack 까지 하면 처리 도중 죽어도 다시 받는다''',
+    3: '''# 두 번 적힌 결제를 찾고, 결제마다 첫 줄만 남긴다
+python3 -c 'import sqlite3; print(sqlite3.connect("/srv/mq/ledger.db").execute("SELECT pay_id, COUNT(*) FROM ledger GROUP BY pay_id HAVING COUNT(*) > 1").fetchall())'
+python3 -c 'import sqlite3; d = sqlite3.connect("/srv/mq/ledger.db"); d.execute("DELETE FROM ledger WHERE rowid NOT IN (SELECT MIN(rowid) FROM ledger GROUP BY pay_id)"); d.commit()'
+
+# 처리한 결제 번호를 적는 표를 만든다. 기본 키라 같은 번호는 한 번만 들어간다
+```edit /srv/mq/charge.py
+ db.execute("CREATE TABLE IF NOT EXISTS ledger (pay_id TEXT, account TEXT, amount INTEGER)")
++db.execute("CREATE TABLE IF NOT EXISTS done (pay_id TEXT PRIMARY KEY)")
+```
+
+# 새로 들어갔을 때(rowcount 1)만 장부에 쓴다. 둘은 같은 commit 에 들어간다
+```edit /srv/mq/charge.py
+-    db.execute("INSERT INTO ledger VALUES (?, ?, ?)", (d["pay_id"], d["account"], d["amount"]))
++    if db.execute("INSERT OR IGNORE INTO done VALUES (?)", (d["pay_id"],)).rowcount:
++        db.execute("INSERT INTO ledger VALUES (?, ?, ?)", (d["pay_id"], d["account"], d["amount"]))
+```
+
+# at-least-once 에서 '처리했는데 ack 전에 죽음' 은 반드시 다시 온다. 받는 쪽이 같은 메시지를 두 번 처리해도 결과가 같게(멱등) 만든다.
+# 처리 기록(done)과 결과(ledger)를 한 트랜잭션에 넣어야 둘 중 하나만 남는 틈이 없다. 기록을 다른 곳(파일·다른 DB)에 두면 그 사이에 죽을 때 어긋난다''',
+    4: '''python3 -c 'import sqlite3; print(sqlite3.connect("/srv/mq/status.db").execute("SELECT * FROM orders").fetchall())'
+
+# 이미 있는 주문이면, 새로 온 버전이 더 클 때만 덮어쓴다
+```edit /srv/mq/status_worker.py
+-    db.execute("INSERT OR REPLACE INTO orders (id, status, version) VALUES (?, ?, ?)", (e["order"], e["status"], e["version"]))
++    db.execute("INSERT INTO orders (id, status, version) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, version = excluded.version WHERE excluded.version > orders.version", (e["order"], e["status"], e["version"]))
+```
+
+# 두 작업자를 고친 코드로 다시 띄운다
+pkill -f status_worker.py; sleep 1; for w in a b; do nohup python3 /srv/mq/status_worker.py $w > /srv/mq/status-$w.out 2>&1 & done
+
+# 시험 주문을 보내 본다. test-1 줄이 shipped(3)로 남아야 한다. 전에 이미 덮인 옛 주문은 paid(2) 그대로다
+python3 /var/tmp/.lab_emit.py test-1; sleep 4; python3 -c 'import sqlite3; print(sqlite3.connect("/srv/mq/status.db").execute("SELECT * FROM orders").fetchall())'
+
+# 큐는 내보내는 순서를 지키지만 소비자가 여럿이면 끝나는 순서는 바뀐다. 상태 전체를 싣는 이벤트는 버전을 비교해 더 새 것만 쓰면 된다.
+# 비교와 쓰기를 한 문장(조건부 UPSERT)으로 해야 두 작업자가 동시에 읽고 쓰는 틈이 없다. '+1' 같은 변화량 이벤트에는 이 방법이 맞지 않는다''',
+    5: '''grep -c '^created ' /srv/mq/created.log; sort /srv/mq/created.log | uniq -d
+cat /srv/mq/send_orders.py
+
+# 시도할 때마다 새 번호를 만들지 않고 주문 번호로 정한다
+```edit /srv/mq/send_orders.py
+     for attempt in range(3):
+-        mid = str(uuid.uuid4())
++        mid = "order-" + oid
+         try:
+```
+
+# 옛 기록을 비우고, 응답이 끊기는 상황(FLAKY=1)을 흉내 내 다시 보낸다. 겹친 주문이 없어야 한다
+: > /srv/mq/created.log; rabbitmqctl purge_queue orders; cd /srv/mq && FLAKY=1 python3 send_orders.py && python3 order_worker.py; sort /srv/mq/created.log | uniq -d
+
+# 생산자는 확인을 못 받으면 다시 보낼 수밖에 없고(적어도 한 번), 그 사이 첫 메시지가 이미 들어가 있으면 중복이 된다.
+# 받는 쪽이 거르려면 같은 일에는 늘 같은 id 가 붙어야 한다. 시도마다 새 uuid 를 만들면 거르기가 아무것도 못 거른다'''
+})
+
 if __name__ == '__main__':
     preview(b)

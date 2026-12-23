@@ -319,5 +319,75 @@ b.fill('버려질 메시지를 생산자에게 돌려받기',
        '`mandatory=True` 로 보내면 어느 큐에도 가지 못한 메시지를 브로커가 `basic.return` 으로 생산자에게 돌려보냅니다(생산자가 그 반환을 받아 처리해야 합니다). '
        '`durable`·`exclusive`·`auto_delete` 는 큐나 exchange 를 선언할 때 쓰는 속성이지 발행 옵션이 아닙니다. 생산자 코드를 바꾸지 않고 받으려면 exchange 에 alternate-exchange 를 걸어 따로 모읍니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/rabbit/publish.txt
+
+# source 가 orders 이고 routing_key 칸이 정확히 refunded 인 줄의 큐를 찾는다
+head -3 /srv/rabbit/bindings.txt; grep '^orders' /srv/rabbit/bindings.txt
+
+cat > /root/direct.txt <<'EOF'
+point
+stock
+EOF
+
+# direct 는 정확히 같은 키만 맞다. created.kr 이나 order.created 는 created 와 다른 키다
+# 같은 키로 여러 큐를 묶으면 각 큐가 한 부씩 받는다(direct 로도 여러 곳에 나눠 줄 수 있다)''',
+    2: EX + '''cat /srv/rabbit/publish.txt
+
+# 이 exchange 는 fanout 이다. 키는 보지 않고 묶인 큐를 모두 적는다(같은 큐는 한 번만)
+grep '^broadcast' /srv/rabbit/exchanges.txt
+grep '^broadcast' /srv/rabbit/bindings.txt
+
+cat > /root/fanout.txt <<'EOF'
+audit.log
+mail.send
+sms.send
+web.cache
+EOF
+
+# fanout 은 라우팅 키와 바인딩 키를 보지 않고 묶인 모든 큐에 한 부씩 보낸다. 바인딩에 적힌 키는 무시된다
+# 한 큐가 같은 exchange 에 바인딩이 여러 개 있어도 메시지는 그 큐에 한 번만 들어간다''',
+    3: EX + '''# events 의 바인딩 키를 본다
+grep '^events' /srv/rabbit/bindings.txt
+
+# 보낸 키를 한 번씩만 본다
+grep -o 'routing_key=.*' /srv/rabbit/publish.log | sort -u
+
+# 키마다 맞는 바인딩이 있는지 따진다. * 는 꼭 한 단어, # 는 단어가 없어도 맞는다. 하나도 안 맞는 키만 적는다
+
+cat > /root/unroutable.txt <<'EOF'
+order
+order.failed.deleted
+order.paid.us
+EOF
+
+# 실제로 버려지는 메시지를 막으려면 alternate-exchange 로 따로 받거나, mandatory 플래그로 생산자에게 돌려받는다''',
+    4: EX + '''cat /srv/rabbit/request.txt
+
+# 뒤에 단어가 몇 개든 받으려면 '앞단어.#', 단어가 정확히 두 개면 '*.뒷단어' 다. 여기서는 *.created
+```edit /srv/rabbit/definitions.json
+   "bindings": [
++    {"source": "events", "vhost": "/", "destination": "audit.created", "destination_type": "queue", "routing_key": "*.created", "arguments": {}},
+```
+
+# 형식이 깨지지 않았는지 본다
+python3 -m json.tool /srv/rabbit/definitions.json
+
+# order.# 는 order.created 도 order.card.paid.kr 도 받는다. order.* 는 order.created 만 받는다
+# *.paid 는 단어가 정확히 두 개인 키만 받는다. 단어 수에 상관없이 끝이 paid 인 키를 받으려면 #.paid 를 쓴다''',
+    5: EX + '''# durable 이 false 면 messages 가 1 이상일 때 잃는다. true 면 messages 가 messages_persistent 보다 많을 때 잃는다
+cat /srv/rabbit/queues.txt
+
+cat > /root/lose.txt <<'EOF'
+search.index
+mail.send
+EOF
+
+# 큐만 durable 이고 메시지를 persistent 로 보내지 않으면 재시작 때 메시지를 잃는다. 둘 다 맞춰야 한다(퀴즈 66)
+# 메시지가 없는 큐는 잃을 것이 없다. 재시작 전에는 non-durable 큐를 비우거나, 생산자가 delivery_mode=2 로 보내는지 확인한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

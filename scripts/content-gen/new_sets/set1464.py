@@ -310,5 +310,85 @@ b.fill('GTID 세 부분 읽기',
        'MariaDB GTID 는 `도메인-서버-순번` 입니다. 도메인은 독립된 복제 흐름을 나누는 번호(보통 0), 가운데는 트랜잭션을 처음 쓴 서버의 server_id, 마지막은 그 도메인 안에서 늘어나는 순번입니다. '
        '파일 번호나 행 수와는 상관이 없어서, 장애 조치로 서버나 binlog 파일이 바뀌어도 같은 트랜잭션을 가리킵니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# shop.orders 의 행 이벤트만 순서대로 본다. @1 은 id, @2 는 st 다
+cd /var/lib/mysql; mariadb-binlog -v --base64-output=DECODE-ROWS mysql-bin.00000? | grep -A6 '^### .*`shop`.`orders`$'
+
+# INSERT 의 @2 를 처음 상태로 적어 두고, UPDATE 의 SET 에 @2 가 있을 때마다 '이전 새' 를 견준다. 값이 같거나 @2 가 없으면 넘어간다
+
+cat > /tmp/transitions.txt <<'EOF'
+5031 new paid
+5031 paid shipped
+5032 new cancel
+5034 paid cancel
+EOF
+
+# MINIMAL 은 binlog 를 작게 하지만, 커넥터가 보내는 UPDATE 이벤트의 before 가 비어 '무엇에서 바뀌었나'를 받는 쪽이 알 수 없다
+# 처음부터 다시 쌓는 방법은 binlog 가 처음부터 남아 있을 때만 된다. 상태 변화가 필요하면 커넥터를 붙이기 전에 FULL 로 바꿔 둔다''',
+    2: EX + '''# GTID 와 문장별 행 수만 뽑는다. uniq -c 는 똑같이 이어진 줄을 묶어 앞에 개수를 붙인다
+cd /var/lib/mysql; mariadb-binlog -v --base64-output=DECODE-ROWS mysql-bin.00000? | grep -oE 'GTID [0-9-]+|Number of rows: [0-9]+' | uniq -c
+
+# '60 Number of rows: 1' 은 1행짜리 문장이 60번이라는 뜻이라 60행이다. GTID 마다 이렇게 모두 더해 가장 큰 것을 적는다
+
+echo '0-41-12 605' > /tmp/bigtx.txt
+
+# 문장 60개짜리 트랜잭션은 이벤트가 많아도 행은 적다. 커넥터·복제본을 붙잡는 것은 행 수(=보낼 메시지 수)다
+# 대량 UPDATE·DELETE 는 몇천 행씩 나눠 커밋하면 커넥터·복제 지연과 Kafka 메시지 폭주가 줄어든다''',
+    3: EX + '''# 열을 더한 ALTER 와 shop.orders 의 행 이벤트를 함께 순서대로 본다
+cd /var/lib/mysql; mariadb-binlog -v --base64-output=DECODE-ROWS mysql-bin.00000? | grep -E -A9 '^ALTER TABLE shop|^### .*`shop`.`orders`$'
+
+# ALTER 앞에서는 st 가 @2 이고, channel 이 id 뒤에 들어온 뒤로는 @3 이다
+# INSERT 와 UPDATE 는 SET 아래 값을, DELETE 는 WHERE 아래 값을 적는다
+
+cat > /tmp/events.txt <<'EOF'
+c 3107 new
+c 3108 new
+u 3107 paid
+c 3109 new
+u 3108 paid
+d 3107 paid
+u 3108 shipped
+u 3109 shipped
+EOF
+
+# 그래서 Debezium 같은 커넥터는 DDL 을 따로 기록해 두고(스키마 히스토리 토픽) 행 이벤트를 그 시점의 구조로 읽는다. 히스토리를 잃으면 커넥터가 시작하지 못한다
+# 열을 끝에 더하면(AFTER 없이) 앞 열 번호가 그대로라 이런 깨짐이 줄어든다''',
+    4: EX + '''cat /srv/cdc/offset.json
+
+# 파일마다 이벤트 목록에서 그 GTID 를 찾는다. 뒤에 나오는 COMMIT 줄의 End_log_pos(다섯째 칸)가 답이다
+mariadb -e 'SHOW BINARY LOGS'
+for f in 1 2 3; do mariadb -e "SHOW BINLOG EVENTS IN 'mysql-bin.00000$f'" | grep -A8 'GTID 0-41-12$'; done
+echo 'mysql-bin.000002 1354' > /tmp/startpos.txt
+
+# 그 위치를 GTID 로 바꿔 보면 저장된 GTID 가 나와야 한다
+mariadb -e "SELECT BINLOG_GTID_POS('mysql-bin.000002', 1354)"
+
+# GTID 는 서버·파일이 바뀌어도(장애 조치, binlog 순환) 같은 트랜잭션을 가리켜서 커넥터 오프셋으로 파일·위치보다 튼튼하다
+# 'BEGIN GTID 0-41-5' 와 '0-41-15' 를 헷갈리지 않게 끝까지 일치하는지 본다''',
+    6: EX + '''# 왼쪽은 나간 순서, 오른쪽은 outbox_id 순서로 aggregate 끼리 모은다. 다르게 나온 줄의 둘째 칸이 순서가 깨진 aggregate 다
+cd /srv/lab; diff <(sort -s -n -k2,2 published-2026-12-16.log) <(sort -n -k2,2 -k1,1 published-2026-12-16.log)
+cat > /tmp/broken.txt <<'EOF'
+203
+208
+210
+EOF
+
+# 앱 서버 시계 대신 DB 가 매긴 번호로 정렬한다
+```edit /srv/lab/relay.sh
+-mariadb -N shop -e "SELECT id, aggregate_id, type FROM outbox WHERE sent_at IS NULL ORDER BY created_at LIMIT 50" |
++mariadb -N shop -e "SELECT id, aggregate_id, type FROM outbox WHERE sent_at IS NULL ORDER BY id LIMIT 50" |
+```
+
+# 한 번에 50개씩 나가니 남은 것이 0 이 될 때까지 돌린다
+bash /srv/lab/relay.sh; mariadb shop -e 'SELECT COUNT(*) FROM outbox WHERE sent_at IS NULL'
+bash /srv/lab/relay.sh; mariadb shop -e 'SELECT COUNT(*) FROM outbox WHERE sent_at IS NULL'
+bash /srv/lab/relay.sh; mariadb shop -e 'SELECT COUNT(*) FROM outbox WHERE sent_at IS NULL'
+
+# 앱 서버의 시각은 서로 어긋날 수 있어 순서의 기준이 못 된다. 같은 DB 가 매기는 자동 증가 id(또는 aggregate 별 버전 번호)로 정렬한다
+# 다만 id 는 INSERT 때 매겨지고 커밋은 나중일 수 있어, 동시에 커밋되는 경우 작은 id 가 늦게 보이기도 한다. 그래서 받는 쪽은 aggregate 버전으로도 확인한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

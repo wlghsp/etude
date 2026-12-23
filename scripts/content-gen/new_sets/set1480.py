@@ -403,5 +403,90 @@ b.fill('꺼내서 확인하고 큐에서 지우기',
        '`ackmode=ack_requeue_false` 는 꺼낸 메시지를 처리한 것으로 확인해 큐에서 지웁니다. `ack_requeue_true`(기본값)와 `reject_requeue_true` 는 꺼낸 뒤 큐에 다시 넣으므로 보기만 하는 셈이고, '
        '`auto_ack` 는 rabbitmqadmin 의 ackmode 값이 아닙니다(클라이언트 라이브러리의 소비 옵션 이름입니다).')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''rabbitmqctl list_queues name durable messages
+
+# durable 은 만든 뒤 바꿀 수 없어 큐를 지우고 다시 만들게 한다
+rabbitmqctl delete_queue invoices
+
+# 재시작 뒤에도 큐가 남게 durable 로 만든다
+```edit /srv/mq/send_invoices.py
+ ch = c.channel()
+-ch.queue_declare("invoices")  # 큐가 없으면 만든다
++ch.queue_declare("invoices", durable=True)  # 큐가 없으면 만든다
+ n = 0
+```
+
+# 메시지도 디스크에 남게(persistent) 보낸다
+```edit /srv/mq/send_invoices.py
+     if l.strip():
+-        ch.basic_publish("", "invoices", l.strip().encode())
++        ch.basic_publish("", "invoices", l.strip().encode(), pika.BasicProperties(delivery_mode=2))
+         n += 1
+```
+
+# 송장은 한 벌만 있어야 하니 고친 뒤에 한 번만 보낸다
+python3 /srv/mq/send_invoices.py
+
+# 노드를 껐다 켜도 큐와 메시지가 남아 있어야 한다
+rabbitmqctl stop_app; rabbitmqctl start_app; rabbitmqctl list_queues name durable messages
+
+# durable 은 큐 정의만 지킨다. 그 안의 메시지는 delivery_mode=2(persistent)로 보낸 것만 디스크에 남아 재시작 뒤 살아난다.
+# 큐의 durable 값은 바꿀 수 없어 다른 값으로 다시 선언하면 PRECONDITION_FAILED 다. 큐를 지우고, 앱의 선언도 같이 고친다''',
+    4: '''CRASH_AFTER=3 python3 /srv/mq/worker.py; rabbitmqctl list_queues name messages
+
+# 받자마자 지우지 않고 처리 확인(ack)을 기다리게 한다
+```edit /srv/mq/worker.py
+ # 2초 동안 새 메시지가 없으면 끝난다
+-for m, p, body in ch.consume("resize", auto_ack=True, inactivity_timeout=2):
++for m, p, body in ch.consume("resize", auto_ack=False, inactivity_timeout=2):
+     if m is None:
+```
+
+# 작업이 끝난 뒤에 확인을 보낸다
+```edit /srv/mq/worker.py
+     work(body)
++    ch.basic_ack(m.delivery_tag)
+     done += 1
+```
+
+# 작업을 넣고 3건째에 죽여 본다. 나머지가 큐에 남아 있어야 한다
+for i in $(seq 1 10); do rabbitmqadmin publish routing_key=resize payload=retry-$i.jpg; done
+CRASH_AFTER=3 python3 /srv/mq/worker.py; rabbitmqctl list_queues name messages_ready messages_unacknowledged
+
+# auto_ack 이면 브로커가 보내는 즉시 지운다. prefetch 상한도 없어 큐의 일을 한꺼번에 받아 두었다가 죽으면 모두 잃는다.
+# 수동 ack 는 처리한 뒤 보낸다. 확인 안 된 메시지는 연결이 끊기면 ready 로 돌아와 다른 작업자가 받는다(대신 두 번 처리될 수 있다)''',
+    5: '''# 다시 해도 안 되는 오류는 되돌리지 않고(DLQ 로 간다), 잠깐 바쁜 것만 되돌린다
+```edit /srv/mq/worker.py
+-    except Exception as e:
+-        print("fail:", e, flush=True)
+-        ch.basic_nack(m.delivery_tag, requeue=True)  # 실패하면 무조건 큐에 다시 넣는다
++    except Invalid as e:
++        print("invalid:", e, flush=True)
++        ch.basic_nack(m.delivery_tag, requeue=False)
++    except Busy as e:
++        print("busy:", e, flush=True)
++        ch.basic_nack(m.delivery_tag, requeue=True)
+```
+
+python3 /srv/mq/worker.py
+rabbitmqctl list_queues name messages; rabbitmqadmin get queue=orders.dlq count=10
+
+# requeue=True 는 같은 큐로 되돌린다(redelivered 표시). 다시 해도 안 되는 메시지를 되돌리면 끝없이 돌며 다른 메시지를 막는다.
+# requeue=False(또는 basic_reject)는 큐에서 빼고, 큐에 DLX 가 있으면 그리로 보낸다. 없으면 그냥 버려진다''',
+    6: EX + '''# reports 줄의 ready·unacked 와, messages 는 있는데 consumers 가 0 인 큐를 찾는다
+rabbitmqctl list_queues name messages messages_ready messages_unacknowledged consumers
+
+cat > /tmp/queues.txt <<'EOF'
+22 6
+audit
+EOF
+
+# messages = messages_ready(아직 안 보낸 것) + messages_unacknowledged(보냈지만 ack 를 기다리는 것). unacked 는 소비자의 prefetch 만큼까지 쌓인다.
+# unacked 가 줄지 않으면 소비자가 멈췄거나 ack 를 잊은 것이다. 소비자 0 인 큐는 아무도 읽지 않아 계속 쌓인다'''
+}, no_run=[3, 5])
+
 if __name__ == '__main__':
     preview(b)

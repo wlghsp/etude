@@ -211,5 +211,91 @@ b.fill('최근 100개만 남기기',
        ['0', '99', '100', '-100', '1'], [0, 1],
        '`LTRIM 키 0 99` 는 0번부터 99번까지 100개만 남기고 나머지를 지웁니다. `0 100` 이면 101개가 남습니다. `-100 -1` 은 뒤쪽 100개(가장 오래된 쪽)를 남기는 것이라 LPUSH 목록에서는 반대입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''# 남은 작업과 끝난 작업을 나란히 본다
+redis-cli -p 6393 LRANGE jobs:processing 0 -1
+cat /srv/lab/done.log
+
+# done.log 에 없는 것만 jobs 로 되돌린다. 오른쪽 끝에 넣으면 다음에 먼저 꺼내진다
+redis-cli -p 6393 RPUSH jobs job-old-3-29512
+redis-cli -p 6393 DEL jobs:processing
+redis-cli -p 6393 LRANGE jobs 0 -1
+
+# 이 판단이 가능하려면 처리 결과(done.log, DB 의 처리 기록)가 있어야 한다. 없으면 모두 되돌리고 작업을 멱등하게 만든다(두 번 처리돼도 결과가 같게)''',
+    3: EX + '''# 채널 이름으로 구독한 수
+redis-cli -p 6393 PUBSUB NUMSUB orders.created
+echo 1 > /tmp/numsub.txt
+
+# PUBLISH 는 메시지를 받은 구독 수를 돌려준다. 패턴으로 구독한 쪽도 함께 센다
+redis-cli -p 6393 PUBLISH orders.created ping > /tmp/recv.txt
+cat /tmp/recv.txt
+
+# PUBLISH 가 0 을 돌려주면 아무도 못 받았고 메시지는 그냥 사라진다. Pub/Sub 은 저장하지 않는다(그 순간 연결된 구독자에게만).
+# 잃으면 안 되는 이벤트는 List 나 Stream 처럼 저장되는 구조로 보낸다''',
+    4: '''# 맨 앞에 넣은 뒤 앞에서부터 50개(0~49번)만 남긴다
+```edit /srv/lab/record.sh
+ #!/bin/bash
+ # 사용법: record.sh 이벤트  -> recent:events 맨 앞에 넣는다. 최근 50개만 보관해야 한다
+ redis-cli -p 6393 LPUSH recent:events "$1" >/dev/null
++redis-cli -p 6393 LTRIM recent:events 0 49 >/dev/null
+```
+
+redis-cli -p 6393 LTRIM recent:events 0 49
+redis-cli -p 6393 LLEN recent:events
+
+# 작업 큐에는 쓰면 안 된다(넘친 작업이 말없이 사라진다). 로그·최근 목록처럼 잃어도 되는 것에만 쓰고, 큐는 길이를 지켜보다 생산을 늦춘다(backpressure)''',
+    6: EX + '''# 키마다 목록 길이를 본다. WRONGTYPE 이 나온 키는 목록이 아니니 뺀다
+for k in $(redis-cli -p 6393 --scan --pattern 'queue:*'); do echo "$k $(redis-cli -p 6393 LLEN $k)"; done
+
+echo 'queue:push' > /tmp/longest.txt
+
+# 큐 길이는 모니터링에 꼭 넣는다. 길이가 계속 늘면 소비자가 느리거나 죽은 것이다(Kafka 의 lag 과 같은 신호)''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/lab/worker.sh', runs=['bash /srv/lab/worker.sh; cat /srv/lab/done.log', 'redis-cli -p 6393 LLEN jobs; redis-cli -p 6393 LLEN jobs:processing'], desc=[('`/srv/lab/worker.sh` 를 만드세요.', '쓰다 만 작업자 `/srv/lab/worker.sh` 의 TODO 두 곳을 채우세요.')], code=r'''
+#!/bin/bash
+# 가장 오래된 작업 하나를 처리한다
+R='redis-cli -p 6393'
+
+#[ jobs 의 오른쪽 끝을 꺼내면서 같은 명령으로 jobs:processing 에 옮겨($R RPOPLPUSH 원본 대상), 그 작업 이름을 j 에 담는다
+#> 꺼내기와 옮기기가 한 명령이라, 바로 뒤에 죽어도 작업이 processing 에 남는다
+j=$($R RPOPLPUSH jobs jobs:processing)
+#]
+[ -n "$j" ] || exit 1          # 꺼낼 작업이 없다
+
+echo "$j" >> /srv/lab/done.log # 처리했다
+#[ 끝난 작업 j 를 jobs:processing 에서 지운다
+#> 끝난 것만 지운다. LREM 은 목록에서 값이 같은 것을 개수(1)만큼 지운다
+$R LREM jobs:processing 1 "$j" > /dev/null
+#]
+'''),
+    5: dict(file='/srv/lab/due.sh', runs=['redis-cli -p 6393 ZRANGE delayed 0 -1 WITHSCORES', 'bash /srv/lab/due.sh', 'redis-cli -p 6393 LRANGE jobs 0 -1'], desc=[('`/srv/lab/due.sh` 를 만드세요.', '쓰다 만 `/srv/lab/due.sh` 의 TODO 두 곳을 채우세요.')], code=r'''
+#!/bin/bash
+# 시각이 된 재시도 작업을 delayed 에서 jobs 로 옮긴다. EVAL 로 준 Lua 는 Redis 안에서 끝까지 한 번에 돈다
+# KEYS[1] 은 delayed, KEYS[2] 는 jobs, ARGV[1] 은 지금 시각이다. Lua 의 주석은 -- 로 쓴다
+cat > /tmp/due.lua <<'EOF'
+local due = {}
+#[ 점수가 -inf 부터 지금(ARGV[1])까지인 작업을 redis.call 로 골라 due 에 담는다
+#> 시각이 이른 것부터 나온다
+due = redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+#]
+for _, job in ipairs(due) do
+  #[ job 을 KEYS[2] 의 오른쪽 끝에 넣고, KEYS[1] 에서 지운다
+  #> 넣기와 지우기가 같은 스크립트 안이라 다른 작업자가 끼어들지 못한다
+  redis.call('RPUSH', KEYS[2], job)
+  redis.call('ZREM', KEYS[1], job)
+  #]
+end
+return #due
+EOF
+redis-cli -p 6393 EVAL "$(cat /tmp/due.lua)" 2 delayed jobs "$(date +%s)"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

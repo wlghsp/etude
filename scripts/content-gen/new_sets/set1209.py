@@ -332,5 +332,83 @@ b.fill('세그먼트 파일을 직접 열어 메시지 보기',
        '`--verify-index-only` 는 인덱스 파일만 검사하며, `--offsets-decoder` 는 내용도 찍지만 `__consumer_offsets` 토픽의 커밋 기록 형식으로만 풀어 보는 옵션입니다. '
        '파일 이름의 숫자는 그 세그먼트의 첫 오프셋입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 앞 표에는 커밋한 파티션만 나온다. 뒤 목록에만 있는 파티션이 커밋이 없는 파티션이다
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group billing
+kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic invoices
+echo 3 > /tmp/missing.txt
+
+# 표에 있는 파티션은 LAG 을, 3번 파티션은 끝 오프셋 전체를 더한다(파티션 번호 순서)
+echo $((3 + 4 + 9 + 31)) > /tmp/remaining.txt
+cat /tmp/missing.txt /tmp/remaining.txt
+
+# 커밋이 없는 파티션은 describe 에 안 나오므로 LAG 열만 더하면 그 파티션의 메시지를 통째로 빠뜨린다.
+# 그 파티션을 처음부터 읽을지 끝부터 읽을지는 앱의 auto.offset.reset 이 정한다(latest 면 쌓인 메시지를 건너뛴다)''',
+    2: EX + '''cat /srv/lab/ticket.txt
+
+# 고객 cust-5092 의 주문만 골라 앞에 찍힌 파티션 번호를 본다
+kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic orders --from-beginning --property print.key=true --property print.partition=true --timeout-ms 5000 2>/dev/null | grep -w cust-5092
+echo 1 > /tmp/partition.txt
+
+# '키:값' 한 줄을 보낸다
+echo 'cust-5092:order-new-5326' | kafka-console-producer.sh --bootstrap-server localhost:9092 --topic orders --property parse.key=true --property key.separator=:
+
+# 새 주문도 같은 파티션에 들어갔는지 본다
+kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic orders --from-beginning --property print.key=true --property print.partition=true --timeout-ms 5000 2>/dev/null | grep -w cust-5092
+
+# 기본 파티셔너는 키의 해시(murmur2)를 파티션 수로 나눈 나머지로 고른다. 그래서 키가 같으면 같은 파티션에 들어가 순서가 지켜진다.
+# 파티션 수를 늘리면 나머지가 바뀌어 같은 키가 다른 파티션으로 간다(세트 1204)''',
+    3: EX + '''cat /srv/lab/request.txt
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name clickstream --describe
+
+# 11시간 × 3600초 × 1000 = 39600000 밀리초
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name clickstream --alter --add-config retention.ms=39600000
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name clickstream --alter --delete-config retention.bytes
+
+# 값에 쉼표가 들어가면 대괄호로 묶는다
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name user-profile --alter --add-config 'cleanup.policy=[compact,delete]'
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name clickstream --describe
+kafka-configs.sh --bootstrap-server localhost:9092 --entity-type topics --entity-name user-profile --describe
+
+# --add-config 는 적은 키만 바꾸고 다른 덮어쓰기는 그대로 둔다. 덮어쓰기를 지우면 브로커 기본값(log.retention.bytes 등)을 따른다.
+# 보관 기간을 줄여도 지금 쓰는 세그먼트는 닫힐 때까지 안 지워진다(세트 1204)''',
+    5: EX + '''cat /srv/lab/ticket.txt
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group reporting --members
+
+# 컨슈머가 붙어 있으면 되돌릴 수 없다. 프로세스를 찾아 끝낸다
+ps -ef | grep [C]onsoleConsumer
+pkill -f ConsoleConsumer
+sleep 2; kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group reporting --state
+
+# 미리 보고(--dry-run) 맞으면 실행한다(--execute)
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group reporting --topic sales --reset-offsets --shift-by -3 --dry-run
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group reporting --topic sales --reset-offsets --shift-by -3 --execute
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group reporting
+
+# 컨슈머가 붙어 있는 동안 되돌리면 컨슈머가 곧 자기 위치를 다시 커밋해 덮어쓰기 때문에 도구가 막는다(그룹이 Empty 여야 한다).
+# --topic sales 처럼 범위를 좁히고, 먼저 --dry-run 으로 NEW-OFFSET 을 본 뒤 --execute 한다. --topic sales:0 처럼 파티션 하나만 고를 수도 있다''',
+    6: EX + '''kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic sensor-raw --from-beginning --property print.partition=true --property print.offset=true --timeout-ms 5000 2>/dev/null > /tmp/all.txt
+
+# 파티션마다 owner_phone 이 든 마지막 기록을 본다
+for p in 0 1 2; do grep "Partition:$p" /tmp/all.txt | grep owner_phone | tail -1; done
+
+# 적은 오프셋 '앞' 까지 지우므로, 마지막 오프셋에 1을 더해 적는다. 위에서 줄이 나온 파티션은 모두 적는다(셋이 나왔으면 세 줄)
+cat > /tmp/delete.json <<'EOF'
+{"partitions":[
+  {"topic":"sensor-raw","partition":0,"offset":8},
+  {"topic":"sensor-raw","partition":1,"offset":5}
+],"version":1}
+EOF
+kafka-delete-records.sh --bootstrap-server localhost:9092 --offset-json-file /tmp/delete.json
+
+# 남은 기록에 owner_phone 이 없어야 한다
+kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic sensor-raw --from-beginning --timeout-ms 5000 2>/dev/null | grep -c owner_phone
+
+# delete-records 는 파티션의 시작 오프셋(log start offset)을 앞으로 당긴다. 디스크에서는 세그먼트 단위로 나중에 지워지지만, 그 앞은 바로 읽을 수 없게 된다.
+# 지운 범위에 커밋 오프셋이 있던 그룹은 auto.offset.reset 에 따라 다시 시작한다'''
+})
+
 if __name__ == '__main__':
     preview(b)

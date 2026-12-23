@@ -202,5 +202,58 @@ b.choice('Kafka 의 오프셋 되돌리기에 해당하는 것',
          ['XGROUP SETID', 'XTRIM', 'XACK', 'XDEL'], 0,
          '`XGROUP SETID 스트림 그룹 ID` 는 그룹의 마지막 전달 위치를 바꿉니다. 그 뒤의 메시지가 다시 전달됩니다. XTRIM·XDEL 은 메시지를 지우고, XACK 은 처리 끝을 알릴 뿐 위치를 바꾸지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''# pending 은 받아 갔지만 ack 하지 않은 수, last-delivered-id 는 마지막으로 받아 간 메시지의 ID 다
+redis-cli -p 6391 XINFO GROUPS orders
+
+# 그 ID 부터 끝까지 메시지를 센다. 마지막으로 받아 간 것도 들어 있으니 1 을 뺀다
+redis-cli -p 6391 XRANGE orders 1823048400000-0 + | grep -c order_id
+
+echo $(( 4 + 18 - 1 )) > /tmp/lag.txt
+cat /tmp/lag.txt
+
+# Kafka 의 lag 은 '끝 오프셋 - 커밋한 오프셋' 이라 받아 갔지만 커밋 안 한 것도 lag 에 들어간다. 같은 생각이다''',
+    3: EX + '''# 어느 시각의 이벤트부터 다시 받아야 하는지 본다
+cat /srv/lab/incident.txt
+
+# 이벤트를 한 줄씩 붙여 보고(5줄이 한 건), 09:17 이벤트와 바로 앞 이벤트의 ID 를 찾는다
+redis-cli -p 6391 XRANGE orders - + | paste - - - - - | grep -B1 '09:17'
+
+# 그룹의 위치는 "여기까지 받았다" 는 뜻이다. 바로 앞 이벤트의 ID 를 주면 다음에 09:17 부터 받는다
+redis-cli -p 6391 XGROUP SETID orders stats 1786328160000-0
+redis-cli -p 6391 XINFO GROUPS orders
+
+# Kafka 의 kafka-consumer-groups --reset-offsets --to-datetime 과 같은 일이다. 되돌리기 전에 소비자를 멈추고, 다시 처리해도 결과가 두 번 쌓이지 않게(멱등) 해 둔다''',
+    4: EX + '''# 한 줄이 메시지 하나다: ID, 소비자, 받아 간 뒤 지난 시간, 전달된 횟수. 마지막 칸이 3 이상인 것을 고른다
+redis-cli -p 6391 XPENDING orders mail - + 100 | paste - - - -
+
+# 고른 메시지의 order_id 를 본다
+for id in 1798423380000-0 1798423740000-0; do redis-cli -p 6391 XRANGE orders $id $id; done
+
+# 하나씩 DLQ 에 넣고 나서 ack 한다
+redis-cli -p 6391 XADD orders.dlq '*' orig_id 1798423380000-0 order_id o81534
+redis-cli -p 6391 XACK orders mail 1798423380000-0
+redis-cli -p 6391 XADD orders.dlq '*' orig_id 1798423740000-0 order_id o375910
+redis-cli -p 6391 XACK orders mail 1798423740000-0
+redis-cli -p 6391 XRANGE orders.dlq - +
+
+# 독성 메시지를 계속 재시도하면 뒤의 메시지까지 막힌다. DLQ 로 옮길 때 원래 ID 와 내용을 남겨야 나중에 원인을 고치고 다시 넣을 수 있다. 옮긴 뒤에 ack 해야 유실이 없다''',
+    5: EX + '''# 그룹마다 어디까지 받았는지(last-delivered-id)와 ack 안 한 것이 있는지(pending) 본다
+redis-cli -p 6391 XINFO GROUPS orders
+redis-cli -p 6391 XPENDING orders mail
+redis-cli -p 6391 XPENDING orders stats
+
+# mail 은 pending 이 없고 stats 보다 앞서 있다. stats 의 pending 가운데 가장 앞의 ID(둘째 줄)부터 남겨야 한다
+redis-cli -p 6391 XRANGE orders 1782180540000-0 + | grep -c order_id
+
+# 그 개수만큼만 뒤에서 남기고 앞을 지운다
+redis-cli -p 6391 XTRIM orders MAXLEN 28
+redis-cli -p 6391 XRANGE orders - + COUNT 1
+
+# 보관 한도를 무작정 줄이면 느린 그룹이 아직 처리하지 못한 메시지가 사라진다(Kafka 의 retention 이 컨슈머 lag 보다 짧을 때와 같다). 가장 느린 그룹 기준으로 정한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

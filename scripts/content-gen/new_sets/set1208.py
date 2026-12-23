@@ -277,5 +277,92 @@ b.fill('대략 최근 1만 개만 남기기',
        '`MAXLEN ~ 10000` 은 1만 개를 조금 넘게 남기더라도 내부 노드 단위로 통째로 지워 훨씬 빠릅니다. `=`(또는 생략)는 정확히 1만 개로 자릅니다. '
        '어느 쪽이든 그룹이 아직 읽지 않은 메시지까지 지울 수 있다는 점은 같으니, 가장 느린 그룹의 밀림보다 넉넉하게 잡습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 스트림에 남은 첫 메시지(first-entry)의 seq 를 본다. 110 이다
+redis-cli -p 6398 XINFO STREAM orders
+
+# 그룹마다 마지막으로 처리한 seq 를 본다
+tail -n 1 /srv/lab/logs/*.log
+
+# 처리한 seq 다음부터 110 바로 앞까지가 읽기 전에 지워진 메시지다. 처리한 seq 바로 다음이 110 인 그룹은 잃은 것이 없으니 적지 않는다
+echo "stats $(( 110 - 76 - 1 ))" > /tmp/lost.txt
+echo "audit $(( 110 - 102 - 1 ))" >> /tmp/lost.txt
+cat /tmp/lost.txt
+
+# MAXLEN 은 그룹이 읽었는지 보지 않고 지운다. 느린 그룹이 있는 스트림은 길이를 가장 느린 그룹의 밀림보다 넉넉히 잡거나,
+# 1040 에서 본 것처럼 모든 그룹이 끝낸 앞쪽만 따로 정리한다. 6.0 에서는 지워진 개수를 Redis 가 알려 주지 않아 생산자의 번호(seq)가 유일한 단서다''',
+    2: EX + '''# 소비자마다 pending 수를 본다
+redis-cli -p 6398 XINFO CONSUMERS orders mail | paste - - - - - -
+
+# pending 이 0 인 옛 소비자만 지운다. pending 이 있는 소비자를 지우면 그 메시지는 다시 처리되지 않는다
+redis-cli -p 6398 XGROUP DELCONSUMER orders mail w-234c89
+redis-cli -p 6398 XGROUP DELCONSUMER orders mail w-749774
+redis-cli -p 6398 XGROUP DELCONSUMER orders mail w-eebd63
+
+redis-cli -p 6398 XINFO CONSUMERS orders mail | paste - - - - - -
+redis-cli -p 6398 XPENDING orders mail
+
+# DELCONSUMER 는 지운 소비자의 pending 수를 돌려주고 그 항목을 pending 목록에서 없앤다. 그 메시지는 ack 된 것도 아닌데 아무도 다시 처리하지 않는다.
+# pending 이 있는 소비자는 남겨 두거나, XCLAIM 으로 살아 있는 소비자에게 넘긴 뒤에 지운다. 작업자 이름은 재시작해도 같은 이름(호스트 이름 등)을 쓰게 한다''',
+    3: '''cat /srv/lab/worker.sh
+
+# 0 은 '이미 받았지만 ack 안 한 것' 을 달라는 뜻이다. 아직 아무도 받지 않은 메시지는 > 로 달라고 한다
+```edit /srv/lab/worker.sh
+ while :; do
+-  ids=$($R XREADGROUP GROUP mail w1 COUNT 10 STREAMS orders 0 | grep -E '^[0-9]+-[0-9]+$')
++  ids=$($R XREADGROUP GROUP mail w1 COUNT 10 STREAMS orders '>' | grep -E '^[0-9]+-[0-9]+$')
+   [ -z "$ids" ] && break
+```
+
+sh /srv/lab/worker.sh
+wc -l < /srv/lab/sent.log
+redis-cli -p 6398 XLEN orders
+redis-cli -p 6398 XPENDING orders mail
+
+# ID(0 등)를 주면 새 메시지가 아니라 이 소비자의 pending(받았지만 ack 안 한 것)만 다시 준다. 처음에는 pending 이 없으니 빈 결과로 바로 끝난다.
+# 재시작한 작업자는 먼저 0 으로 자기 pending 을 처리하고, 비면 '>' 로 넘어가는 것이 맞는 흐름이다''',
+    4: '''# 거부된 줄이 몇 개인지, 이유가 무엇인지 본다
+cat /srv/lab/producer.out | sort | uniq -c
+wc -l < /srv/lab/incoming.txt
+
+# 직접 만든 ID 가 앞의 것보다 작으면 거부된다. * 를 주면 Redis 가 들어온 순서대로 ID 를 붙인다
+```edit /srv/lab/producer.sh
+ while read ts oid; do
+-  $R XADD orders "$ts-0" order_id "$oid" ts "$ts"
++  $R XADD orders "*" order_id "$oid" ts "$ts"
+ done < /srv/lab/incoming.txt
+```
+
+sh /srv/lab/producer.sh > /dev/null
+redis-cli -p 6398 XLEN orders
+redis-cli -p 6398 XRANGE orders - + COUNT 2
+
+# 직접 ID 를 주면 마지막 ID 보다 커야 한다(The ID specified in XADD is equal or smaller than the target stream top item). 이 오류는 생산자 쪽에만 보이고 메시지는 조용히 빠진다.
+# 스트림 ID 는 '들어온 순서' 로 두고, 이벤트가 일어난 시각은 값 칸에 따로 둔다. 시각 순서가 필요하면 읽는 쪽에서 ts 로 정렬한다''',
+    5: '''cat /srv/lab/billing.log
+cat /srv/lab/cleanup.sh
+
+# 스트림에 걸린 만료를 없앤다. TTL 이 -1 이면 만료가 없는 것이다
+for k in orders payments shipments; do redis-cli -p 6398 PERSIST $k; done
+for k in orders payments shipments; do redis-cli -p 6398 TTL $k; done
+
+# 0 은 처음부터라는 뜻이다. 지금 쌓여 있는 이벤트를 모두 받는다
+redis-cli -p 6398 XGROUP CREATE payments billing 0
+
+# 모든 키를 훑지 말고, 캐시 키만 훑어 만료를 걸게 한다
+```edit /srv/lab/cleanup.sh
+-for k in $($R --scan); do
++for k in $($R --scan --pattern "cache:*"); do
+```
+
+sh /srv/lab/cleanup.sh
+for k in orders payments shipments cache:user:1; do echo "$k $(redis-cli -p 6398 TTL $k)"; done
+
+# 스트림 키가 만료되면 메시지와 함께 컨슈머 그룹도 사라진다. 생산자의 XADD 는 키를 새로 만들어 버리므로 겉으로는 정상처럼 보이고, 작업자만 NOGROUP 을 낸다.
+# 키 이름으로 용도를 나누고(cache:*), 정리 작업은 그 무늬만 건드리게 한다. 다시 만든 그룹은 0 으로 만들어야 그사이 쌓인 이벤트를 받는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

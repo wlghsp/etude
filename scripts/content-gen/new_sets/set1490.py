@@ -368,5 +368,112 @@ b.fill('답장 큐를 따로 만들지 않는 RPC',
        '요청의 reply_to 에 이 이름을 적습니다. 답장 큐를 만들고 지우는 비용이 없어 요청이 많은 RPC 에 알맞습니다. `amq.direct` 는 기본으로 있는 direct exchange 이고, 나머지 두 이름은 예약된 이름이 아닙니다. '
        '이때도 여러 요청을 한꺼번에 보내면 correlation_id 로 짝을 지어야 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''rabbitmqctl list_queues name messages arguments; wc -l /srv/mq/sent.log
+
+# 브로커의 확인을 기다리는 모드(confirm)를 켠다. 거절된 요청을 적을 파일도 연다
+```edit /srv/mq/send_pay.py
+ ch = c.channel()
++ch.confirm_delivery()
+ sent = open("/srv/mq/sent.log", "a", buffering=1)
++retry = open("/srv/mq/retry.txt", "a", buffering=1)
+```
+
+# 거절(nack)되면 pika 가 NackError 를 낸다. 성공한 것만 sent.log 에 적는다
+```edit /srv/mq/send_pay.py
+-    ch.basic_publish("", "pay.request", rid.encode(), pika.BasicProperties(delivery_mode=2, message_id=rid))
+-    sent.write(rid + "\\n")  # 보냈다고 기록한다
++    try:
++        ch.basic_publish("", "pay.request", rid.encode(), pika.BasicProperties(delivery_mode=2, message_id=rid))
++        sent.write(rid + "\\n")
++    except pika.exceptions.NackError:
++        retry.write(rid + "\\n")
+```
+
+python3 /srv/mq/send_pay.py; cat /srv/mq/retry.txt
+
+# 확인을 켜지 않으면 basic_publish 는 소켓에 쓰기만 하고 끝나서, 넘쳐 거절된 메시지도 성공처럼 보인다.
+# confirm 모드에서는 브로커가 ack(받음)/nack(거절)을 돌려주고, pika 는 nack 을 NackError 로 알린다. 거절된 것만 따로 모아 다시 보낸다''',
+    2: '''rabbitmqctl list_queues name messages; cat /srv/mq/delivered.log
+
+# 갈 곳이 없던 이벤트를 적을 파일을 연다
+```edit /srv/mq/send_events.py
+ log = open("/srv/mq/delivered.log", "a", buffering=1)
++lost = open("/srv/mq/unrouted.txt", "a", buffering=1)
+```
+
+# mandatory 로 보내면 맞는 큐가 없는 메시지가 돌아와 UnroutableError 가 난다
+```edit /srv/mq/send_events.py
+-    ch.basic_publish("shop", key, eid.encode(), pika.BasicProperties(delivery_mode=2))
+-    log.write("%s %s\\n" % (key, eid))  # 확인을 받았으니 전달됐다고 기록한다
++    try:
++        ch.basic_publish("shop", key, eid.encode(), pika.BasicProperties(delivery_mode=2), mandatory=True)
++        log.write("%s %s\\n" % (key, eid))
++    except pika.exceptions.UnroutableError:
++        lost.write("%s %s\\n" % (key, eid))
+```
+
+# 기록과 큐를 비우고 다시 보낸다
+: > /srv/mq/delivered.log; rabbitmqctl purge_queue orders; rabbitmqctl purge_queue refunds; python3 /srv/mq/send_events.py; cat /srv/mq/unrouted.txt
+
+# 맞는 바인딩이 없는 메시지는 조용히 버려지는데, 브로커는 그 메시지도 confirm ack 를 준다(버린 것까지 처리를 끝냈으니).
+# mandatory=True 로 보내면 브로커가 basic.return 으로 돌려보내고 pika 는 UnroutableError 를 낸다. 키 대소문자(Order)도 다른 키다''',
+    3: '''# 우선순위는 큐를 만들 때만 정할 수 있어, 새 큐를 만들고 바인딩을 옮긴다
+rabbitmqadmin declare queue name=support.tickets.pri durable=true arguments='{"x-max-priority": 10}'
+rabbitmqadmin declare binding source=support destination=support.tickets.pri routing_key=ticket
+rabbitmqadmin delete binding source=support destination_type=queue destination=support.tickets properties_key=ticket
+
+# vip 문의에만 높은 우선순위를 붙인다
+```edit /srv/mq/open_ticket.py
+ ch = c.channel()
+-ch.basic_publish("support", "ticket", tid.encode(), pika.BasicProperties(delivery_mode=2, headers={"tier": tier}))
++ch.basic_publish("support", "ticket", tid.encode(), pika.BasicProperties(delivery_mode=2, priority=9 if tier == "vip" else 0, headers={"tier": tier}))
+ c.close()
+```
+
+# 뒤에 넣은 vip 가 먼저 나와야 한다
+python3 /srv/mq/open_ticket.py normal t1; python3 /srv/mq/open_ticket.py vip t2
+rabbitmqadmin get queue=support.tickets.pri count=5 ackmode=ack_requeue_false
+rabbitmqadmin list bindings source destination routing_key
+
+# 우선순위 큐는 만들 때 x-max-priority 로 정하고 나중에 바꿀 수 없다. 우선순위는 메시지 속성 priority 로 붙이고, 쌓여 있을 때만 순서가 바뀐다.
+# 바인딩 키는 그대로 두고 대상 큐만 옮기면 생산자는 고칠 것이 없다. 큐 쪽 키 이름은 properties_key 로 지운다''',
+    4: '''python3 /srv/mq/ask_price.py A-1 B-2 C-3; tail -n 3 /srv/mq/price_server.log
+
+# 답장 큐를 클라이언트마다 따로 만들고, 요청마다 SKU 를 correlation_id 로 붙인다
+```edit /srv/mq/ask_price.py
+-ch.queue_declare("price.replies")  # 답장 큐
++rq = ch.queue_declare("", exclusive=True).method.queue  # 나만 쓰는 답장 큐
+ for s in skus:
+-    ch.basic_publish("", "rpc.price", s.encode(), pika.BasicProperties(reply_to="price.replies"))
+-answers = []
+-for m, p, body in ch.consume("price.replies", auto_ack=True, inactivity_timeout=5):
++    ch.basic_publish("", "rpc.price", s.encode(), pika.BasicProperties(reply_to=rq, correlation_id=s))
++answers = {}
++for m, p, body in ch.consume(rq, auto_ack=True, inactivity_timeout=5):
+```
+
+# 온 순서가 아니라 답에 붙은 correlation_id 로 짝을 짓는다
+```edit /srv/mq/ask_price.py
+-    answers.append(body.decode())
+-    if len(answers) == len(skus):
++    answers[p.correlation_id] = body.decode()
++    if len(answers) == len(set(skus)):
+         break
+-for s, a in zip(skus, answers):
+-    print(s, a)
++for s in skus:
++    print(s, answers.get(s, "?"))
+```
+
+# 둘을 동시에 돌려도 섞이지 않아야 한다
+python3 /srv/mq/ask_price.py A-1 B-2 C-3 & python3 /srv/mq/ask_price.py D-4 E-5; wait
+
+# 답장 큐를 여럿이 함께 쓰면 먼저 꺼낸 쪽이 남의 답을 가져간다. exclusive 로 이름 없는 큐를 만들면 클라이언트마다 따로 생기고 연결이 끝나면 지워진다.
+# 답은 처리 시간에 따라 순서가 바뀌므로, 요청마다 correlation_id 를 붙이고 답의 correlation_id 로 짝을 짓는다'''
+}, no_run=[3])
+
 if __name__ == '__main__':
     preview(b)

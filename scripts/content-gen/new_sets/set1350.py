@@ -327,5 +327,56 @@ b.fill('키를 붙여 보내는 프로듀서 옵션',
        '`parse.key=true` 는 줄에서 키를 떼어 내게 하고, `key.separator` 는 키와 값을 가르는 글자입니다(기본은 탭). '
        '`print.key`·`print.partition` 은 컨슈머가 찍을 때 쓰는 속성이라 보내는 쪽에는 효과가 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/lab/request.txt
+
+# 신청서에 적힌 이름과 파티션 수를 그대로 넣는다
+kafka-topics.sh --bootstrap-server localhost:9092 --create --topic coupon-issued --partitions 3
+kafka-topics.sh --bootstrap-server localhost:9092 --list
+kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic coupon-issued
+
+# 파티션 수는 같은 그룹에서 나란히 일할 수 있는 컨슈머 수의 상한이다(파티션 하나는 그룹 안에서 컨슈머 하나만 읽는다).
+# 파티션은 나중에 늘릴 수만 있고 줄일 수 없으며, 늘리면 키가 가는 파티션이 바뀐다. 그래서 처음에 예상 처리량에 맞춰 정한다.
+# 운영에서는 --replication-factor 3 처럼 복제 수도 정한다. 이 실습 브로커는 한 대라 1 만 된다''',
+    3: EX + '''# ERROR 줄의 partition 과 offset 을 본다
+grep ERROR /srv/lab/app.log
+
+# 그 파티션의 그 오프셋에서 메시지 하나만 읽는다. payment 값이 결제 번호다
+kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic payments --partition 0 --offset 2 --max-messages 1
+
+echo 'pay-3195-13' > /tmp/failed.txt
+
+# (토픽, 파티션, 오프셋) 세 개가 모여야 메시지 하나가 정해진다. 오프셋만으로는 어느 파티션의 메시지인지 알 수 없다.
+# 처리하지 못한 메시지를 건너뛰면 그 기록은 로그의 위치로만 남는다. 다시 꺼내 볼 수 있는 것은 보관 기간 안일 때뿐이다''',
+    4: EX + '''head -3 /srv/lab/clicks.txt
+kafka-console-producer.sh --bootstrap-server localhost:9092 --topic clicks --property parse.key=true --property key.separator=: < /srv/lab/clicks.txt
+
+# 파티션과 키만 남기고(cut), 같은 줄은 한 번만 보이게 한다(sort -u)
+kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic clicks --from-beginning --property print.key=true --property print.partition=true --timeout-ms 5000 2>/dev/null | cut -f1,2 | sort -u
+
+# 위에서 본 대로 '사용자 파티션번호' 로 적는다
+cat > /tmp/user_part.txt <<'EOF'
+bora 1
+dana 0
+feng 0
+hana 0
+EOF
+
+# 기본 파티셔너는 키의 해시를 파티션 수로 나눈 나머지로 파티션을 고른다. 키가 같으면 늘 같은 파티션이라 그 키의 순서가 지켜진다.
+# 사용자 수가 파티션 수보다 많으니 다른 사용자끼리 한 파티션을 나눠 쓸 수도 있고, 빈 파티션이 생길 수도 있다''',
+    5: EX + '''# LAG 칸이 파티션마다 아직 읽지 않은 수다. 모두 더한다
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group mailer
+echo $((6 + 1 + 5)) > /tmp/lag.txt
+
+# 같은 그룹 이름으로 읽으면 멈춘 곳부터 이어 읽는다
+kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic jobs --group mailer --timeout-ms 5000 > /tmp/resumed.txt
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group mailer
+
+# --from-beginning 을 붙여도 결과는 같다. 이 옵션은 그룹에 커밋한 위치가 없을 때만 쓰이는 시작점이다(auto.offset.reset=earliest). 커밋이 있으면 그 위치가 이긴다.
+# 그룹 위치를 일부러 앞으로 돌리려면 kafka-consumer-groups.sh --reset-offsets 를 쓴다(뒤 단원)'''
+})
+
 if __name__ == '__main__':
     preview(b)

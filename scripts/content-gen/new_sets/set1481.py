@@ -299,5 +299,36 @@ b.fill('새 그룹이 처음부터 읽게 하기',
        '`auto.offset.reset` 은 그룹에 커밋한 위치가 없거나 그 위치가 지워졌을 때 어디서 시작할지(earliest 맨 앞, latest 끝)를 정합니다. 콘솔 컨슈머의 기본은 latest 라 새 그룹은 이미 있는 메시지를 건너뜁니다. '
        '`enable.auto.commit` 은 읽은 위치를 저절로 커밋할지, `isolation.level` 은 트랜잭션 메시지를 어디까지 볼지, `group.instance.id` 는 고정 멤버 이름이라 시작 위치와 상관이 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''# 내릴 컨슈머 worker-c 가 CLIENT-ID 칸에 있는 줄의 PARTITION 을 봐 둔다
+cat /srv/lab/ticket.txt
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group shipping
+
+# 정상 종료 신호를 보낸다
+kill $(cat /srv/lab/worker-c.pid)
+
+# worker-c 가 맡던 파티션(4, 5)이 지금 누구 것인지 본다
+sleep 3; kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group shipping
+cat > /tmp/moved.txt <<'EOF'
+4 worker-b
+5 worker-b
+EOF
+
+# 정상 종료한 컨슈머는 그룹을 떠난다고 알리므로 바로 리밸런싱이 일어나 남은 컨슈머가 파티션을 나눠 받는다.
+# kill -9 나 서버 정지처럼 알리지 못하고 죽으면 session.timeout.ms(3.x 기본 45초)가 지나야 빠지고, 그동안 그 파티션은 밀린다''',
+    5: EX + '''# 파티션별 끝 오프셋과 남아 있는 첫 오프셋
+kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic audit --time -1
+kafka-get-offsets.sh --bootstrap-server localhost:9092 --topic audit --time -2
+
+# 파티션마다 (끝 - 처음) 을 구해 더한다
+echo $(((97 - 43) + (37 - 12) + (98 - 1) + (45 - 12))) > /tmp/count.txt
+cat /tmp/count.txt
+
+# 보관 기간·크기 정리나 delete-records 로 앞을 지우면 남은 첫 오프셋(log start offset)이 올라간다. 끝 오프셋만 더하면 지운 것까지 센다.
+# compact 토픽은 중간도 비어 있어 이 셈도 상한일 뿐이다. 그때는 실제로 읽어서 센다'''
+})
+
 if __name__ == '__main__':
     preview(b)

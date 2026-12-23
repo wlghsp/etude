@@ -432,5 +432,82 @@ b.fill('보내기만 하는 앱의 권한',
        '`.*` 는 모든 exchange 로 보낼 수 있어 너무 넓고, `^events` 는 끝을 막지 않아 `events.audit` 같은 다른 exchange 에도 맞습니다. '
        '`^amq\\.default$` 는 기본 exchange(빈 이름)로 큐에 바로 보내는 권한이라 `events` 로는 보낼 수 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''# 큐는 이미 있는데 코드의 인자가 달라 거부당한다. 지금 큐의 인자를 본다
+cat /srv/mq/pay_worker.log
+rabbitmqctl list_queues name durable arguments messages
+
+# 코드의 인자를 실제 큐와 똑같이 맞춘다
+```edit /srv/mq/pay_worker.py
+-ch.queue_declare(QUEUE, durable=True, arguments={"x-message-ttl": 60000})
++ch.queue_declare(QUEUE, durable=True, arguments={"x-dead-letter-exchange": "payments.dlx", "x-max-length": 7000, "x-message-ttl": 86400000})
+```
+
+python3 /srv/mq/pay_worker.py; rabbitmqctl list_queues name messages
+
+# 이미 있는 큐를 다시 선언할 때는 durable·인자가 모두 같아야 한다. 하나라도 다르면 406 PRECONDITION_FAILED 로 채널이 닫힌다.
+# 큐 인자는 만든 뒤 바꿀 수 없다. 바꿀 값이 자주 바뀌면 큐 인자 대신 정책(policy)으로 거는 편이 운영하기 쉽다''',
+    4: EX + '''# reject_requeue_true 는 보고 나서 큐에 되돌린다. 메시지마다 줄을 바꿔 properties 부터 본다
+rabbitmqadmin -f raw_json get queue=inbox count=20 ackmode=reject_requeue_true | sed 's/},{/},\\n{/g' | grep -o '"properties".*'
+
+# content_type 이 없거나 application/json 과 조금이라도 다른 것
+cat > /tmp/not_json.txt <<'EOF'
+m-7327
+m-1712
+m-6457
+m-8860
+m-1689
+EOF
+
+# expiration 이 있는 것
+cat > /tmp/expiring.txt <<'EOF'
+m-6143
+m-1712
+m-6457
+m-9601
+EOF
+
+# reject_requeue_true(또는 기본 ack_requeue_true)는 보고 나서 큐에 되돌린다. ack_requeue_false 는 지운다.
+# 속성은 본문과 따로 오는 머리 정보다. content_type 은 보내는 쪽이 적는 값이라 본문 모양과 다를 수 있다''',
+    6: EX + '''rabbitmqctl list_permissions -p legacy
+
+# legacy 의 정의를 내보내 pay 에 들여온다
+rabbitmqctl add_vhost pay
+rabbitmqadmin -V legacy export /tmp/legacy.json
+rabbitmqadmin -V pay import /tmp/legacy.json
+
+# 권한은 따로 준다. legacy 에서 본 configure·write·read 를 그대로 적는다
+rabbitmqctl set_permissions -p pay pay-app '^pay[.-]' '^pay[.-]' '^pay[.-]'
+rabbitmqadmin -V pay list bindings source destination routing_key; rabbitmqctl list_permissions -p pay
+
+# vhost 하나의 정의(-V)에는 exchange·큐·바인딩·정책·파라미터만 있고 사용자·권한·메시지는 없다. 권한은 따로 준다.
+# 전체 정의(-V 없이)를 들여오면 원래 vhost 이름 그대로 만들어지므로 새 vhost 로 옮겨지지 않는다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    5: dict(file='/srv/mq/qstat.sh', runs=['curl -s -u guest:guest http://127.0.0.1:15672/api/queues/shop/orders.new | python3 -m json.tool | grep -E \'"(messages_ready|messages_unacknowledged|consumers)"\'', 'sh /srv/mq/qstat.sh / mail.send; sh /srv/mq/qstat.sh shop orders.new; sh /srv/mq/qstat.sh shop mail.send'], desc=[('감시 도구가 부를 스크립트 `/srv/mq/qstat.sh` 를 만드세요.', '감시 도구가 부를 스크립트 `/srv/mq/qstat.sh` 가 쓰다 만 채로 있습니다. TODO 두 곳을 채우세요.')], code=r'''
+#!/bin/sh
+# 사용: qstat.sh vhost 큐  ->  아직 안 보낸 수, 처리 확인을 기다리는 수, 소비자 수
+vhost=$1; queue=$2
+#[ vhost 가 / 이면 %2F 로 바꾼다(주소에서 / 는 칸을 나누는 글자라 그대로 넣을 수 없다)
+#> 기본 vhost 의 이름은 / 하나다. 주소에는 %2F 로 적는다
+if [ "$vhost" = / ]; then vhost=%2F; fi
+#]
+
+curl -s -u guest:guest "http://127.0.0.1:15672/api/queues/$vhost/$queue" | python3 -c '
+import json, sys
+q = json.load(sys.stdin)
+#[ q 에서 messages_ready, messages_unacknowledged, consumers 를 꺼내 빈칸으로 띄워 한 줄로 찍는다
+#> 어떤 이름이 있는지는 curl 결과를 그대로 찍어 보면 보인다
+print(q["messages_ready"], q["messages_unacknowledged"], q["consumers"])
+#]
+'
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

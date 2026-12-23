@@ -345,5 +345,86 @@ b.fill('컨슈머에게 필요한 권한 한 번에 주기',
        '`--consumer` 는 토픽에 READ·DESCRIBE, 그룹에 READ 를 한 번에 더합니다(그래서 `--group` 이 필요합니다). `--producer` 는 토픽 WRITE·DESCRIBE(와 토픽 만들기 권한)를 줍니다. '
        '하나씩 주려면 `--operation Read` 를 토픽과 그룹에 따로 적어야 하고, `--read` 라는 옵션은 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 앱은 9094 포트로 붙는다. 9094 는 CLIENT 리스너다. 보안 프로토콜은 listener.security.protocol.map 에서 CLIENT: 뒤의 값이다(이 예시는 SASL_SSL)
+grep -E '^(listeners|listener.security|sasl)' /srv/kafka/server.properties
+cat /srv/kafka/client.properties
+
+# 프로토콜과 인증 방식을 브로커에 맞춘다. SCRAM 방식은 로그인 모듈도 ScramLoginModule 이다
+```edit /srv/kafka/client.properties
+-security.protocol=SASL_PLAINTEXT
+-sasl.mechanism=PLAIN
+-sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="order-svc" password="3peewf7ec9zr";
++security.protocol=SASL_SSL
++sasl.mechanism=SCRAM-SHA-512
++sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="order-svc" password="3peewf7ec9zr";
+```
+
+cat /srv/kafka/client.properties
+
+# 프로토콜이 리스너와 다르면 인증 단계까지 가지도 못하고 연결이 끊긴다(로그의 disconnected 만 보인다). 메커니즘이 다르면
+# 'Client SASL mechanism ... not enabled in the server' 오류가 난다. SCRAM 은 비밀번호를 그대로 보내지 않는 방식이라 PLAIN 과 로그인 모듈이 다르다''',
+    2: EX + '''cat /srv/kafka/apps.txt
+cat /srv/kafka/acls.txt
+
+# 사용자마다 세 가지를 차례로 본다.
+# 1. 토픽 orders 에 READ 나 ALL 허용이 있나. 이름이 orders 인 LITERAL 과, orders 의 앞부분인 PREFIXED 만 본다(orders- 는 맞지 않는다)
+# 2. 자기 그룹에도 READ 나 ALL 허용이 있나. apps.txt 에 적힌 그룹 이름과 같은지 본다
+# 3. 둘 중 어디에든 READ 나 ALL 의 DENY 가 걸려 있으면 뺀다
+
+cat > /tmp/can_read.txt <<'EOF'
+fraud
+audit
+EOF
+
+# 그룹 READ 가 없으면 GroupAuthorizationException, 토픽 READ 가 없으면 TopicAuthorizationException 이 난다.
+# PREFIXED 'orders-' 는 orders-archive 에는 걸리지만 orders 에는 걸리지 않는다. 거부(DENY)는 어디에 걸리든 허용보다 먼저다''',
+    3: EX + '''# 브로커마다 접속하는 이름과, 인증서에 든 이름(Subject Alternative Name)을 본다
+cat /srv/kafka/advertised.txt
+for f in /srv/kafka/certs/*.pem; do echo "$f"; openssl x509 -in "$f" -noout -ext subjectAltName; done
+
+# 접속하는 이름이 SAN 에 없는 브로커를 적는다. *.example.com 의 * 는 점 없는 한 칸만 대신한다
+
+cat > /tmp/bad_certs.txt <<'EOF'
+1
+4
+EOF
+
+# CN 이 맞아도 SAN 에 그 이름이 없으면 실패한다. *.example.com 은 kafka-1.example.com 에는 맞지만 kafka-1.mq.example.com 처럼 칸이 하나 더 있는 이름에는 맞지 않는다.
+# 고칠 때는 인증서를 다시 발급하는 것이 맞다. 확인을 끄는 설정(ssl.endpoint.identification.algorithm=)은 중간자 공격을 막지 못한다''',
+    4: EX + '''# 후보마다 무엇이 바뀌었는지 본다. < 는 지금 스키마, > 는 후보다
+cd /srv/schema; for f in cand-*.avsc; do echo "== $f"; diff v1.avsc "$f"; done
+
+# 더한 필드에 default 가 없으면 거부된다(이름을 바꾼 것도 더한 필드로 본다). 필드를 지운 것은 괜찮다.
+# 타입이 바뀌었으면 옛 값이 새 타입에 다 들어가는지 본다. int 를 long 으로는 되고, long 을 int 로는 안 된다
+
+cat > /tmp/incompatible.txt <<'EOF'
+cand-3
+cand-4
+EOF
+
+# 필드 삭제는 BACKWARD 에서는 되지만, 옛 스키마로 새 데이터를 읽는 FORWARD 에서는 그 필드에 기본값이 없으면 안 된다.
+# 컨슈머를 먼저 올리고 프로듀서를 나중에 올리는 순서가 BACKWARD 의 전제다''',
+    5: EX + '''# region 필드에 기본값이 없어서 거부됐다
+cat /srv/schema/register.log
+
+# 옛 데이터에는 이 필드가 없으니, 그때 채울 값을 정해 준다. 앞줄 끝에 쉼표를 더한다
+```edit /srv/schema/orders-v2.avsc
+       "name": "region",
+       "type": "string",
+-      "doc": "주문이 들어온 경로"
++      "doc": "주문이 들어온 경로",
++      "default": "UNKNOWN"
+     },
+```
+
+python3 -m json.tool /srv/schema/orders-v2.avsc
+
+# 기본값이 있으면 옛 데이터를 읽을 때 그 값으로 채운다. ["null","string"] 에 default null 로 바꿔도 된다(union 의 기본값은 첫 번째 타입이어야 한다).
+# 기본값은 '정말 모를 때 쓸 값' 이다. 컨슈머가 그 값을 따로 다루게 해 둔다''',
+})
+
 if __name__ == '__main__':
     preview(b)

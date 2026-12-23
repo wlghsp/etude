@@ -152,5 +152,53 @@ b.order('Galera 를 모두 내린 뒤 다시 올리는 순서',
         ['그 노드에서 galera_new_cluster 로 새 클러스터를 시작한다', '나머지 노드를 하나씩 평소처럼 띄운다', '각 노드의 grastate.dat 에서 seqno 를 비교해 가장 앞선 노드를 고른다', 'wsrep_cluster_size 가 3 이고 모두 Synced 인지 확인한다'], [2, 0, 1, 3],
         '가장 앞선 노드를 고르고(필요하면 safe_to_bootstrap 을 1 로), 그 노드 하나로 새 클러스터를 시작한 뒤 나머지를 붙이고, 크기와 상태로 확인합니다. 두 노드에서 새 클러스터를 시작하면 클러스터가 둘로 갈라집니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# seqno 가 가장 큰 노드가 마지막 쓰기까지 갖고 있다. 다른 노드로 시작하면 그 차이만큼 잃는다
+grep -H seqno /srv/incident/*/grastate.dat
+
+echo 'db3' > /tmp/bootstrap.txt
+
+# 고른 노드의 safe_to_bootstrap 을 1 로 바꾸고 galera_new_cluster 로 띄운 뒤 나머지를 차례로 붙인다. seqno 가 -1 이면 mysqld --wsrep-recover 로 먼저 알아낸다''',
+    2: EX + '''# non-Primary 라고 나온 노드를 찾는다
+grep -H cluster_status /srv/incident/*.status
+
+echo 'db1' > /tmp/nonprimary.txt
+
+# non-Primary 노드는 쿼럼을 잃어 읽기·쓰기를 거부한다(wsrep_ready OFF). 네트워크가 돌아오면 저절로 다시 붙는지 먼저 본다''',
+    3: EX + '''# "IST received" 나 "SST received" 라고 적힌 줄을 찾는다
+grep -E 'IST|SST' /srv/incident/db3.err
+
+echo 'SST' > /tmp/transfer.txt
+
+# 빠진 쓰기가 다른 노드의 gcache 에 남아 있으면 IST(빠르다), 없거나 로컬 상태가 -1 이면 SST(전체 복사, 오래 걸리고 donor 에 부하)''',
+    4: EX + '''# Leader 가 none 인 줄이 리더 없는 파티션이다. 하나도 안 나오면 NONE 이다
+grep 'Leader: none' /srv/incident/describe.txt
+
+cat > /tmp/offline.txt <<'EOF'
+audit:0
+audit:2
+EOF
+
+# 복제본이 모두 내려간 브로커에만 있던 파티션이다. 그 브로커를 살리는 것이 먼저이고, unclean 리더 선출은 데이터를 잃을 수 있어 마지막 수단이다''',
+    5: EX + '''# Replicas 가 2 로 시작하는 줄만 본다. 그 가운데 Leader 가 2 가 아닌 것이 답이다(없으면 NONE)
+grep 'Replicas: 2' /srv/incident/after.txt
+
+cat > /tmp/notpreferred.txt <<'EOF'
+orders:0
+payments:2
+payments:5
+EOF
+
+# 브로커가 돌아와도 리더는 저절로 옮겨지지 않을 수 있다. auto.leader.rebalance.enable 이나 kafka-leader-election --election-type preferred 로 선호 리더에게 되돌린다''',
+    6: EX + '''# 로그마다 처음 나온 ERROR 한 줄씩 본다. 시각이 가장 이른 서비스를 고른다
+for f in /srv/incident/*.log; do grep -m1 ERROR $f; done
+
+echo 'gateway' > /tmp/first.txt
+
+# 여러 로그를 시각으로 합쳐 보면(sort -m 이나 시각 정렬) 오류가 번진 순서가 보인다. 서버 시계가 맞아야(NTP) 이 방법이 통한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

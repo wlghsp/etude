@@ -367,5 +367,71 @@ b.fill('ISR 밖 복제본이라도 리더로 세우기',
        '`--election-type unclean` 은 ISR 에 없는(뒤처졌을 수 있는) 복제본도 리더로 뽑습니다. 그 복제본이 갖지 못한 메시지는 잃고, 옛 리더가 돌아오면 그 메시지는 잘려 나갑니다. '
        '그래서 데이터를 잃어도 가용성이 먼저일 때만 씁니다. `preferred` 는 첫 번째 복제본에게 리더를 돌려주는 선거라 ISR 에 있어야 하고, `force`·`isr` 는 없는 값입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''# Leader 의 번호가 Replicas 의 첫 번호와 다른 줄을 센다
+kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic clicks,views
+echo 5 > /tmp/skewed.txt
+
+# 리더만 첫 번째 복제본으로 돌려준다
+kafka-leader-election.sh --bootstrap-server localhost:9092 --election-type preferred --all-topic-partitions
+kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic clicks,views
+
+# 브로커 재시작 뒤 리더는 남은 복제본에 머문다. 자동 되돌리기가 꺼져 있으면(또는 점검 주기를 기다리기 전에는) 한 브로커에 리더와 요청이 몰린다.
+# preferred 선거는 복제본 배치는 그대로 두고 리더만 첫 번째 복제본으로 돌려준다(그 복제본이 ISR 에 있어야 한다)''',
+    3: EX + '''cat /srv/lab/ticket.txt; kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group settle
+
+# settle 이 커밋한 기록에서 파티션과 위치만 뽑아 시간 순서로 본다
+kafka-dump-log.sh --offsets-decoder --files $(ls /var/lib/kafka/__consumer_offsets-*/*.log | paste -sd,) | grep '"group":"settle"' | grep -o '"partition":[0-9]*\\|"offset":[0-9]*' | paste - -
+
+# 파티션마다 맨 마지막 기록은 잘못된 리셋이다. 그 바로 앞 기록의 위치를 적는다
+cat > /tmp/restore.csv <<'EOF'
+payments,0,21
+payments,1,30
+payments,2,48
+EOF
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group settle --reset-offsets --from-file /tmp/restore.csv --dry-run
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group settle --reset-offsets --from-file /tmp/restore.csv --execute
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group settle
+
+# 그룹 위치는 __consumer_offsets 에 '그룹·토픽·파티션 → 위치' 기록으로 계속 덧붙는다(최신 기록이 지금 위치). --reset-offsets --execute 도 기록을 하나 남긴다.
+# 그래서 잘못 옮긴 위치는 그 앞 기록에서 되찾을 수 있다. 기록이 compaction·보관으로 지워지기 전에 해야 하고, 되돌리기 전에 --dry-run 으로 확인한다''',
+    4: '''# Replicas 가 2 하나뿐이라, 브로커 2 가 꺼지자 리더가 없다
+cat /srv/lab/ticket.txt; kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic invoices
+sh /srv/lab/start-broker2.sh; sleep 3; kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic invoices
+
+# 파티션마다 복제본을 두 브로커에 둔다
+cat > /tmp/rf2.json <<'EOF'
+{"version":1,"partitions":[
+  {"topic":"invoices","partition":0,"replicas":[2,1]},
+  {"topic":"invoices","partition":1,"replicas":[2,1]},
+  {"topic":"invoices","partition":2,"replicas":[2,1]}
+]}
+EOF
+kafka-reassign-partitions.sh --bootstrap-server localhost:9092 --reassignment-json-file /tmp/rf2.json --execute
+
+# 모두 complete 가 될 때까지 다시 돌려 본다
+sleep 5; kafka-reassign-partitions.sh --bootstrap-server localhost:9092 --reassignment-json-file /tmp/rf2.json --verify
+kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic invoices
+
+# RF 1 파티션은 복제본이 있는 브로커가 꺼지면 Leader: none 이 되어 읽기·쓰기가 모두 멈춘다. 브로커를 되살린 뒤 복제본 배치에 다른 브로커를 더해 RF 를 올린다.
+# 재배치는 새 복제본이 리더를 따라잡아 ISR 에 들어와야 끝난다(--verify). kafka-topics --alter 로는 복제본 수를 바꿀 수 없다''',
+    5: '''kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group billing
+
+# 위치를 커밋하는 코드가 없으니 자동 커밋을 켠다
+```edit /srv/lab/app.properties
+-enable.auto.commit=false
++enable.auto.commit=true
+```
+
+# 이미 처리한 것을 또 읽지 않게 위치를 끝으로 옮긴다
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group billing --topic invoices --reset-offsets --to-latest --execute
+kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group billing
+
+# enable.auto.commit=false 인데 코드(여기서는 콘솔 컨슈머)가 직접 커밋하지 않으면 그룹 위치가 남지 않는다. 다시 뜰 때마다 auto.offset.reset=earliest 로 처음부터 읽는다.
+# 자동 커밋을 켜면 주기마다·닫을 때 위치를 남긴다. 고치기 전에 처리한 곳까지는 위치를 직접 옮겨야 한 번 더 처리하지 않는다'''
+})
+
 if __name__ == '__main__':
     preview(b)

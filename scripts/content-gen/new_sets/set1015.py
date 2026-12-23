@@ -139,5 +139,59 @@ b.fill('미리 본 대로 오프셋 되돌리기',
        ['--execute', '--apply', '--commit', '--force'], [0],
        '`--execute` 를 붙여야 오프셋이 실제로 바뀝니다. 옵션 없이 실행하면 --dry-run 처럼 결과만 보여 줍니다. 그룹에 활성 컨슈머가 있으면 실패하므로 먼저 멈춥니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# #PARTITIONS 칸이 0 인 줄의 CLIENT-ID 를 적는다
+cat /srv/kafka/members.txt
+
+cat > /tmp/idle.txt <<'EOF'
+orders-app-2
+orders-app-5
+EOF
+
+# 한 파티션은 그룹 안에서 컨슈머 하나만 읽는다. 파티션보다 많은 컨슈머는 놀고, 다른 컨슈머가 죽으면 대신 받는 예비가 될 뿐이다''',
+    2: EX + '''# LAG 이 유난히 큰 줄 하나를 찾아 PARTITION 과 CLIENT-ID 를 적는다
+cat /srv/kafka/describe.txt
+
+cat > /tmp/hot.txt <<'EOF'
+1
+orders-app-2
+EOF
+
+# 한 파티션만 밀리면 컨슈머를 늘려도 소용없다(그 파티션은 여전히 하나가 읽는다). 특정 키에 메시지가 몰렸거나(핫 키) 그 컨슈머의 처리가 한 메시지에서 막혔는지 본다''',
+    3: EX + '''# 파티션마다 지금 위치(CURRENT-OFFSET)에서 되돌릴 위치(NEW-OFFSET)를 뺀 만큼 다시 처리한다
+cat /srv/kafka/describe.txt /srv/kafka/reset-dry-run.txt
+
+echo $(( (517671 - 504385) + (537944 - 523040) + (506581 - 491388) + (525985 - 512108) )) > /tmp/replay.txt
+cat /tmp/replay.txt
+
+# 확인한 뒤 --dry-run 을 --execute 로 바꿔 실행한다. 그 전에 그룹의 컨슈머를 모두 멈춰야 한다(활성 그룹은 되돌릴 수 없다). 다시 처리해도 안전한지(멱등) 먼저 본다''',
+    4: EX + '''cat /srv/kafka/status.txt
+
+# 처리하는 동안에도 새 메시지가 들어오니, 1초에 줄어드는 양은 처리 속도에서 들어오는 속도를 뺀 값이다
+awk 'BEGIN { print 759041 / (1548 - 1045) / 60 }'
+
+# 소수점 아래가 있으면 올린다
+echo 26 > /tmp/drain.txt
+
+# 처리 속도만으로 나누면(lag/consume) 너무 짧게 잡는다. 따라잡는 시간이 보관 기간(retention)보다 길면 읽기 전에 메시지가 지워질 수 있다''',
+    5: '''# 리더만이 아니라 따라오는 복제본까지 받은 뒤에 성공으로 친다. 멱등을 켜면 다시 보낸 메시지를 브로커가 걸러 낸다
+```edit /srv/kafka/producer.properties
+ value.serializer=org.apache.kafka.common.serialization.StringSerializer
+-acks=1
++acks=all
+ retries=3
+-enable.idempotence=false
++enable.idempotence=true
+ max.in.flight.requests.per.connection=5
+```
+
+cat /srv/kafka/producer.properties
+
+# acks=all 이면 ISR 모두(최소 min.insync.replicas=2)가 받은 뒤 성공을 돌려준다. 멱등 프로듀서는 재시도해도 브로커가 순번으로 중복을 걸러 낸다.
+# 멱등을 켜면 max.in.flight 는 5 이하, retries 는 0 보다 커야 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)
