@@ -233,5 +233,60 @@ b.choice('방식 고르기',
           '재생성: 새벽에 모두 내린 뒤 새 버전만 띄워 확인한다'], 0,
          '실제 트래픽에서만 드러나는 문제라면 **적은 비율에 먼저** 보내 보는 카나리가 맞습니다. 블루그린은 되돌리기는 빠르지만 전환한 순간 모든 사용자가 겪습니다. 롤링은 지표를 보고 멈추는 단계가 없으면 끝까지 퍼집니다. 재생성은 서비스가 멈추고, 역시 모두가 겪습니다. 세 방식을 직접 해 보는 실습은 이 단원 뒤쪽에 있습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# on 은 언제 돌지다. 목록으로 적으면 어느 브랜치에 push 하든, PR 을 내든 돈다
+```edit /srv/repo/.github/workflows/ci.yml
+ # 언제 돌릴지
+-on:
+-  push:
+-    branches: [main]
++on: [push, pull_request]
+ 
+```
+
+# 러너는 빈 폴더에서 시작한다. 저장소를 받는 단계가 테스트보다 먼저 와야 한다
+```edit /srv/repo/.github/workflows/ci.yml
+     steps:
+-      - run: echo "여기에서 테스트를 돌려야 합니다"
++      - uses: actions/checkout@v4
++      - run: sh test.sh
+```
+
+runflow push main
+runflow push feature
+runflow pull_request feature
+
+# checkout 을 빼면 러너에 파일이 하나도 없어 "test.sh 를 찾을 수 없다" 로 실패한다. on 에 pull_request 를 넣어야 합치기 전에 결과를 볼 수 있다''',
+    3: '''# needs 는 "이 작업이 성공한 뒤에", if 는 "이 조건일 때만" 이다.
+# PR 의 github.ref 는 refs/heads/main 이 아니어서 이 조건 하나로 함께 걸러진다
+```edit /srv/repo/.github/workflows/ci.yml
+   deploy:
++    needs: test
++    if: github.ref == 'refs/heads/main'
+     runs-on: ubuntu-latest
+```
+
+runflow push main
+runflow push feature
+runflow pull_request feature
+
+# needs 로 이은 작업은 앞 작업이 실패하면 건너뛴다. PR 에서는 github.ref 가 refs/pull/번호/merge 라 main 과 같지 않다''',
+    4: EX + '''# 고치기 전에는 로그에 토큰이 그대로 보인다
+runflow push main
+
+# 토큰 값 자리에 시크릿 이름을 적는다
+```edit /srv/repo/.github/workflows/ci.yml
+         env:
+-          DEPLOY_TOKEN: dt_a7fbd2dc1f112de7
++          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+```
+
+runflow push main
+
+# 시크릿에서 읽은 값은 로그에 *** 로 가려진다. 이미 커밋한 토큰은 파일에서 지워도 git 기록에 남으므로, 실제로는 새 토큰으로 바꾸고 옛 토큰은 못 쓰게 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

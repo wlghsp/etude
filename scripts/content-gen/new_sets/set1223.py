@@ -463,5 +463,142 @@ b.order('블루그린 배포를 하는 순서',
         '새 버전을 먼저 띄우고, 사용자 요청이 닿기 전에 green 을 직접 불러 확인한 다음, 로드밸런서를 한 번에 바꿉니다. 바꾼 뒤에는 지표를 지켜보며 문제가 보이면 같은 스위치로 blue 로 되돌립니다. '
         'blue 는 되돌릴 일이 없다고 판단한 뒤에야 내립니다. 일찍 내리면 되돌릴 곳이 없어집니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 지금 값을 보고, 돌고 있는 HAProxy 의 값을 바꾼다
+echo 'show map /srv/haproxy/color.map' | nc -U /run/haproxy.sock
+echo 'set map /srv/haproxy/color.map active be_green' | nc -U /run/haproxy.sock
+
+# 소켓으로 바꾼 값은 메모리에만 있다. 다시 읽을 때를 위해 파일도 맞춘다
+```edit /srv/haproxy/color.map
+-active be_blue
++active be_green
+```
+
+for i in 1 2 3 4 5; do curl -s 127.0.0.1:8080/; done
+curl -s 127.0.0.1:8001/
+
+# 소켓 값과 파일을 함께 고치는 까닭은 로드밸런서 세트 1227(다시 읽지 않고 도메인 더하고 옮기기)에서 자세히 다룬다
+# 블루그린은 두 벌을 다 띄워 두고 '어디로 보낼지' 만 한 번에 바꾼다. 되돌릴 때도 같은 값 하나만 되돌리면 된다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/deploy/gate.sh', runs=['sh /srv/deploy/gate.sh 9.9.9; echo "rc=$?"; curl -s 127.0.0.1:8080/', 'sh /srv/deploy/gate.sh $(curl -s 127.0.0.1:8002/version); echo "rc=$?"; curl -s 127.0.0.1:8080/'], end='로드밸런서로 확인하면 아직 blue 가 답하므로 green 을 볼 수 없다. 전환 전 확인은 늘 새 버전에 직접 한다', code=r'''
+#!/bin/sh
+# 사용: gate.sh 버전  ->  green 이 준비됐고 버전이 맞을 때만 전환한다
+V=$1
+G=http://127.0.0.1:8002          # 로드밸런서를 거치지 않고 green 에 직접 묻는다
+
+#[ $G/health 의 상태 코드만 code 에 담는다 (문제에 있는 curl 의 -o 와 -w)
+#> curl -s 는 500 을 받아도 종료 코드가 0 이다. 그래서 상태 코드를 꺼내 직접 견준다
+#| code=
+code=$(curl -s -m 3 -o /dev/null -w '%{http_code}' $G/health)
+#]
+if [ "$code" != 200 ]; then
+  echo "준비되지 않음: $code"
+  exit 1
+fi
+
+ver=$(curl -s -m 3 $G/version)
+#[ ver 가 인자로 받은 버전(V)과 다르면 까닭을 찍고 exit 1 로 끝낸다
+#> grep 3.5.1 은 3.5.17 에도 맞는다. 값은 [ ] 로 통째로 견준다
+if [ "$ver" != "$V" ]; then
+  echo "버전이 다름: $ver"
+  exit 1
+fi
+#]
+
+sh /srv/deploy/switch.sh green
+'''),
+    3: dict(file='/srv/deploy/canary.sh', runs=['sh /srv/deploy/canary.sh; echo "rc=$?"', "echo 'get weight app/green' | nc -U /run/haproxy.sock"], end='단계마다 표본이 적으면 비율이 크게 흔들린다. 실제로는 최소 요청 수와 지켜보는 시간을 함께 둔다(Argo Rollouts·Flagger 의 분석 단계)', code=r'''
+#!/bin/sh
+# green 의 몫을 10 -> 25 -> 50 -> 100 으로 늘리다, 오류가 많으면 되돌린다
+hc() { echo "$1" | nc -U /run/haproxy.sock > /dev/null; }   # 관리 소켓에 명령 한 줄을 보낸다. 예: hc "set weight app/green 10"
+
+for g in 10 25 50 100; do
+  #[ green 의 무게를 $g 로, blue 의 무게를 100 - $g 로 바꾼다
+  #> 셸의 셈은 $(( )) 안에 적는다. 두 무게의 합이 100 이면 무게가 곧 몫(%)이다
+  hc "set weight app/green $g"
+  hc "set weight app/blue $((100 - g))"
+  #]
+
+  hc 'clear counters all'          # 앞 단계의 숫자가 섞이지 않게 0 으로 만든다
+  sh /srv/deploy/load.sh 40
+
+  # show stat 의 8번째 칸(stot)이 받은 요청 수, 44번째 칸(hrsp_5xx)이 5xx 응답 수다
+  line=$(echo 'show stat' | nc -U /run/haproxy.sock | grep '^app,green,')
+  req=$(echo "$line" | cut -d, -f8)
+  err=$(echo "$line" | cut -d, -f44)
+  echo "green $g%: 요청 $req, 5xx $err"
+
+  #[ err 가 req 의 5% 보다 크면 두 무게를 처음(green 0, blue 100)으로 돌리고 exit 1 로 끝낸다. 셸은 소수를 셈하지 못하니 err * 100 과 req * 5 를 견준다
+  #> green 이 받은 요청으로 나눈 비율이라야 한다. 보낸 요청 40 으로 나누면 몫이 작을 때 오류가 묽어진다
+  if [ $((err * 100)) -gt $((req * 5)) ]; then
+    hc 'set weight app/green 0'
+    hc 'set weight app/blue 100'
+    echo '되돌림'
+    exit 1
+  fi
+  #]
+done
+echo '전환 완료'
+'''),
+    4: dict(file='/srv/deploy/rolling.sh', runs=["sh /srv/deploy/rolling.sh v2 & for i in $(seq 200); do curl -s -o /dev/null -w '%{http_code}\\n' 127.0.0.1:8080/; done | sort | uniq -c; wait", 'for i in 1 2 3; do curl -s 127.0.0.1:8080/; done'], end="실제 스크립트에는 '최대 N초 기다린 뒤 멈춤' 같은 상한을 둔다\nk8s 의 롤링 업데이트도 같은 일을 한다: readiness 로 빼고, preStop·terminationGracePeriodSeconds 로 기다리고, 새 Pod 가 준비되면 넣는다", code=r'''
+#!/bin/sh
+# 사용: rolling.sh 버전  ->  s1, s2, s3 을 한 대씩 새 버전으로 바꾼다
+V=$1
+hc() { echo "$1" | nc -U /run/haproxy.sock; }              # 관리 소켓에 명령 한 줄을 보낸다. 예: hc "show stat"
+busy() { hc 'show stat' | grep "^app,s$1," | cut -d, -f5; }  # 서버 번호를 주면 처리 중인 요청 수(scur)를 찍는다. 예: busy 1
+
+for n in 1 2 3; do
+  echo "== s$n"
+  #[ 서버 app/s$n 을 drain 상태로 바꾼다 (hc 로 set server 명령을 보낸다)
+  #> drain 은 하던 요청은 그대로 두고 새 요청만 보내지 않는다
+  hc "set server app/s$n state drain"
+  #]
+
+  #[ busy $n 이 0 이 될 때까지 0.1초씩 쉬며 기다린다 (while)
+  #> 기다리지 않고 바로 내리면 처리 중이던 긴 요청이 끊겨 502 가 난다
+  while [ "$(busy $n)" != 0 ]; do sleep 0.1; done
+  #]
+
+  #[ upgrade.sh 로 $n 번을 $V 로 바꾸고 실패하면 exit 1 로 멈춘다. 성공하면 서버를 ready 상태로 다시 넣는다
+  #> 실패한 채 다음 서버로 가면 세 대가 모두 망가질 수 있다. || 뒤는 앞 명령이 실패했을 때만 돈다
+  sh /srv/deploy/upgrade.sh $n "$V" || exit 1
+  hc "set server app/s$n state ready"
+  #]
+done
+'''),
+    5: dict(file='/srv/deploy/judge.sh', runs=['sh /srv/deploy/judge.sh /srv/deploy/canary.log; echo "rc=$?"'], end='grep green 은 URL 에 green 이 든 blue 줄까지 센다. <NOSRV> 줄은 어느 버전 탓도 아니다', code=r'''
+#!/bin/sh
+# 사용: judge.sh 로그파일  ->  blue 와 green 의 오류율과 느린 비율을 견줘 ROLLBACK 이나 KEEP 을 찍는다
+# awk 는 줄을 공백으로 나눠 $1, $2 … 에 담는다: $9 백엔드/서버, $10 시간들, $11 상태 코드
+awk '
+  $9 == "app/blue" || $9 == "app/green" {
+    split($10, t, "/")             # t[5] 가 Ta(요청 전체에 걸린 밀리초)
+    total[$9]++
+    #[ 상태 코드가 5xx 이면 err[$9] 를, Ta 가 1000 이상이면 slow[$9] 를 1 늘린다
+    #> 서버 이름($9)을 자리로 쓰면 두 버전의 숫자가 따로 쌓인다. 4xx 는 손님 쪽 잘못이라 세지 않는다
+    if ($11 >= 500 && $11 <= 599) err[$9]++
+    if (t[5] >= 1000) slow[$9]++
+    #]
+  }
+  END {
+    if (!total["app/blue"] || !total["app/green"]) { print "견줄 줄이 없음"; exit 2 }
+    be = 100 * err["app/blue"] / total["app/blue"];  ge = 100 * err["app/green"] / total["app/green"]
+    bs = 100 * slow["app/blue"] / total["app/blue"]; gs = 100 * slow["app/green"] / total["app/green"]
+    printf "5xx blue %.1f%% green %.1f%% / 느림 blue %.1f%% green %.1f%%\n", be, ge, bs, gs
+    #[ 오류율 차이나 느린 비율 차이가 문제의 기준을 넘으면 ROLLBACK 을 찍고 exit 1 로 끝낸다 (be·ge 는 오류율, bs·gs 는 느린 비율)
+    #> 고정된 기준으로 보면 blue 도 원래 오류가 있을 때 멀쩡한 green 을 되돌린다. 같은 시간대의 blue 와 견준다
+    if (ge - be > 2 || gs - bs > 5) { print "ROLLBACK"; exit 1 }
+    #]
+    print "KEEP"
+  }' "$1"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

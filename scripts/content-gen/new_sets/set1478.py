@@ -572,5 +572,204 @@ b.fill('정확한 캐시가 없을 때 가까운 캐시로 시작하기',
        '이렇게 받아 온 캐시는 옛 버전이 섞여 있으니 설치 명령이 잠금 파일대로 맞춰 줘야 합니다. 그래서 보통 가상 환경 폴더가 아니라 내려받은 파일 캐시(`~/.cache/pip`)를 캐시합니다. '
        '`lookup-only` 는 받아 오지 않고 있는지만 보는 옵션이고, `fallback-key`·`key-prefix` 라는 설정은 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''cd /srv/ci/repo; find . -name requirements.lock; cat /srv/ci/cache_key.sh
+
+# services 밖의 잠금 파일은 보지 않고, 이어 붙인 뒤 해시해서 줄이 다른 파일로 옮겨져도 모른다.
+# 이름으로 모두 찾아 정렬하고, 파일마다 "해시 경로" 줄을 만든 다음 그 목록을 다시 해시한다
+```edit /srv/ci/cache_key.sh
+-echo "deps-$(cat services/*/requirements.lock | sha256sum | cut -c1-16)"
++echo "deps-$(find . -type f -name requirements.lock | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-16)"
+```
+
+cd /srv/ci/repo; sh /srv/ci/cache_key.sh
+
+# 파일들을 이어 붙여 한 번에 해시하면 경계가 사라져, 한 파일의 마지막 줄을 다음 파일 첫 줄로 옮겨도 같은 키가 된다. 파일마다 "해시 + 경로" 줄을 만들고 그 목록을 해시한다
+# find 가 내놓는 순서는 정해져 있지 않으니 정렬한다. GitHub Actions 의 hashFiles('**/requirements.lock') 도 파일마다 해시한 뒤 다시 해시한다''',
+    6: '''cat /srv/ci/incident.txt
+
+# export 하면 그 뒤의 모든 명령이 토큰을 받는다. 남이 쓴 테스트 코드도 받는다
+```edit /srv/ci/ci.sh
+ set -e
+-export DEPLOY_TOKEN=$(cat /srv/ci/secrets/deploy_token)
+ cd /srv/ci/work
+```
+
+# 러너가 이미 넣어 주었을 수도 있으니 env -u 로 확실히 뺀다
+```edit /srv/ci/ci.sh
+-sh ./tests.sh                    # 코드에 들어 있는 테스트 (PR 이면 PR 작성자가 쓴 코드)
++env -u DEPLOY_TOKEN sh ./tests.sh    # 코드에 들어 있는 테스트 (PR 이면 PR 작성자가 쓴 코드)
+```
+
+# 포크의 브랜치 이름도 main 일 수 있다. 이벤트와 저장소까지 보고, 토큰은 publish 에만 넘긴다
+```edit /srv/ci/ci.sh
+-if [ "$CI_BRANCH" = main ]; then
+-  /srv/ci/bin/publish            # 환경 변수 DEPLOY_TOKEN 으로 패키지를 올린다
++if [ "$CI_EVENT" = push ] && [ "$CI_HEAD_REPO" = "$CI_BASE_REPO" ] && [ "$CI_BRANCH" = main ]; then
++  DEPLOY_TOKEN=$(cat /srv/ci/secrets/deploy_token) /srv/ci/bin/publish
+ fi
+```
+
+CI_EVENT=pull_request CI_BRANCH=main CI_HEAD_REPO=octo-fork/shop CI_BASE_REPO=acme/shop sh /srv/ci/ci.sh
+
+# 브랜치 이름은 PR 작성자가 마음대로 정한다. 포크의 main 도 main 이다. "어디서 온 코드인가(저장소)" 와 "무슨 이벤트인가" 를 함께 본다
+# 비밀은 필요한 단계에만, 그 명령의 환경으로만 넘긴다. export 하면 그 뒤 모든 단계(남이 쓴 테스트 코드 포함)가 받는다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/ci/run_tests.sh', runs=['cat /srv/ci/app/tests/*.sh', 'sh /srv/ci/run_tests.sh; echo "rc=$?"; cat /srv/ci/reports/junit.xml'], desc=[('그런데 지금은', '그런데 지금까지 쓰던 스크립트는'), ('- CI 화면이 보고서를 읽지 못하고(XML 이 깨짐),', '- 글자를 이어 붙여 만든 XML 이 깨져 CI 화면이 보고서를 읽지 못했고,'), ('- 건너뛴 테스트를 실패로 세고,', '- 건너뛴 테스트를 실패로 셌고,'), ('성공(종료 코드 0)으로 끝납니다.', '성공(종료 코드 0)으로 끝났습니다.'), ('`run_tests.sh` 를 고쳐 다음을', 'XML 라이브러리로 새로 쓰던 `run_tests.sh` 를 마저 채워 다음을')], hint='파이썬 `xml.etree.ElementTree` 로 요소를 만들면 메시지 속 `<`·`&`·`"` 를 알아서 바꿔 줍니다. 요소 안에 요소를 넣을 때는 `ET.SubElement(부모, "이름", 속성="값")` 을 씁니다. 종료 코드 77 은 실패가 아니라 건너뜀입니다.', code=r'''
+#!/bin/sh
+# 테스트 스크립트를 모두 돌려 JUnit XML 보고서를 만든다. 종료 코드 0 = 통과, 77 = 건너뜀, 그 밖 = 실패
+python3 - <<'PY'
+import glob, os, subprocess, sys
+import xml.etree.ElementTree as ET        # XML 을 만들어 주는 모듈. < 와 & 를 알아서 바꿔 준다
+
+suite = ET.Element('testsuite', name='unit')
+tests = sorted(glob.glob('/srv/ci/app/tests/*.sh'))
+failures = skipped = 0
+for path in tests:
+    p = subprocess.run(['sh', path], capture_output=True, text=True)
+    name = os.path.basename(path)[:-3]
+    case = ET.SubElement(suite, 'testcase', classname='unit', name=name)
+    #[ p.returncode 가 77 이면 case 안에 skipped 요소를, 0 도 아니면 failure 요소를 넣고(message=p.stderr) 각각 센다
+    #> ET.SubElement(부모, 이름, 속성=값) 은 부모 안에 요소 하나를 더한다
+    if p.returncode == 77:
+        ET.SubElement(case, 'skipped')
+        skipped += 1
+    elif p.returncode != 0:
+        ET.SubElement(case, 'failure', message=p.stderr)
+        failures += 1
+    #]
+
+#[ suite 의 tests, failures, skipped 속성을 채운다 (suite.set(이름, 글자))
+#> 속성 값은 숫자가 아니라 글자여야 해서 str() 로 바꾼다
+suite.set('tests', str(len(tests)))
+suite.set('failures', str(failures))
+suite.set('skipped', str(skipped))
+#]
+os.makedirs('/srv/ci/reports', exist_ok=True)
+ET.ElementTree(suite).write('/srv/ci/reports/junit.xml', encoding='utf-8', xml_declaration=True)
+#[ 실패가 하나라도 있으면 종료 코드 1 로 끝낸다
+#> 보고서를 다 쓴 뒤에 끝내야 실패한 날에도 보고서가 남는다
+if failures > 0:
+    sys.exit(1)
+#]
+PY
+'''),
+    2: dict(file='/srv/ci/failed_tests.sh', runs=['ls /srv/ci/reports; head -n 30 /srv/ci/reports/job-unit.xml', 'sh /srv/ci/failed_tests.sh /srv/ci/reports; echo "rc=$?"'], code=r'''
+#!/bin/sh
+# 사용: failed_tests.sh 보고서폴더  ->  실패한 테스트를 classname.name 으로 한 줄씩
+python3 - "$1" <<'PY'
+import glob, sys
+import xml.etree.ElementTree as ET
+
+bad = 0
+for path in glob.glob(sys.argv[1] + '/*.xml'):
+    root = ET.parse(path).getroot()
+    # iter 는 testsuites 안이든 testsuite 안이든 깊이와 상관없이 testcase 를 모두 찾는다
+    for case in root.iter('testcase'):
+        failed = False
+        #[ case 안에 failure 나 error 요소가 있으면 failed 를 True 로 둔다 (case.find(이름) 은 없으면 None)
+        #> 글자로 <failure 를 찾으면 로그 속에 찍힌 글자까지 세게 된다
+        if case.find('failure') is not None or case.find('error') is not None:
+            failed = True
+        #]
+        if failed:
+            #[ classname 과 name 속성을 점으로 이어 찍고 bad 를 1 늘린다 (case.get(이름))
+            #> 이름 속의 &lt; 같은 글자는 이미 원래 글자로 풀려 있다
+            #| pass
+            print(case.get('classname') + '.' + case.get('name'))
+            bad += 1
+            #]
+sys.exit(1 if bad else 0)
+PY
+'''),
+    4: dict(file='/srv/ci/matrix.sh', runs=['cat /srv/ci/matrix.txt', 'rm -f /srv/ci/matrix.log; sh /srv/ci/matrix.sh; echo "rc=$?"; cat /srv/ci/matrix.log'], desc=[('지금 `/srv/ci/matrix.sh` 는 축을 손으로 적어 두어 `exclude` 를 무시하고, 한 칸이 실패하면 나머지를 돌리지 않습니다. `matrix.sh` 를 다시 만드세요.', '지금까지 쓰던 스크립트는 축을 손으로 적어 두어 `exclude` 를 무시하고, 한 칸이 실패하면 나머지를 돌리지 않았습니다. 새로 쓰던 `/srv/ci/matrix.sh` 를 마저 채우세요.')], code=r'''
+#!/bin/sh
+# matrix.txt 의 축을 모두 조합해 build.sh 를 돌린다
+python3 - <<'PY'
+import itertools, os, subprocess, sys
+
+axes = {}        # 축 이름 -> 값 목록. 예: {'DB': ['mariadb', 'postgres'], 'MODE': ['fast', 'full']}
+excludes = []    # 예: [{'DB': 'postgres', 'MODE': 'fast'}]
+for line in open('/srv/ci/matrix.txt'):
+    w = line.split()
+    if w and w[0] == 'axis':
+        axes[w[1]] = w[2:]
+    elif w and w[0] == 'exclude':
+        excludes.append(dict(x.split('=') for x in w[1:]))
+
+
+def excluded(combo):
+    # combo 는 {'DB': 'mariadb', 'MODE': 'fast'} 꼴이다. 적힌 값이 모두 맞는 exclude 가 있으면 True
+    #[ excludes 의 규칙 하나마다, 규칙에 적힌 축의 값이 combo 와 모두 같으면 True 를 돌려준다 (all)
+    #> 규칙에 적히지 않은 축은 보지 않는다. 축이 셋이어도 둘만 적은 규칙이 맞는다
+    for rule in excludes:
+        if all(combo[k] == v for k, v in rule.items()):
+            return True
+    #]
+    return False
+
+
+failed = False
+for values in itertools.product(*axes.values()):      # 모든 조합
+    combo = dict(zip(axes, values))
+    if excluded(combo):
+        continue
+    #[ build.sh 를 돌리고(subprocess.run), 종료 코드가 0 이 아니면 failed 를 True 로 둔다. 환경 변수는 env={**os.environ, **combo}
+    #> 실패해도 멈추지 않고 표시만 해 두면 나머지 칸도 모두 돈다
+    #| pass
+    p = subprocess.run(['sh', '/srv/ci/build.sh'], env={**os.environ, **combo})
+    if p.returncode != 0:
+        failed = True
+    #]
+sys.exit(1 if failed else 0)
+PY
+'''),
+    5: dict(file='/srv/ci/prune.sh', runs=['head -n 5 /srv/ci/artifacts/*/meta | head -n 24', 'sh /srv/ci/prune.sh --dry-run'], desc=[('지금 `/srv/ci/prune.sh` 는 폴더 시각으로 7일 넘은 것을 모두 지워,', '지금까지 쓰던 스크립트는 폴더 시각으로 7일 넘은 것을 모두 지워,'), ('`prune.sh` 를 다시 만드세요.', '새로 쓰던 `/srv/ci/prune.sh` 를 마저 채우세요.')], code=r'''
+#!/bin/sh
+# 사용: prune.sh [--dry-run]
+python3 - "$@" <<'PY'
+import glob, os, shutil, sys, time
+
+dry = '--dry-run' in sys.argv
+builds = []                      # meta 의 값에 폴더(dir)를 더한 것
+for path in glob.glob('/srv/ci/artifacts/*/meta'):
+    b = dict(line.strip().split('=', 1) for line in open(path) if '=' in line)
+    b['dir'] = os.path.dirname(path)
+    b['created'] = int(b['created'])
+    builds.append(b)
+
+newest = {}                      # 브랜치 -> 가장 최근에 성공한 빌드의 폴더
+for b in sorted(builds, key=lambda b: b['created']):      # 오래된 것부터
+    #[ 성공한 빌드면 newest[브랜치] 에 폴더를 적는다
+    #> 오래된 것부터 덮어쓰니 마지막에는 가장 최근 것이 남는다
+    #| pass
+    if b['status'] == 'success':
+        newest[b['branch']] = b['dir']
+    #]
+
+for b in builds:
+    age = (time.time() - b['created']) / 86400            # 만든 지 며칠
+    keep = True
+    #[ 남길 조건 세 가지 중 하나라도 맞을 때만 keep 이 True 가 되게 한다: pinned, 보관 기간(main 30일, 그 밖 7일), newest
+    #> 기간은 브랜치를 먼저 보고 정한다. 마지막 조건 덕에 오래된 브랜치도 되돌릴 결과물이 하나는 남는다
+    limit = 30 if b['branch'] == 'main' else 7
+    keep = b['pinned'] == 'yes' or age < limit or newest.get(b['branch']) == b['dir']
+    #]
+    if keep:
+        continue
+    if dry:
+        print(os.path.basename(b['dir']))
+    else:
+        shutil.rmtree(b['dir'])
+PY
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

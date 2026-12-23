@@ -163,5 +163,57 @@ b.order('커밋에서 운영 배포까지 이미지가 가는 순서',
         ['스테이징에 배포해 검증한다', '커밋 해시 태그로 빌드해 레지스트리에 올린다', '배포 파일에 그 digest 를 고정해 운영에 배포한다', '검증한 이미지에 prod 태그를 붙여 올린다'], [1, 0, 3, 2],
         '빌드는 커밋마다 한 번, 커밋 해시 태그로 올립니다. 스테이징에서 그 이미지를 검증하고, 같은 이미지에 운영 태그를 붙인 뒤, 배포 파일에는 digest 로 고정합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''# 검증이 끝난 이미지의 이름을 본다
+cat /srv/deploy/release.txt
+
+# 다시 빌드하지 않고 그 이미지를 받아 이름표만 하나 더 붙여 올린다
+docker pull localhost:5000/shop:38c546a
+docker tag localhost:5000/shop:38c546a localhost:5000/shop:prod
+docker push localhost:5000/shop:prod
+
+# 승격(promotion)은 빌드가 아니라 이름표 옮기기다. HEAD 로 다시 빌드하면 검증하지 않은 새 커밋이 운영에 나가고, 같은 커밋이어도 digest 가 달라 검증한 것과 다른 이미지가 된다''',
+    3: EX + '''# digest 를 본다
+docker buildx imagetools inspect localhost:5000/shop:prod
+
+# 태그(:prod) 자리에 @digest 를 적는다
+```edit /srv/deploy/compose.yml
+   shop:
+-    image: localhost:5000/shop:prod
++    image: localhost:5000/shop@sha256:3f4026d73ac5015e49dde345f7b61be2b02b28243ca4583fcba7df7ecc1a8f51
+     restart: always
+```
+
+# digest 는 이미지 내용의 해시라 바뀌지 않는다. 고정해 두면 재시작·확장 때 늘 같은 이미지가 뜨고, 되돌릴 때도 이전 digest 로 정확히 돌아간다''',
+    4: EX + '''# 태그마다 digest 를 찍는다. prod 와 digest 가 같은 b- 태그가 지금 운영 중인 빌드다
+for t in prod b-101 b-102 b-103 b-104 b-105 b-106; do
+  echo "$t $(docker buildx imagetools inspect localhost:5000/shop:$t --format '{{.Manifest.Digest}}')"
+done
+
+echo b-102 > /tmp/prod_build.txt
+
+# 운영 태그(prod·latest)는 옮겨 다니므로 장애 기록에는 빌드 번호나 digest 를 남긴다. Harbor 화면에서도 같은 digest 를 가진 태그가 한 줄에 묶여 보인다''',
+    5: EX + '''# prod 의 digest 와 빌드마다의 digest 를 찍어 prod 와 같은 빌드를 찾는다
+echo "prod $(docker buildx imagetools inspect localhost:5000/shop:prod --format '{{.Manifest.Digest}}')"
+for n in $(seq 96 108); do
+  echo "b-$n $(docker buildx imagetools inspect localhost:5000/shop:b-$n --format '{{.Manifest.Digest}}')"
+done
+
+# 번호가 큰 다섯(b-104 ~ b-108)과 prod 와 같은 빌드를 뺀 나머지를 적는다
+cat > /tmp/delete.txt <<'EOF'
+b-96
+b-97
+b-98
+b-99
+b-101
+b-102
+b-103
+EOF
+
+# Harbor 의 태그 보존 정책(최근 N개 유지)도 같은 생각이다. 운영·되돌리기에 쓰는 이미지를 지우면 롤백할 곳이 사라진다. 태그를 지운 뒤 레지스트리의 garbage collect 를 돌려야 실제 공간이 비워진다'''
+})
+
 if __name__ == '__main__':
     preview(b)

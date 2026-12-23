@@ -315,5 +315,103 @@ b.fill('실수로 지운 버전 살리기',
        '`vault kv delete` 는 버전에 지운 표시(deletion_time)만 하므로 `vault kv undelete -versions=3` 으로 되살립니다. `vault kv destroy` 로 파기한 버전은 데이터가 없어 되살릴 수 없습니다. '
        '`rollback` 은 옛 버전의 내용을 새 버전으로 다시 쓰는 명령이고, 지운 버전의 표시 자체를 거두는 명령은 `undelete` 입니다. `restore`·`recover` 라는 kv 하위 명령은 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cat /srv/vault/leaked-hash.txt
+
+# 이 토큰의 줄 가운데 응답(response)이고 읽기(read)이며 error 칸이 없는 것만 남기고, path 만 뽑는다
+grep 'hmac-sha256:66c027e64fdf71857ea0d3a524f4425eecf55056fb2e064d18c24759fd0fc521' /srv/vault/audit.log | grep '"type": "response"' | grep '"operation": "read"' | grep -v '"error"' | grep -o '"path": "[^"]*"' | sort -u
+
+# 나온 경로를 적는다
+cat > /tmp/paths.txt <<'EOF'
+secret/data/billing/stripe
+secret/data/shop/api-key
+EOF
+
+# 감사 로그는 토큰·비밀 값을 HMAC 으로만 남겨서, 로그가 새도 값은 드러나지 않는다. 대신 아는 값을 같은 키로 HMAC 해(sys/audit-hash) 맞춰 볼 수 있다
+# 읽힌 비밀은 모두 바꾸고, 토큰은 폐기한다(vault token revoke -accessor). 거부된 시도는 공격자가 무엇을 노렸는지 알려 준다''',
+    3: EX + '''# 버전마다의 비밀번호를 본다. password 줄이 없는 버전은 지워졌거나 파기된 것이다
+cd /srv/vault/kv
+grep '^password' get-v*.txt
+
+# 하나씩 접속해 본다. Access denied 가 나오지 않는 것이 지금 DB 의 비밀번호다
+mariadb -u app -p'orO7wV6eQbPhfY8LXw' -e 'SELECT 1'    # get-v1.txt
+mariadb -u app -p'bmqisfKLF2x2efDMd6' -e 'SELECT 1'    # get-v3.txt
+mariadb -u app -p'e0rwYB0YbJhqKmnEqR' -e 'SELECT 1'    # get-v4.txt
+
+# 접속된 버전(4)으로 되돌리는 명령을 적는다
+echo 'vault kv rollback -version=4 secret/app/db' > /tmp/rollback.txt
+
+# rollback 은 옛 버전을 지우는 것이 아니라 그 내용을 새 버전(current_version + 1)으로 다시 쓴다. 기록은 모두 남는다
+# 지운(delete) 버전은 undelete 로 살릴 수 있지만, 파기한(destroy) 버전은 되살릴 수 없다''',
+    4: '''tail -n 3 /srv/app/app.log; cat /srv/app/db.conf
+
+# 1. 쉬고 있는 계정에 새 비밀번호를 준다
+new=$(openssl rand -hex 16)
+mariadb -e "ALTER USER 'app_green'@'localhost' IDENTIFIED BY '$new'"
+
+# 2. 새 값으로 접속되는지 먼저 확인한다
+mariadb -u app_green -p"$new" shop -e 'SELECT 1'
+
+# 3. 앱 설정의 두 줄을 한 번에 바꾸고, 앱이 새 계정으로 붙는지 본다
+sed -i "s/^user=.*/user=app_green/; s/^password=.*/password=$new/" /srv/app/db.conf
+sleep 1; tail -n 3 /srv/app/app.log
+
+# 4. 그다음에야 옛 계정의 비밀번호를 아무도 모르는 값으로 바꿔 막는다
+mariadb -e "ALTER USER 'app_blue'@'localhost' IDENTIFIED BY '$(openssl rand -hex 16)'"
+sleep 1; grep -c FAIL /srv/app/app.log
+
+# 계정 하나로 바꾸면 'DB 비밀번호 변경' 과 '모든 앱 설정 변경' 사이에 반드시 틈이 생긴다. 계정 두 개를 번갈아 쓰면 틈이 없다
+# Vault 의 database 엔진에서는 정적 역할(static role) 로테이션이나 동적 자격 증명이 이 일을 대신 해 준다''',
+    5: EX + '''# 살아 있는 임대의 ID 로 발급 기록을 찾으면 남겨야 할 계정이 나온다
+cat /srv/vault/leases.txt
+grep -e RV53K0Aa3LP2A1pFpslTzvue -e XCgm1l8UbReISwcLH4onnU2g -e elqoBQxfSCLSU5cXqzWseVQO /srv/vault/creds.log
+
+# DB 에 있는 v- 계정을 본다
+mariadb -e "SELECT User, Host FROM mysql.user WHERE User LIKE 'v-%'"
+
+# 위에서 나오지 않은 v- 계정만 지운다
+mariadb -e "DROP USER 'v-ci-app-J1hXCmQ3y8GPF5nX'@'%'"
+mariadb -e "DROP USER 'v-ci-app-c1RD4QQBQPx2yQBT'@'%'"
+mariadb -e "DROP USER 'v-ci-app-jaHfeVlnqQjMJA2C'@'%'"
+mariadb -e "DROP USER 'v-ci-app-pBWmam4QrUQkQ4dz'@'%'"
+mariadb -e "SELECT User, Host FROM mysql.user"
+
+# 임대 기반 계정은 Vault 가 지워야 끝난다. Vault 가 DB 에 닿지 못하면 폐기가 실패해 계정이 남고, Vault 는 다시 시도하다 포기할 수 있다
+# 그래서 가끔 'DB 의 v- 계정' 과 'Vault 의 살아 있는 임대' 를 맞춰 보는 점검을 둔다. 지우기 전에 그 계정의 접속이 남아 있는지(SHOW PROCESSLIST)도 본다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/sec/find.py', runs=['python3 /srv/sec/find.py > /tmp/found.txt; cat /tmp/found.txt'], run=True, code=r'''
+# 모든 Secret 의 값을 풀어, 유출된 비밀번호가 든 것의 이름을 찍는다
+import base64
+import json
+
+leak = open('/srv/sec/leaked.txt').read().strip()
+items = json.load(open('/srv/sec/secrets.json'))['items']
+
+found = set()                       # 찾은 '네임스페이스/이름'. set 은 같은 이름을 한 번만 담는다
+for s in items:
+    name = s['metadata']['namespace'] + '/' + s['metadata']['name']
+    for value in s.get('data', {}).values():
+        #[ value 를 base64 로 풀어 text 에 담는다 (base64.b64decode(값).decode())
+        #> b64decode 는 바이트를 돌려주므로 decode() 로 글자로 바꿔야 비밀번호와 견줄 수 있다
+        #| text = ''
+        text = base64.b64decode(value).decode()
+        #]
+        #[ text 안에 leak 이 들어 있으면 name 을 found 에 더한다 (found.add)
+        #> in 은 연결 주소나 .env 처럼 긴 글의 일부로 들어 있어도 찾는다. == 로 견주면 그런 곳을 놓친다
+        if leak in text:
+            found.add(name)
+        #]
+
+for name in sorted(found):
+    print(name)
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

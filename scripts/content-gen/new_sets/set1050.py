@@ -192,5 +192,56 @@ b.order('비밀 유출 사고를 처리하는 순서',
         ['기록에서 파일을 지우고 강제 푸시한 뒤 다른 사람은 다시 클론하게 한다', '키를 폐기하고 새 키를 발급해 서비스에 넣는다', 'pre-commit 훅과 CI 의 시크릿 스캔으로 재발을 막는다', '유출된 키로 그사이 어떤 호출이 있었는지 접근 기록을 확인한다'], [1, 3, 0, 2],
         '먼저 키를 폐기·교체해 더 쓰이지 못하게 하고, 유출된 동안 악용이 있었는지 접근 기록을 봅니다. 그다음 기록에서 지우고 강제 푸시해 흔적을 정리하고, 훅과 스캔으로 다시 생기지 않게 막습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/app
+# 이 파일을 바꾼 커밋을 오래된 것부터, 바뀐 내용과 함께 본다. -- 는 뒤가 파일 이름이라는 표시다
+git log -p --reverse -- config/prod.env
+
+# +DB_PASSWORD= 뒤에 값이 처음으로 붙은 커밋의 해시다
+echo 805d4f38da03807d5cf8ed05277ec22b11fd316b > /tmp/leak.txt
+
+# 커밋이 많으면 git log -G 'DB_PASSWORD=.' -- config/prod.env 로 그 줄을 바꾼 커밋만 볼 수 있다
+# 지워도 기록에는 남는다. 이 커밋이 푸시된 때부터 비밀번호는 샌 것으로 본다''',
+    6: EX + '''cd /srv/tls
+# 인증서에 든 공개키와, 키마다 만든 공개키의 해시를 견준다
+openssl x509 -in server.crt -noout -pubkey | sha256sum
+for f in key*.pem; do echo "$f $(openssl pkey -in $f -pubout | sha256sum)"; done
+
+# 같은 값이 나온 키가 짝이다
+cp key3.pem server.key
+chmod 600 server.key
+ls -l server.key
+
+# 짝이 안 맞는 키로 서버를 띄우면 nginx 는 'key values mismatch', haproxy 는 'inconsistencies between private key and certificate' 로 시작을 거부한다.
+# 개인키가 누구나 읽을 수 있으면 같은 서버의 다른 계정도 인증서를 사칭할 수 있다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/srv/app/.git/hooks/pre-commit', runs=['cd /srv/app; echo \'k=AKIAABCDEFGHIJKLMNOP\' > t.txt; git add t.txt; sh .git/hooks/pre-commit; echo "rc=$?"; git reset -q t.txt; rm t.txt'], code=r'''
+#!/bin/sh
+# 0 이 아닌 값으로 끝나면 커밋이 막힌다
+
+#[ 스테이징된 변경에서 새로 들어가는 줄(+ 로 시작하는 줄)만 added 에 담는다 (git diff 의 --cached)
+#> --cached 가 있어야 커밋될 내용을 본다. 빼면 작업 폴더에서 아직 스테이징하지 않은 변경을 보게 된다
+#| added=
+added=$(git diff --cached | grep '^+')
+#]
+
+#[ added 에 두 모양 가운데 하나라도 있으면 bad=1 로 둔다 (grep -qE '모양1|모양2')
+#> [0-9A-Z]{16} 은 대문자나 숫자 16자, [^[:space:]] 는 공백이 아닌 글자 하나다. 값이 빈 DB_PASSWORD= 는 뒤에 글자가 없어 맞지 않는다
+if echo "$added" | grep -qE 'AKIA[0-9A-Z]{16}|PASSWORD=[^[:space:]]'; then bad=1; fi
+#]
+
+if [ "$bad" = 1 ]; then
+  echo '비밀번호나 키가 들어 있어 커밋을 막았습니다. 값은 비밀 저장소에 두세요.' >&2
+  exit 1
+fi
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

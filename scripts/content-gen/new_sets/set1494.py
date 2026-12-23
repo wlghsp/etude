@@ -672,5 +672,172 @@ b.fill('앞 작업이 실패해도 늘 도는 정리 작업',
        '`needs` 로 이은 작업은 앞 작업이 실패하면 기본으로 건너뜁니다(실습 3 의 skipped). `if: ${{ always() }}` 를 주면 앞 결과와 상관없이 돕니다. '
        '`failure()` 는 앞 작업이 실패했을 때만, `success()` 는 성공했을 때만(기본값), `cancelled()` 는 취소됐을 때만 참이라 "늘" 이 아닙니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 지금은 같은 커밋인데도 값이 다르다
+git clone -q /srv/ci/app /tmp/other
+cd /srv/ci/app && sh /srv/ci/build.sh /tmp/a.tgz
+cd /tmp/other && sh /srv/ci/build.sh /tmp/b.tgz
+sha256sum /tmp/a.tgz /tmp/b.tgz; tar -tvzf /tmp/a.tgz
+
+# 체크아웃마다 달라지는 것을 하나씩 고정한다: 담는 순서, 시각(커밋 시각), 주인, 권한.
+# 권한 a+rX 는 모두 읽기, 실행은 폴더와 실행 파일만이라는 뜻이다. gzip -n 은 압축한 시각을 적지 않는다
+```edit /srv/ci/build.sh
+ set -e
+-tar -czf "$1" src
++tar --sort=name --mtime="@$(git log -1 --format=%ct)" --owner=0 --group=0 --numeric-owner \\
++    --mode='a+rX,u+w,go-w' -cf - src | gzip -n > "$1"
+```
+
+[ -d /tmp/other ] || git clone -q /srv/ci/app /tmp/other; cd /srv/ci/app && sh /srv/ci/build.sh /tmp/a.tgz; cd /tmp/other && sh /srv/ci/build.sh /tmp/b.tgz; sha256sum /tmp/a.tgz /tmp/b.tgz
+
+# tar 는 파일 시각·주인·권한(umask 따라 다름)·폴더를 읽은 순서를 그대로 담는다. 체크아웃마다 달라지는 것을 모두 고정해야 바이트가 같아진다
+# 시각은 "지금" 이 아니라 커밋 시각(SOURCE_DATE_EPOCH 관례)으로 둔다. git archive 도 같은 일을 하지만 권한 기본값(tar.umask)을 확인한다''',
+    2: '''# 두 번 돌려 본다. 내용이 그대로인데 시각만 새로워도 다시 컴파일한다
+cd /srv/ci/mono; sh /srv/ci/build.sh; touch mods/*/*; sh /srv/ci/build.sh; cat /srv/ci/compile.log
+
+# 모듈 폴더의 파일마다 "해시 경로" 줄을 만들고 그 목록을 다시 해시하면 값 하나가 된다.
+# 지난번 값(out/모듈.inputs)과 같으면 건너뛴다. -print0, -z, -0 은 빈칸이 든 이름 때문이다
+```edit /srv/ci/build.sh
+   m=$(basename "$d")
+-  if [ ! -e "out/$m.bin" ] || [ -n "$(find "$d" -newer "out/$m.bin")" ]; then
+-    /srv/ci/bin/compile "$m"
++  sum=$(cd "$d" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum | sha256sum)
++  if [ ! -e "out/$m.bin" ] || [ "$(cat "out/$m.inputs" 2>/dev/null)" != "$sum" ]; then
++    /srv/ci/bin/compile "$m" && echo "$sum" > "out/$m.inputs"
+   fi
+```
+
+cd /srv/ci/mono; : > /srv/ci/compile.log; sh /srv/ci/build.sh; touch mods/*/*; sh /srv/ci/build.sh; cat /srv/ci/compile.log
+
+# git 은 파일 시각을 저장하지 않아 체크아웃하면 모두 "지금" 이 되고, 캐시·tar 로 되살린 파일은 옛 시각을 가진다. 시각 비교는 둘 다에서 틀린다
+# 해시에 파일 경로도 넣어야 이름 바꿈·새 파일이 잡힌다. 기록(out/모듈.inputs)은 결과물 옆에 두어 캐시와 함께 옮겨지게 한다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/srv/ci/run.sh', runs=['cat /srv/ci/jobs.txt', 'sh /srv/ci/run.sh; echo "rc=$?"; cat /srv/ci/result.txt'], desc=[('지금 `/srv/ci/run.sh` 는 적힌 차례대로 돌다가 첫 실패에서 멈춥니다. 그래서 `integ` 가 실패하면 상관없는 `docs` 도 돌지 않고, 적힌 차례가 needs 와 맞지 않아 `deploy` 가 `package` 보다 먼저 돕니다(', '지금까지 쓰던 스크립트는 적힌 차례대로 돌다가 첫 실패에서 멈췄습니다. 그래서 `integ` 가 실패하면 상관없는 `docs` 도 돌지 않았고, 적힌 차례가 needs 와 맞지 않아 `deploy` 가 `package` 보다 먼저 돌았습니다('), ('`run.sh` 를 고쳐 다음을', '새로 쓰던 `/srv/ci/run.sh` 를 마저 채워 다음을')], hint='작업 하나의 상태는 needs 의 상태만 보면 정해집니다. 하나라도 `failed` 나 `skipped` 면 건너뛰고, 모두 `passed` 면 돌리고, 아직 정해지지 않은 것(`None`)이 있으면 이번 바퀴에서는 그냥 지나갑니다.', code=r'''
+#!/bin/sh
+# jobs.txt 의 작업을 needs 에 맞춰 돌린다
+python3 - <<'PY'
+import subprocess, sys
+
+jobs = {}        # 작업 이름 -> (필요한 작업 목록, 명령)
+for line in open('/srv/ci/jobs.txt'):
+    w = line.split(None, 2)
+    if len(w) == 3 and not w[0].startswith('#'):
+        jobs[w[0]] = ([] if w[1] == '-' else w[1].split(','), w[2].strip())
+
+state = {}       # 작업 이름 -> passed, failed, skipped. 아직 정해지지 않은 작업은 없다
+progress = True
+while progress:                          # 한 바퀴 돌아 아무것도 정해지지 않으면 끝낸다
+    progress = False
+    for name, (needs, cmd) in jobs.items():
+        if name in state:
+            continue
+        got = [state.get(n) for n in needs]      # 필요한 작업들의 상태. 아직이면 None
+        #[ got 에 failed 나 skipped 가 있으면 이 작업을 skipped 로 적는다
+        #> 건너뛴 작업에 기대는 작업도 건너뛰니, 실패가 하류로 저절로 퍼진다
+        if 'failed' in got or 'skipped' in got:
+            state[name] = 'skipped'
+        #]
+        #[ 아니고 got 이 모두 passed 면 명령을 돌려, 종료 코드에 따라 passed 나 failed 로 적는다 (subprocess.run(['sh', '-c', cmd]).returncode)
+        #> 필요한 작업이 없으면 got 이 빈 목록이고, all 은 빈 목록에 True 를 준다. 그래서 바로 돈다
+        elif all(g == 'passed' for g in got):
+            rc = subprocess.run(['sh', '-c', cmd]).returncode
+            state[name] = 'passed' if rc == 0 else 'failed'
+        #]
+        if name in state:
+            progress = True
+
+with open('/srv/ci/result.txt', 'w') as f:
+    for name in state:
+        f.write(name + ' ' + state[name] + '\n')
+#[ failed 가 하나라도 있으면 종료 코드 1 로 끝낸다
+#> skipped 만으로는 실패가 아니지만, 건너뛴 작업이 있다면 실패한 작업도 있다
+if 'failed' in state.values():
+    sys.exit(1)
+#]
+PY
+'''),
+    4: dict(file='/srv/ci/shard.sh', runs=['cat /srv/ci/timings.txt', 'for i in 1 2 3; do echo "== 러너 $i"; sh /srv/ci/shard.sh $i 3; done'], desc=[('지금은 이름순으로 개수만 고르게 나눠서 오래 걸리는 테스트가 한 러너에 몰립니다.', '지금까지는 이름순으로 개수만 고르게 나눠서 오래 걸리는 테스트가 한 러너에 몰렸습니다.'), ('`shard.sh` 를 고쳐 다음을', '새로 쓰던 `shard.sh` 를 마저 채워 다음을')], hint='긴 테스트부터 하나씩, 그때 가장 가벼운 러너에 넣습니다. 러너마다 따로 계산해도 같은 답이 나와야 하니, 시간이 같을 때의 순서도 정해 두세요. 뼈대를 채운 뒤 러너마다의 시간 합을 견줘 보세요.', code=r'''
+#!/bin/sh
+# 사용: shard.sh 번호 개수  ->  이 러너가 돌릴 테스트
+python3 - "$1" "$2" <<'PY'
+import sys
+
+me, count = int(sys.argv[1]), int(sys.argv[2])
+tests = open('/srv/ci/tests.txt').read().split()
+sec = {}                                    # 테스트 이름 -> 지난 실행의 초
+for line in open('/srv/ci/timings.txt'):
+    if len(line.split()) == 2:
+        name, t = line.split()
+        sec[name] = float(t)
+
+for t in tests:
+    #[ 기록이 없는 테스트의 시간을 60 으로 채운다
+    #> 새로 생긴 테스트에는 지난 기록이 없다. setdefault 는 없을 때만 넣는다
+    #| pass
+    sec.setdefault(t, 60)
+    #]
+
+#[ tests 를 오래 걸리는 것부터 정렬한다. 시간이 같으면 이름순으로 한다 (sort 의 key 에 (-시간, 이름))
+#> 러너마다 따로 계산하므로 순서가 늘 같아야 한다. 이름까지 넣으면 같은 시간이어도 순서가 정해진다
+tests.sort(key=lambda t: (-sec[t], t))
+#]
+
+load = [0] * count                          # 러너마다 지금까지 맡은 시간의 합
+for t in tests:
+    i = 0
+    #[ 지금 load 가 가장 작은 러너의 번호를 i 에 넣는다 (min 과 index)
+    #> 긴 것부터 가장 한가한 러너에 주면 끝나는 시간이 비슷해진다. 같으면 index 가 앞 번호를 고른다
+    i = load.index(min(load))
+    #]
+    load[i] += sec.get(t, 0)
+    if i == me - 1:                         # 러너 번호는 1부터, 목록의 번호는 0부터다
+        print(t)
+PY
+'''),
+    5: dict(file='/srv/ci/next_version.sh', runs=['cd /srv/ci/repo; git log --oneline --decorate', 'cd /srv/ci/repo; sh /srv/ci/next_version.sh'], desc=[('가 다음 릴리스 버전을 찍어야 하는데, `/srv/ci/repo` 에서 돌리면 엉뚱한 값이 나옵니다. 다음 규칙대로 다시 만드세요.', '는 다음 릴리스 버전을 찍는 스크립트입니다. 지금까지 쓰던 것은 `/srv/ci/repo` 에서 엉뚱한 값을 냈습니다. 새로 쓰던 스크립트를 다음 규칙대로 마저 채우세요.')], code=r'''
+#!/bin/sh
+# 저장소 폴더 안에서 실행한다. 다음 릴리스 버전을 찍는다
+last=""
+#[ HEAD 의 기록에 든 태그(git tag --merged HEAD) 가운데 vX.Y.Z 꼴만 골라, 버전이 가장 큰 것을 last 에 담는다 (grep -E, sort -V)
+#> 글자로 정렬하면 v1.9.0 이 v1.10.0 보다 뒤에 온다. ^ 와 $ 로 앞뒤를 막아야 v1.2.0-rc.1 이 빠진다
+last=$(git tag --merged HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+#]
+if [ -n "$last" ]; then range="$last..HEAD"; else range=HEAD; last=v0.0.0; fi
+
+subjects=$(git log --format=%s $range)      # 제목만
+bodies=$(git log --format=%b $range)        # 본문만
+
+bump=none
+if echo "$subjects" | grep -qE '^(fix|perf)(\([^)]*\))?: '; then bump=patch; fi
+#[ 제목이 feat: 나 feat(범위): 로 시작하는 커밋이 있으면 bump 를 minor 로 둔다 (윗줄처럼)
+#> 작은 것부터 차례로 보고 덮어쓰면, 마지막에는 가장 큰 것이 남는다
+if echo "$subjects" | grep -qE '^feat(\([^)]*\))?: '; then bump=minor; fi
+#]
+#[ 타입 뒤에 ! 가 붙은 제목이 있거나, 본문에 BREAKING CHANGE: 로 시작하는 줄이 있으면 bump 를 major 로 둔다
+#> 타입은 무엇이든 되므로 [a-z]+ 로 적는다. 두 조건을 || 로 잇는다
+if echo "$subjects" | grep -qE '^[a-z]+(\([^)]*\))?!: ' || echo "$bodies" | grep -q '^BREAKING CHANGE: '; then bump=major; fi
+#]
+
+# v1.10.3 을 점으로 나눠 x=1 y=10 z=3 에 담는다
+IFS=. read -r x y z <<END
+${last#v}
+END
+case $bump in
+  patch) echo "$x.$y.$((z + 1))" ;;
+  #[ minor 와 major 일 때 찍을 버전을 적는다
+  #> 올린 자리보다 아래는 0 으로 돌아간다
+  minor) echo "$x.$((y + 1)).0" ;;
+  major) echo "$((x + 1)).0.0" ;;
+  #]
+esac
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

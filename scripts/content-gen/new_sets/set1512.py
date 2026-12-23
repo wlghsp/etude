@@ -605,5 +605,113 @@ b.fill('해시 이름 에셋에 붙이는 캐시 머리글',
        '그래도 이미 받아 둔 옛 index.html 이 몇 분 동안 옛 이름을 부를 수 있어서, 배포는 직전 릴리스의 에셋을 이어 둡니다(실습 5). '
        '`no-cache`·`must-revalidate` 는 다시 확인하게 만드는 지시어이고, `private` 는 공유 캐시(CDN)에 담지 말라는 뜻이라 에셋에는 맞지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/app/deploy.log
+
+# 받아 둔 파일은 끊긴 것이고(FAILED) 저장소의 원본은 멀쩡하다(OK)
+cd /srv/app/incoming && sha256sum -c app-20261222-1505.tar.gz.sha256
+cd /srv/artifacts && sha256sum -c app-20261222-1505.tar.gz.sha256
+
+# 원본을 다시 받고, 반쪽 폴더를 지운 뒤 처음부터 푼다. 임시 이름에 다 푼 다음 이름을 바꾼다
+cp /srv/artifacts/app-20261222-1505.tar.gz /srv/app/incoming/
+cd /srv/app/releases
+rm -rf 20261222-1505
+mkdir 20261222-1505.tmp
+tar -xzf /srv/app/incoming/app-20261222-1505.tar.gz -C 20261222-1505.tmp
+mv 20261222-1505.tmp 20261222-1505
+ls 20261222-1505
+
+# 다 풀린 뒤에 링크를 바꾼다
+ln -sfn releases/20261222-1505 /srv/app/current
+readlink /srv/app/current; cat /srv/app/current/VERSION; ls /srv/app/releases
+
+# 디스크가 찬 채로 끊긴 배포는 "받은 파일" 과 "푼 폴더" 가 둘 다 반쯤이다. 공간을 비운 뒤 이어서 풀지 말고, 체크섬으로 원본을 확인한 뒤 처음부터 다시 푼다
+# 새 폴더는 임시 이름에 풀고 다 풀린 뒤 이름을 바꾼다. 그러면 releases/ 에 보이는 폴더는 늘 완전하다. 롤백 대상인 이전 릴리스는 건드리지 않는다''',
+    2: '''cat /srv/app/incident.txt; ls -l /srv/app/releases/*/public/uploads/
+
+# 오래된 릴리스부터(ls -tr) 복사하면, 같은 이름은 나중에 복사한 최근 파일이 남는다
+mkdir -p /srv/app/shared/uploads
+cd /srv/app/releases
+for r in $(ls -tr); do cp -p $r/public/uploads/* /srv/app/shared/uploads/; done
+ls -l /srv/app/shared/uploads
+
+# 폴더가 있는 자리에 ln -s 를 하면 그 안에 링크가 생긴다. 폴더를 지우고 건다
+cd /srv/app/current/public
+rm -rf uploads
+ln -s /srv/app/shared/uploads uploads
+
+# 앞으로 배포할 릴리스도 풀고 나서 같은 일을 한다
+```edit /srv/app/deploy.sh
+ tar -xzf "$T" -C "$R"
++rm -rf "$R/public/uploads"
++ln -s /srv/app/shared/uploads "$R/public/uploads"
+```
+
+ls /srv/app/incoming
+sh /srv/app/deploy.sh /srv/app/incoming/web-v44.tar.gz; ls -l /srv/app/current/public/
+
+# 릴리스 폴더는 배포 때마다 새로 만들어지는 "코드" 자리다. 손님이 만든 데이터(업로드·세션 파일·로그)는 릴리스 밖 shared/ 에 두고 링크로 잇는다
+# public/uploads 가 폴더로 있으면 ln -s 는 그 안에 uploads 링크를 하나 더 만든다(-n 을 줘도 폴더는 못 바꾼다). 폴더를 먼저 지우고 링크를 건다''',
+    3: '''# blue 는 공유 키 파일을 읽는데 green 은 띄울 때마다 새 키를 만든다
+cat /srv/shop/incident.txt
+diff /srv/shop/releases/blue/start.sh /srv/shop/releases/green/start.sh
+
+```edit /srv/shop/releases/green/start.sh
+-# 보안 강화(배포 PR #214): 키를 파일에 두지 않고 띄울 때마다 새로 만든다
+-export SECRET_KEY="$(head -c 24 /dev/urandom | base64)"
++export SECRET_KEY="$(cat /srv/shop/shared/secret.key)"
+```
+
+# green 만 다시 띄우고, blue 에서 로그인한 쿠키가 green 에서 통하는지 본다
+sh /srv/shop/bin/stop.sh 8082; sleep 0.5; sh /srv/shop/releases/green/start.sh; sleep 1
+curl -s -c /tmp/cookie 'http://127.0.0.1:8081/login?user=kim'
+curl -s -b /tmp/cookie http://127.0.0.1:8082/me
+
+# 세션 쿠키를 서명하는 키는 "모든 인스턴스가 함께 쓰는 설정" 이다. 색(blue/green)이나 배포마다 키가 다르면 전환하는 순간 모든 세션이 무효가 된다
+# 키를 바꾸고 싶다면 배포와 따로, 옛 키로도 확인해 주는 기간을 두고 바꾼다. 공유 키 파일을 새로 만들면 blue 의 세션까지 깨지니 건드리지 않는다''',
+    4: '''# v2 가 같은 키에서 v1 이 넣은 "이름|가격" 형식의 값을 읽는다
+cat /srv/catalog/incident.txt; curl -s http://127.0.0.1:8002/product/1
+redis-cli keys '*'; redis-cli get product:1
+grep -n PREFIX /srv/catalog/releases/v2/app.py
+
+# v2 의 키 앞에 v2: 를 붙여 서로 다른 키를 쓰게 한다
+```edit /srv/catalog/releases/v2/app.conf
+-CACHE_PREFIX=
++CACHE_PREFIX=v2:
+```
+
+sh /srv/catalog/bin/stop.sh 8002; sleep 0.5; sh /srv/catalog/releases/v2/start.sh; sleep 1
+curl -s http://127.0.0.1:8002/product/1; curl -s http://127.0.0.1:8001/product/1
+redis-cli keys '*' 
+
+# 캐시 값의 형식이 바뀌는 배포에서는 옛 버전과 새 버전이 같은 키를 함께 읽고 쓴다(카나리·블루그린·롤링 모두). 새 버전 키에 버전 접두어를 붙여 서로의 값을 읽지 않게 한다
+# FLUSHALL 이나 옛 키를 새 형식으로 바꿔 쓰는 것은 아직 도는 v1 을 깨뜨린다. 접두어를 나누면 롤백해도 v1 캐시가 그대로 남는다''',
+    5: '''cat /srv/web/incident.txt; grep ' 404' /srv/web/access.log
+
+# 새 릴리스를 풀기 전에 지금 나가고 있는 릴리스를 기억해 둔다
+```edit /srv/web/deploy.sh
+ R=/srv/web/releases/$V
++P=$(readlink -f /srv/web/current || true)
+ rm -rf "$R"; mkdir -p "$R"
+```
+
+# 직전 릴리스가 직접 만든 에셋(manifest.txt 의 이름)만 이어 둔다. 폴더째 복사하면 그 전 것까지 배포마다 쌓인다
+```edit /srv/web/deploy.sh
+ tar -xzf "$T" -C "$R"
++if [ -f "$P/public/assets/manifest.txt" ]; then
++  for a in $(cat "$P/public/assets/manifest.txt"); do
++    cp -n "$P/public/assets/$a" "$R/public/assets/"
++  done
++fi
+```
+
+sh /srv/web/deploy.sh /srv/web/incoming/web-43.tar.gz; ls /srv/web/current/public/assets
+
+# 캐시된 옛 index.html 은 배포 뒤에도 몇 분 동안 옛 해시 이름의 에셋을 부른다. 새 릴리스에 그 에셋이 없으면 404 로 화면이 깨진다
+# 직전 릴리스의 에셋을 이어 두면 된다. 이어 받은 것까지 다시 넘기지 않도록 manifest(그 릴리스가 직접 만든 이름)만 따라간다'''
+})
+
 if __name__ == '__main__':
     preview(b)

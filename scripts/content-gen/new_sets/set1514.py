@@ -546,5 +546,156 @@ b.fill('지난번에 실패한 테스트만 다시 돌리기',
        '`--lf`(`--last-failed`)는 지난 실행에서 실패한 테스트만 돌립니다. `--ff`(`--failed-first`)는 실패한 것을 먼저 돌리고 나머지도 다 돌리며, `--sw`(`--stepwise`)는 실패한 곳에서 멈췄다가 다음 실행에 거기서 이어 가고, '
        '`-x` 는 첫 실패에서 멈춥니다. 캐시는 작업 폴더의 `.pytest_cache` 에 있어서, 매번 새 작업 폴더에서 도는 CI 에서는 캐시를 넘겨 주지 않으면 `--lf` 가 전체를 돌립니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cat /srv/ci/incident.txt /srv/ci/run.sh
+
+# latest 는 모든 실행이 함께 쓰는 자리라 다른 실행이 덮어쓴다. 실행 번호 폴더에 올리고 체크섬도 남긴다
+```edit /srv/ci/stages/build.sh
+ tar -czf dist/app.tar.gz --exclude=./dist .
+-mkdir -p "$ARTIFACTS/latest"
+-cp dist/app.tar.gz "$ARTIFACTS/latest/app.tar.gz"
++mkdir -p "$ARTIFACTS/$RUN_ID"
++cp dist/app.tar.gz "$ARTIFACTS/$RUN_ID/"
++(cd "$ARTIFACTS/$RUN_ID" && sha256sum app.tar.gz > SHA256SUMS)
+ echo "built run $RUN_ID"
+```
+
+# 스크립트에 set -e 가 있어서, 파일이 없거나(cp) 체크섬이 다르면(sha256sum -c) 거기서 멈추고 배포하지 않는다
+```edit /srv/ci/stages/deploy.sh
+ set -e
+-cp "$ARTIFACTS/latest/app.tar.gz" .
++cp "$ARTIFACTS/$RUN_ID/app.tar.gz" "$ARTIFACTS/$RUN_ID/SHA256SUMS" .
++sha256sum -c SHA256SUMS
+ rm -rf /srv/deploy/next; mkdir -p /srv/deploy/next
+```
+
+sh /srv/ci/run.sh 900 build && sh /srv/ci/run.sh 900 deploy; cat /srv/deploy/current/BUILD_INFO
+
+# "latest" 같은 공용 이름은 동시에 도는 다른 실행이 덮어쓴다. 산출물은 실행 번호(또는 커밋)로 나눠 올리고 받는 쪽도 그 번호로 찾는다
+# 받는 단계가 체크섬을 확인해야 전송·저장 중에 깨진 파일을 풀기 전에 멈춘다. 목록은 올리는 단계가 만들 때 함께 남긴다''',
+    2: '''cat /srv/ci/incident.txt /srv/ci/tests/quarantine.txt
+
+# 보고 파일 세 개는 늘 빈 채로 먼저 만든다
+```edit /srv/ci/run-tests.sh
+ T=$1; R=$2
+-mkdir -p "$R"; : > "$R/failed.txt"
++mkdir -p "$R"; : > "$R/failed.txt"; : > "$R/flaky.txt"; : > "$R/quarantined.txt"
+ rc=0
+```
+
+# 통과, 다시 돌려 통과, 격리, 진짜 실패를 차례로 가른다.
+# grep -x 는 줄 전체가 같을 때만 맞는다. -x 가 없으면 test_pay 가 test_payment 줄에도 걸린다
+```edit /srv/ci/run-tests.sh
+   n=$(basename "$t" .sh)
+-  if sh "$t" >/dev/null 2>&1; then echo "ok   $n"; else echo "FAIL $n"; echo "$n" >> "$R/failed.txt"; rc=1; fi
++  if sh "$t" >/dev/null 2>&1; then
++    echo "ok   $n"
++  elif sh "$t" >/dev/null 2>&1; then
++    echo "FLAKY $n"; echo "$n" >> "$R/flaky.txt"
++  elif grep -qx "$n" "$T/quarantine.txt" 2>/dev/null; then
++    echo "QUARANTINED $n"; echo "$n" >> "$R/quarantined.txt"
++  else
++    echo "FAIL $n"; echo "$n" >> "$R/failed.txt"; rc=1
++  fi
+ done
+```
+
+sh /srv/ci/run-tests.sh /srv/ci/tests /tmp/report; echo "rc=$?"; head /tmp/report/*.txt
+
+# 재시도는 실패한 테스트만 한 번 더 돌리고, 다시 돌려 통과한 테스트는 숨기지 말고 flaky 로 남겨 고칠 목록을 만든다
+# 격리 목록은 이름이 줄 전체와 같을 때만 맞춘다(grep -x). test_pay 가 test_payment 에 걸리면 진짜 실패를 놓친다''',
+    5: '''cat /srv/ci/incident.txt; head -8 /srv/ci/runner.py
+
+# 여러 줄 값은 "이름<<구분자" 로 열고 구분자만 있는 줄로 닫는다.
+# 커밋 제목이 구분자와 같으면 값이 거기서 잘리니, 우연히 나올 수 없는 글자를 만들어 쓴다
+```edit /srv/ci/steps/version.sh
+ v=$(git describe --tags --abbrev=0)
+-log=$(git log --format=%s "$v"..HEAD)
+ echo "version=$v" >> "$CI_OUTPUT"
+-echo "changelog=$log" >> "$CI_OUTPUT"
++d="END_$(date +%s%N)"
++echo "changelog<<$d" >> "$CI_OUTPUT"
++git log --format=%s "$v"..HEAD >> "$CI_OUTPUT"
++echo "$d" >> "$CI_OUTPUT"
+```
+
+cd /srv/app && python3 /srv/ci/runner.py /srv/ci/steps/version.sh /srv/ci/steps/notes.sh
+
+# 출력 파일은 줄 단위로 읽혀서 'changelog=$log' 는 첫 줄만 값이 되고 다음 줄은 형식 오류가 된다. 여러 줄 값은 '이름<<구분자' 로 감싼다
+# 구분자가 값 안의 한 줄과 같으면 값이 거기서 잘린다(커밋 제목이 EOF 인 경우). 매번 다른 구분자를 쓴다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/srv/ci/merge-config.sh', runs=['cd /srv/ci; sh merge-config.sh config/base.json config/prod.json; echo "rc=$?"', "sed -i 's/replcas/replicas/' /srv/ci/config/prod.json", 'cd /srv/ci; for e in dev stage prod; do echo "== $e"; sh merge-config.sh config/base.json config/$e.json; done'], buttons=['cd /srv/ci; for e in dev stage prod; do echo "== $e"; sh merge-config.sh config/base.json config/$e.json; done'], desc=[('다음 규칙대로 합치게 고치세요.', '다음 규칙대로 합치도록 새로 쓰던 스크립트를 마저 채우세요.')], hint='객체 안에 객체가 들어 있으니, 안쪽도 같은 함수로 합치면 됩니다(함수가 자기를 다시 부르는 재귀). 다 채운 뒤 `prod` 를 합치면 오타가 난 키의 자리가 나옵니다.', show='cd /srv/ci; sh merge-config.sh config/base.json config/prod.json; echo "rc=$?"\n\n# prod.json 의 replcas 는 replicas 의 오타다. 키 이름만 고친다\nsed -i \'s/replcas/replicas/\' /srv/ci/config/prod.json\ncd /srv/ci; for e in dev stage prod; do echo "== $e"; sh merge-config.sh config/base.json config/$e.json; done', code=r'''
+#!/bin/sh
+# 사용: merge-config.sh 기본.json 환경.json > 결과.json
+python3 - "$1" "$2" <<'PY'
+import json, sys
+
+
+def merge(base, env, path=''):
+    # base 에 env 를 덮어 합친 결과를 돌려준다. path 는 지금 보고 있는 자리(예: 'db.pool.')다
+    out = dict(base)
+    for key, value in env.items():
+        #[ 기본에 없는 키면 path + key 를 표준 에러에 찍고 1 로 끝낸다 (sys.exit 에 글자를 주면 그렇게 한다)
+        #> 받아 주면 오타가 새 키로 조용히 들어가고, 고치려던 값은 기본값 그대로 쓰인다
+        if key not in base:
+            sys.exit(path + key)
+        #]
+        if value is None:
+            del out[key]                      # null 이면 뺀다
+        #[ 양쪽 값이 모두 객체(dict)면 merge 를 다시 불러 안쪽을 합친다. path 에는 key 와 점을 이어 준다
+        #> isinstance(값, dict) 로 객체인지 본다. 함수가 자기를 다시 부르니 몇 겹이든 같은 규칙으로 합쳐진다
+        elif isinstance(value, dict) and isinstance(base[key], dict):
+            out[key] = merge(base[key], value, path + key + '.')
+        #]
+        else:
+            out[key] = value                  # 그 밖의 값은 통째로 바꾼다
+    return out
+
+
+base = json.load(open(sys.argv[1]))
+env = json.load(open(sys.argv[2]))
+print(json.dumps(merge(base, env), indent=2))
+PY
+'''),
+    4: dict(file='/srv/ci/gate.sh', runs=['mkdir -p /srv/ci/approvals/1300; echo approve | tee /srv/ci/approvals/1300/kim /srv/ci/approvals/1300/lee', 'GATE_TIMEOUT=3 sh /srv/ci/gate.sh 1300 park; echo "rc=$?"', 'GATE_TIMEOUT=3 sh /srv/ci/gate.sh 1300 kim; echo "rc=$?"'], desc=[('`gate.sh` 를 고쳐 다음을', '새로 쓰던 `gate.sh` 를 마저 채워 다음을')], code=r'''
+#!/bin/sh
+# 사용: gate.sh 실행번호 작성자  ->  0 승인, 1 거절, 2 시간 초과
+dir=/srv/ci/approvals/$1; author=$2
+limit=${GATE_TIMEOUT:-1800}
+start=$(date +%s)
+while true; do
+  ok=0
+  for f in "$dir"/*; do
+    [ -f "$f" ] || continue
+    user=$(basename "$f")
+    #[ 작성자 본인이면 건너뛴다. approvers.txt 에 없는 사람도 건너뛴다 (줄 전체가 같을 때만: grep -x)
+    #> continue 는 다음 파일로 넘어간다. -x 가 없으면 kim 이 kimsu 줄에도 걸린다
+    [ "$user" = "$author" ] && continue
+    grep -qx "$user" /srv/ci/approvers.txt || continue
+    #]
+    #[ 파일 내용이 reject 면 바로 1 로 끝내고, approve 면 ok 를 1 늘린다
+    #> 거절은 승인이 몇 개든 이기므로 세지 않고 그 자리에서 끝낸다
+    case $(cat "$f") in
+      reject) echo "$user 이(가) 거절했습니다" >&2; exit 1 ;;
+      approve) ok=$((ok + 1)) ;;
+    esac
+    #]
+  done
+  #[ ok 가 2 이상이면 0 으로 끝낸다. start 부터 limit 초가 지났으면 2 로 끝낸다
+  #> 시간 제한이 없으면 아무도 보지 않은 배포가 러너를 며칠씩 붙잡는다
+  [ $ok -ge 2 ] && exit 0
+  [ $(( $(date +%s) - start )) -ge "$limit" ] && exit 2
+  #]
+  sleep 0.5
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

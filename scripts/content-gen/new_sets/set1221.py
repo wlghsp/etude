@@ -330,5 +330,97 @@ b.fill('끊김 없이 current 링크 바꿔치기',
        '`mv -T` 는 목적지를 늘 "파일 하나" 로 보고 rename 한 번으로 바꿔치기합니다. rename 은 한 번에 일어나므로 `current` 가 없는 순간이 생기지 않습니다. `-T` 가 없으면 `current` 가 폴더를 가리키는 링크라서 `current.tmp` 가 그 폴더 **안으로** 옮겨집니다. '
        '`-f` 는 덮어쓸지 묻지 않는 옵션이고, `-n` 은 덮어쓰지 않는 옵션, `-b` 는 덮어쓰기 전에 백업을 남기는 옵션입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/app
+readlink current
+cat deploy.log
+
+# 아래에서부터 health=ok 인 배포를 찾되, rollback from= 에 나온 릴리스는 건너뛴다.
+# 그렇게 처음 만나는 것이 20261207-0900 다. 이미 링크가 있으니 -n 을 붙여 링크 자체를 바꾼다
+ln -sfn releases/20261207-0900 current
+readlink current; cat current/VERSION
+
+# 헬스체크를 통과했어도 배포 뒤 오류율이 올라 되돌린 릴리스는 '좋은 릴리스' 가 아니다. 되돌릴 곳은 기록 전체를 보고 고른다
+# 링크를 끊김 없이 바꾸려면 새 링크를 임시 이름으로 만든 뒤 mv -T 로 바꿔치기한다(rename 은 한 번에 일어난다)''',
+    2: '''# current 가 가리키는 폴더 이름을 구해 두고, 지울 차례가 오면 건너뛴다.
+# readlink -f 는 상대 경로 링크든 절대 경로 링크든 끝까지 따라간 진짜 경로를 준다
+```edit /srv/app/cleanup.sh
+ cd /srv/app/releases || exit 1
++keep=$(basename "$(readlink -f /srv/app/current)")
+ ls | sort | head -n -3 | while read -r d; do
++  [ "$d" = "$keep" ] && continue
+   rm -rf "$d"
+```
+
+ls /srv/app/releases; readlink /srv/app/current
+
+# 정리 작업이 '지금 쓰는 것' 을 몰라서 생기는 사고다. 지우기 전에 사용 중인 것(링크 대상, 돌고 있는 프로세스)을 먼저 빼고 남은 것만 지운다
+# 롤백할 곳도 남겨야 하므로 보통 '지금 것 + 직전 몇 개' 를 남긴다''',
+    3: '''# 로그의 캐시 키가 브랜치 이름뿐이라, 잠금 파일이 바뀌어도 같은 캐시를 쓴다
+cat /srv/ci/last-build.log; cat /srv/ci/app/deps.lock
+
+# 잠금 파일의 내용(해시)을 키로 쓰면 내용이 바뀔 때만 키가 바뀐다
+```edit /srv/ci/build.sh
+ cd /srv/ci/app || exit 1
+-key="deps-${BRANCH:-main}"
++key="deps-$(sha256sum deps.lock | cut -c1-16)"
+ cache=/srv/ci/cache/$key
+```
+
+sh /srv/ci/build.sh
+sh /srv/ci/build.sh
+
+# 브랜치 이름만으로 만든 키는 의존성이 바뀌어도 그대로라 옛 캐시를 계속 준다. CI 의 캐시 키는 보통 '운영체제 + 잠금 파일 해시' 로 짓는다(GitHub Actions 의 hashFiles)
+# 의심스러우면 캐시를 지우고 다시 빌드해 차이가 사라지는지 본다''',
+    4: '''cat /srv/ci/deploy.log; cat /srv/www/*
+
+# 잠금 파일을 9번으로 열어 두고 그 번호를 잠근다. 먼저 잠근 배포가 있으면 끝날 때까지 여기서 기다리고,
+# 스크립트가 끝나면 파일이 닫히면서 잠금도 풀린다
+```edit /srv/ci/deploy.sh
+ # 사용: deploy.sh 버전
++exec 9>/srv/ci/deploy.lock
++flock 9
+ echo "start $1" >> /srv/ci/deploy.log
+```
+
+sh /srv/ci/deploy.sh v43 & sh /srv/ci/deploy.sh v44; wait; tail -n 4 /srv/ci/deploy.log; cat /srv/www/*
+
+# exec 9>파일 로 잠금 파일을 열어 두고 flock 9 로 잠그면, 스크립트가 끝날 때(파일이 닫힐 때) 잠금이 풀린다
+# 같은 대상에 배포하는 작업은 한 번에 하나만 돌아야 한다. Jenkins 의 lock(resource), GitHub Actions 의 concurrency 가 같은 일을 한다
+# 기다리게 할지(flock), 건너뛰게 할지(flock -n), 앞 것을 취소할지는 상황에 따라 고른다. 배포는 보통 기다리게 하고 제한 시간(-w)을 둔다''',
+    5: '''# notify 는 --token 대신 환경 변수 DEPLOY_TOKEN 도 읽는다
+head -n 5 /srv/ci/bin/notify
+
+# CI 가 이미 환경 변수로 넣어 주니 인자에서 빼기만 하면 된다
+```edit /srv/ci/release.sh
+ echo "releasing $VERSION"
+-/srv/ci/bin/notify --token "$DEPLOY_TOKEN" "released $VERSION"
++/srv/ci/bin/notify "released $VERSION"
+ echo "done"
+```
+
+DEPLOY_TOKEN=dpl_test123 sh /srv/ci/release.sh 1.0.0
+
+# 비밀은 명령줄 인자로 넘기지 않는다. set -x 로그뿐 아니라 ps 로 같은 서버의 다른 사용자에게도 보인다. 환경 변수나 파일(권한 600)로 넘긴다
+# 'export TOKEN=$DEPLOY_TOKEN' 이나 'printf %s "$DEPLOY_TOKEN" > 파일' 도 set -x 가 펼친 값을 찍는다. 그 부분만 { set +x; } 2>/dev/null 로 감추는 방법도 있다''',
+    6: EX + '''cd /srv/ci/logs; ls
+
+# {24} 는 앞의 글자가 정확히 24번 이어진다는 뜻이다. 더 짧은 dpl_ 글자는 건드리지 않는다
+sed -i -E 's/dpl_[A-Za-z0-9]{24}/dpl_****/g' *.log
+
+# 압축한 로그는 풀어서 바꾸고 다시 압축한다
+gunzip build-100.log.gz
+sed -i -E 's/dpl_[A-Za-z0-9]{24}/dpl_****/g' build-100.log
+gzip build-100.log
+
+# 남은 dpl_ 글자를 모두 눈으로 확인한다
+zcat -f * | grep -o 'dpl_[A-Za-z0-9*]*' | sort | uniq -c
+
+# 로그를 가려도 토큰은 이미 새 나간 것으로 본다. 먼저 폐기(로테이션)하고, 가리기는 그 다음이다
+# 로그 수집 시스템(ES 등)으로 이미 보낸 사본이 있으면 거기서도 지워야 한다. 처음부터 찍히지 않게 하는 것이 가장 싸다(실습 5)'''
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -188,5 +188,79 @@ b.nt('백업하기 전에 레지스트리를 읽기 전용으로 돌리기',
       chk('백업 tar 에 레지스트리 저장소가 담겼다',
           'tar -tf /srv/backup/registry.tar 2>/dev/null | grep -q "docker/registry/v2/repositories/shop/" && tar -tf /srv/backup/registry.tar 2>/dev/null | grep -q "docker/registry/v2/repositories/pay/" && tar -tf /srv/backup/registry.tar | grep -q "docker/registry/v2/blobs/sha256/"')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''# 기록과 지금 digest 를 나란히 본다
+cat /srv/ci/release-digests.txt
+for t in 3.0.0 3.0.1 3.1.0 3.1.1 3.2.0; do
+  echo "$t $(docker buildx imagetools inspect localhost:5000/shop:$t --format '{{.Manifest.Digest}}')"
+done
+
+# 값이 다른 태그를 적는다
+cat > /tmp/overwritten.txt <<'EOF'
+3.0.0
+3.0.1
+EOF
+
+# 태그는 움직이는 이름표라 같은 이름에 다른 이미지를 올릴 수 있다. 배포는 digest 로 고정하고(1041), Harbor 등은 릴리스 태그를 '변경 불가' 로 막는다''',
+    4: '''docker pull localhost:5000/api:1.4.3
+for x in 1.4 1 latest; do
+  docker tag localhost:5000/api:1.4.3 localhost:5000/api:$x
+  docker push localhost:5000/api:$x
+done
+
+# 1.4, 1, latest 의 digest 가 1.4.3 과 같고, 1.3 과 1.4.2 는 다르면 된다
+for x in 1.3 1.4.2 1.4.3 1.4 1 latest; do
+  echo "$x $(docker buildx imagetools inspect localhost:5000/api:$x --format '{{.Manifest.Digest}}')"
+done
+
+# 고정 태그(1.4.3)는 한 번 올리면 바꾸지 않고, 이동 태그(1.4·1·latest)는 릴리스마다 옮긴다
+# 운영 배포에는 이동 태그 대신 고정 태그나 digest 를 쓴다. latest 는 언제 무엇을 가리킬지 모른다''',
+    5: EX + '''# registry.old.example:5000 아래의 auth 값을 푼다. 콜론 앞이 사용자, 뒤가 비밀번호다
+cat /root/.docker/config.json
+echo 'ZGVwbG95LWJvdDo0Zjk4NWU2NGRhOTE=' | base64 -d; echo
+
+echo deploy-bot > /tmp/olduser.txt
+
+docker logout registry.old.example:5000
+cat /root/.docker/config.json
+
+# config.json 을 읽을 수 있는 사람은 비밀번호도 읽는다. CI 러너에서는 credential helper(credsStore)를 쓰거나, 작업이 끝나면 docker logout 한다
+# 사람 계정 대신 권한을 좁힌 로봇 계정(Harbor robot account)과 짧은 토큰을 쓴다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/ci/ci.sh', runs=['sh /srv/ci/ci.sh $(cat /srv/ci/good-commit.txt); echo "rc=$?"', 'sh /srv/ci/ci.sh $(cat /srv/ci/bad-commit.txt); echo "rc=$?"', 'wget -qO- http://localhost:5000/v2/app/tags/list'], desc=[('CI 스크립트 `/srv/ci/ci.sh` 를 쓰세요.', 'CI 스크립트 `/srv/ci/ci.sh` 를 마저 채우세요.')], code=r'''
+#!/bin/sh
+# 사용: ci.sh 커밋  ->  그 커밋을 빌드해 테스트하고, 통과했을 때만 올린다
+set -e                               # 한 명령이라도 실패하면 그 자리에서 실패로 끝난다
+c=$1
+img=localhost:5000/app:$c
+
+# 그 커밋의 파일을 임시 폴더에 꺼낸다
+w=$(mktemp -d)
+git -C /srv/app archive "$c" | tar -x -C "$w"
+
+#[ "$w" 폴더를 빌드해 "$img" 라는 이름을 붙인다
+#> 커밋 해시를 태그로 쓰면 어느 소스로 만든 이미지인지 바로 알 수 있다
+docker build -t "$img" "$w"
+#]
+rm -rf "$w"
+
+#[ 그 이미지로 컨테이너를 띄워 sh /app/test.sh 를 돌린다 (끝나면 컨테이너가 지워지게)
+#> docker run 은 안에서 돈 명령의 종료 코드로 끝난다. 테스트가 실패하면 set -e 가 여기서 끝내므로 아래로 가지 않는다
+docker run --rm "$img" sh /app/test.sh
+#]
+
+#[ 이미지를 레지스트리에 올린다
+#> 테스트 뒤에 두어야 통과한 이미지만 레지스트리에 남는다
+docker push "$img"
+#]
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

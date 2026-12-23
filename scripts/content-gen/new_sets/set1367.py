@@ -282,5 +282,63 @@ b.fill('커밋 하나를 되돌리는 새 커밋',
        '`git revert` 는 그 커밋의 변경을 거꾸로 적용한 새 커밋을 만들어 이력을 그대로 둡니다. `reset` 은 브랜치를 옛 커밋으로 옮겨 이력을 지우고(`--no-edit` 옵션도 없습니다), '
        '`restore` 는 작업 폴더의 파일만 되돌리며 커밋을 만들지 않습니다. `cherry-pick` 은 그 커밋의 변경을 한 번 더 적용합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# 마지막으로 sync 한 커밋을 본다. 앞 7자리만 써도 된다
+grep 'Sync Revision' /srv/live/app-get.txt
+
+# 그 뒤에 쌓인 커밋 전부와, 그 가운데 prod 나 base 를 바꾼 커밋을 견줘 본다
+cd /srv/gitops
+git log --oneline b1621ee..main
+git log --oneline b1621ee..main -- envs/prod base > /root/pending.txt
+cat /root/pending.txt
+
+# GitOps 에서는 git log 가 곧 배포 대기열이다. sync 전에 '무엇이 나갈지' 를 이렇게 확인한다
+# base 처럼 여러 환경이 함께 쓰는 폴더의 변경은 staging 에서 확인하기 전에 prod 에도 반영될 수 있다. 공통 변경도 환경별로 나눠 올리는 팀이 많다''',
+    2: EX + '''# RESULT 가 PASS 인 앱과 그 태그를 본다
+cat /srv/live/staging-qa.txt
+
+# 통과한 앱의 newTag 만 바꾼다
+```edit /srv/gitops/envs/prod/kustomization.yaml
+   - name: registry.example.com/shop/cart
+-    newTag: 1.8.9
++    newTag: 1.8.11
+```
+
+cd /srv/gitops && git diff
+cd /srv/gitops && git commit -am 'prod: staging 검수를 통과한 이미지로 올림' && git status --short
+
+# 같은 태그(같은 이미지)를 환경마다 올리는 것이 승격이다. prod 에서 이미지를 다시 빌드하지 않는다
+# 이 커밋이 main 에 들어가면 Argo CD 가 차이를 보고(OutOfSync) sync 할 때 prod 에 반영한다. 기록은 git log 에 남는다''',
+    3: EX + '''# 문제의 앱과 새 태그(1.7.9)를 확인하고, prod 를 바꾼 커밋 가운데 그 태그로 올린 것을 찾는다
+cat /srv/live/incident.txt
+cd /srv/gitops
+git log --oneline -- envs/prod
+
+# 바뀐 줄이 맞는지 보고 그 커밋만 되돌린다
+git show 471c324
+git revert --no-edit 471c324
+git log --oneline -n 3; git status --short
+
+# revert 는 그 커밋의 변경만 거꾸로 적용하므로 뒤에 들어간 다른 앱의 변경은 남는다
+# 'git checkout <문제 커밋>^ -- 파일' 로 파일을 통째로 되돌리면 그 뒤 같은 파일에 들어간 다른 변경까지 지워진다''',
+    4: EX + '''# Target 이 앱이 보는 브랜치나 태그다. main 이어야 하는데 지금은 release-1.4 로 되어 있다
+grep -E '^(Target|Path|Sync Status):' /srv/live/app-get.txt
+
+```edit /srv/gitops/argocd/shop-prod.yaml
+     repoURL: https://git.example.com/ops/shop-gitops.git
+-    targetRevision: release-1.4
++    targetRevision: main
+     path: envs/prod
+```
+
+cd /srv/gitops && git diff
+cd /srv/gitops && git commit -am 'shop-prod: main 브랜치를 보게 고침' && git status --short
+
+# Synced 는 '앱이 보는 브랜치·경로대로 맞춰졌다' 는 뜻일 뿐이다. 엉뚱한 곳을 보고 있어도 Synced·Healthy 로 보일 수 있다
+# 그래서 merge 했는데 반영이 안 되면 먼저 argocd app get 의 Target·Path 와 Sync Status 옆의 커밋 해시를 본다'''
+})
+
 if __name__ == '__main__':
     preview(b)

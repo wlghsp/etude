@@ -158,5 +158,52 @@ b.nt('매번 새로 뜨는 CI 러너도 빌드 캐시를 쓰게 하기',
           './build.sh >/dev/null 2>&1 && echo "chk-$(od -An -N4 -tu4 /dev/urandom | tr -d " ")" > src/app.txt && o=$(./build.sh 2>&1) && '
           '! echo "$o" | grep -Eq "^#[0-9]+ [0-9.]+ installing deps" && [ "$(docker run --rm localhost:5000/ci-app:latest)" = "$(cat src/app.txt)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''# 레포지토리마다 태그를 본다
+wget -qO- localhost:5000/v2/_catalog
+wget -qO- localhost:5000/v2/api/tags/list
+wget -qO- localhost:5000/v2/edge/tags/list
+wget -qO- localhost:5000/v2/web/tags/list
+wget -qO- localhost:5000/v2/worker/tags/list
+
+# 이미지마다 들어 있는 플랫폼을 찍는다. 여러 플랫폼이면 architecture 가 여러 줄 나온다
+for i in api:3.2 api:3.3 api:3.3-amd64 api:3.3-arm64 edge:5.0 web:1.3 web:1.4 web:1.4-amd64 web:1.4-arm64 worker:0.9 worker:0.9-amd64; do
+  echo "== $i"
+  docker buildx imagetools inspect localhost:5000/$i --format '{{json .Image}}' | grep '"architecture"'
+done
+
+# arm64 가 나오지 않은 태그를 적는다
+cat > /tmp/work/no-arm64.txt <<'EOF'
+api:3.2
+api:3.3-amd64
+web:1.3
+web:1.4-amd64
+worker:0.9
+worker:0.9-amd64
+EOF
+
+# 'pay:2.0-amd64' 처럼 이름에 플랫폼이 붙은 태그는 원래 한 플랫폼용이다. 배포 파일이 어느 태그를 쓰는지까지 보면 실제로 고칠 곳이 좁혀진다
+# 플랫폼을 빼먹지 않으려면 CI 에서 docker buildx build --platform linux/amd64,linux/arm64 로 한 번에 만들거나, 묶은 뒤 이렇게 점검한다''',
+    4: '''# --cache-from 은 빌드 전에 캐시를 가져올 곳, --cache-to 는 끝난 뒤 올릴 곳이다.
+# mode=max 라야 마지막 단계뿐 아니라 중간 단계(의존성 설치)의 캐시도 올라간다
+```edit /tmp/work/ci/build.sh
+-docker buildx build --progress=plain -t localhost:5000/ci-app:latest --push .
++docker buildx build --progress=plain \\
++  --cache-from type=registry,ref=localhost:5000/ci-app:buildcache \\
++  --cache-to type=registry,ref=localhost:5000/ci-app:buildcache,mode=max \\
++  -t localhost:5000/ci-app:latest --push .
+```
+
+# 처음에는 캐시가 없어 설치를 하고, src 만 바꾼 두 번째 빌드에서는 그 단계에 CACHED 가 나온다
+sh /tmp/work/ci/build.sh
+echo v2 > /tmp/work/ci/src/app.txt
+sh /tmp/work/ci/build.sh
+
+# 이미지 자체에 캐시 정보를 넣는 --cache-to type=inline 도 있지만 mode=min 만 되어 멀티 스테이지 중간 단계 캐시는 남지 않는다
+# 캐시 태그는 이미지 태그와 따로 두고(여기서는 buildcache), 브랜치별로 나누려면 ref 에 브랜치 이름을 넣는다'''
+})
+
 if __name__ == '__main__':
     preview(b)

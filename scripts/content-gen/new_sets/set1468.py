@@ -243,5 +243,92 @@ b.fill('레지스트리에서 이미지를 지우는 요청',
        ['sha256:<digest>', '<태그 이름>', 'blobs/<층 digest>', 'latest'], [0],
        'registry:2 는 `manifests/<digest>` 로만 지웁니다(태그 이름을 넣으면 400 `DIGEST_INVALID` 로 거부). 그래서 같은 digest 를 가리키는 태그(예: 릴리스 태그와 실험 태그)는 함께 사라집니다. 지우기 전에 digest 가 같은 태그가 없는지 확인하고, 지운 뒤에는 garbage-collect 로 층을 정리합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''# 태그마다 digest 를 본다. exp-b 는 1.1 과 같은 이미지라, 지우면 1.1 도 함께 사라진다. 그래서 exp-a 와 exp-c 만 지운다
+for t in 1.0 1.1 exp-a exp-b exp-c; do
+  echo "$t $(docker buildx imagetools inspect localhost:5000/shop:$t --format '{{.Manifest.Digest}}')"
+done
+
+# 같은 볼륨으로 다시 띄우면서 지우기를 켠다
+docker rm -f reg
+docker run -d --name reg -p 5000:5000 -v regdata:/var/lib/registry -e REGISTRY_STORAGE_DELETE_ENABLED=true registry:2
+sleep 2
+
+# exp-a 와 exp-c 의 digest 로 DELETE 요청을 보낸다. 202 Accepted 가 나오면 된다
+printf 'DELETE /v2/shop/manifests/sha256:1be8c47ac77c172abee7835e723c7d61026c5e6246e3d15f2ee2bdfe0160da22 HTTP/1.1\\r\\nHost: localhost:5000\\r\\nConnection: close\\r\\n\\r\\n' | nc localhost 5000
+printf 'DELETE /v2/shop/manifests/sha256:31cc45f57c74c3d2b0fec8393ed599ec06f06c9ca771bb5f013730dc5e0837e1 HTTP/1.1\\r\\nHost: localhost:5000\\r\\nConnection: close\\r\\n\\r\\n' | nc localhost 5000
+
+# 이제 아무도 쓰지 않는 층을 볼륨에서 지운다. 먼저 --dry-run 으로 무엇이 지워질지 본다
+docker exec reg du -sh /var/lib/registry
+docker exec reg registry garbage-collect --dry-run /etc/docker/registry/config.yml
+docker exec reg registry garbage-collect /etc/docker/registry/config.yml
+docker exec reg du -sh /var/lib/registry
+
+# 태그(manifest)를 지워도 층 파일은 남는다. garbage-collect 가 어떤 manifest 도 쓰지 않는 blob 만 지워야 공간이 돌아온다
+# GC 도중 push 가 들어오면 막 올린 층을 지울 수 있다. 운영에서는 읽기 전용 모드(1109)나 멈춘 상태에서 돌린다''',
+    3: EX + '''# 저장소와 태그를 모두 본다
+wget -qO- http://localhost:5000/v2/_catalog
+wget -qO- http://localhost:5000/v2/batch/tags/list
+wget -qO- http://localhost:5000/v2/shop/tags/list
+wget -qO- http://localhost:5000/v2/tools/tags/list
+wget -qO- http://localhost:5000/v2/web/tags/list
+
+# 태그마다 manifest 의 size 를 찍는다. 첫 줄은 설정(config), 그 아래가 층의 크기다
+for i in batch:nightly-1 batch:nightly-2 batch:nightly-3 shop:1.0 shop:1.1 tools:ci web:2.3 web:2.4; do
+  echo "== $i"
+  docker buildx imagetools inspect --raw localhost:5000/$i | grep '"size"'
+done
+
+# 층의 크기를 더해 가장 큰 것을 적는다. 맨 아래 층(베이스)은 모두 같으니 나머지 층만 견줘도 된다
+echo web:2.3 > /tmp/biggest.txt
+
+# _catalog 는 기본 100개씩 끊어 준다(n·last 로 다음 쪽). 큰 레지스트리에서는 응답의 Link 헤더를 따라간다
+# 같은 층을 여러 이미지가 나눠 쓰므로 이미지 크기를 다 더한 값은 실제 디스크 사용량보다 크다''',
+    4: EX + '''# 다시 올려 보면 레지스트리에 있는 층은 Layer already exists, 빠져 있던 층은 Pushed 로 나온다.
+# 그래서 이 한 번으로 망가진 태그를 찾고 고치는 일이 함께 끝난다. 두 번째부터는 모두 already exists 로 나오니 첫 출력을 보고 적는다
+for v in 1.0 1.1 1.2 1.3 1.4; do echo "== $v"; docker push localhost:5000/web:$v; done
+
+# Pushed 가 나온 태그를 적는다
+cat > /tmp/broken.txt <<'EOF'
+1.1
+1.3
+EOF
+
+# manifest 는 멀쩡해서 태그 목록과 digest 로는 안 보이고, 층을 받을 때에야 실패한다
+# 같은 digest 의 이미지를 다시 올리면 내용이 같아 digest 도 같다. 새로 빌드하면 다른 이미지가 된다''',
+    5: EX + '''# 첫 단계(build)에서 만들고, 새로 시작하는 둘째 단계에는 결과 파일만 옮긴다. 앞 단계의 층은 최종 이미지에 들어가지 않는다
+```edit /srv/tool/Dockerfile
+-FROM alpine:3.20
++FROM alpine:3.20 AS build
+ WORKDIR /src
+```
+
+```edit /srv/tool/Dockerfile
+-RUN sh build.sh > /usr/local/bin/report && chmod +x /usr/local/bin/report
+-# 다 썼으니 지운다(?)
+-RUN rm -f /src/toolchain.bin
++RUN sh build.sh > /report && chmod +x /report
++
++FROM alpine:3.20
++COPY --from=build /report /usr/local/bin/report
+ CMD ["/usr/local/bin/report"]
+```
+
+# --provenance=false 를 붙이면 빌드 기록이 따로 붙지 않아 manifest 가 하나로 끝난다
+cd /srv/tool && docker build --provenance=false -t localhost:5000/tool:slim .
+docker push localhost:5000/tool:slim
+docker run --rm localhost:5000/tool:slim
+docker images localhost:5000/tool
+
+# 첫 size 는 설정(config)이고, 그 아래 층들의 size 를 더한다
+docker buildx imagetools inspect --raw localhost:5000/tool:slim | grep '"size"'
+echo $((3630321 + 197)) > /tmp/slim_bytes.txt; cat /tmp/slim_bytes.txt
+
+# 빌드 도구를 받는 RUN 과 지우는 RUN 을 한 줄로 합쳐도 줄지만, 멀티스테이지가 빌드 의존성을 통째로 떼어 내 더 확실하다
+# docker images 의 크기는 압축을 푼 크기다. 받는 시간과 레지스트리 디스크는 manifest 의 압축된 size 로 본다'''
+})
+
 if __name__ == '__main__':
     preview(b)

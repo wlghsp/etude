@@ -327,5 +327,153 @@ b.fill('빌드 번호 순으로 오래된 결과물 고르기',
        '`sort -V`(버전 정렬)는 글자는 글자대로, 숫자 덩어리는 숫자로 비교해서 `b9 < b10 < b11` 로 놓습니다. `-n` 은 줄 맨 앞의 숫자로 비교하는데 이름이 `app-` 로 시작해 모두 0 으로 보고 글자 순서와 다를 바 없게 됩니다. '
        '`-r` 은 순서를 뒤집기만 하고, `-u` 는 같은 줄을 하나로 줄일 뿐입니다. 실습 4 처럼 번호만 뽑아 `sort -n` 하는 방법도 됩니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# 앞에 | 가 있으면 while 이 따로 뜬 셸에서 돌아, 안에서 exit 해도 스크립트가 끝나지 않는다.
+# 단계 목록을 파일에 담고 done < 파일 로 읽는다. 빈 줄도 함께 거른다
+```edit /srv/ci/run.sh
+-grep -v '^#' /srv/ci/stages.txt | while read -r name limit cmd; do
++grep -v '^ *#' /srv/ci/stages.txt | grep '[^ ]' > /tmp/stages.list
++while read -r name limit cmd; do
+   echo "== $name"
+```
+
+# timeout 은 시간을 넘기면 명령을 끊고 124 로 끝난다.
+# 단계 명령이 단계 목록을 입력으로 읽어 버리지 않게 입력을 /dev/null 로 막는다
+```edit /srv/ci/run.sh
+-  sh -c "$cmd"
+-done
++  timeout "$limit" sh -c "$cmd" < /dev/null
++  rc=$?
++  if [ $rc -ne 0 ]; then
++    echo "failed $name $rc" > /srv/ci/status
++    exit $rc
++  fi
++done < /tmp/stages.list
++echo passed > /srv/ci/status
+ echo "pipeline passed"
+```
+
+sh /srv/ci/run.sh; echo "exit $?"; cat /srv/ci/status
+
+# 단계 명령의 표준 입력을 /dev/null 로 막지 않으면, 입력을 읽는 도구(ssh, 확인 질문 등)가 남은 단계 목록을 먹는다
+# 'cmd | while ...' 대신 'while ... done < 파일' 로 쓰면 루프가 현재 셸에서 돌아 exit 가 스크립트를 끝낸다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/ci/svc/.git/hooks/pre-commit', runs=['cd /srv/ci/svc; echo \'def x(:\' > app/calc.py; git add app/calc.py; git commit -m bad; echo "rc=$?"', 'cd /srv/ci/svc; git checkout HEAD -- app/calc.py; git status --short'], code=r'''
+#!/bin/sh
+# 스테이징된 파일의 문법을 본다. 0 이 아닌 값으로 끝나면 커밋이 막힌다
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+fail=0
+# --diff-filter=ACMR 은 지운 파일을 뺀다
+for f in $(git diff --cached --name-only --diff-filter=ACMR); do
+  #[ 스테이징된 내용을 "$tmp/file" 에 담는다 (git show 에 ":파일이름" 을 주면 스테이징된 내용이 나온다)
+  #> 작업 폴더의 파일을 검사하면, 스테이징한 뒤에 고친 내용을 보게 된다
+  git show ":$f" > "$tmp/file"
+  #]
+  case $f in
+    #[ .py 는 python3 -m py_compile 로, .sh 는 sh -n 으로 "$tmp/file" 을 검사하고, 틀리면 fail=1 로 둔다
+    #> 두 명령 모두 실행하지 않고 문법만 본다. || 뒤는 앞 명령이 실패했을 때만 돈다
+    *.py) python3 -m py_compile "$tmp/file" || fail=1 ;;
+    *.sh) sh -n "$tmp/file" || fail=1 ;;
+    #]
+  esac
+done
+exit $fail
+'''),
+    2: dict(file='/srv/ci/pr-check.sh', runs=['git -C /srv/ci/origin.git branch', 'for b in $(git -C /srv/ci/origin.git branch | tr -d \' *\' | grep -v \'^main$\'); do sh /srv/ci/pr-check.sh $b > /dev/null 2>&1; echo "$b rc=$?"; done'], code=r'''
+#!/bin/sh
+# 사용: pr-check.sh 브랜치  ->  최신 main 과 합친 결과로 테스트한다
+set -e                          # 한 명령이라도 실패하면 그 자리에서 실패로 끝난다
+w=$(mktemp -d)
+trap 'rm -rf "$w"' EXIT         # 끝날 때 임시 폴더를 지운다
+
+#[ /srv/ci/origin.git 을 "$w/repo" 로 받아 들어가고, main 에서 origin/브랜치($1) 를 병합한다 (편집기가 뜨지 않게 --no-edit)
+#> 새로 받은 사본에서 합치므로 원격은 바뀌지 않는다. 충돌하면 git merge 가 실패하고 set -e 가 거기서 끝낸다
+git clone -q /srv/ci/origin.git "$w/repo"
+cd "$w/repo"
+git checkout -q main
+git merge -q --no-edit "origin/$1"
+#]
+
+#[ 합친 결과에서 테스트를 돌린다
+#> 마지막 명령의 종료 코드가 스크립트의 종료 코드가 된다
+#| exit 1
+sh test.sh
+#]
+'''),
+    4: dict(file='/srv/ci/publish.sh', runs=['echo hi > /tmp/a.tgz; for n in 8 9 10 11; do sh /srv/ci/publish.sh /tmp/a.tgz feature/login $n 0123456789abcdef; done; ls /srv/artifacts/*'], desc=[('를 만드세요(`sh` 로 실행합니다). 지금은 모두 `app.tar.gz` 하나로 덮어써서 어느 빌드의 것인지 모릅니다.', '를 마저 채우세요(`sh` 로 실행합니다). 지금까지는 모두 `app.tar.gz` 하나로 덮어써서 어느 빌드의 것인지 몰랐습니다.')], code=r'''
+#!/bin/sh
+# 사용: publish.sh 파일 브랜치 빌드번호 커밋해시
+set -eu
+src=$1; build=$3; sha=$4
+
+branch=$2
+#[ 영문·숫자·점·밑줄·빼기가 아닌 글자를 모두 - 로 바꾼다 (tr 의 -c 는 "이 글자들이 아닌 것")
+#> feature/login 의 / 를 그대로 두면 폴더가 하나 더 생긴다. printf 는 echo 와 달리 끝에 줄바꿈을 붙이지 않는다
+branch=$(printf %s "$2" | tr -c 'A-Za-z0-9._-' '-')
+#]
+dir=/srv/artifacts/$branch
+name=app-$branch-b$build-$(printf %s "$sha" | cut -c1-7).tar.gz
+mkdir -p "$dir"
+
+#[ 같은 이름이 이미 있으면 내용을 견주어(cmp) 다르면 1 로 끝낸다. 없으면 복사한다
+#> cmp -s 는 아무것도 찍지 않고, 내용이 같으면 0 이다. 같은 내용을 다시 올리는 재시도는 성공으로 친다
+#| cp "$src" "$dir/$name"
+if [ -e "$dir/$name" ]; then
+  cmp -s "$src" "$dir/$name" || { echo "내용이 다른 파일이 이미 있습니다: $name" >&2; exit 1; }
+else
+  cp "$src" "$dir/$name"
+fi
+#]
+cd "$dir"
+sha256sum "$name" > "$name.sha256"
+
+if [ "$2" != main ]; then
+  # 이 폴더에 있는 빌드 번호들
+  builds=$(ls | grep '\.tar\.gz$' | sed 's/.*-b\([0-9]*\)-[^-]*$/\1/')
+  old=""
+  #[ builds 를 숫자로 정렬해, 가장 큰 3개를 뺀 나머지를 old 에 담는다 (sort 와 head)
+  #> 글자로 정렬하면 10 이 9 보다 앞에 온다. head -n -3 은 끝의 3줄만 뺀 나머지다
+  old=$(echo "$builds" | sort -n | head -n -3)
+  #]
+  for b in $old; do
+    rm -f app-"$branch"-b"$b"-*
+  done
+fi
+'''),
+    5: dict(file='/srv/ci/release-check.sh', runs=['git -C /srv/ci/repo log --oneline --graph --all --decorate', 'for t in $(git -C /srv/ci/repo tag); do sh /srv/ci/release-check.sh $t; echo "rc=$?"; done'], code=r'''
+#!/bin/sh
+# 사용: release-check.sh 태그  ->  믿어도 되는 릴리스 태그면 0
+t=$1
+cd /srv/ci/repo || exit 1
+
+kind=""
+#[ 태그 refs/tags/$t 의 종류를 kind 에 담는다 (git cat-file -t)
+#> 주석 태그는 tag, 경량 태그는 커밋을 바로 가리켜 commit 이 나온다. 태그가 없으면 빈 값이다
+kind=$(git cat-file -t "refs/tags/$t" 2>/dev/null)
+#]
+[ "$kind" = tag ] || { echo "주석 태그가 아니거나 없습니다: $t"; exit 1; }
+
+version=""
+#[ 그 태그의 커밋에 든 VERSION 파일 내용을 version 에 담는다 (git show 태그:파일)
+#> 작업 폴더의 VERSION 이 아니라 태그가 가리키는 커밋의 것을 본다
+version=$(git show "refs/tags/$t:VERSION" 2>/dev/null)
+#]
+[ "$t" = "v$version" ] || { echo "태그 $t 와 VERSION $version 이 다릅니다"; exit 1; }
+
+#[ 태그가 main 의 기록 안에 없으면 1 로 끝낸다 (git merge-base --is-ancestor 앞 뒤)
+#> --is-ancestor A B 는 A 가 B 의 기록 안에 있으면 0 이다
+git merge-base --is-ancestor "refs/tags/$t" main || { echo "main 에 없는 커밋입니다"; exit 1; }
+#]
+echo "ok: $t"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

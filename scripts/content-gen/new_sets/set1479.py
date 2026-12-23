@@ -608,5 +608,152 @@ b.fill('잠금에 적힌 프로세스가 살아 있는지 보기',
        '`-9`(KILL)는 그 프로세스를 바로 죽이고, `-HUP` 은 설정 다시 읽기나 종료를, `-STOP` 은 멈춤을 일으키니 확인용으로 쓰면 안 됩니다. '
        'PID 는 다시 쓰일 수 있어 아주 드물게 다른 프로세스를 "살아 있다" 고 볼 수 있습니다. 그래서 커널이 잠금을 관리하는 `flock` 이 더 튼튼합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cat /srv/deploy/incident.txt
+
+# /live 는 떴다는 뜻일 뿐이다. 손님을 받아도 되는지는 /ready 로 묻는다.
+# 0.2초씩 40번이면 8초다. 그때까지 안 되면 새 버전만 내리고 끝낸다
+```edit /srv/deploy/deploy.sh
+ /srv/deploy/start.sh 8002 "$V"
+-until curl -sf -o /dev/null http://127.0.0.1:8002/live; do sleep 0.2; done
++i=0
++until curl -sf -o /dev/null http://127.0.0.1:8002/ready; do
++  i=$((i + 1))
++  if [ $i -ge 40 ]; then
++    echo "8초 안에 준비되지 않아 전환하지 않습니다" >&2
++    /srv/deploy/stop.sh 8002
++    exit 1
++  fi
++  sleep 0.2
++done
+ /srv/deploy/switch.sh green
+```
+
+sh /srv/deploy/deploy.sh v1.9.1; echo "rc=$?"; curl -s http://127.0.0.1:8080/
+
+# liveness(/live)는 "살아 있나, 다시 띄워야 하나", readiness(/ready)는 "손님을 받아도 되나" 를 묻는다. 트래픽 전환은 readiness 로 정한다
+# 기다림에는 끝이 있어야 한다. 시간 안에 준비되지 않으면 전환하지 않고 새 것을 내려, 손님은 옛 버전에 그대로 둔다''',
+    2: '''cat /srv/deploy/incident.txt
+
+# 확장: 새 열을 더하고 값을 채운다. 옛 버전과 새 버전이 함께 돌 수 있다
+cd /srv/db/migrations
+cat > 0042_expand.sql <<'EOF'
+ALTER TABLE orders ADD COLUMN address TEXT;
+UPDATE orders SET address = addr;
+EOF
+
+# 축소: 옛 버전으로 돌아갈 일이 없어진 뒤에 옛 열을 지운다
+cat > 0043_contract.sql <<'EOF'
+ALTER TABLE orders DROP COLUMN addr;
+EOF
+rm 0042_rename_addr.sql
+
+```edit /srv/deploy/deploy.sh
+ V=$1
+-/srv/deploy/migrate.sh /srv/db/migrations/0042_rename_addr.sql
++/srv/deploy/migrate.sh /srv/db/migrations/0042_expand.sql
+ /srv/deploy/start.sh 8002 "$V" address
+```
+
+sh /srv/deploy/deploy.sh v2; curl -s http://127.0.0.1:8080/
+
+# 앱은 링크·map 하나로 되돌릴 수 있어도 스키마는 함께 되돌아가지 않는다. 옛 버전이 쓰는 것을 지우는 변경(이름 바꾸기·삭제)은 배포와 같은 날 하지 않는다
+# 확장과 축소 사이에는 두 버전이 함께 쓴다. 새 버전이 address 에만 쓰면 옛 버전이 못 보니, 실제로는 두 열에 함께 쓰거나 트리거로 맞춘다''',
+    4: '''# 적힌 프로세스는 이미 없는데 잠금 파일만 남아 있다
+cat /srv/deploy/incident.txt
+ps -p $(cat /srv/deploy/deploy.lock)
+
+# 파일이 있느냐로 판단하지 말고 kill -0 으로 적힌 프로세스가 살아 있는지 묻는다(신호는 보내지 않는다).
+# trap ... EXIT 은 실패로 끝나도 돌고, TERM 을 exit 로 바꿔 두면 중단돼도 돈다
+```edit /srv/deploy/deploy.sh
+ LOCK=/srv/deploy/deploy.lock
+-if [ -e $LOCK ]; then
++if [ -s $LOCK ] && kill -0 $(cat $LOCK) 2>/dev/null; then
+   echo "다른 배포가 진행 중입니다(PID $(cat $LOCK)). 끝나면 다시 시도하세요." >&2
+   exit 1
+ fi
+ echo $$ > $LOCK
++trap 'rm -f $LOCK' EXIT
++trap 'exit 143' TERM
+ /srv/deploy/steps.sh "$1"
+-rm -f $LOCK
+```
+
+sh /srv/deploy/deploy.sh v5.1.0; echo "rc=$?"; ls /srv/deploy/
+
+# 잠금 파일이 "있다" 는 것만으로는 배포 중이라는 뜻이 아니다. SIGKILL 은 trap 으로도 못 막으니, 적힌 프로세스가 살아 있는지도 함께 봐야 한다
+# 확인하고 적는 사이에 똑같은 순간에 시작한 배포가 끼어들 수는 있다. 그 틈까지 막으려면 flock -n 을 쓴다. 프로세스가 죽으면 커널이 잠금을 풀어 준다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/srv/deploy/render.sh', runs=["SERVER_TIMEOUT=30s MAXCONN=500 BACKEND_ADDR=127.0.0.1:8001 RELEASE='web/2.4.0&hotfix' sh /srv/deploy/render.sh; curl -si http://127.0.0.1:8080/ | grep -i x-release", 'SERVER_TIMEOUT=30s MAXCONN=500 BACKEND_ADDR=127.0.0.1:8001 RELEASE= sh /srv/deploy/render.sh; echo "rc=$?"'], desc=[('`/srv/deploy/render.sh` 는 환경 변수로', '지금까지 쓰던 `/srv/deploy/render.sh` 는 환경 변수로'), ('`render.sh` 를 고쳐 다음을 지키게 하세요.', '새로 쓰던 `render.sh` 를 마저 채워 다음을 지키게 하세요.')], end='sed 로 값을 끼우면 값 속 / 는 명령을 깨뜨리고 & 는 찾은 글자로 바뀐다. 빈 값은 아무 경고 없이 빈칸이 된다', code=r'''
+#!/bin/sh
+set -e                                   # 한 명령이라도 실패하면 그 자리에서 실패로 끝난다
+export OUT=/srv/haproxy/haproxy.cfg
+
+# 템플릿을 채워 $OUT.new 에 쓴다. 돌고 있는 설정은 아직 건드리지 않는다
+python3 - <<'PY'
+import os, re, sys
+text = open('/srv/deploy/haproxy.cfg.tmpl').read()
+names = set(re.findall(r'\$\{(\w+)\}', text))      # 템플릿에 나온 ${이름} 의 이름들
+
+#[ names 가운데 환경 변수가 없거나 빈 것이 하나라도 있으면 sys.exit('까닭') 으로 끝낸다 (os.environ.get(이름))
+#> sys.exit 에 글을 주면 그 글을 찍고 종료 코드 1 로 끝난다. 템플릿에 변수가 늘어도 names 가 따라 늘어난다
+for name in names:
+    if not os.environ.get(name):
+        sys.exit('없거나 빈 변수: ' + name)
+#]
+
+#[ names 마다 text 의 ${이름} 을 환경 변수의 값으로 바꾼다 (text.replace)
+#> replace 는 글자를 그대로 바꾼다. sed 는 값 속의 / 와 & 를 특별한 글자로 읽는다
+for name in names:
+    text = text.replace('${' + name + '}', os.environ[name])
+#]
+open(os.environ['OUT'] + '.new', 'w').write(text)
+PY
+
+#[ haproxy -c -f 로 "$OUT.new" 를 검사하고, 통과하면 mv 로 "$OUT" 을 바꾼다
+#> 검사에 떨어지면 set -e 가 거기서 끝내므로, 돌고 있는 설정은 그대로 남는다
+haproxy -c -f "$OUT.new"
+mv "$OUT.new" "$OUT"
+#]
+/srv/deploy/reload.sh
+'''),
+    5: dict(file='/srv/deploy/rollback.sh', runs=['cat /srv/deploy/deployed.log; ls /srv/artifacts', 'sh /srv/deploy/rollback.sh; echo "rc=$?"; readlink /srv/app/current; cat /srv/app/current/index.html'], desc=[('`/srv/deploy/rollback.sh` 는 소스 저장소', '지금까지 쓰던 `/srv/deploy/rollback.sh` 는 소스 저장소'), ('`rollback.sh` 를 다시 만드세요.', '새로 쓰던 `rollback.sh` 를 마저 채우세요.')], end='소스를 되돌려 다시 빌드하면 의존성·빌드 시각이 달라진 "새" 결과물이 나온다. 롤백은 검증해서 배포했던 그 결과물을 그대로 다시 쓰는 일이다\n기록은 배포에 성공한 것(deploy)만 보고, 만들었지만 배포하지 않았거나 실패한 결과물은 건너뛴다', code=r'''
+#!/bin/sh
+# 바로 전에 배포했던 결과물을 그대로 되살린다. 소스와 빌드는 건드리지 않는다
+set -e                                   # 한 명령이라도 실패하면 그 자리에서 실패로 끝난다
+
+#[ deployed.log 의 deploy 줄 가운데 끝에서 둘째 줄을 line 에 담는다 (grep, tail, head)
+#> 마지막 deploy 줄이 지금 것이다. tail -n 2 로 두 줄을 남기고 그 가운데 첫 줄을 고르면 바로 전 것이다
+#| line=
+line=$(grep ' deploy ' /srv/deploy/deployed.log | tail -n 2 | head -n 1)
+#]
+
+# line 에서 build=, artifact=, sha256= 뒤의 값을 꺼낸다
+build=$(echo "$line" | grep -o 'build=[^ ]*' | cut -d= -f2)
+art=$(echo "$line" | grep -o 'artifact=[^ ]*' | cut -d= -f2)
+sum=$(echo "$line" | grep -o 'sha256=[^ ]*' | cut -d= -f2)
+
+#[ art 파일의 체크섬이 sum 과 같은지 확인한다 ("체크섬  파일" 한 줄을 sha256sum -c - 에 넘긴다. 사이는 공백 두 칸)
+#> 다르면 sha256sum 이 실패하고 set -e 가 거기서 끝내므로 아무것도 바뀌지 않는다
+echo "$sum  $art" | sha256sum -c -
+#]
+
+d=/srv/app/releases/$build
+mkdir -p "$d"
+#[ art 를 $d 에 풀고, /srv/app/current 링크를 $d 로 바꾼다
+#> 다 풀린 다음에 링크를 바꿔야 반쪽 폴더가 손님에게 보이지 않는다. 링크가 이미 있으니 ln 에 -n 을 붙여 링크 자체를 바꾼다
+tar -xzf "$art" -C "$d"
+ln -sfn "$d" /srv/app/current
+#]
+echo "빌드 $build 로 되돌림"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

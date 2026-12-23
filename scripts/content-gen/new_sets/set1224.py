@@ -315,5 +315,70 @@ b.order('받은 릴리스를 믿고 설치하기까지의 순서',
         '공개키를 믿을 근거는 다른 경로로 받은 지문뿐이라 가장 먼저 봅니다. 믿을 수 있는 키로 목록의 서명을 확인해야 목록을 믿을 수 있고, 믿을 수 있는 목록이 있어야 결과물의 체크섬 비교가 의미가 있습니다. '
         '설치는 모든 확인이 끝난 뒤에만 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: EX + '''# 공지의 지문과, 후보 키마다의 지문을 견준다
+cat /srv/keys/ANNOUNCE.txt
+for f in /srv/keys/*.pub; do echo $f; openssl pkey -pubin -in $f -outform DER | sha256sum; done
+
+# 지문이 같은 키 하나만 넣는다
+cp /srv/keys/release-2027-c.pub /etc/deploy/trusted.d/
+sh /srv/deploy/verify.sh /srv/incoming/app-5.0.0.tar.gz
+sh /srv/deploy/verify.sh /srv/incoming/app-4.9.3.tar.gz
+
+# 키 파일을 '어디서 받았는가' 가 아니라 '지문이 따로 받은 값과 같은가' 로 믿는다. 지문은 키와 다른 경로(공지, 전화, 서명된 문서)로 받는다
+# 바꾸는 동안은 옛 키와 새 키를 함께 믿고, 옛 키로 서명한 릴리스가 더 쓰이지 않을 때 옛 키를 뺀다''',
+    5: EX + '''cd /srv/mirror
+# 파일 이름의 버전과 안에 든 버전을 나란히 본다
+for f in *.tar.gz; do echo "$f $(tar -xzOf $f VERSION)"; done
+
+# 둘이 다른 파일만 적는다
+cat > /root/renamed.txt <<'EOF'
+app-2.7.0.tar.gz
+EOF
+
+# 서명은 '이 내용을 릴리스팀이 만들었다' 만 말한다. '이것이 최신이다', '이 이름이 맞다' 는 말하지 않는다
+# 그래서 이름·버전·만료 시각까지 담은 목록(메타데이터)에 서명하고, 받는 쪽은 지금 버전보다 낮은 것을 거부한다(TUF 의 되돌리기 공격 방어)'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/srv/deploy/install.sh', runs=['ls /srv/incoming; cat /srv/incoming/SHA256SUMS', 'for f in /srv/incoming/*.tar.gz; do sh /srv/deploy/install.sh $f; echo "$f rc=$?"; done; ls /srv/app/releases'], end='순서가 중요하다: 서명, 목록, 체크섬을 모두 통과한 다음에야 폴더를 만들고 푼다', desc=[('`/srv/deploy/install.sh` 를 만드세요.', '`/srv/deploy/install.sh` 를 마저 채우세요.')], code=r'''
+#!/bin/sh
+# 사용: install.sh /srv/incoming/app-버전.tar.gz
+f=$1
+d=$(dirname "$f")                              # 폴더: /srv/incoming
+n=$(basename "$f")                             # 파일 이름: app-버전.tar.gz
+dest=/srv/app/releases/${n%.tar.gz}            # 풀 곳: /srv/app/releases/app-버전
+
+# 1. 목록을 릴리스팀이 서명했는가
+#[ /etc/deploy/release.pub 로 "$d/SHA256SUMS" 의 서명을 확인하고, 틀리면 exit 1 로 끝낸다 (문제에 있는 openssl 명령)
+#> 목록의 서명을 먼저 믿을 수 있어야 그 안의 체크섬도 믿을 수 있다
+openssl dgst -sha256 -verify /etc/deploy/release.pub -signature "$d/SHA256SUMS.sig" "$d/SHA256SUMS" || exit 1
+#]
+
+# 2. 목록에 이 파일의 줄이 있는가. 이름 칸을 통째로 견줘, 이름이 비슷한 다른 파일은 고르지 않는다
+line=$(awk -v n="$n" '$2 == n || $2 == "*" n' "$d/SHA256SUMS")
+#[ line 이 비었으면 exit 1 로 끝낸다
+#> 확인할 것이 없으니 통과라고 보면, 아무 파일이나 폴더에 넣어 설치시킬 수 있다
+if [ -z "$line" ]; then
+  echo "목록에 없음: $n" >&2
+  exit 1
+fi
+#]
+
+# 3. 체크섬이 맞는가
+cd "$d" || exit 1
+#[ line 을 sha256sum -c - 에 넘겨 확인하고(- 는 파일 대신 파이프로 받는다는 뜻), 틀리면 exit 1 로 끝낸다
+#> 목록 전체가 아니라 이 파일의 한 줄만 넘긴다. 목록의 다른 파일은 여기 없을 수도 있다
+echo "$line" | sha256sum -c - || exit 1
+#]
+
+mkdir -p "$dest" && tar -xzf "$n" -C "$dest"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

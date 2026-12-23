@@ -219,7 +219,7 @@ b.nt('QA 를 통과한 이미지와 다른 prod 태그 찾아 바로잡기',
      '1. QA 통과 이미지와 다른 이미지를 가리키는 prod 태그(버전)를 한 줄에 하나씩 `/tmp/unverified.txt` 에 쓰세요.\n'
      '2. 그 태그들이 QA 통과 이미지를 가리키게 바로잡으세요. prod 에 새 태그를 만들지는 않습니다(`1.5.0` 은 아직 QA 전입니다).',
      '같은 이미지인지는 태그 이름이 아니라 digest 로 봅니다. 응답 헤더 `Docker-Content-Digest` 는 `wget -S -q --header "Accept: ..." -O /dev/null 주소 2>&1` 에서 보입니다. '
-     '바로잡을 때는 dev 이미지를 받아 이름표만 prod 로 바꿔 올립니다(`docker pull -q`·`docker push -q` 의 `-q` 는 진행 표시를 줄입니다). 풀이의 `digest` 는 위 요청을 감싼 셸 함수입니다.',
+     '바로잡을 때는 dev 이미지를 받아 이름표만 prod 로 바꿔 올립니다(`docker pull -q`·`docker push -q` 의 `-q` 는 진행 표시를 줄입니다). `docker buildx imagetools inspect 이미지 --format \'{{.Manifest.Digest}}\'` 로도 digest 가 나옵니다.',
      f"A='{ACCEPT}'\n"
      "digest() { wget -S -q --header \"$A\" -O /dev/null http://localhost:5000/v2/$1/manifests/$2 2>&1 | tr -d '\\r' | awk '/Docker-Content-Digest/ {print $2}'; }\n"
      "while read v t; do [ \"$(digest prod/shop $v)\" = \"$(digest dev/shop $t)\" ] || echo $v; done < /srv/ci/qa-passed.txt | tee /tmp/unverified.txt\n"
@@ -299,6 +299,115 @@ b.fill('registry:2 를 pull-through 캐시로 띄우는 설정',
        ['REMOTEURL', 'UPSTREAM', 'MIRROR', 'TARGET'], [0],
        '설정 파일의 `proxy.remoteurl` 이 환경 변수로는 `REGISTRY_PROXY_REMOTEURL` 입니다(점을 밑줄로, 대문자로). 이 값이 있으면 registry:2 는 읽기 전용 프록시가 되어, '
        '없는 이미지는 원격에서 받아 담아 두고 push 는 받지 않습니다. 원격이 인증을 쓰면 `REGISTRY_PROXY_USERNAME`·`REGISTRY_PROXY_PASSWORD` 를 함께 줍니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# 확인하려고 보낸 요청에 Accept 가 없어, 있는 태그도 404(없음)로 나온다
+wget -S --spider http://localhost:5000/v2/shop/manifests/1.0.0
+
+# imagetools inspect 는 필요한 Accept 를 붙여 묻는다. 있으면 성공하고 없으면 not found 로 실패한다.
+# 그 밖의 실패(레지스트리 오류)를 "없음" 으로 여기면 또 덮어쓸 수 있으니 올리지 않고 끝낸다.
+# case 의 * 는 아무 글자나 맞아 1.2.0-rc.1 도 걸린다. 정규식으로 숫자 셋일 때만 고른다
+```edit /srv/ci/release.sh
+-case "$TAG" in
+-  [0-9]*.[0-9]*.[0-9]*)
+-    if wget -q --spider "http://localhost:5000/v2/shop/manifests/$TAG" 2>/dev/null; then
+-      echo "이미 있는 릴리스 태그입니다: $TAG" >&2; exit 1
+-    fi;;
+-esac
++if echo "$TAG" | grep -Eq '^[0-9]+\\.[0-9]+\\.[0-9]+$'; then
++  if out=$(docker buildx imagetools inspect "$REPO:$TAG" 2>&1); then
++    echo "이미 있는 릴리스 태그입니다: $TAG" >&2; exit 1
++  fi
++  if ! echo "$out" | grep -q 'not found'; then
++    echo "레지스트리를 확인하지 못해 올리지 않습니다: $out" >&2; exit 2
++  fi
++fi
+ docker tag "$IMG" "$REPO:$TAG"
+```
+
+# 1.0.0 은 이미 shop-build:a 로 올린 것이라, 혹시 막지 못해도 내용이 바뀌지 않는다
+sh /srv/ci/release.sh shop-build:a 1.0.0; echo "rc=$?"
+sh /srv/ci/release.sh shop-build:b 1.2.0-rc.1; echo "rc=$?"
+
+# Accept 없이 물으면 registry:2 는 OCI index 를 '없다'(404)로 답해, 확인이 늘 '없음'이 되어 덮어쓴다
+# 확인이 실패(레지스트리 오류·네트워크)했을 때 '없음'으로 보면 같은 사고가 난다. not found 라고 답했을 때만 올린다''',
+    3: EX + '''# QA 기록의 줄마다 prod 와 dev 의 digest 를 나란히 찍는다
+while read v t; do
+  echo "== $v ($t)"
+  echo "prod $(docker buildx imagetools inspect localhost:5000/prod/shop:$v --format '{{.Manifest.Digest}}')"
+  echo "dev  $(docker buildx imagetools inspect localhost:5000/dev/shop:$t --format '{{.Manifest.Digest}}')"
+done < /srv/ci/qa-passed.txt
+
+# 두 줄이 다른 버전을 적는다
+cat > /tmp/unverified.txt <<'EOF'
+1.2.0
+1.3.0
+EOF
+
+# QA 를 통과한 이미지를 그대로 받아 prod 이름으로 다시 올린다
+docker pull localhost:5000/dev/shop:1.2.0-rc1
+docker tag localhost:5000/dev/shop:1.2.0-rc1 localhost:5000/prod/shop:1.2.0
+docker push localhost:5000/prod/shop:1.2.0
+docker pull localhost:5000/dev/shop:1.3.0-rc3
+docker tag localhost:5000/dev/shop:1.3.0-rc3 localhost:5000/prod/shop:1.3.0
+docker push localhost:5000/prod/shop:1.3.0
+
+# prod 가 dev 의 '어느' 이미지와 같은지만 보면, QA 에서 떨어진 rc 를 올린 경우를 놓친다. QA 기록과 짝지어 비교한다
+# 다시 빌드한 이미지는 소스가 같아도 digest 가 다르다. 운영에서는 승격 도구(crane copy, skopeo copy)가 받지 않고 레지스트리끼리 복사한다''',
+    4: EX + '''# 3.19 베이스의 층(layers) digest 를 본다
+docker buildx imagetools inspect --raw localhost:5000/base/alpine:3.19
+
+# 저장소와 태그를 모두 본다
+wget -qO- http://localhost:5000/v2/_catalog
+wget -qO- http://localhost:5000/v2/api/tags/list
+wget -qO- http://localhost:5000/v2/batch/tags/list
+wget -qO- http://localhost:5000/v2/tools/tags/list
+wget -qO- http://localhost:5000/v2/web/tags/list
+wget -qO- http://localhost:5000/v2/worker/tags/list
+
+# 이미지마다 그 digest 가 들어 있는지 찾는다. 이름 아래에 줄이 하나 더 나오면 들어 있는 것이다
+for i in api:1.0 api:1.1 batch:0.9 tools:1 web:5.0 worker:2.0 worker:2.1; do
+  echo "== $i"
+  docker buildx imagetools inspect --raw localhost:5000/$i | grep sha256:17a39c0ba978cc27001e9c56a480f98106e1ab74bd56eb302f9fd4cf758ea43f
+done
+
+cat > /tmp/rebuild.txt <<'EOF'
+api:1.0
+tools:1
+web:5.0
+worker:2.0
+worker:2.1
+EOF
+
+# tools:1 은 api:1.0 위에 만든 이미지다. api:1.0 이 3.19 위에 있으면 맨 아래 층이 같아 함께 잡힌다. 이름(FROM 줄)만 보면 놓친다
+# 같은 층은 레지스트리에 한 번만 저장되고 여러 이미지가 나눠 쓴다. 베이스를 바꾸면 그 위 이미지는 모두 다시 빌드해야 한다''',
+    5: EX + '''# 이미지를 파일로 풀면 blobs/sha256 아래에 층이 tar.gz 로 들어 있다. 층마다 파일 목록에서 .env 를 찾는다
+for t in 3.0 3.1 3.2 3.3; do
+  echo "== $t"
+  docker pull -q localhost:5000/web:$t
+  mkdir -p /tmp/img/$t
+  docker save localhost:5000/web:$t | tar -xf - -C /tmp/img/$t
+  for f in /tmp/img/$t/blobs/sha256/*; do tar -tzf $f 2>/dev/null | grep '/\\.env$'; done
+done
+
+# app/.env 가 나온 태그를 적는다. app/.wh..env 는 "지웠다" 는 표시일 뿐이다
+cat > /tmp/env_tags.txt <<'EOF'
+3.0
+3.3
+EOF
+
+# .dockerignore 에 적은 파일은 COPY . . 에 들어가지 않는다
+echo .env > /srv/web/.dockerignore
+cd /srv/web
+docker build -t localhost:5000/web:3.4 .
+docker push localhost:5000/web:3.4
+docker run --rm localhost:5000/web:3.4
+
+# COPY 한 층에 .env 가 그대로 있고, RUN rm 은 다음 층에 '.wh..env' 가림 표시만 더한다. 이미지를 받은 사람은 앞 층을 풀어 읽을 수 있다
+# 이미 나간 3.x 태그의 비밀은 바꾸고(교체), 그 태그는 레지스트리에서 지운 뒤 GC 한다(1468 참고)'''
+})
 
 if __name__ == '__main__':
     preview(b)

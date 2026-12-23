@@ -387,5 +387,135 @@ b.order('테스트가 실패한 빌드에서 일이 일어나는 순서',
         'stage 안의 `post` 는 그 stage 가 끝나는 즉시 돌고, pipeline 의 `post` 는 모든 stage 가 끝난 뒤 돕니다. pipeline `post` 안에서는 파일에 적힌 순서와 상관없이 '
         '`always → changed → fixed → regression → aborted → failure → success → unstable → unsuccessful → cleanup` 순서로 조건을 확인합니다. 그래서 `always` 가 `failure` 보다 먼저, `cleanup` 이 맨 마지막입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# 인자 없는 wait 는 모두 끝나기를 기다리기만 하고 실패를 알려 주지 않는다.
+# 띄울 때마다 $! 로 번호를 적어 두고, wait 번호 로 하나씩 기다리면 그 단계의 종료 코드를 얻는다
+```edit /srv/ci/pipeline.sh
+-./lint.sh > /srv/ci/logs/lint.log 2>&1 &
+-./unit.sh > /srv/ci/logs/unit.log 2>&1 &
+-./integration.sh > /srv/ci/logs/integration.log 2>&1 &
+-wait
+-echo "all stages passed"
++./lint.sh > /srv/ci/logs/lint.log 2>&1 & p1=$!
++./unit.sh > /srv/ci/logs/unit.log 2>&1 & p2=$!
++./integration.sh > /srv/ci/logs/integration.log 2>&1 & p3=$!
++rc=0
++wait $p1 || { echo "failed: lint"; rc=1; }
++wait $p2 || { echo "failed: unit"; rc=1; }
++wait $p3 || { echo "failed: integration"; rc=1; }
++[ $rc = 0 ] && echo "all stages passed"
++exit $rc
+```
+
+sh /srv/ci/pipeline.sh; echo "rc=$?"
+
+# Jenkins 의 parallel 블록도 가지 하나가 실패하면 전체를 실패로 만든다(failFast true 면 나머지 가지를 바로 멈춘다)
+# $! 는 방금 띄운 백그라운드 작업의 PID 이고, wait PID 는 그 작업의 종료 코드를 돌려준다. 맨몸 wait 의 0 은 '다 끝났다' 는 뜻일 뿐이다''',
+    3: '''# 서버에서만 고친 값이 있는지 보고 되돌린다
+cd /srv/ci/app && git status --short && git diff app.conf
+git checkout -- app.conf
+
+# 작업 폴더가 아니라 커밋(HEAD)에서 묶는다. git archive 는 커밋에 든 파일만 묶는다
+```edit /srv/ci/build.sh
+ cd /srv/ci/app || exit 1
++git diff --quiet HEAD || { echo "커밋하지 않은 변경이 있습니다" >&2; exit 1; }
++h=$(git rev-parse HEAD | cut -c1-7)
+ mkdir -p /srv/ci/dist
+-tar -czf /srv/ci/dist/app.tar.gz --exclude=.git .
+-echo "built /srv/ci/dist/app.tar.gz"
++git archive --format=tar.gz -o /srv/ci/dist/app-$h.tar.gz HEAD || exit 1
++echo "built /srv/ci/dist/app-$h.tar.gz"
+```
+
+/srv/ci/build.sh && tar -tzf /srv/ci/dist/app-*.tar.gz
+
+# 이름에 커밋이 있으면 '운영에 나간 것이 어느 코드인지' 를 바로 되짚을 수 있고, 같은 이름을 덮어쓰지 않으니 되돌릴 결과물도 남는다
+# 작업 폴더를 그대로 묶으면 커밋에 없는 변경이 몰래 배포된다. 커밋에서 묶으면(git archive) 같은 커밋은 늘 같은 내용이다''',
+    4: '''# 단계가 하나 실패하면 그 아래 단계는 돌지 않는다. 늘 돌아야 하는 junit 은 post 의 always 로 옮긴다
+```edit /srv/ci/Jenkinsfile
+                 sh './gradlew test'
+-                junit 'build/test-results/test/*.xml'
++            }
++            post {
++                always {
++                    junit 'build/test-results/test/*.xml'
++                }
+             }
+```
+
+# 결과물은 성공했을 때만 보관한다
+```edit /srv/ci/Jenkinsfile
+     post {
+-        always {
++        success {
+             archiveArtifacts artifacts: 'build/libs/*.jar'
+```
+
+cat /srv/ci/Jenkinsfile
+
+# stage 의 post 는 그 stage 가 끝날 때, pipeline 의 post 는 모든 stage 가 끝난 뒤 돈다. junit 을 pipeline 의 post always 에 두어도 된다
+# 테스트 실패를 '불안정(UNSTABLE)' 으로 두고 다음 단계를 이어 가려면 sh 의 종료 코드를 무시하고(returnStatus: true) junit 이 판정하게 한다''',
+    5: EX + '''# 값 두 줄을 크리덴셜 한 줄로 바꾼다. REG_USR 와 REG_PSW 가 저절로 생긴다
+```edit /srv/ci/Jenkinsfile
+     environment {
+-        REG_USER = 'ci-bot'
+-        REG_PASS = 'TgxOHvdFVzA7ER'
++        REG = credentials('registry-ci')
+```
+
+# 바깥 따옴표를 작은따옴표로 바꾸면 Groovy 가 값을 채우지 않고, 셸이 환경 변수로 읽는다
+```edit /srv/ci/Jenkinsfile
+-                sh "docker login -u ${REG_USER} -p ${REG_PASS} registry.example.com"
++                sh 'echo "$REG_PSW" | docker login -u "$REG_USR" --password-stdin registry.example.com'
+```
+
+grep -n REG /srv/ci/Jenkinsfile
+
+# credentials() 로 가져온 값은 Jenkins 가 로그에서 **** 로 가려 준다. 그래도 명령줄 인자(-p)는 ps 로 보이므로 표준 입력으로 넘긴다
+# withCredentials([usernamePassword(credentialsId: 'registry-ci', usernameVariable: 'U', passwordVariable: 'P')]) { ... } 블록으로 써도 된다''',
+    6: EX + '''# 이 저장소의 기본 브랜치 이름을 확인한다. HEAD branch 줄에 나온다
+git -C /srv/ci/work remote show origin
+
+```edit /srv/ci/Jenkinsfile
+         stage('Deploy') {
+-            when { branch 'master' }
++            when { branch 'mainline' }
+             steps {
+```
+
+grep -n when /srv/ci/Jenkinsfile
+
+# 기본 브랜치 이름은 저장소마다 다르다(master, main, trunk ...). 남의 Jenkinsfile 을 복사해 올 때 가장 자주 틀리는 곳이다
+# when 에 걸리지 않은 stage 는 실패가 아니라 'skipped' 로 끝나서 빌드는 SUCCESS 로 보인다. 그래서 오래 모르고 지나가기 쉽다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/ci/changed.sh', runs=['/srv/ci/changed.sh base head1'], code=r'''
+#!/bin/sh
+# 사용: changed.sh 이전커밋 지금커밋  ->  그 사이에 바뀐 서비스 이름
+cd /srv/ci/mono || exit 1
+
+files=""
+#[ 두 커밋($1, $2) 사이에 바뀐 파일의 이름만 files 에 담는다 (git diff 의 옵션)
+#> --name-only 는 바뀐 내용 대신 파일 이름만 한 줄에 하나씩 찍는다
+files=$(git diff --name-only "$1" "$2")
+#]
+
+if echo "$files" | grep -q '^shared/'; then
+  ls services                # 함께 쓰는 코드가 바뀌었다: 모든 서비스
+else
+  #[ files 에서 services/ 로 시작하는 줄만 골라 둘째 칸(서비스 이름)을 찍고, 겹치는 이름은 하나로 줄인다
+  #> cut -d/ -f2 는 / 로 나눈 둘째 칸이다. 한 서비스에서 여러 파일이 바뀌어도 이름은 한 번만 나와야 한다
+  #| :
+  echo "$files" | grep '^services/' | cut -d/ -f2 | sort -u
+  #]
+fi
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

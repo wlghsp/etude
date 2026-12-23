@@ -135,5 +135,49 @@ b.order('Vault 스냅샷으로 복원하는 순서',
         ['vault operator raft snapshot restore 로 복원한다', '스냅샷 파일이 온전한지와 날짜를 확인한다', '그 스냅샷 시점의 unseal 키로 봉인을 푼다', '앱이 비밀을 읽는지 확인한다'], [1, 0, 2, 3],
         '쓸 스냅샷을 확인하고 복원한 뒤, 그 시점의 unseal 키로 봉인을 풀고 앱이 비밀을 읽는지 봅니다. 스냅샷과 키는 함께 관리해야 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# Threshold 가 필요한 키 수, Unseal Progress 의 앞 숫자가 이미 넣은 키 수다. 빼면 남은 수다
+cat /srv/vault/status.txt
+echo 1 > /tmp/need.txt
+
+# 키는 서로 다른 사람이 vault operator unseal 로 하나씩 넣는다. 재시작하면 다시 봉인되므로 자동 봉인 해제(KMS 등)를 쓰는 곳도 많다''',
+    2: '''# secret/ 엔진의 버전(version)이 2 인지 본다. KV v2 의 비밀은 실제로 secret/data/ 아래에 있다
+cat /srv/vault/secrets-list.txt
+
+```edit /srv/vault/app-read.hcl
+-path "secret/app/*" {
++path "secret/data/app/*" {
+   capabilities = ["read"]
+```
+
+# KV v2 는 읽기·쓰기가 secret/data/..., 목록은 secret/metadata/... 경로로 간다. vault kv 명령은 이를 숨겨 주지만 정책은 실제 경로로 써야 한다''',
+    3: '''# 읽기만 하는 앱에는 read 하나면 된다
+```edit /srv/vault/shop-api.hcl
+ path "secret/data/shop/*" {
+-  capabilities = ["create", "read", "update", "delete", "list", "sudo"]
++  capabilities = ["read"]
+ }
+```
+
+# 앱마다 정책을 나누고 필요한 권한만 준다. 토큰이 새어도 그 앱의 비밀을 읽는 데서 피해가 멈춘다''',
+    4: EX + '''# 만료가 없는 토큰은 ttl 이 0s 이고 expire_time 이 <nil> 이다
+grep -E '^(ttl|expire_time)' /srv/vault/token-*.txt
+
+# 그 파일의 accessor 를 보고 적는다
+grep accessor /srv/vault/token-batch-report.txt
+echo xm7o6ec759kirkejfe8cqxmf > /tmp/accessor.txt
+
+# 만료 없는 root 토큰은 초기 설정 뒤 vault token revoke -accessor 로 폐기하고, 필요할 때 vault operator generate-root 로 다시 만든다''',
+    5: '''# cron 은 % 를 줄바꿈으로 바꿔 읽는다. 앞에 \\ 를 붙이면 글자 그대로 넘긴다
+```edit /srv/vault/vault-snapshot.cron
+-0 2 * * * root /usr/local/bin/vault operator raft snapshot save /backup/vault/vault-$(date +%F).snap
++0 2 * * * root /usr/local/bin/vault operator raft snapshot save /backup/vault/vault-$(date +\\%F).snap
+```
+
+# crontab 의 % 는 줄바꿈으로 바뀐다. \\% 로 쓰거나, 명령을 스크립트 파일로 빼서 cron 에는 스크립트 경로만 둔다'''
+})
+
 if __name__ == '__main__':
     preview(b)

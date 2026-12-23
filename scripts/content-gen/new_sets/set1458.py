@@ -358,5 +358,114 @@ b.fill('없거나 빈 변수에서 바로 멈추기',
        '`${변수:?메시지}` 는 변수가 없거나 비어 있으면 메시지를 표준 에러에 찍고 스크립트(비대화형 셸)를 끝냅니다. 콜론 없는 `${변수?메시지}` 는 **없을 때만** 멈추고 빈 값은 통과시킵니다. '
        '`:-` 는 기본값으로 바꿔 쓸 뿐이고, `:=` 는 기본값을 변수에 넣기까지 해서 둘 다 멈추지 않습니다. 맨 앞 `:` 는 아무것도 하지 않는 명령이라 확장만 일어나게 합니다. 오타 같은 틀린 값은 이것으로 못 막으니 허용 목록 검사도 함께 둡니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cat /srv/ci/last-build.log
+
+# --depth 1 로 받으면 마지막 커밋만 있어 태그를 찾아갈 기록이 없다. 기록을 모두 받는다
+```edit /srv/ci/pipeline.sh
+-git clone -q --depth 1 file:///srv/ci/origin.git /srv/ci/work   # 빨리 받으려고 마지막 커밋만
++git clone -q file:///srv/ci/origin.git /srv/ci/work   # 버전을 계산하려면 태그까지 이어지는 기록이 있어야 한다
+ cd /srv/ci/work
+```
+
+# 대체값을 빼면 태그가 없을 때 describe 가 실패하고, 위의 set -e 가 거기서 멈춘다
+```edit /srv/ci/pipeline.sh
+-VERSION=$(git describe --tags 2>/dev/null || echo 0.0.0-dev)
++VERSION=$(git describe --tags)
+```
+
+sh /srv/ci/pipeline.sh; ls /srv/ci/dist
+
+# --depth 1 은 마지막 커밋 하나만 받는다. 태그를 함께 받아도(fetch --tags) 그 사이 기록이 없으면 describe 는 길을 못 찾는다
+# 'set -e' 아래에서도 '|| echo 대체값' 은 실패를 성공으로 바꾼다. 버전처럼 틀리면 안 되는 값은 대체값 없이 실패시킨다''',
+    2: '''# 작업 폴더에 남은 것(!! 는 무시된 파일)과, 원격과 어긋난 main 을 확인한다
+cd /srv/ci/ws && git status --short --ignored; git log --oneline -n 1 main; git log --oneline -n 1 origin/main
+
+# 브랜치가 아니라 넘겨받은 커밋($1)을 꺼낸다. --force 는 손댄 파일을 버리고,
+# clean -ffdx 는 추적하지 않는 파일과 무시된 찌꺼기(x)까지 지운다
+```edit /srv/ci/build.sh
+ git fetch -q origin
+-git checkout -q main
++git checkout -q --force --detach "$1"
++git clean -q -ffdx
+ mkdir -p /srv/ci/dist
+```
+
+sh /srv/ci/build.sh $(cat /srv/ci/requested-commit); tar -tzf /srv/ci/dist/app.tar.gz
+
+# 브랜치 이름이 아니라 CI 가 넘긴 커밋 해시로 꺼낸다(--detach). --force 는 서버에서 손댄 파일을, clean -ffdx 는 무시된 찌꺼기까지 지운다
+# 작업 폴더를 다시 쓰면 늘 '지난 빌드의 흔적' 이 위험하다. 빌드 전에 커밋·작업 폴더를 같은 상태로 되돌리는 것이 CI 체크아웃의 기본이다''',
+    4: '''# 1. 두 환경만 남도록 비우고 백업을 푼다
+cat /srv/ci/incident.txt; ls /srv/deploy; ls /srv/backup
+rm -rf /srv/deploy/*
+tar -xzf /srv/backup/deploy-20261216.tar.gz -C /srv/deploy
+ls /srv/deploy
+
+# 2. 허락한 두 값이 아니면 지우기 전에 끝낸다. ${APP_ENV:-} 는 값이 없으면 빈 글자로 친다
+```edit /srv/ci/deploy.sh
+ # 사용: APP_ENV=staging|prod sh /srv/ci/deploy.sh — 빌드 결과(/srv/ci/build)를 그 환경 폴더로 바꿔 넣는다
++case "${APP_ENV:-}" in
++  staging|prod) ;;
++  *) echo "APP_ENV 는 staging 이나 prod 여야 합니다: '${APP_ENV:-}'" >&2; exit 2 ;;
++esac
+ TARGET=/srv/deploy/$APP_ENV
+```
+
+# 앞의 grep 은 검사를 넣고 저장했을 때만 시험하게 한다. 검사 없이 돌리면 폴더가 또 지워진다
+grep -q 'staging|prod)' /srv/ci/deploy.sh && APP_ENV= sh /srv/ci/deploy.sh; echo "rc=$?"; ls /srv/deploy
+grep -q 'staging|prod)' /srv/ci/deploy.sh && APP_ENV=prd sh /srv/ci/deploy.sh; echo "rc=$?"; ls /srv/deploy
+
+# 빈 변수가 경로에 들어가면 /srv/deploy/$APP_ENV 가 /srv/deploy/ 가 되어 상위 폴더 전체를 지운다. 지우는 명령 앞에서는 값을 허용 목록으로 검사한다
+# set -u 는 '없는 변수' 만, ${APP_ENV:?} 는 '없거나 빈 변수' 까지 막는다. 오타(prd)는 허용 목록만 막는다''',
+    5: '''cat /srv/ci/ci-job-417.log
+
+# 파이프의 종료 코드는 맨 끝 명령(tee)의 것이라 migrate 의 실패가 사라진다.
+# 출력을 파일에 먼저 담고 종료 코드를 챙긴 뒤, 그 파일을 tee 로 보여 준다
+```edit /srv/ci/deploy.sh
+ set -e
+-/srv/ci/bin/migrate 2>&1 | tee -a /srv/ci/deploy.log
+-/srv/ci/bin/switch 2>&1 | tee -a /srv/ci/deploy.log
++run() {
++  rc=0
++  "$@" > /tmp/step.out 2>&1 || rc=$?
++  tee -a /srv/ci/deploy.log < /tmp/step.out
++  return $rc
++}
++run /srv/ci/bin/migrate
++run /srv/ci/bin/switch
+ echo "DEPLOY OK" | tee -a /srv/ci/deploy.log
+```
+
+echo 'migrate 4' > /srv/ci/fail_at; sh /srv/ci/deploy.sh; echo "rc=$?"
+rm -f /srv/ci/fail_at; sh /srv/ci/deploy.sh; echo "rc=$?"
+
+# dash 에는 pipefail 이 없어(이 이미지 기준) set -o pipefail 을 넣으면 매번 오류로 끝난다. 첫 줄을 bash 로 바꿔도 'sh 파일' 로 부르면 무시된다
+# 출력을 파일에 담았다가 보여 주면 단계가 끝날 때까지 화면이 조용하다. 실시간으로 봐야 하면 'exec bash "$0"' 로 bash 로 다시 실행해 pipefail 을 쓴다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    3: dict(file='/srv/ci/preflight.sh', runs=['sh /srv/ci/preflight.sh $(cat /srv/ci/deployed-commit); echo "rc=$?"', 'sh /srv/ci/deploy.sh $(cat /srv/ci/deployed-commit); echo "rc=$?"'], also=[('/srv/ci/deploy.sh', '\n#!/bin/sh\n# 사용: deploy.sh 커밋 — 그 커밋의 파일을 /srv/www/current 로 내보낸다\nset -e\n#[ preflight.sh 에 커밋($1)을 넘겨 먼저 돌린다\n#> 위의 set -e 덕분에 검사가 실패하면 여기서 끝나고, 아래의 rm 까지 가지 않는다\nsh /srv/ci/preflight.sh "$1"\n#]\nrm -rf /srv/www/next && mkdir -p /srv/www/next\ngit -C /srv/ci/repo.git archive "$1" | tar x -C /srv/www/next\nrm -rf /srv/www/current && mv /srv/www/next /srv/www/current\necho "deployed $1"\n')], desc=[('을 만들고 `deploy.sh` 가 먼저 돌리게 하세요', '을 채우고 `deploy.sh` 가 먼저 돌리게 하세요')], code=r'''
+#!/bin/sh
+# 사용: preflight.sh 커밋  ->  충돌 표식이 든 파일의 경로를 찍는다. 있으면 실패, 없으면 성공
+cd /srv/ci/repo.git
+git cat-file -e "$1" || exit 2             # 없는 커밋이면 실패
+
+#[ 커밋 $1 에서 충돌 표식 네 가지가 있는 파일의 이름만 files 에 담는다 (git grep -l -E '모양1|모양2…' 커밋)
+#> git grep 에 커밋을 주면 꺼내지 않고 그 커밋의 파일을 찾는다. ^ 는 줄 맨 앞, $ 는 줄 끝, \| 는 글자 | 다
+#| files=
+files=$(git grep -l -E '^<<<<<<< |^\|\|\|\|\|\|\| |^>>>>>>> |^=======$' "$1")
+#]
+
+if [ -n "$files" ]; then
+  echo "$files" | cut -d: -f2-               # git grep 은 "커밋:경로" 로 찍으니 경로만 남긴다
+  exit 1
+fi
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -381,5 +381,111 @@ b.fill('7일 넘은 끊긴 업로드를 레지스트리가 스스로 지우게',
        '`7d`·`1w` 는 "unknown unit" 으로, 단위 없는 `604800` 은 "age is not a string" 으로 레지스트리가 panic 하며 뜨지 않습니다(registry 2.8.3 에서 확인). '
        '첫 정리는 레지스트리가 뜬 바로 그때가 아니라 조금 지나서 돌 수 있고, 그 뒤로는 interval 마다 돕니다. 진행 중인 업로드를 지우지 않게 age 는 가장 긴 push 시간보다 넉넉히 둡니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''# 저장소와 태그를 모두 본다
+wget -qO- http://localhost:5000/v2/_catalog
+wget -qO- http://localhost:5000/v2/legacy/app/tags/list
+wget -qO- http://localhost:5000/v2/legacy/batch/tags/list
+wget -qO- http://localhost:5000/v2/shop/tags/list
+wget -qO- http://localhost:5000/v2/web/tags/list
+
+# 이미지마다 설정(config)과 층(layers)의 digest 와 size 를 찍는다
+for i in legacy/app:v1 legacy/app:v2 legacy/app:v3 legacy/app:v4 legacy/batch:nightly legacy/batch:v2-compat shop:2.0 web:1.0 web:1.1; do
+  echo "== $i"
+  docker buildx imagetools inspect --raw localhost:5000/$i | grep -E '"(digest|size)"'
+done
+
+# legacy/ 에 나온 digest 가운데 다른 저장소에도 나오는 것(베이스 층, 같은 이미지)은 빼고,
+# legacy/ 안에서 겹치는 것은 한 번만 세어 size 를 더한다
+echo $((402932 + 450743 + 1031 + 503202 + 1031 + 1031 + 433940 + 1031)) > /tmp/freed.txt; cat /tmp/freed.txt
+
+# 레지스트리는 같은 blob(층·config)을 한 번만 저장하고 저장소들이 나눠 쓴다. 저장소를 지워도 다른 저장소가 쓰는 blob(베이스 층, 같은 이미지를 붙인 태그)은 GC 뒤에도 남는다
+# 이미지 크기를 저장소마다 더하면 같은 blob 을 여러 번 센다. digest 로 모아 한 번씩만 센다''',
+    3: '''# audit 과 같은 네트워크에 있어야 이름으로 찾는다. 지금 reg 가 어느 네트워크와 볼륨을 쓰는지 본다
+docker inspect reg --format '{{json .HostConfig.Binds}} {{json .NetworkSettings.Networks}}'
+
+# 층(blob)의 이벤트는 mediaType 이 application/octet-stream 이라 그것과 pull 을 거른다
+```edit /srv/registry/config.yml
+     interval: 10s
+     threshold: 3
++notifications:
++  endpoints:
++    - name: audit
++      url: http://audit:8000/events
++      timeout: 2s
++      threshold: 5
++      backoff: 1s
++      ignoredmediatypes:
++        - application/octet-stream
++      ignore:
++        actions:
++          - pull
+```
+
+# 같은 볼륨과 포트로, 고친 설정을 끼워 다시 띄운다
+docker rm -f reg; docker run -d --name reg --network regnet -p 5000:5000 -v regdata:/var/lib/registry -v /srv/registry/config.yml:/etc/docker/registry/config.yml registry:2
+docker pull localhost:5000/shop:1.0; docker tag localhost:5000/shop:1.0 localhost:5000/shop:audit-test; docker push localhost:5000/shop:audit-test
+sleep 1; grep -E '"(action|tag|mediaType)"' /srv/audit/events.log
+
+# 레지스트리는 push·pull 마다 이벤트를 만들어 notifications.endpoints 로 보낸다. 층(blob)마다 application/octet-stream 이벤트가, pull 마다 이벤트가 생기므로 감사에 필요한 것만 남기고 거른다
+# 데이터는 볼륨(regdata)에 있으니 같은 볼륨으로 다시 띄우면 그대로다. 감사 서버 이름(audit)을 풀려면 같은 네트워크에 붙인다''',
+    4: EX + '''# 업로드마다 시작한 시각(startedat)을 경로와 함께 찍고, 지금 시각(UTC)과 견준다
+docker exec reg sh -c 'grep "" /var/lib/registry/docker/registry/v2/repositories/*/_uploads/*/startedat'
+date -u
+
+# 하루가 넘은 업로드의 폴더만 지운다
+docker exec reg rm -rf /var/lib/registry/docker/registry/v2/repositories/shop/_uploads/f55bf476-f10c-491c-8a39-ed490403fbec
+docker exec reg rm -rf /var/lib/registry/docker/registry/v2/repositories/web/_uploads/ad2115fb-d477-4622-a3cb-148ff129d940
+docker exec reg rm -rf /var/lib/registry/docker/registry/v2/repositories/web/_uploads/fc1fe67a-5840-4558-ba46-bf6d1a84edaf
+
+docker exec reg sh -c 'ls -d /var/lib/registry/docker/registry/v2/repositories/*/_uploads/*' 
+
+# push 가 중간에 끊기면 받던 데이터가 _uploads/<uuid>/ 에 남는다. garbage-collect 는 _uploads 를 보지 않는다(태그 없는 층만 지운다)
+# 레지스트리는 uploadpurging(기본 168h 보다 오래된 것, 24h 마다)으로 스스로 지운다. 급하게 손으로 지울 때는 지금 진행 중인 업로드(최근 시작)를 남긴다'''
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    1: dict(file='/srv/ci/repo-report.sh', runs=['sh /srv/ci/repo-report.sh | wc -l', "sh /srv/ci/repo-report.sh | grep ' 0$'"], desc=[('`/srv/ci/repo-report.sh` 는 레지스트리', '지금까지 쓰던 `/srv/ci/repo-report.sh` 는 레지스트리'), ('스크립트를 고쳐 다음을 지키게 하세요.', '새로 쓰던 스크립트를 마저 채워 다음을 지키게 하세요.')], end='_catalog 는 한 번에 n 개(기본 100)까지만 주고, 레지스트리 한도(maxentries)보다 큰 n 은 400 으로 거부한다. 응답의 Link 머리글에 적힌 다음 쪽 주소를 따라가도 된다', code=r'''
+#!/bin/sh
+# 모든 저장소와 태그 수를 "저장소 태그수" 로 찍는다. _catalog 는 이름순으로 한 번에 100개까지만 준다
+U=http://localhost:5000
+catalog() { wget -qO- "$U/v2/_catalog?$1" | sed 's/.*\[//; s/\].*//' | tr -d '"' | tr ',' '\n'; }   # 저장소 이름을 한 줄에 하나씩 찍는다
+tags() { wget -qO- "$U/v2/$1/tags/list"; }                                                          # 저장소 하나의 태그 목록(JSON)
+
+last=                                  # 지금까지 받은 마지막 저장소 이름
+while true; do
+  #[ last 다음부터 100개를 page 에 담는다 (catalog "n=100&last=이름")
+  #> last 를 주면 그 이름 다음 저장소부터 돌려준다. 처음에는 비어 있으니 맨 앞부터다
+  #| page=
+  page=$(catalog "n=100&last=$last")
+  #]
+  [ -z "$page" ] && break              # 더 없으면 끝낸다
+
+  for r in $page; do
+    #[ 태그가 하나도 없으면(tags 결과에 "tags":null 이 있으면) n=0, 아니면 태그 수를 n 에 담는다 (쉼표를 줄바꿈으로 바꿔 줄 수를 센다)
+    #> 태그를 모두 지운 저장소는 목록에 남고 tags 가 null 이다. 그대로 세면 1 이 된다
+    #| n=
+    if tags $r | grep -q '"tags":null'; then
+      n=0
+    else
+      n=$(tags $r | sed 's/.*"tags"//' | tr ',' '\n' | wc -l)
+    fi
+    #]
+    echo "$r $n"
+  done
+
+  #[ page 의 마지막 줄을 last 에 담는다 (tail)
+  #> 이 줄이 없으면 같은 쪽을 끝없이 다시 받는다
+  #| break
+  last=$(echo "$page" | tail -n 1)
+  #]
+done
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)

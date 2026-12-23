@@ -248,7 +248,7 @@ b.nt('중간에 멈춘 키 교체를 망가뜨리지 않고 마저 끝내기',
      '- 평문 파일을 디스크에 남기지 마세요.',
      '이미 새 키로 바뀐 파일을 옛 키로 풀면 실패합니다. 이때 실패를 무시하고 빈 결과를 새 키로 암호화해 덮어쓰면 그 파일은 영영 잃습니다. 파일마다 먼저 새 키로 풀리는지 보고, '
      '옛 키로 푼 결과가 제대로일 때만 바꿉니다. 풀기는 같은 명령에 `-d` 를 더합니다(`openssl enc -d -aes-256-cbc -pbkdf2 -pass file:키 -in 파일`). 내용은 `이름_USER=...`·`이름_PASSWORD=...` 두 줄입니다. '
-     '틀린 키로 풀면 대개 실패로 끝나지만, 마지막 블록의 패딩이 우연히 맞으면(약 256번에 한 번) 깨진 바이트를 내보내고 종료 코드 0 으로 끝납니다. 그래서 종료 코드만 믿지 말고 풀린 내용의 모양도 함께 봅니다. 풀이의 `ok` 는 내용 모양을 보는 셸 함수입니다.',
+     '틀린 키로 풀면 대개 실패로 끝나지만, 마지막 블록의 패딩이 우연히 맞으면(약 256번에 한 번) 깨진 바이트를 내보내고 종료 코드 0 으로 끝납니다. 그래서 종료 코드만 믿지 말고 풀린 내용의 모양도 함께 봅니다.',
      "cd /srv/secrets\nok() { echo \"$1\" | grep -qE '^[A-Z]+_PASSWORD=[a-z0-9]+$'; }      # 제대로 풀렸는지: 종료 코드 + 내용 모양\nfor f in *.enc; do\n"
      "  if p=$(openssl enc -d -aes-256-cbc -pbkdf2 -pass file:/etc/app/key.new -in $f 2>/dev/null) && ok \"$p\"; then echo \"$f: 이미 새 키\"; continue; fi\n"
      "  p=$(openssl enc -d -aes-256-cbc -pbkdf2 -pass file:/etc/app/key.old -in $f 2>/dev/null) && ok \"$p\" || { echo \"$f: 어느 키로도 안 풀림, 건드리지 않음\"; continue; }\n"
@@ -310,6 +310,110 @@ b.fill('추적 중인데 이제 무시되는 파일 보기',
        ['-ci', '-o', '-m', '-d'], [0],
        '`-c`(추적 중)와 `-i`(무시 규칙에 걸림)를 함께 쓰면 "규칙상 무시돼야 하는데 이미 추적 중인" 파일이 나옵니다. 이 목록을 `git rm --cached` 로 넘겨 추적을 끊습니다. '
        '`-o --exclude-standard` 는 추적하지 않으면서 무시되지도 않는 새 파일, `-m` 은 고친 파일, `-d` 는 지운 파일입니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cat /srv/incident.txt
+cd /srv/api
+git tag
+
+# 알림에 적힌 키를 변수에 담는다. 화면에서 복사해 넣어도 된다
+key=$(grep -o 'sk_live_[a-z0-9]*' /srv/incident.txt)
+
+# git grep 에 태그를 주면 그 태그의 파일 전체에서 찾는다. 찾은 태그만 적는다
+for t in $(git tag); do
+  git grep -q $key $t && echo $t
+done > /tmp/leaked_tags.txt
+cat /tmp/leaked_tags.txt
+
+# --contains 는 '그 커밋 뒤에 있는가'만 본다. 뒤에서 키를 지웠으면 그 태그는 깨끗하다
+# 다른 브랜치(핫픽스)의 태그는 다른 파일에 키를 넣었을 수 있어, 경로를 정하지 않고 트리 전체를 검색한다''',
+    2: EX + '''cat /srv/scan/report.txt
+
+# 다른 사람이 올린 브랜치까지 받아 온다
+cd /srv/shop
+git fetch origin; git branch -r
+
+# -S 는 그 글자를 넣거나 뺀 커밋을 찾는다. --remotes 는 원격에 올라간 브랜치만 본다
+for k in AKIASNXPSHMAUAMHJLBG AKIASQG7OC0VT2U03ZMF AKIAPSCX2H9TRN3U9PTY AKIAUT0WDSJ73UHDRKDA AKIA6DILZVULJYO85ASX; do
+  echo "== $k"
+  git log --remotes --oneline -S $k
+done
+
+# 커밋이 나온 키만 적는다
+cat > /tmp/rotate.txt <<'EOF'
+AKIASNXPSHMAUAMHJLBG
+AKIASQG7OC0VT2U03ZMF
+EOF
+
+# --all 은 올리지 않은 wip 브랜치와 stash 까지 잡고, amend 로 덮은 커밋(reflog 에만 남음)은 못 잡는다. fetch 없이 --remotes 만 보면 남이 올린 브랜치를 놓친다
+# 올리지 않은 키도 PC 에서 지워야 하지만(reflog expire, stash drop, gc), 폐기 우선순위는 이미 퍼진 키가 먼저다''',
+    3: EX + '''# 저장소마다 주소를 모두 본다. fetch 주소와 push 주소가 다를 수 있다
+cd /srv/repos
+for r in *; do echo "== $r"; git -C $r config --get-regexp 'url$'; done
+
+# store 도우미는 ~/.git-credentials 에 한 줄에 하나씩 https://사용자:토큰@호스트 꼴로 둔다
+git config --global credential.helper store
+install -m 600 /dev/null ~/.git-credentials
+cat > ~/.git-credentials <<'EOF'
+https://ci-bot:tok_w30tjx0j7vfj0ukcc0z9ljoqrcoy6e6m@mirror.corp.example
+https://deploy:tok_nj7rt8vdp6powye6sugqchgmthvbyof1@git.corp.example
+EOF
+ls -l ~/.git-credentials
+
+# 토큰이 든 주소를 토큰 없는 주소로 바꾼다
+git -C billing config remote.origin.url https://deploy@git.corp.example/team/billing.git
+git -C catalog config remote.origin.pushurl https://deploy@git.corp.example/team/catalog.git
+git -C search config remote.origin.url https://ci-bot@mirror.corp.example/search/search.git
+
+# 남은 토큰이 없는지, git 이 호스트에 맞는 토큰을 꺼내 오는지 본다
+grep tok_ */.git/config
+echo url=https://git.corp.example | git credential fill
+
+# git remote get-url origin 은 fetch 주소만 보여 준다. pushurl 에 숨은 토큰은 --get-regexp 나 git remote -v 로 봐야 보인다
+# 토큰을 지우기만 하면 다음 push 가 막힌다. 먼저 도우미에 넣고 주소를 바꾼다. store 는 평문 파일이니 가능하면 OS 키체인·단기 토큰을 쓴다''',
+    5: EX + '''# 새 키로 하나씩 풀어 본다. cat -v 는 글자가 아닌 값이 화면을 어지럽히지 않게 한다
+cd /srv/secrets
+for f in *.enc; do echo "== $f"; openssl enc -d -aes-256-cbc -pbkdf2 -pass file:/etc/app/key.new -in $f | cat -v; done
+
+# 이름_PASSWORD=값 이 제대로 나온 파일은 이미 새 키다. bad decrypt 나 깨진 글자가 나온 파일만 옛 키로 풀어 새 키로 다시 잠근다.
+# && 로 이으면 옛 키로 풀기에 실패한 파일은 건드리지 않는다
+for f in db.enc mail.enc payment.enc queue.enc; do
+  p=$(openssl enc -d -aes-256-cbc -pbkdf2 -pass file:/etc/app/key.old -in $f) &&
+  echo "$p" | openssl enc -aes-256-cbc -pbkdf2 -pass file:/etc/app/key.new -out $f.new &&
+  mv $f.new $f
+done
+
+# 여섯 파일이 모두 새 키로 제대로 풀리는지 눈으로 확인한다
+for f in *.enc; do echo "== $f"; openssl enc -d -aes-256-cbc -pbkdf2 -pass file:/etc/app/key.new -in $f | cat -v; done
+
+# 여섯 개가 모두 제대로 나왔을 때만 옛 키를 없앤다. 하나라도 깨졌으면 여기서 멈춘다
+shred -u /etc/app/key.old; ls /etc/app /srv/secrets
+
+# 틀린 키라도 마지막 블록 패딩이 우연히 맞으면(약 1/256) openssl 이 깨진 내용을 내고 0 으로 끝난다. 종료 코드만 보면 '이미 새 키'로 잘못 건너뛰어 그 파일을 잃는다
+# 평문은 변수와 파이프로만 넘겨 디스크에 쓰지 않는다. 새 파일에 쓴 뒤 mv 로 바꾸면 중간에 멈춰도 원본이 남는다''',
+    6: '''# 어느 규칙 때문에 무시되지 않는지 본다. !config/** 가 위의 *.key 를 되살렸고, .env.production 에 맞는 규칙은 없다
+cd /srv/web && git check-ignore -v --no-index config/tls/server.key .env.production
+
+```edit /srv/web/.gitignore
+ .env
++.env.*
++!.env.example
+ secrets/
+-
+-# 설정 파일은 모두 저장소에 둔다
+-!config/**
+```
+
+# --cached 는 저장소에서만 빼고 작업 폴더의 파일은 남긴다
+cd /srv/web && git rm --cached config/tls/server.key .env.production
+cd /srv/web && git add .gitignore && git commit -m '비밀 파일 추적 끊기, 무시 규칙 고침'
+cd /srv/web && git status --short; git ls-files
+
+# 규칙은 아래로 갈수록 우선한다. 넓은 ! 규칙(!config/**)은 위에서 막은 것을 되살리니 꼭 필요한 것만 좁게 쓴다
+# 추적을 끊어도 예전 커밋에는 남는다. 이미 올라간 키는 교체가 먼저다''',
+})
 
 if __name__ == '__main__':
     preview(b)

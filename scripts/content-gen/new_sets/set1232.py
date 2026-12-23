@@ -312,5 +312,84 @@ b.fill('비교에서 replicas 만 빼기',
        '`/spec/template/spec` 은 Pod 의 스펙이라 replicas 가 없습니다. `.spec.replicas` 는 jq 경로 표기라 `jsonPointers` 가 아니라 `jqPathExpressions` 에 쓰는 꼴입니다. '
        'ignoreDifferences 는 비교에서만 빼므로 sync 때 저장소 값으로 다시 쓰일 수 있어, sync 옵션 `RespectIgnoreDifferences=true` 도 함께 켭니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# STATUS 가 Synced 이고 HEALTH 가 Degraded 인 줄을 찾는다
+cat /srv/live/app-list.txt
+grep ' Synced ' /srv/live/app-list.txt | grep Degraded
+
+cat > /root/fix-in-git.txt <<'EOF'
+shop-worker
+shop-search
+shop-billing
+EOF
+
+# Synced 는 '저장소에 적힌 대로 되어 있다' 일 뿐 '잘 돈다' 가 아니다. 저장소에 틀린 이미지·설정이 커밋됐다면 Synced + Degraded 가 된다
+# OutOfSync + Degraded 는 먼저 sync(또는 무엇이 다른지 확인)부터 한다. 저장소가 맞다면 sync 로 나을 수 있다''',
+    2: EX + '''cat /srv/live/deployments.txt
+
+# 커밋된 이미지와 replicas 를 앱마다 본다
+cd /srv/gitops
+for a in $(ls apps); do echo "== $a"; git show HEAD:apps/$a/deployment.yaml | grep -E 'image:|replicas:'; done
+
+# 커밋된 파일 가운데 hpa.yaml 이 있는 앱은 replicas 가 달라도 괜찮다
+git ls-tree -r --name-only HEAD | grep hpa.yaml
+
+# 이미지가 다른 앱과, HPA 가 없는데 replicas 가 다른 앱을 적는다
+cat > /root/drift.txt <<'EOF'
+api
+auth
+notify
+worker
+EOF
+
+# 작업 폴더의 파일과 비교하면, 커밋 안 된 수정 때문에 진짜 드리프트를 놓치거나 없는 드리프트를 만든다. Argo CD 가 보는 것은 원격 main 의 커밋이다
+# HPA 가 있는 Deployment 의 replicas 는 HPA 가 주인이다. 그 차이까지 드리프트로 치면 늘 OutOfSync 로 보인다(실습 3)''',
+    3: EX + '''# hpa.yaml 이 있는 앱을 찾는다
+cd /srv/gitops; ls apps/*/hpa.yaml
+
+# 그 앱들의 replicas 줄만 지운다
+sed -i '/^  replicas:/d' apps/api/deployment.yaml
+sed -i '/^  replicas:/d' apps/auth/deployment.yaml
+sed -i '/^  replicas:/d' apps/search/deployment.yaml
+git diff
+git commit -am 'HPA 가 있는 앱은 replicas 를 HPA 에 맡긴다'
+git status --short
+
+# Deployment 에 replicas 를 적지 않으면 처음 만들 때만 기본값 1 로 생기고, 그 뒤로는 HPA 가 정한다
+# 이미 돌고 있는 Deployment 에서 replicas 를 빼고 apply 하면 잠깐 1 로 줄 수 있다(kubectl apply 의 마지막 적용 기록 때문). k8s 문서의 'HPA 로 옮기기' 절차를 함께 본다''',
+    4: EX + '''# 핫픽스를 넣은 앱은 search 다. 지금 클러스터에서 도는 이미지를 본다
+cat /srv/live/incident.txt
+grep image: /srv/live/search.yaml
+
+```edit /srv/gitops/apps/search/deployment.yaml
+-          image: registry.example.com/shop/search:1.6.4
++          image: registry.example.com/shop/search:1.6.4-hotfix2
+```
+
+cd /srv/gitops && git diff
+cd /srv/gitops && git commit -am 'search: 장애 때 넣은 핫픽스 이미지를 저장소에 반영' && git status --short
+
+# GitOps 에서 클러스터를 손으로 고쳤다면, 그 변경을 저장소에 남기거나 되돌리거나 둘 중 하나를 꼭 한다. 남기지 않으면 다음 sync 나 selfHeal 이 지운다
+# 급한 변경도 원래는 저장소에 커밋해 sync 하는 것이 가장 빠른 길이 되도록 파이프라인을 짧게 유지한다''',
+    5: EX + '''# 실패한 것은 web 의 Deployment 이고, 까닭은 containerPort 값이다
+grep -E 'SyncFailed|^Message' /srv/live/sync-result.txt
+
+# 맞춰야 할 포트를 본다
+grep targetPort /srv/gitops/apps/web/service.yaml
+
+```edit /srv/gitops/apps/web/deployment.yaml
+-            - containerPort: 70711
++            - containerPort: 8000
+```
+
+cd /srv/gitops && git diff
+cd /srv/gitops && git commit -am 'web: containerPort 를 Service targetPort 와 맞춤' && git status --short
+
+# GitOps 에서 sync 가 실패하면 클러스터를 손으로 고치지 않고 저장소를 고쳐 다시 sync 한다
+# 이런 오류는 커밋 전에 잡을 수 있다: CI 에서 kubectl apply --dry-run=server 나 kubeconform 같은 스키마 검사를 돌린다'''
+}, vi=[4, 5])
+
 if __name__ == '__main__':
     preview(b)

@@ -273,5 +273,67 @@ b.fill('처음부터 남이 못 읽는 비밀 파일 만들기',
        ['077', '022', '600', '700'], [0],
        'umask 077 은 그룹·다른 사용자 권한을 모두 빼서 새 파일이 600(디렉터리는 700)으로 만들어집니다. 022 는 기본값이라 644 가 되고, 600·700 은 주인 권한을 빼서 주인도 못 읽는 파일이 됩니다. 괄호(서브셸)로 감싸 이 명령에만 적용합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/incident.txt
+
+# /proc/<PID>/environ 이 그 프로세스가 시작할 때 받은 환경 변수다. 옛 토큰이 든 것을 찾는다
+grep -l tok_live_8243230911c5478767ece163 /proc/[0-9]*/environ
+
+# 나온 PID 가 어느 서비스인지 본다
+ps -fp 29 32
+
+cat > /tmp/leaked.txt <<'EOF'
+billing
+report
+EOF
+
+# environ 은 그 프로세스 주인과 root 만 읽는다. 하지만 자식 프로세스에 그대로 물려주고, 오류 보고·코어 덤프·디버그 화면(env 출력)으로 새기 쉽다
+# 설정 파일만 고치고 끝내면 안 된다. 비밀을 바꾼 뒤에는 그 값을 들고 있는 프로세스를 찾아 재시작해야 끝난다''',
+    2: EX + '''cat /srv/backup/backup.sh
+
+# 주인만 읽고 쓰는(600) 빈 파일을 먼저 만들고, 거기에 비밀번호를 옮긴다
+mkdir -p /etc/backup
+install -m 600 /dev/null /etc/backup/my.cnf
+cat > /etc/backup/my.cnf <<'EOF'
+[client]
+user=backup
+password=bk_58ebacb8d0d0c97e1d80
+EOF
+ls -l /etc/backup/my.cnf
+
+# --defaults-extra-file 은 맨 앞에 적어야 한다. 사용자와 비밀번호는 그 파일에서 읽는다
+```edit /srv/backup/backup.sh
+-mysqldump -ubackup -pbk_58ebacb8d0d0c97e1d80 --no-tablespaces --single-transaction shop > /srv/backup/shop.sql
++mysqldump --defaults-extra-file=/etc/backup/my.cnf --no-tablespaces --single-transaction shop > /srv/backup/shop.sql
+```
+
+sh /srv/backup/backup.sh; head -n 5 /srv/backup/shop.sql
+
+# -p값 은 스크립트 파일·셸 기록에 남고, 실행되는 동안 ps 에도 잠깐 보인다(mysqldump 가 곧 xxx 로 덮지만 그 전에 읽힐 수 있다)
+# root 의 unix_socket 접속으로 바꾸면 비밀번호는 없어지지만 백업이 SELECT 만 가진 계정이 아니라 root 권한으로 돈다''',
+    4: '''old=$(cat /etc/sync/token)
+new=$(openssl rand -hex 16)
+
+# 1. 받는 쪽이 새 값을 먼저 알게 한다
+echo "$new" >> /srv/api/tokens.allow
+
+# 2. 토큰 파일을 바꾼다. 있는 파일에 덮어쓰면 소유자와 권한은 그대로다
+echo "$new" > /etc/sync/token
+ls -l /etc/sync/token
+
+# 3. HUP 신호로 다시 읽게 하고 로그를 본다
+kill -HUP $(cat /srv/sync/sync.pid)
+sleep 1; tail -n 2 /srv/sync/sync.log
+
+# 4. 그다음에야 옛 값을 뺀다
+sed -i "/$old/d" /srv/api/tokens.allow
+sleep 1; cat /srv/api/tokens.allow; cat /srv/api/fail.log
+
+# 옛 값을 먼저 빼면 서비스가 다시 읽기 전 요청이 모두 거부된다. 새 값을 허용 목록보다 먼저 쓰면 다시 읽는 순간부터 거부된다
+# 파일 권한이 600 root 로 바뀌면 syncer 가 못 읽어 다시 읽기가 실패하고 옛 값을 계속 쓴다(로그에 남는다)''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -646,5 +646,141 @@ b.fill('스크립트가 만든 값도 로그에서 가리기',
        '`::add-mask::값` 을 출력하면 그 뒤 로그에서 그 값이 `***` 로 바뀝니다(실습 2 의 러너가 하는 일). 등록하기 **전에** 이미 찍힌 줄은 가려지지 않으니 값을 받자마자 먼저 등록합니다. '
        '`set-secret`·`mask-value`·`hide-output` 이라는 워크플로 명령은 없습니다. 여러 줄 값은 줄마다 가려지므로 줄마다 등록해야 안전합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cat /srv/ci/incident.txt
+
+# -v 는 보낸 헤더를 모두 찍으니 뺀다. -H @- 는 헤더를 표준 입력에서 읽는다는 뜻이다.
+# echo 는 셸에 든 명령이라 새 프로세스가 생기지 않아 ps 에 보이지 않는다
+```edit /srv/ci/notify.sh
+ TOKEN=$(cat /run/secrets/release_token)
+-curl -v -fsS "http://127.0.0.1:8099/api/releases?token=$TOKEN" -d "version=$1"
++echo "Authorization: Bearer $TOKEN" | curl -fsS -H @- -d "version=$1" http://127.0.0.1:8099/api/releases
+```
+
+sh /srv/ci/notify.sh 1.0.0; echo "rc=$?"
+
+# curl -v 는 보낸 요청 줄과 헤더를 모두 찍는다. 명령줄 인자는 같은 서버의 누구나 ps 로 보고, URL 은 프록시·서버 접근 로그에 남는다
+# 토큰은 헤더로, 그리고 인자가 아니라 표준 입력이나 파일(-H @파일, --config)로 넘긴다''',
+    3: '''ls -l /etc/app /tmp/db.raw
+
+# 값은 변수에만 담는다. 받기에 실패하면 set -e 가 거기서 끝내 예전 파일이 그대로 남는다.
+# mktemp 는 처음부터 주인만 읽는(600) 새 파일을 만든다. 다 쓴 뒤 mv 로 바꿔 끼우면, 예전 파일을 열어 둔 사람은 예전 내용만 본다
+```edit /srv/ci/render-secret.sh
+-/srv/ci/bin/fetch-secret db > /tmp/db.raw
+-echo "DB_PASSWORD=$(cat /tmp/db.raw)" > /etc/app/db.env
+-chmod 600 /etc/app/db.env
++set -e
++pw=$(/srv/ci/bin/fetch-secret db)
++tmp=$(mktemp /etc/app/.db.env.XXXXXX)
++echo "DB_PASSWORD=$pw" > "$tmp"
++chown app:app "$tmp"
++mv "$tmp" /etc/app/db.env
+```
+
+sh /srv/ci/render-secret.sh; ls -la /etc/app
+rm -f /tmp/db.raw
+
+# 이미 있는 파일에 > 로 쓰면 권한은 예전 그대로이고, 그 파일을 미리 열어 둔 사람은 chmod 뒤에도 새 내용을 읽는다. 새 파일을 600 으로 만들어 mv 로 바꿔 끼운다
+# chmod 는 쓰고 난 "뒤" 라서 늦다. umask 077 이나 mktemp 로 만들 때부터 막고, 받은 값은 /tmp 에 따로 남기지 않는다''',
+})
+
+# 뼈대에서 핵심 줄만 채우기 (skel_sol.py)
+from skel_sol import skel
+skel(b, {
+    2: dict(file='/srv/ci/mask-run.sh', runs=['cat /srv/ci/demo-step.sh', 'sh /srv/ci/mask-run.sh sh /srv/ci/demo-step.sh; echo "rc=$?"'], desc=[('지금 러너는 `db_password` 하나만, 그것도 특수 글자가 있으면 제대로 가리지 못하고, 명령이 실패해도 단계가 성공으로 끝납니다(`sh /srv/ci/mask-run.sh sh /srv/ci/demo-step.sh` 로 확인해 보세요).', '지금까지 쓰던 러너는 `db_password` 하나만, 그것도 특수 글자가 있으면 제대로 가리지 못하고, 명령이 실패해도 단계가 성공으로 끝났습니다.'), ('`mask-run.sh` 를 고쳐 다음을 지키게 하세요.', '새로 쓰던 `mask-run.sh` 를 마저 채워 다음을 지키게 하세요. 시험용 명령은 `/srv/ci/demo-step.sh` 입니다.')], end='"명령 | 필터" 로 이으면 종료 코드는 필터의 것이다. 명령을 필터 안에서 돌리고 그 종료 코드로 끝낸다', code=r'''
+#!/bin/sh
+# 사용: sh /srv/ci/mask-run.sh 명령 [인자...]  ->  명령을 돌리며 출력 속 비밀을 *** 로 가린다
+exec python3 - "$@" <<'PY'
+import base64, glob, subprocess, sys
+
+secrets = []                                   # 가릴 글자들
+for path in glob.glob('/srv/ci/secrets/*'):
+    value = open(path).read().rstrip('\n')
+    if '\n' in value:                          # 여러 줄짜리 값(개인 키)
+        #[ value 의 줄 가운데 8글자 이상인 것만 secrets 에 더한다 (value.split('\n'), len)
+        #> 짧은 줄까지 가리면 비밀이 아닌 글자도 함께 가려진다
+        #| pass
+        for line in value.split('\n'):
+            if len(line) >= 8:
+                secrets.append(line)
+        #]
+    elif value:
+        #[ value 와, value 를 base64 로 바꾼 글자를 secrets 에 더한다 (base64.b64encode 는 바이트를 받고 바이트를 돌려준다: .encode(), .decode())
+        #> 비밀은 base64 꼴로도 자주 찍힌다. 누구나 풀 수 있으니 함께 가려야 한다
+        #| pass
+        secrets.append(value)
+        secrets.append(base64.b64encode(value.encode()).decode())
+        #]
+secrets.sort(key=len, reverse=True)            # 겹치면 긴 값부터 바꾼다
+
+# 명령을 돌리고, 표준 에러도 표준 출력과 한 줄기로 받는다
+p = subprocess.Popen(sys.argv[1:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+for raw in p.stdout:
+    text = raw.decode('utf-8', 'replace')
+    #[ secrets 의 값이 text 에 나오면 모두 *** 로 바꾼다 (text.replace)
+    #> replace 는 글자 그대로 찾는다. sed 는 값 속의 / & . * 를 정규식으로 읽어 깨진다
+    for s in secrets:
+        text = text.replace(s, '***')
+    #]
+    print(text, end='', flush=True)
+
+#[ 명령의 종료 코드로 끝낸다 (p.wait() 가 끝나기를 기다려 종료 코드를 돌려준다)
+#> 이 줄이 없으면 명령이 실패해도 러너는 0 으로 끝나 단계가 성공으로 보인다
+sys.exit(p.wait())
+#]
+PY
+'''),
+    4: dict(file='/srv/app/report.sh', runs=['sh /srv/app/report.sh; echo "rc=$?"; ls -l /srv/app/.token', 'cut -d. -f2 /srv/app/.token | base64 -d; echo; date +%s'], desc=[('`/srv/app/report.sh` 는 토큰 서버', '지금까지 쓰던 `/srv/app/report.sh` 는 토큰 서버'), ('`report.sh` 를 고쳐 다음을 지키게 하세요.', '새로 쓰던 `report.sh` 를 마저 채워 다음을 지키게 하세요.')], end='토큰이 언제 끝나는지는 토큰(JWT) 안의 exp 에 있다. 토큰의 가운데 조각을 base64 로 풀면 보인다', code=r'''
+#!/bin/sh
+# 리포트 API 를 부른다. 토큰은 파일에 두고 다시 쓰되, 만료가 가까우면 새로 받는다
+umask 077                              # 만드는 파일은 주인만 읽는다
+TOKEN_FILE=/srv/app/.token
+BODY=$(mktemp)
+trap 'rm -f "$BODY"' EXIT
+
+# fetch: 새 토큰을 받아 파일을 바꾼다. 받지 못하면 스크립트를 끝낸다
+fetch() {
+  json=$(curl -fsS --data-urlencode client_id=report --data-urlencode client_secret@/run/secrets/client_secret http://127.0.0.1:8098/oauth/token) || exit 1
+  echo "$json" | python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])' > "$TOKEN_FILE.new"
+  mv "$TOKEN_FILE.new" "$TOKEN_FILE"
+}
+# expires: 토큰 안의 exp(만료 시각, 초)를 찍는다. 토큰이 없거나 깨졌으면 0
+expires() {
+  python3 -c 'import base64, json; p = open("/srv/app/.token").read().split(".")[1]; print(json.loads(base64.urlsafe_b64decode(p + "==="))["exp"])' 2>/dev/null || echo 0
+}
+# call: 토큰을 헤더에 실어 API 를 부른다. 본문은 $BODY 에 두고 상태 코드를 찍는다
+call() {
+  echo "Authorization: Bearer $(cat "$TOKEN_FILE")" | curl -sS -o "$BODY" -w '%{http_code}' -H @- http://127.0.0.1:8098/api/report
+}
+
+#[ 만료까지 남은 시간이 60초 이하이면 fetch 를 부른다 (지금 시각은 date +%s, 만료 시각은 expires)
+#> 만료 직전에 보내면 가는 길에 끝날 수 있으니 여유를 두고 바꾼다. 토큰이 없으면 expires 가 0 이라 이때도 새로 받는다
+if [ $(($(expires) - $(date +%s))) -le 60 ]; then
+  fetch
+fi
+#]
+
+code=$(call)
+#[ code 가 401 이면 fetch 로 새 토큰을 받고, 한 번만 더 불러 code 에 담는다
+#> 아직 만료 전이어도 취소된 토큰은 401 을 받는다. 되풀이하지 않고 한 번만 다시 해 본다
+if [ "$code" = 401 ]; then
+  fetch
+  code=$(call)
+fi
+#]
+
+#[ code 가 200 이 아니면 까닭을 표준 에러로 찍고 exit 1 로 끝낸다
+#> curl 은 -f 가 없으면 401 이나 500 을 받아도 성공으로 끝난다. 상태 코드를 직접 본다
+if [ "$code" != 200 ]; then
+  echo "리포트 API 실패: $code" >&2
+  exit 1
+fi
+#]
+cat "$BODY"
+'''),
+})
+
 if __name__ == '__main__':
     preview(b)
