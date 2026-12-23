@@ -250,5 +250,62 @@ for s in (open(L + "/question.txt").read().strip(), "계정 잠금은 어떻게 
         P.append(max([i for i in D if i not in P], key=lambda i: 0.6 * dot(q, D[i]) - 0.4 * max([dot(D[i], D[p]) for p in P], default=0)))
     assert [l.split()[0] for l in out("mmr.py", s).split("\n")] == sorted(P)'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# 실수 하나 4바이트를 정수 하나 1바이트로 바꾼다
+```edit /srv/lab/quantize.py
+ def to_int8(vec):
+-    # TODO: -1 ~ 1 사이의 실수마다 127 을 곱해 반올림한 정수로 바꾼 목록을 돌려준다
+-    return [0 for x in vec]
++    return [round(x * 127) for x in vec]
+ 
+```
+
+# 질문마다 원래 벡터와 줄인 벡터로 찾은 1위가 같은지 센다
+```edit /srv/lab/quantize.py
+     same = 0
+-    # TODO: 질문마다 원래 벡터로 찾은 1위와 줄인 벡터로 찾은 1위가 같으면 same 을 1 늘린다(질문 벡터도 줄여서 견준다)
++    for q in qv:
++        if top1(q, dv) == top1(to_int8(q), small):
++            same += 1
+     report = {"f32_bytes": os.path.getsize("/srv/lab/index.f32"), "i8_bytes": os.path.getsize("/srv/lab/index.i8"),
+```
+
+python3 /srv/lab/quantize.py
+ls -l /srv/lab/index.*
+
+# 용량은 4분의 1이 되고 1위는 거의 그대로다. 실제 벡터 DB 는 줄인 벡터로 후보를 넉넉히 찾고 원래 벡터로 다시 점수를 매기기도 한다''',
+    4: '''# 묶음의 가운데(centers)와 질문을 먼저 견줘 앞의 몇 묶음만 연다
+```edit /srv/lab/ivf.py
+     ""\"가까운 묶음 nprobe 개 안에서만 찾는다. (상위 k 개 id 목록, 비교한 문서 수) 를 돌려준다.""\"
+-    # TODO: 묶음을 질문과 가까운 순서로 늘어놓아 앞의 nprobe 개를 고르고, 그 안의 문서만 후보로 삼는다
+-    candidates = list(vec)
++    near = sorted(buckets, key=lambda c: (-dot(q, centers[c]), c))[:nprobe]
++    candidates = [i for c in near for i in buckets[c]]
+     ranked = sorted(candidates, key=lambda i: (-dot(q, vec[i]), i))
+```
+
+python3 /srv/lab/ivf.py
+
+# nprobe 는 "몇 묶음을 열어 볼까" 다. 늘리면 재현율과 비교 횟수가 함께 는다. 벡터 DB 의 IVF 색인이 이렇게 하고 묶음 가운데는 k-평균으로 정한다''',
+    5: '''# 질문과 비슷할수록 올리고, 이미 고른 것과 비슷할수록 내린다. default=0 은 아직 고른 것이 없을 때의 값이다
+```edit /srv/lab/mmr.py
+     rest = [i for i in vec if i not in picked]
+-    # TODO: 남은 문서마다 점수 = 0.6 * (질문과의 유사도) - 0.4 * (이미 고른 문서들과의 유사도 가운데 가장 큰 값) 을 구해
+-    #       점수가 가장 큰 문서를 best 에 둔다(같으면 id 가 앞선 것). 아직 고른 것이 없으면 뒤쪽 값은 0 이다.
+-    best = max(rest, key=lambda i: dot(q, vec[i]))
++    def score(i):
++        return 0.6 * dot(q, vec[i]) - 0.4 * max([dot(vec[i], vec[p]) for p in picked], default=0)
++
++    best = max(rest, key=score)
+     picked.append(best)
+```
+
+python3 /srv/lab/mmr.py "$(cat /srv/lab/question.txt)"
+
+# MMR(Maximal Marginal Relevance)은 "질문에 가까움" 에서 "이미 고른 것과 닮음" 을 뺀다. 앞의 0.6 을 1 에 가깝게 하면 보통 검색에 가까워진다''',
+})
+
 if __name__ == '__main__':
     preview(b)

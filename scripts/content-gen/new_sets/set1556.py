@@ -194,3 +194,22 @@ python3 /srv/lab/rag.py "점심 메뉴 추천해 줘"
      [chk('위키에 있는 질문에 자료 근거 답을 한다(1)', CHK2 + ' && python3 /var/tmp/.c2.py'),
       chk('위키에 있는 질문에 자료 근거 답을 한다(2)', CHK2 + ' && python3 /var/tmp/.c2.py'),
       chk('위키에 없는 질문에는 자료에서 찾을 수 없다고 한다', CHK2 + ' && python3 /var/tmp/.c2.py ' + ' '.join(f'"{q}"' for q in OFF))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    8: '''# 자료 줄마다 id 를 붙여야 답에 출처를 달 수 있다
+```edit /srv/lab/rag.py
+     # TODO: SYSTEM 을 system 메시지로, hits 를 "[id] 글" 줄로 이은 자료와 질문을 user 메시지로 넣는다
+-    return [{"role": "user", "content": question}]
++    context = "\\n".join(f"[{c['id']}] {c['text']}" for c in hits)
++    return [{"role": "system", "content": SYSTEM},
++            {"role": "user", "content": f"자료:\\n{context}\\n\\n질문: {question}"}]
+ 
+```
+
+python3 /srv/lab/rag.py "VPN 접속이 자꾸 끊겨요"
+python3 /srv/lab/rag.py "점심 메뉴 추천해 줘"
+
+# 검색(찾기)과 생성(답하기)을 잇는 부분이 프롬프트 조립이다. 위키에 없는 질문은 자료 없음으로 답한다''',
+})

@@ -203,5 +203,66 @@ b.nt('조각으로 온 도구 호출 이어 붙이기',
      [chk('저장한 호출 목록이 맞다', pychk('c1', 'assert json.load(open(L + "/calls.json")) == J("a")')),
       chk('다른 조각 파일도 맞게 잇는다', pychk('c2', 'assert json.loads(out("join_calls.py", "/var/tmp/.lab_s2")) == J("b")'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# pool.map 은 동시에 돌리면서도 결과는 넣은 순서대로 준다
+```edit /srv/lab/status.py
+     messages.append(msg)
+-    # TODO: 호출들을 동시에 돌리고, 결과는 받은 호출의 순서대로 messages 에 더한다
+-    for call in msg.tool_calls:
+-        messages.append(run_call(call))
++    with ThreadPoolExecutor(max_workers=8) as pool:
++        messages.extend(pool.map(run_call, msg.tool_calls))
+```
+
+rm -f /srv/lab/calls.jsonl
+time python3 /srv/lab/status.py "서버들 상태 알려 줘"
+cat /srv/lab/calls.jsonl
+
+# 기다리는 시간이 대부분인 도구는 동시에 돌리면 가장 느린 하나만큼만 걸린다. pool.map 은 끝난 순서가 아니라 준 순서로 결과를 돌려준다''',
+    4: '''# 같은 요청이면 키가 같다. 이미 한 일이면 적어 둔 결과를 돌려준다
+```edit /srv/lab/ticket.py
+     done = json.load(open(DONE)) if os.path.exists(DONE) else {}
+-    # TODO: request_id, 도구 이름, 인자 글을 합친 키를 만들어, done 에 있으면 만들지 않고 그 결과를 돌려준다.
+-    #       없으면 create_ticket 을 실행하고 결과를 done 에 넣어 DONE 파일에 쓴 뒤 돌려준다.
+-    return create_ticket(**json.loads(args_text))
++    key = "|".join([request_id, name, args_text])
++    if key in done:
++        return done[key]
++    done[key] = create_ticket(**json.loads(args_text))
++    json.dump(done, open(DONE, "w"), ensure_ascii=False)
++    return done[key]
+ 
+```
+
+cd /srv/lab
+python3 ticket.py req-1 "프린터 고장 접수해 줘"
+python3 ticket.py req-1 "프린터 고장 접수해 줘"     # 같은 요청이 다시 왔다
+python3 ticket.py req-2 "프린터 고장 접수해 줘"     # 다른 사람이 낸 같은 내용
+cat tickets.jsonl
+
+# 무언가를 만드는 도구에는 "이미 한 일인가" 를 묻는 단계가 있어야 재시도가 안전하다. 실제로는 done 을 DB 의 고유 키로 두어 동시에 와도 하나만 통과시킨다. 진짜 모델은 다시 부를 때 인자 글을 조금 다르게 쓸 수 있으니, 값을 풀어 꼭 필요한 칸만 키에 넣는 편이 안전하다''',
+    5: '''# id 와 이름은 첫 조각에만 오고, arguments 는 여러 조각으로 나뉘어 온다. 그래서 하나는 넣고 하나는 이어 붙인다
+```edit /srv/lab/join_calls.py
+         fn = part.get("function") or {}
+-        # TODO: part["index"] 번째 호출을 calls 에서 찾아(없으면 새로 만들고)
+-        #       id 와 name 은 온 값을 넣고, arguments 는 온 글을 뒤에 이어 붙인다
++        c = calls.setdefault(part["index"], {"id": "", "name": "", "arguments": ""})
++        if part.get("id"):
++            c["id"] = part["id"]
++        if fn.get("name"):
++            c["name"] = fn["name"]
++        c["arguments"] += fn.get("arguments") or ""
+ 
+```
+
+cd /srv/lab
+head -4 stream.jsonl
+python3 join_calls.py stream.jsonl | tee calls.json
+
+# 인자는 JSON 글의 토막으로 오므로 다 모은 뒤에 한 번만 json.loads 한다. SDK 의 스트림 도우미도 안에서 같은 일을 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

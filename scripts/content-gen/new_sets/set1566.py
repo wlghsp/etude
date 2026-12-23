@@ -253,3 +253,44 @@ python3 /srv/lab/pathrag.py "payment-svc 와 web-gw 는 어떻게 이어지나�
      [chk('web-gw 와 payment-svc 를 그래프 경로로 답한다', PATH_OK('web-gw', 'payment-svc')),
       chk('경로가 없으면 없다고 답한다', PATH_OK('payment-svc', 'web-gw')),
       chk('다른 두 서비스도 경로로 답한다', PATH_OK('web-gw', 'notify-svc') + ' && ' + PATH_OK('stock-svc', 'order-svc'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    7: '''# 질문 글에 이름이 그대로 들어 있는지 본다
+```edit /srv/lab/local.py
+ # TODO 1: names 가운데 question 안에 그대로 들어 있는 이름을 모두 found 에 모은다
+-found = []
++found = [n for n in names if n in question]
+ 
+```
+
+# 그 이름이 주어나 목적어인 사실을 문장으로 바꾼다. 중괄호 { } 가 같은 줄을 하나로 만든다
+```edit /srv/lab/local.py
+ #         문장은 TEMPLATE[관계].format(s=주어, o=목적어). 같은 줄은 한 번만, 정렬해서 lines 에 둔다
+-lines = []
++lines = sorted({"[%s] %s" % (src, TEMPLATE[rel].format(s=a, o=c)) for a, rel, c, src in kg if a in found or c in found})
+ 
+```
+
+python3 /srv/lab/local.py "payment-svc 의 담당 팀은 어디인가요?"
+python3 /srv/lab/local.py "billing-svc 의 담당 팀은 어디인가요?"
+
+# GraphRAG local search: 질문 속 개체 → 이웃 사실 → 출처 단 문장 → LLM. 출처가 있으니 답의 근거를 확인할 수 있다''',
+    8: '''# 질문에 먼저 나온 이름이 출발, 다음이 도착이다. 길이 없다는 것도 자료로 넣어야 지어내지 않는다
+```edit /srv/lab/pathrag.py
+ #       없으면 "[graph] a 에서 z 로 이어지는 의존 경로는 없다" 줄을 lines 에 더한다
++a, z = sorted([n for n in names if n in question], key=question.find)[:2]
++path = shortest(a, z)
++if path:
++    lines.append("[graph] " + " -> ".join(path) + " 경로로 이어진다")
++else:
++    lines.append(f"[graph] {a} 에서 {z} 로 이어지는 의존 경로는 없다")
+ 
+```
+
+python3 /srv/lab/pathrag.py "web-gw 와 payment-svc 는 어떻게 이어지나요?"
+python3 /srv/lab/pathrag.py "payment-svc 와 web-gw 는 어떻게 이어지나요?"
+
+# 여러 단계 관계는 문단 어디에도 한 번에 적혀 있지 않다. 그래프로 경로를 찾아 한 문장으로 주면 모델이 근거로 쓸 수 있다''',
+})

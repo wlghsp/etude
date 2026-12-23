@@ -157,3 +157,35 @@ b.nt('중간에 끊기는 요약 고치기',
       chk('summary.txt 가 요약 전체다', f'[ "$(cat {L}/summary.txt)" = "$(cat /var/tmp/.lab_sum)" ]'),
       chk('고친 스크립트가 요약 전체를 받는다', f'[ "$(bash {L}/summarize.sh 2>/dev/null)" = "$(cat /var/tmp/.lab_sum)" ]'),
       chk('마지막 요청의 max_tokens 가 200 이하다', logq('[.[] | select(.status == 200)] | last | (.max_tokens // 99999) <= 200'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    8: EX + '''# 토큰 세기 API 에 파일을 하나씩 보내 count 를 읽는다
+jq -Rs '{text: .}' /srv/lab/notice_ko.txt | curl -s http://127.0.0.1:8080/tokenize -d @- | jq .count
+jq -Rs '{text: .}' /srv/lab/notice_en.txt | curl -s http://127.0.0.1:8080/tokenize -d @- | jq .count
+# 화면에 나온 두 숫자를 적는다
+echo "ko 41" > /srv/lab/tokens.txt
+echo "en 24" >> /srv/lab/tokens.txt
+
+# 같은 뜻인데 한국어 쪽 토큰이 더 많다 = 같은 일을 시켜도 입력 비용과 컨텍스트 사용량이 더 든다''',
+    9: '''bash /srv/lab/summarize.sh
+# 답이 끝난 까닭을 본다. length 는 max_tokens 에 걸려 잘렸다는 뜻이다
+jq -r '.choices[0].finish_reason' /tmp/sum_res.json
+echo length > /srv/lab/reason.txt
+
+# 답에 쓸 수 있는 토큰을 늘린다
+```edit /srv/lab/summarize.sh
+   model: "etude-mini",
+-  max_tokens: 20,
++  max_tokens: 200,
+   messages: [
+```
+
+bash /srv/lab/summarize.sh > /srv/lab/summary.txt
+cat /srv/lab/summary.txt
+# 이번에는 stop: 답을 다 썼다
+jq -r '.choices[0].finish_reason' /tmp/sum_res.json
+
+# max_tokens 는 답 길이(=출력 비용)의 상한이다. 너무 작으면 답이 잘리고 finish_reason 이 length 가 된다''',
+})

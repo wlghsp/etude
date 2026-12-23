@@ -221,5 +221,60 @@ b.nt('거의 같은 문서 거르기',
      [chk('남긴 문서와 거른 문서가 맞다', pychk('c1', 'f = L + "/dedup.json"; assert json.load(open(f)) == J("d")')),
       chk('스크립트를 다시 돌려도 같은 결과다', pychk('c2', 'f = L + "/dedup.json"; os.remove(f); clear(); out("dedup.py"); assert json.load(open(f)) == J("d") and any(x["path"] == "/v1/embeddings" for x in jl(LOG))'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''# 두 순위 목록을 모두 돌며 같은 문서의 점수를 더한다. 두 쪽 모두에서 앞선 문서가 위로 온다
+```edit /srv/lab/hybrid.py
+     score = {}
+-    # TODO: 순위 목록마다, 그 안의 문서마다 score[id] 에 1 / (60 + 순위) 를 더한다(순위는 1부터)
+-    score = {i: 1 / (60 + n) for n, i in enumerate(rankings[0], 1)}
++    for ranking in rankings:
++        for n, i in enumerate(ranking, 1):
++            score[i] = score.get(i, 0) + 1 / (60 + n)
+     return sorted(score, key=lambda i: (-score[i], i))      # 점수가 큰 순서, 같으면 id 순서
+```
+
+cat /srv/lab/question.txt
+python3 /srv/lab/hybrid.py "$(cat /srv/lab/question.txt)"
+
+# RRF(Reciprocal Rank Fusion)는 점수가 아니라 순위만 쓰므로, 재는 방법이 전혀 다른 두 검색도 그대로 합칠 수 있다''',
+    5: '''# STEP 만큼 옮겨 가며 SIZE 개씩 담는다. STEP 이 SIZE 보다 작아 앞뒤가 겹친다
+```edit /srv/lab/window.py
+     chunks = []
+-    # TODO: 0, STEP, 2*STEP … 번째 문장에서 시작해 SIZE 개씩 공백으로 이어 chunks 에 더한다.
+-    #       마지막 문장까지 담았으면 멈춘다(앞 청크에 다 들어 있는 꼬리 청크를 만들지 않는다).
++    start = 0
++    while start < len(sentences):
++        chunks.append(" ".join(sentences[start:start + SIZE]))
++        if start + SIZE >= len(sentences):
++            break
++        start += STEP
+     return chunks
+```
+
+python3 /srv/lab/window.py && cat /srv/lab/chunks.jsonl
+
+# 겹침이 있으면 "그래서 이렇게 한다" 같은 문장이 앞 문장과 함께 들어가 혼자 떨어지지 않는다. 겹침은 보통 청크 크기의 10~20% 에서 시작해 검색 평가로 정한다''',
+    6: '''# 이미 남긴 문서 가운데 비슷한 것이 있으면 거르고, 없으면 남긴다
+```edit /srv/lab/dedup.py
+ kept, dups = [], {}         # 남길 id 목록, {거를 id: 그와 거의 같은 남긴 id}
+-# TODO: 앞에서부터 보며, 이미 남긴 문서 가운데 유사도가 THRESHOLD 이상인 것이 있으면
+-#       dups[지금 id] = 그 가운데 가장 비슷한 id 로 적고, 없으면 kept 에 더한다
+-kept = [d["id"] for d in docs]
++for d in docs:
++    near = [k for k in kept if sim(d["id"], k) >= THRESHOLD]
++    if near:
++        dups[d["id"]] = max(near, key=lambda k: sim(d["id"], k))
++    else:
++        kept.append(d["id"])
+ json.dump({"kept": kept, "dups": dups}, open("/srv/lab/dedup.json", "w"), ensure_ascii=False)
+```
+
+python3 /srv/lab/dedup.py
+
+# 색인하기 전에 거르면 검색 결과 자리를 같은 글이 차지하지 않는다. 문서가 많으면 모든 짝을 비교하는 대신 벡터 검색으로 가까운 것만 견준다''',
+})
+
 if __name__ == '__main__':
     preview(b)

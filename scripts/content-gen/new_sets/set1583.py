@@ -236,5 +236,68 @@ t0 = time.monotonic(); g = [k()]; time.sleep(1.2); g += [k(), k(), k()]; q = [c.
 time.sleep(max(0, 2.15 - (time.monotonic() - t0))); g += [k(), k()]
 assert g == [False, False, False, True, False, True] and q == [False, False, False, True]'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# 역할에 없는 도구는 목록에서 지운다. 지우면서 돌 수 없어 list 로 이름을 먼저 떠 둔다
+```edit /srv/lab/ops_mcp.py
+ user = os.environ.get('MCP_USER', '')              # 서버를 띄운 쪽이 정해 준 사용자(모델은 바꿀 수 없다)
+-# TODO: user 의 역할이 쓸 수 있는 도구만 srv.tools 에 남긴다. USERS 에 없는 사용자나 ROLES 에 없는 역할이면 하나도 남기지 않는다.
+-#       srv.tools 는 {도구 이름: 정의} 사전이다
++allowed = ROLES.get(USERS.get(user), [])
++for name in list(srv.tools):
++    if name not in allowed:
++        del srv.tools[name]
+ 
+```
+
+cd /srv/lab
+cat users.json roles.json
+for u in $(jq -r 'keys[]' users.json); do echo "== $u"; MCP_USER=$u python3 call.py ops_mcp.py; done
+
+# 모르는 사용자는 "아무것도 못 함" 이 기본값이어야 한다. 앱 쪽 허용 목록은 편의일 뿐, 막는 일은 서버가 한다''',
+    4: '''# 괄호로 묶은 이름과 = 는 \\1 로 그대로 두고 뒤의 값만 바꾼다. (?i) 는 대소문자를 가리지 않는다
+```edit /srv/lab/conf_mcp.py
+     ""\"비밀 값을 *** 로 바꾼 글을 돌려준다.""\"
+-    # TODO 1: 줄마다 "password = 값", "token=값", "api_key: 값" 꼴에서 값만 *** 로 바꾼다(이름과 = 는 그대로, 대소문자 가리지 않음).
+-    #         "db_password=값" 처럼 앞에 글자가 붙은 이름도 가린다
+-    return text
++    return re.sub(rf'(?i)((?:{SECRET_KEYS})\\s*[=:]\\s*)\\S+', r'\\1***', text)
+ 
+```
+
+# 감사 기록에 적는 인자도 같은 함수로 가린다
+```edit /srv/lab/conf_mcp.py
+     ""\"누가 무엇을 불렀는지 남긴다.""\"
+-    # TODO 2: 감사 기록에도 비밀 값이 남지 않게 한다
+-    line = json.dumps({"tool": tool, "args": args}, ensure_ascii=False)
++    line = json.dumps({"tool": tool, "args": {k: mask(v) for k, v in args.items()}}, ensure_ascii=False)
+     open('/srv/lab/audit.jsonl', 'a').write(line + '\\n')
+```
+
+cd /srv/lab
+python3 call.py conf_mcp.py read_conf '{"name": "app.conf"}'
+python3 call.py conf_mcp.py add_note '{"text": "임시로 token=abc123 을 씀"}'
+cat audit.jsonl
+
+# 모델에게 간 글은 대화 기록, 로그, 답변 어디로든 퍼진다. 나가는 길목 한 곳에서 가린다. 정규식은 놓치는 꼴이 있으니, 가장 좋은 것은 비밀 값을 설정 파일에 두지 않는 것이다''',
+    5: '''# 최근 WINDOW 초 안의 호출만 세고, 꽉 찼으면 거절한다. 거절한 호출은 적지 않는다
+```edit /srv/lab/alert_mcp.py
+     now = time.monotonic()
+-    # TODO: calls 에서 이 도구의 시각 가운데 최근 WINDOW 초 안의 것만 남긴다. LIMIT 개 이상이면
+-    #       raise ToolError("rate limit: 잠시 뒤에 다시 부르세요") 하고, 아니면 now 를 더한다(거절한 호출은 세지 않는다)
++    recent = [t for t in calls.get(tool, []) if now - t < WINDOW]
++    if len(recent) >= LIMIT:
++        calls[tool] = recent
++        raise ToolError("rate limit: 잠시 뒤에 다시 부르세요")
++    calls[tool] = recent + [now]
+ 
+```
+
+python3 /srv/lab/burst.py
+
+# 모델은 같은 일을 되풀이하다 알림을 수백 번 보낼 수 있다. 한도는 도구마다 두고, 이유를 isError 로 알려 모델이 멈추게 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

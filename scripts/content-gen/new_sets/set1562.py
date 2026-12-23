@@ -189,3 +189,30 @@ python3 /srv/lab/agent.py "최근 에러 알려 줘"
      S2,
      [chk('가장 최근 ERROR 줄을 답한다', RUN2),
       chk('도구를 MCP 서버로 불렀다', f'{MCP_RESET} && ' + RUN2 + ' && ' + mcp_logq('any(.[]; .method == "tools/call" and .tool == "read_log" and .ok == true and .client == "etude-lab-client")'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    8: '''# MCP 의 inputSchema 가 LLM 쪽에서는 parameters 다
+```edit /srv/lab/agent.py
+     # TODO 1: {"type": "function", "function": {"name": ..., "description": ..., "parameters": inputSchema}} 를 돌려준다
+-    return None
++    return {"type": "function", "function": {"name": tool["name"], "description": tool.get("description", ""), "parameters": tool["inputSchema"]}}
+ 
+```
+
+# 서버에 도구를 부르고, 받은 content 가운데 글만 이어 붙인다
+```edit /srv/lab/agent.py
+         #         결과 content 의 text 들을 이어 붙인 글을 tool 메시지로 붙인다(isError 면 앞에 "ERROR: " 를 붙인다)
+-        text = ""
++        r = mcp.call_tool(call.function.name, json.loads(call.function.arguments))
++        text = "".join(c["text"] for c in r["content"] if c["type"] == "text")
++        if r.get("isError"):
++            text = "ERROR: " + text
+         messages.append({"role": "tool", "tool_call_id": call.id, "content": text})
+```
+
+python3 /srv/lab/agent.py "최근 에러 알려 줘"
+
+# 앱은 MCP 서버와 LLM 사이의 다리다: 도구 목록 꼴 바꾸기, 호출 넘기기, 결과 돌려주기. 도구 코드는 서버에만 있다''',
+})

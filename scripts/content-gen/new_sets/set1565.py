@@ -180,3 +180,82 @@ python3 /srv/lab/validate.py
 # 자동으로 만든 그래프는 스키마(개체 종류와 관계의 짝)로 검사해야 믿을 수 있다. 주인 없는 서비스 같은 빠진 사실도 함께 본다''',
      S3,
      [chk('어긋난 트리플과 주인 없는 서비스를 찾는다', VAL)])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 영향은 의존의 반대 방향으로 퍼진다. 그래서 거꾸로 된 목록(rev)을 만든다
+```edit /srv/lab/impact.py
+     #         depends_on 이면 거꾸로 rev[o] 목록에 s 를 더한다
++    if p == 'uses_db' and o == db:
++        users.add(s)
++    elif p == 'depends_on':
++        rev.setdefault(o, []).append(s)
+ 
+```
+
+# DB 를 바로 쓰는 서비스에서 시작해 거꾸로 따라간다
+```edit /srv/lab/impact.py
+ #         처음 보는 것만 hit 와 todo 에 넣는다
++while todo:
++    x = todo.pop()
++    for n in rev.get(x, []):
++        if n not in hit:
++            hit.add(n)
++            todo.append(n)
+ 
+```
+
+python3 /srv/lab/impact.py order-db
+
+# 영향 범위는 의존 간선을 거꾸로 따라간다. 문단 검색으로는 여러 단계 떨어진 서비스를 빠뜨리기 쉽다''',
+    2: '''# 먼저 넣은 것부터 꺼내면(popleft) 가까운 순서로 퍼져, 처음 닿은 길이 가장 짧다
+```edit /srv/lab/path.py
+ #         prev[이웃] = 꺼낸 노드 로 적고 q 에 넣는다
++while q:
++    x = q.popleft()
++    for n in edges.get(x, []):
++        if n not in prev:
++            prev[n] = x
++            q.append(n)
+ 
+```
+
+# 도착점에서 prev 를 거슬러 올라가 모은 뒤 뒤집는다
+```edit /srv/lab/path.py
+ #         있으면 prev 를 z 에서 거꾸로 따라가 경로를 만들고 "a -> ... -> z" 꼴로 찍는다
++if z not in prev:
++    print("경로 없음")
++else:
++    path, x = [], z
++    while x is not None:
++        path.append(x)
++        x = prev[x]
++    print(" -> ".join(path[::-1]))
+```
+
+python3 /srv/lab/path.py web-gw payment-svc
+python3 /srv/lab/path.py payment-svc web-gw
+
+# 가장 짧은 경로는 너비 우선 탐색으로 찾는다. 그래프 DB 의 shortestPath 도 같은 생각이다''',
+    3: '''# 관계마다 정해진 (주어 종류, 목적어 종류) 와 견준다
+```edit /srv/lab/validate.py
+     #         problems 에 "s p o" 를 더한다. 올바른 owned_by 면 owners 에 s 를 넣는다
++    if p not in RULE or (types.get(s), types.get(o)) != RULE[p]:
++        problems.append(f"{s} {p} {o}")
++    elif p == 'owned_by':
++        owners.add(s)
+ 
+```
+
+# 서비스인데 owners 에 없는 것을 뒤에 더한다
+```edit /srv/lab/validate.py
+ 
++problems += [f"주인 없음: {n}" for n in sorted(types) if types[n] == 'service' and n not in owners]
+ print("\\n".join(problems))
+```
+
+python3 /srv/lab/validate.py
+
+# 자동으로 만든 그래프는 스키마(개체 종류와 관계의 짝)로 검사해야 믿을 수 있다. 주인 없는 서비스 같은 빠진 사실도 함께 본다''',
+})

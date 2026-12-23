@@ -250,5 +250,87 @@ p = run("file_mcp.py", input=m(1, "count_lines") + m(2, "checksum"))
 assert [json.loads(x)["id"] for x in p.stdout.splitlines()] == [1, 2]
 assert "file-tools 시작" in p.stderr and "count_lines 호출: a.txt" in p.stderr and "rw" in p.stderr and "/srv/lab/data/a.txt" in p.stderr'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''# @srv.tool 에 이름, 설명, 인자, 꼭 필요한 인자를 차례로 적고 바로 아래에 할 일을 쓴다. 같은 파일의 다른 도구와 모양이 같다
+```edit /srv/lab/ticket_mcp.py
+ 
+-# TODO 1: 도구 get_ticket. 인자는 id(string, 꼭 필요). 그 티켓 사전을 돌려준다. 없으면 raise ToolError("no such ticket: <id>")
++@srv.tool('get_ticket', '티켓 번호로 티켓 하나를 본다', {'id': {'type': 'string', 'description': '예: T-123'}}, ['id'])
++def get_ticket(id):
++    if id not in TICKETS:
++        raise ToolError(f'no such ticket: {id}')
++    return TICKETS[id]
+ 
+ 
+-# TODO 2: 도구 list_open. 인자는 owner(string, 꼭 필요). status 가 open 이고 그 담당인 티켓 번호를 정렬해 {"ids": [...]} 로 돌려준다
++@srv.tool('list_open', '담당 팀의 열린 티켓 번호를 모두 본다', {'owner': {'type': 'string', 'description': 'web, app, infra 가운데 하나'}}, ['owner'])
++def list_open(owner):
++    return {'ids': sorted(k for k, t in TICKETS.items() if t['status'] == 'open' and t['owner'] == owner)}
+ 
+```
+
+cd /srv/lab
+python3 call.py ticket_mcp.py
+python3 call.py ticket_mcp.py list_open '{"owner": "web"}'
+python3 call.py ticket_mcp.py get_ticket '{"id": "T-0"}' 
+
+# 도구 하나 = 함수 하나 + 이름·설명·인자 정의. 찾지 못한 것은 예외로 죽지 말고 isError 로 알려야 모델이 고쳐 부른다''',
+    5: '''# 서버 이름을 앞에 붙여 겹치지 않게 하고, 어느 서버의 무슨 도구인지 적어 둔다
+```edit /srv/lab/agent.py
+     for t in mcp.list_tools():
+-        # TODO 1: 보여 줄 이름을 "<서버 이름>__<도구 이름>" 으로 정하고(밑줄 두 개), ROUTE 에 (mcp, 원래 이름) 을 적는다
+-        shown = t["name"]
++        shown = f'{server_name}__{t["name"]}'
++        ROUTE[shown] = (mcp, t["name"])
+         tools.append({"type": "function", "function": {"name": shown, "description": t["description"], "parameters": t["inputSchema"]}})
+```
+
+# 적어 둔 것을 찾아 그 서버에는 원래 이름으로 부른다
+```edit /srv/lab/agent.py
+ def run_tool(shown, args):
+-    # TODO 2: ROUTE 에서 서버와 원래 이름을 찾아 그 서버에 원래 이름으로 부른다
+-    r = SERVERS["people"].call_tool(shown, args)
++    mcp, name = ROUTE[shown]
++    r = mcp.call_tool(name, args)
+     return r["content"][0]["text"]
+```
+
+cd /srv/lab
+python3 agent.py "배포 문서는 어디 있어?"
+python3 agent.py "배포 담당은 누구야?"
+
+# 모델에게 보여 줄 이름은 앱이 정한다. 서버 이름을 앞에 붙이면 겹치지 않고, 어느 서버의 도구인지 모델도 안다''',
+    6: '''cd /srv/lab
+python3 call.py file_mcp.py   # JSONDecodeError: 첫 줄에 메시지가 아닌 글이 섞였다
+
+# 디버그 글을 표준 오류로 보낸다
+```edit /srv/lab/file_mcp.py
+ srv = Server('file-tools')
+-print('file-tools 시작')
++print('file-tools 시작', file=sys.stderr)
+```
+
+```edit /srv/lab/file_mcp.py
+ def count_lines(name):
+-    print('count_lines 호출:', name)
++    print('count_lines 호출:', name, file=sys.stderr)
+```
+
+# 자식 프로그램(ls)의 출력도 표준 출력에 섞인다
+```edit /srv/lab/file_mcp.py
+-    subprocess.run(['ls', '-l', path])                       # 어떤 파일을 읽는지 남기는 디버그 출력
++    subprocess.run(['ls', '-l', path], stdout=sys.stderr)    # 어떤 파일을 읽는지 남기는 디버그 출력
+     out = subprocess.run(['sha256sum', path], stdout=subprocess.PIPE, text=True).stdout
+```
+
+cd /srv/lab
+python3 call.py file_mcp.py count_lines '{"name": "a.txt"}'
+python3 call.py file_mcp.py checksum '{"name": "a.txt"}'
+
+# stdio 서버의 표준 출력은 통신선이다. 로그는 표준 오류로, 자식 프로그램의 출력도 반드시 따로 돌린다''',
+})
+
 if __name__ == '__main__':
     preview(b)

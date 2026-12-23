@@ -182,5 +182,64 @@ b.nt('순서를 바꿔 두 번 채점하기',
 clear(); out("judge.py"); m = [x["messages"][-1]["content"] for x in chat()]
 assert sorted(m) == sorted(f"질문: {p['question']}\n답 1: {a}\n답 2: {z}" for p in jl(L + "/pairs.jsonl") for a, z in ((p["new"], p["old"]), (p["old"], p["new"])))'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''# 조각이 올 때마다 마지막 시각을 고친다. 첫 토큰 뒤의 토큰은 tokens - 1 개다
+```edit /srv/lab/tpot.py
+         if chunk.choices and chunk.choices[0].delta.content:
+-            # TODO 1: 지금 시각(time.perf_counter())을 last 에 적고, 첫 조각이면 first 에도 적는다
+-            pass
+-    # TODO 2: ttft(첫 토큰까지)와 tpot(첫 토큰 뒤로 토큰 하나마다 걸린 시간)을 밀리초로 구한다. 토큰이 하나뿐이면 tpot 은 0 이다
+-    ttft, tpot = 0, 0
++            last = time.perf_counter()
++            if first is None:
++                first = last
++    ttft = (first - t0) * 1000
++    tpot = (last - first) * 1000 / (tokens - 1) if tokens > 1 else 0
+     print(f"{question}: tokens={tokens} ttft={ttft:.0f} tpot={tpot:.0f}")
+```
+
+python3 /srv/lab/tpot.py
+
+# 전체 시간 ≒ TTFT + TPOT × (토큰 수 - 1). 답이 길면 전체 시간은 늘지만 TPOT 은 그대로다. 사람이 읽는 속도보다 빠르면 더 줄여도 느낌은 비슷하다''',
+    5: '''# 세 조건을 모두 지킨 요청만 센다
+```edit /srv/lab/capacity.py
+     ""\"이 요청이 목표를 지켰는가.""\"
+-    # TODO 1: status 가 200 이고, ttft_ms 와 tpot_ms 가 모두 SLO 의 값 이하면 참
+-    return True
++    return row["status"] == 200 and row["ttft_ms"] <= SLO["ttft_ms"] and row["tpot_ms"] <= SLO["tpot_ms"]
+ 
+```
+
+# 목표를 못 지킨 첫 값에서 멈춘다. 그 앞의 값이 답이다
+```edit /srv/lab/capacity.py
+     print(f"동시 {c}: 목표 지킴 {ratio:.1%}")
+-    # TODO 2: ratio 가 SLO["ratio"] 이상이면 capacity 를 c 로 바꾼다. 아니면 거기서 멈춘다(더 큰 값은 보지 않는다)
++    if ratio < SLO["ratio"]:
++        break
+     capacity = c
+```
+
+python3 /srv/lab/capacity.py
+
+# 실패한 요청은 대개 빨리 끝나서, 성공한 요청만 골라 지연을 재지 않으면 숫자가 좋아 보인다. 용량은 목표를 어긴 첫 단계 바로 아래로 잡고 여유를 둔다''',
+    6: '''# 두 번째에는 자리를 바꿔 묻는다. 1 이 나오면 옛 답이 이긴 것이다
+```edit /srv/lab/judge.py
+ for p in pairs:
+-    # TODO: 새 답을 첫째로 한 번, 옛 답을 첫째로 한 번 물어 두 번 모두 같은 답이 이겼을 때만 그쪽("new" 나 "old")을,
+-    #       갈리면 "tie" 를 result 에 둔다
+-    result = "new" if judge(p["question"], p["new"], p["old"]) == 1 else "old"
++    a = "new" if judge(p["question"], p["new"], p["old"]) == 1 else "old"
++    z = "old" if judge(p["question"], p["old"], p["new"]) == 1 else "new"
++    result = a if a == z else "tie"
+     score[result] += 1
+```
+
+python3 /srv/lab/judge.py
+
+# 순서를 바꿨을 때 결과가 뒤집히면 채점 모델은 내용이 아니라 자리를 본 것이다. 비김이 너무 많으면 채점 기준을 더 뚜렷이 적거나 정답 비교로 바꾼다''',
+})
+
 if __name__ == '__main__':
     preview(b)

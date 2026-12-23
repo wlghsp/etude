@@ -210,3 +210,53 @@ python3 /srv/lab/agent.py "어젯밤 배치 끝났어?"; echo "exit $?"
      S3,
      [chk('세 번째 같은 호출에서 멈추고 종료 코드 2', f': > {LOG}; out=$(cd {L} && timeout 30 python3 agent.py "어젯밤 배치 끝났어?" 2>/dev/null); rc=$?; [ $rc -eq 2 ] && [ "$out" = "같은 호출이 3번 반복되어 멈춤: check_job" ]'),
       chk('요청은 3번에서 그친다', f': > {LOG}; (cd {L} && timeout 30 python3 agent.py "어젯밤 배치 끝났어?" >/dev/null 2>&1); ' + logq('(map(select(.path == "/v1/chat/completions")) | length) == 3'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 되돌릴 수 없는 delete_file 만 묻는다. y 가 아닌 답은 모두 거절이다
+```edit /srv/lab/agent.py
+         #       y 가 아니면 지우지 말고 결과를 {"error": "사용자가 거절했다"} 로 돌려준다.
+-        result = FUNCS[name](**args)
++        if name == "delete_file":
++            print(f"{args['path']} 를 지울까요? [y/N]", file=sys.stderr)
++            if sys.stdin.readline().strip() != "y":
++                result = {"error": "사용자가 거절했다"}
++            else:
++                result = FUNCS[name](**args)
++        else:
++            result = FUNCS[name](**args)
+         messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result, ensure_ascii=False)})
+```
+
+echo n | python3 /srv/lab/agent.py "로그 좀 정리해 줘"
+echo y | python3 /srv/lab/agent.py "로그 좀 정리해 줘"
+
+# 되돌릴 수 없는 도구는 코드가 실행 전에 사람에게 묻는다. 거절도 모델에게 결과로 알려야 다음 답이 맞는다''',
+    2: '''# 도구를 부를 때마다 한 줄씩 덧붙인다. 파일을 "a" 로 열어야 앞의 기록이 남는다
+```edit /srv/lab/agent.py
+         # TODO: TRACE 에 한 줄 더한다: {"step": step, "tool": name, "args": args, "ok": 오류가 없었으면 true}
++        with open(TRACE, "a") as f:
++            f.write(json.dumps({"step": step, "tool": name, "args": args, "ok": "error" not in result}, ensure_ascii=False) + "\\n")
+         messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result, ensure_ascii=False)})
+```
+
+python3 /srv/lab/agent.py "로그가 너무 큰 것 같아"
+jq -c . /srv/lab/trace.jsonl
+
+# 실행 기록(trace)은 에이전트 디버깅·감사의 출발점이다. 실제로는 걸린 시간·토큰 수도 함께 남긴다''',
+    3: '''# 이름과 인자가 모두 같아야 같은 호출이다. 세 번째면 실행하기 전에 멈춘다
+```edit /srv/lab/agent.py
+         #       "같은 호출이 3번 반복되어 멈춤: <이름>" 을 찍고 sys.exit(2) 로 끝낸다
++        key = (name, call.function.arguments)
++        seen.append(key)
++        if seen.count(key) >= 3:
++            print(f"같은 호출이 3번 반복되어 멈춤: {name}")
++            sys.exit(2)
+         result = FUNCS[name](**args)
+```
+
+python3 /srv/lab/agent.py "어젯밤 배치 끝났어?"; echo "exit $?"
+
+# 같은 호출 반복은 에이전트가 막혔다는 신호다. 일찍 멈추고 사람에게 넘기면 비용을 아낀다(실제로는 기다렸다 다시 보기 같은 도구를 주기도 한다)''',
+})

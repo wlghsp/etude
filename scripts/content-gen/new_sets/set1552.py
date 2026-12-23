@@ -175,3 +175,28 @@ b.nt('파이썬으로 한 바퀴: 실행하고 결과 돌려주기',
      [chk('있는 주문을 물으면 그 주문의 상태로 답한다', CK_ID + f'[ "$(cd {L} && timeout 10 python3 agent.py "주문 $id 어디쯤 왔어?" 2>/dev/null)" = "주문 $id 의 상태: $st" ]'),
       chk('없는 주문을 물으면 찾을 수 없다고 답한다', f'[ "$(cd {L} && timeout 10 python3 agent.py "주문 Z-0000 상태 알려 줘" 2>/dev/null)" = "주문 Z-0000 를 찾을 수 없습니다. 번호를 다시 확인해 주세요." ]'),
       chk('tool 결과를 그 호출의 id 로 돌려준 요청이 있다', logq('any(.[]; .status == 200 and any(.messages[]; .role == "tool"))'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    8: '''# 모델이 준 메시지, 도구 결과, 다시 요청하는 순서다. tool_call_id 가 있어야 어느 호출의 결과인지 안다
+```edit /srv/lab/agent.py
+     # TODO 3: messages 로 다시 요청해 r 에 받는다
+-    pass
++    messages.append(msg)
++    for call in msg.tool_calls:
++        args = json.loads(call.function.arguments)
++        result = get_order_status(args["order_id"])
++        messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result, ensure_ascii=False)})
++    r = client.chat.completions.create(model="etude-mini", messages=messages, tools=TOOLS)
+ 
+```
+
+cat /srv/lab/orders.json
+# 첫 번째 주문 번호로 물어본다. 화면에 보이는 번호를 그대로 적어도 된다
+id=$(jq -r 'keys[0]' /srv/lab/orders.json)
+python3 /srv/lab/agent.py "주문 $id 어디쯤 왔어?"
+python3 /srv/lab/agent.py "주문 Z-0000 어디쯤 왔어?"
+
+# 모델은 부를 함수와 인자만 정한다. 실행과 결과 전달은 앱이 하고, 결과(오류 포함)를 tool 메시지로 돌려줘야 최종 답이 나온다''',
+})

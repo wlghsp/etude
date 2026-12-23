@@ -177,5 +177,59 @@ b.nt('답에 쓴 사실이 그래프에 있는지 확인하기',
      [chk('근거가 그래프에 있는 문장만 나온다', pychk('c1', 'assert out("verify.py", "order 를 설명해 줘") == A("g")')),
       chk('확인된 문장이 없으면 그렇게 말한다', pychk('c2', 'p = run("verify.py", "pay 를 설명해 줘"); assert p.stdout.strip() == "그래프에서 확인된 답이 없습니다." and p.stderr.count("뺀 문장:") == 2'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# 고른 쪽을 먼저 쓰고, 빈 결과일 때만 다른 쪽을 쓴다
+```edit /srv/lab/route.py
+ route = json.loads(r.choices[0].message.content).get("route")
+-# TODO: route 가 "graph" 면 search_graph 를, 그 밖의 값이면 모두 search_docs 를 먼저 쓴다(first).
+-#       먼저 쓴 쪽이 빈 목록이면 다른 쪽을 쓴다. used 에는 실제로 쓴 쪽의 이름("graph" 나 "docs"), found 에는 그 결과를 둔다
+-used, found = "docs", search_docs(question)
++search = {"graph": search_graph, "docs": search_docs}
++first = "graph" if route == "graph" else "docs"
++other = "docs" if first == "graph" else "graph"
++used, found = first, search[first](question)
++if not found:
++    used, found = other, search[other](question)
+ if not found:
+```
+
+cd /srv/lab
+for q in "order 는 무엇에 기대나요" "휴가 규정 알려 주세요" "출장 관계 규정은?" "pay 상태 확인 방법" "점심 메뉴는?"; do echo "== $q"; python3 route.py "$q"; done
+
+# 분류는 틀릴 수 있다. 엉뚱한 값이 오면 기본 길로 보내고, 못 찾으면 다른 길을 한 번 더 보면 분류 하나의 실수로 답이 끊기지 않는다''',
+    4: '''# 주어마다 모든 조건이 사실에 있는지 본다. all 은 빈 목록에도 참이라 조건이 있는지 먼저 확인한다
+```edit /srv/lab/both.py
+ services = {s for s, p, o in facts}
+-# TODO: 조건을 모두 만족하는 주어만 남겨 정렬해 found 에 둔다. 조건이 하나도 없으면 found 는 빈 목록이다
+-found = sorted(s for s, p, o in facts if [p, o] == conditions[0])
++found = sorted(s for s in services if conditions and all((s, p, o) in facts for p, o in conditions))
+ print(", ".join(found) or "없음")
+```
+
+cd /srv/lab
+python3 both.py "commerce 팀이 맡고 order-db 를 쓰는 서비스는?"
+python3 both.py "commerce 팀이 맡고 order-db 를 쓰고 pay 에 기대는 서비스는?"
+python3 both.py "아무 서비스나 알려 줘"
+
+# 문단 검색은 두 조건이 각각 다른 문서에 있으면 겹치는 답을 고르지 못한다. 그래프는 조건마다 찾은 결과의 교집합이 곧 답이다''',
+    5: '''# 근거가 하나도 없는 문장도 걸러야 한다. all 만 쓰면 빈 근거가 통과한다
+```edit /srv/lab/verify.py
+ for x in sentences:
+-    # TODO: 문장의 근거가 하나 이상 있고 모두 facts 에 있으면 good 에, 아니면 bad 에 x["text"] 를 더한다
+-    good.append(x["text"])
++    ok = len(x["facts"]) > 0 and all(tuple(f) in facts for f in x["facts"])
++    (good if ok else bad).append(x["text"])
+ print(" ".join(good) if good else "그래프에서 확인된 답이 없습니다.")
+```
+
+cd /srv/lab
+python3 verify.py "order 를 설명해 줘"
+python3 verify.py "pay 를 설명해 줘"
+
+# 모델이 "근거" 라고 적은 것도 지어낼 수 있다. 근거를 그래프와 견주는 일은 코드가 한다. 다만 근거가 맞아도 문장이 그 근거를 잘못 풀어 쓸 수 있어, 사람이 보는 표본 검사도 필요하다''',
+})
+
 if __name__ == '__main__':
     preview(b)

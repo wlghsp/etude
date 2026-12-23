@@ -257,3 +257,73 @@ python3 /srv/lab/embed_faq.py
      S4,
      [chk('모든 줄의 벡터가 순서대로 맞다', CHECK_FAQ),
       chk('256 개 이하로 나눠 보냈다', logq('(map(select(.path == "/v1/embeddings" and .status == 200)) | length) >= 2 and all(.[] | select(.path == "/v1/embeddings" and .status == 200); .inputs <= 256)'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 빈 줄로 나누고, 빈 조각과 # 으로 시작하는 제목은 뺀다. 번호는 1부터 붙인다
+```edit /srv/lab/chunk.py
+     #       {"id": "문서#번호(1부터)", "doc": 문서, "text": 문단(앞뒤 공백 없이)}
+-    out.write(json.dumps({"id": doc + "#1", "doc": doc, "text": text}, ensure_ascii=False) + "\\n")
++    paras = [b.strip() for b in text.split("\\n\\n") if b.strip() and not b.strip().startswith("#")]
++    for i, p in enumerate(paras, 1):
++        out.write(json.dumps({"id": f"{doc}#{i}", "doc": doc, "text": p}, ensure_ascii=False) + "\\n")
+ out.close()
+```
+
+python3 /srv/lab/chunk.py && head -3 /srv/lab/chunks.jsonl
+
+# 청크 id(문서#번호)가 있어야 검색 결과·답의 출처를 사람이 되짚을 수 있다. 문단·제목 단위가 가장 흔한 첫 나누기다''',
+    2: '''# 점수가 낮은 것은 순위에 들어도 뺀다
+```edit /srv/lab/search.py
+     # TODO: MIN_SCORE 보다 낮은 청크는 빼고 돌려준다
+-    return pairs[:k]
++    return [p for p in pairs[:k] if p[0] >= MIN_SCORE]
+ 
+```
+
+# 아무것도 남지 않았으면 그렇다고 알린다
+```edit /srv/lab/search.py
+     print(f"{cid} {score:.3f}")
+-# TODO: 남은 청크가 하나도 없으면 "결과 없음" 한 줄을 찍는다
++if not hits:
++    print("결과 없음")
+```
+
+python3 /srv/lab/search.py "점심 메뉴 추천해 줘"
+python3 /srv/lab/search.py "비밀번호를 몇 번 틀리면 잠기나요"
+
+# 기준값이 없으면 검색은 늘 "가장 덜 먼" 것을 돌려준다. RAG 에서는 이 빈 결과를 "자료에 없다" 는 답으로 이어 간다''',
+    3: '''# 없던 청크와 내용의 sha 가 달라진 청크만 보낸다. 사라진 청크는 색인에서도 지운다
+```edit /srv/lab/build_index.py
+ #       chunks.jsonl 에서 사라진 청크는 index 에서 지운다. 보낼 청크가 없으면 요청하지 않는다(빈 input 은 400).
+-todo = chunks
++todo = [c for c in chunks if c["id"] not in index or index[c["id"]]["sha"] != sha(c["text"])]
++ids = {c["id"] for c in chunks}
++for k in list(index):
++    if k not in ids:
++        del index[k]
+ if todo:
+```
+
+python3 /srv/lab/build_index.py     # embedded 2, total N
+python3 /srv/lab/build_index.py     # embedded 0 (요청 없음)
+
+# 증분 색인: 글의 해시를 함께 저장해 두면 바뀐 것만 다시 임베딩할 수 있다. 지운 문서를 색인에 남기면 없어진 규정이 검색에 계속 나온다''',
+    4: '''python3 /srv/lab/embed_faq.py     # 400 ... 'input' can hold at most 256 items
+
+# BATCH 개씩 잘라 차례로 보내고 벡터를 이어 붙인다
+```edit /srv/lab/embed_faq.py
+ # TODO: lines 를 BATCH 개씩 나눠 보내고, 받은 벡터를 순서대로 모은다
+-vecs = [d.embedding for d in client.embeddings.create(model="etude-embed", input=lines).data]
++vecs = []
++for i in range(0, len(lines), BATCH):
++    part = lines[i:i + BATCH]
++    vecs += [d.embedding for d in client.embeddings.create(model="etude-embed", input=part).data]
+ 
+```
+
+python3 /srv/lab/embed_faq.py
+
+# 한도는 글 수와 토큰 수 둘 다 있다. 나눠 보낼 때 순서를 지키고, 큰 색인은 중간에 실패해도 이어서 할 수 있게 조각마다 저장하기도 한다''',
+})

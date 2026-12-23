@@ -234,3 +234,56 @@ python3 /srv/lab/teams.py "commerce-team 이 맡은 서비스들이 쓰는 DB �
      S3,
      [chk('commerce-team 질문에 그 팀 요약으로 답한다', TEAM_OK('commerce-team')),
       chk('다른 팀 질문도 맞고 팀 요약 세 줄을 모두 보냈다', TEAM_OK('growth-team') + ' && ' + TEAM_OK('platform-team'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 질문과 가장 가까운 문장 하나를 벡터로 고른다. vs[0] 이 질문이고 그 뒤가 문장들이다
+```edit /srv/lab/hybrid.py
+ # TODO 1: 질문과 wiki 줄들을 임베딩해 내적이 가장 큰 wiki 줄 하나를 best 로 고른다
+-best = ""
++vs = embed([question] + wiki)
++dot = lambda a, b: sum(x * y for x, y in zip(a, b))
++best = wiki[max(range(len(wiki)), key=lambda i: dot(vs[0], vs[i + 1]))]
+ 
+```
+
+# 그 문장에 나온 서비스의 담당 팀을 그래프에서 찾아 자료로 만든다
+```edit /srv/lab/hybrid.py
+ #         "[kg] 주어 의 담당 팀은 목적어 이다" 줄로 만들어 facts 에 둔다
+-facts = []
++facts = [f"[kg] {a} 의 담당 팀은 {c} 이다" for a, rel, c in graph if rel == "owned_by" and a in [n for n in names if n in best]]
+ 
+```
+
+python3 /srv/lab/hybrid.py "결제 승인을 처리하는 서비스의 담당 팀은 어디인가요?"
+
+# 질문에 이름이 없으면 벡터 검색으로 들어갈 곳(개체)을 찾고, 그다음 그래프로 넓힌다. 둘을 함께 쓰는 것이 흔한 GraphRAG 꼴이다''',
+    2: '''# 서비스마다 날짜(r[4])가 가장 늦은 담당 사실만 남긴다. 다른 관계는 그대로 둔다
+```edit /srv/lab/latest.py
+ #       found 의 개체가 주어나 목적어인 사실을 "[출처] 문장" 줄로 바꿔 정렬해 lines 에 둔다(같은 줄은 한 번만)
++newest = {}
++for r in rows:
++    if r[1] == 'owned_by' and (r[0] not in newest or r[4] > newest[r[0]][4]):
++        newest[r[0]] = r
++rows = [r for r in rows if r[1] != 'owned_by'] + list(newest.values())
+ lines = sorted({"[%s] %s" % (src, TEMPLATE[p].format(s=s, o=o)) for s, p, o, src, day in rows if s in found or o in found})
+```
+
+python3 /srv/lab/latest.py "stock-svc 의 담당 팀은 어디인가요?"
+
+# 그래프 사실도 낡는다. 하나만 참일 수 있는 관계(담당)는 날짜·버전으로 최신만 남겨야 옛 답을 근거로 쓰지 않는다''',
+    3: '''# 팀마다 맡은 서비스를 모으고, 그 서비스들이 쓰는 DB 를 모아 한 줄로 만든다
+```edit /srv/lab/teams.py
+ summaries = []
++for t in sorted(n for n, k in types.items() if k == "team"):
++    svcs = sorted({a for a, rel, c in graph if rel == "owned_by" and c == t})
++    dbs = sorted({c for a, rel, c in graph if rel == "uses_db" and a in svcs})
++    summaries.append(f"[team:{t}] {t} 이 맡은 서비스는 {', '.join(svcs) or '없음'} 이고 쓰는 DB 는 {', '.join(dbs) or '없음'} 이다")
+ 
+```
+
+python3 /srv/lab/teams.py "commerce-team 이 맡은 서비스들이 쓰는 DB 는?"
+
+# 묶음 단위 질문은 개체 하나의 이웃으로 답하기 어렵다. 묶음마다 요약을 미리 만들어 두면(global search) 한 번에 근거를 줄 수 있다''',
+})

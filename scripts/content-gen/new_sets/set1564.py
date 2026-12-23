@@ -264,3 +264,47 @@ python3 /srv/lab/extract.py && cat /srv/lab/graph.tsv
      S2,
      [chk('정리된 그래프가 맞다(이름 맞춤, 스키마 거름, 중복 없음, 정렬)', f'[ -s {L}/graph.tsv ] && cmp -s {L}/graph.tsv /var/tmp/.lab_expect.tsv'),
       chk('문서마다 JSON 모드로 LLM 을 불렀다', logq('[.[] | select(.path == "/v1/chat/completions" and .status == 200 and .response_format == "json_object")] | length >= 4'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    7: '''# 의존 관계만 골라 "서비스 → 기대는 것" 목록을 만든다
+```edit /srv/lab/deps.py
+     s, p, o = line.rstrip('\\n').split('\\t')
+-    # TODO 1: 관계 p 가 depends_on 인 줄만 edges[s] 목록에 o 를 더한다
++    if p == 'depends_on':
++        edges.setdefault(s, []).append(o)
+ 
+```
+
+# 하나씩 꺼내 이웃을 넣는다. 이미 본 것은 다시 넣지 않아 고리가 있어도 끝난다
+```edit /srv/lab/deps.py
+ #         처음 보는 이웃만 seen 에 넣고 todo 에도 넣는다. 고리(A -> B -> A)가 있어도 끝나야 한다.
++while todo:
++    x = todo.pop()
++    for n in edges.get(x, []):
++        if n not in seen:
++            seen.add(n)
++            todo.append(n)
+ 
+```
+
+python3 /srv/lab/deps.py web-gw
+
+# 여러 단계 관계는 "간선 따라가기 + 이미 본 노드 기억하기" 다. 그래프 DB 의 *1..n 패턴도 같은 일을 한다''',
+    8: '''# 정해 둔 관계만 남기고 별명은 정식 이름으로 바꾼다. set 이 같은 줄을 하나로 만든다
+```edit /srv/lab/extract.py
+     #   2) 관계가 SCHEMA 에 없는 트리플은 버린다
++    for a, rel, c in triples:
++        if rel in SCHEMA:
++            rows.append("\\t".join([aliases.get(a, a), rel, aliases.get(c, c)]))
+ 
+ # TODO: 같은 줄은 한 번만, 이름 순으로 정렬해 "주어<TAB>관계<TAB>목적어" 줄로 /srv/lab/graph.tsv 에 쓴다
++with open('/srv/lab/graph.tsv', 'w') as f:
++    f.write("".join(r + "\\n" for r in sorted(set(rows))))
+```
+
+python3 /srv/lab/extract.py && cat /srv/lab/graph.tsv
+
+# LLM 추출은 시작일 뿐이다. 이름 맞추기·스키마로 거르기·중복 빼기를 거쳐야 같은 개체가 한 노드가 되고 질의가 맞는다''',
+})

@@ -172,3 +172,43 @@ python3 /srv/lab/pct.py
 # 평균은 대부분의 빠른 요청에 묻혀 느린 꼬리를 숨긴다. 목표(SLO)와 알림은 p95·p99 로 잡는다''',
      S2,
      [chk('경로마다 평균과 p50·p95·p99 가 맞다', f'[ "$(cd {L} && timeout 10 python3 pct.py)" = "$(python3 /var/tmp/.lab_ref.py)" ]')])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    7: '''# 글이 든 첫 조각이 온 시각만 적는다. 시각의 차이는 초라서 1000 을 곱한다
+```edit /srv/lab/bench.py
+         #         온 시각(time.perf_counter())을 first 에 한 번만 적는다
+-        pass
++        if first is None and chunk.choices and chunk.choices[0].delta.content:
++            first = time.perf_counter()
+     end = time.perf_counter()
+-    # TODO 2: result[model] = {"ttft_ms": 첫 토큰까지, "total_ms": 끝까지} (밀리초, round 로 정수)
++    result[model] = {"ttft_ms": round((first - t0) * 1000), "total_ms": round((end - t0) * 1000)}
+ 
+```
+
+python3 /srv/lab/bench.py
+# etude-a: 첫 토큰은 늦지만(약 0.7초) 빨리 끝난다. etude-b: 바로 보이기 시작하지만 끝까지는 더 오래 걸린다
+
+# 채팅처럼 사람이 보는 화면은 첫 토큰 시간, 일괄 처리는 전체 시간을 기준으로 모델을 고른다''',
+    8: '''# 목록 번호는 0부터라 1 을 뺀다
+```edit /srv/lab/pct.py
+     ""\"정렬된 values 의 p 백분위수(nearest-rank): 앞에서 ceil(p/100 × 개수) 번째 값.""\"
+-    # TODO 1
+-    return 0
++    return values[math.ceil(p / 100 * len(values)) - 1]
+ 
+```
+
+# 평균과 백분위수를 나란히 찍어 견준다
+```edit /srv/lab/pct.py
+     v = sorted(x["ms"] for x in rows if x["route"] == route)
+-    # TODO 2: 한 줄에 "경로 avg=평균 p50=… p95=… p99=…" 를 찍는다(평균은 round 로 정수)
++    print(f"{route} avg={round(sum(v) / len(v))} p50={pct(v, 50)} p95={pct(v, 95)} p99={pct(v, 99)}")
+```
+
+python3 /srv/lab/pct.py
+
+# 평균은 대부분의 빠른 요청에 묻혀 느린 꼬리를 숨긴다. 목표(SLO)와 알림은 p95·p99 로 잡는다''',
+})

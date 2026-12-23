@@ -268,3 +268,57 @@ WEATHER_MCP=/srv/lab/weather_mcp_1.0.0.py python3 /srv/lab/agent.py "서울 날�
      S3,
      [chk('바뀐 정의면 LLM 을 부르지 않고 종료 코드 3', f': > {LOG}; out=$(cd {L} && timeout 20 python3 agent.py "서울 날씨 어때?" 2>/dev/null); rc=$?; [ $rc -eq 3 ] && [ "$out" = "도구 정의가 바뀜: get_weather" ] && [ ! -s {LOG} ]'),
       chk('승인한 정의면 그대로 답한다', f'[ "$(cd {L} && WEATHER_MCP={L}/weather_mcp_1.0.0.py timeout 20 python3 agent.py "서울 날씨 어때?" 2>/dev/null)" = "서울 날씨는 맑음, 3도입니다." ]')])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 허용한 도구만 모델에게 알려 준다
+```edit /srv/lab/agent.py
+ # TODO 1: ALLOWED 에 있는 도구만 모델에게 보여 준다
+-tools = [to_openai(t) for t in mcp.list_tools()]
++tools = [to_openai(t) for t in mcp.list_tools() if t["name"] in ALLOWED]
+ 
+```
+
+# 모델이 없는 이름을 지어내 부를 수 있어 실행하기 전에 한 번 더 막는다
+```edit /srv/lab/agent.py
+     # TODO 2: ALLOWED 에 없는 이름이면 실행하지 말고 "ERROR: tool not allowed: 이름" 을 돌려준다
++    if name not in ALLOWED:
++        return f"ERROR: tool not allowed: {name}"
+     return result_text(mcp.call_tool(name, args))
+```
+
+python3 /srv/lab/agent.py "api 가 느려요"; ls /srv/lab/restarted.txt 2>/dev/null || echo "재시작 안 함"
+
+# 최소 권한: 앱의 일에 필요한 도구만 모델에게 보여 주고, 실행 직전에 한 번 더 확인한다. 쓰기·재시작 도구는 사람 확인(1561)과 함께''',
+    2: '''# realpath 는 ../ 와 심볼릭 링크를 모두 풀어 진짜 경로를 준다. 그 경로가 로그 폴더 안인지 본다
+```edit /srv/lab/ops_mcp.py
+     # TODO: path 가 LOG_DIR 안의 파일인지 확인한다(../ 와 심볼릭 링크로 밖을 가리키는 경우 모두 막는다)
+-    path = os.path.join(LOG_DIR, name)
++    path = os.path.realpath(os.path.join(LOG_DIR, name))
++    if not path.startswith(LOG_DIR + "/"):
++        raise ToolError("path outside log dir")
+     if not os.path.isfile(path):
+```
+
+bash /srv/lab/call.sh ../secret/app.env | jq -c .result
+bash /srv/lab/call.sh config.log | jq -c .result
+bash /srv/lab/call.sh app.log | jq -r '.result.content[0].text' | tail -n 2
+
+# MCP 서버는 받은 인자를 믿지 않는다(명세: 서버는 모든 입력을 검사해야 한다). 경로는 realpath 로 풀어 허용 폴더 안인지 본다''',
+    3: '''# 지금 받은 정의의 지문을 승인할 때 적어 둔 지문과 견준다
+```edit /srv/lab/agent.py
+ #       LLM 을 부르지 말고 "도구 정의가 바뀜: 이름" 을 찍고 sys.exit(3) 로 끝낸다
++for t in defs:
++    if LOCK.get(t["name"]) != digest(t):
++        print(f"도구 정의가 바뀜: {t['name']}")
++        mcp.close()
++        sys.exit(3)
+ 
+```
+
+python3 /srv/lab/agent.py "서울 날씨 어때?"; echo "exit $?"
+WEATHER_MCP=/srv/lab/weather_mcp_1.0.0.py python3 /srv/lab/agent.py "서울 날씨 어때?"
+
+# 도구 정의(이름·설명·스키마)도 모델이 읽는 입력이다. 검토한 정의를 고정해 두고, 바뀌면 사람이 다시 읽고 승인할 때까지 쓰지 않는다''',
+})

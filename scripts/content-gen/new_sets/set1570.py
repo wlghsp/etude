@@ -201,5 +201,49 @@ p = run("summarize.py", "huge.txt")
 need = count_tokens(open(L + "/huge.txt").read()) + 106
 assert p.returncode == 2 and p.stdout.strip() == f"너무 긴 글: {need} 토큰" and not chat()'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    5: '''# 429 와 500 이상은 잠시 뒤에 풀릴 수 있어 쉬었다가 다시 보낸다. 나머지 4xx 는 요청이 잘못된 것이라 다시 보내도 같다
+```edit /srv/lab/ask.py
+         except APIStatusError as e:
+-            # TODO: e.status_code 가 429 이거나 500 이상이면 delay 초 쉬고, delay 를 두 배로 늘린 뒤 다시 한다(continue).
+-            #       그 밖의 오류는 "요청 오류 <상태 코드>" 를 표준 오류로 찍고 종료 코드 2 로 바로 끝낸다.
+-            raise
++            if e.status_code == 429 or e.status_code >= 500:
++                time.sleep(delay)
++                delay *= 2
++                continue
++            print(f"요청 오류 {e.status_code}", file=sys.stderr)
++            sys.exit(2)
+     sys.exit("재시도 한도에 닿음")
+```
+
+python3 /srv/lab/ask.py "상태 알려 줘"
+OPENAI_API_KEY=wrong python3 /srv/lab/ask.py "상태 알려 줘"; echo "exit $?"
+
+# 쉬는 시간을 두 배씩 늘리면(지수 백오프) 바쁜 서버에 요청이 몰리지 않는다. 고쳐야 풀리는 오류는 한 번에 멈춰 바로 알린다''',
+    6: '''# 작은 모델부터 견준다. 둘 다 넘으면 보내기 전에 끝낸다
+```edit /srv/lab/summarize.py
+ need = count(text) + 6 + MAX_OUT                                      # 6: 메시지 하나와 답 시작에 붙는 토큰(이 서버의 규칙)
+-# TODO: need 가 etude-mini 의 한도 안이면 etude-mini, 아니고 etude-large 의 한도 안이면 etude-large 를 model 에 둔다.
+-#       둘 다 넘으면 "너무 긴 글: <need> 토큰" 을 찍고 종료 코드 2 로 끝낸다(요청을 보내지 않는다).
+-model = "etude-mini"
++if need <= context["etude-mini"]:
++    model = "etude-mini"
++elif need <= context["etude-large"]:
++    model = "etude-large"
++else:
++    print(f"너무 긴 글: {need} 토큰")
++    sys.exit(2)
+ r = client.chat.completions.create(model=model, max_tokens=MAX_OUT, messages=[{"role": "user", "content": text}])
+```
+
+cd /srv/lab
+for f in short long huge; do python3 summarize.py $f.txt; done
+
+# 작은 모델이 보통 싸다. 들어가는 글은 작은 모델로, 넘치는 글만 큰 모델로 보내면 400 도 비용도 줄어든다''',
+})
+
 if __name__ == '__main__':
     preview(b)

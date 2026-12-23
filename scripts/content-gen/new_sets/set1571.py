@@ -189,5 +189,69 @@ rows = jl(L + "/usage.jsonl"); assert open(L + "/usage.jsonl").read().startswith
 assert rows[-1] == {"team": t["under"], "model": "etude-mini", "total_tokens": x[0]["prompt_tokens"] + x[0]["completion_tokens"]}
 assert len(rows) == len([l for l in A("usage").split("\n") if l]) + 1'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# 모델과 메시지가 같으면 열쇠도 같다. 저장한 답이 있으면 요청하지 않고 돌려준다
+```edit /srv/lab/cached.py
+     messages = [{"role": "user", "content": question}]
+-    # TODO: 모델과 messages 로 열쇠를 만들어 CACHE/<열쇠>.json 이 있으면 요청하지 않고 거기 적힌 답을 돌려주고,
+-    #       없으면 요청한 뒤 {"answer": 답} 을 그 파일에 적고 돌려준다.
+-    return client.chat.completions.create(model=model, temperature=0, messages=messages).choices[0].message.content
++    key = hashlib.sha256(json.dumps([model, messages], ensure_ascii=False).encode()).hexdigest()
++    path = f"{CACHE}/{key}.json"
++    if os.path.exists(path):
++        return json.load(open(path))["answer"]
++    answer = client.chat.completions.create(model=model, temperature=0, messages=messages).choices[0].message.content
++    json.dump({"answer": answer}, open(path, "w"), ensure_ascii=False)
++    return answer
+ 
+```
+
+cd /srv/lab
+python3 cached.py etude-mini "주문 A-1 처리 규칙"
+python3 cached.py etude-mini "주문 A-1 처리 규칙"      # 요청이 늘지 않는다
+wc -l /var/log/etude-ai/requests.jsonl
+
+# 열쇠에는 답을 바꾸는 것을 모두 넣는다: 모델, 메시지, (쓴다면) temperature 와 도구. 하나라도 빠지면 남의 답이 나온다''',
+    4: '''# 1초 안에 답이 없으면 APITimeoutError 가 난다. 그때만 작은 모델을 부른다
+```edit /srv/lab/ask.py
+ question = sys.argv[1]
+-# TODO: etude-large 를 1초 시간 제한으로 부르고, APITimeoutError 가 나면 etude-mini 를 5초 제한으로 부른다
+-r = call("etude-large", question, 60)
++try:
++    r = call("etude-large", question, 1)
++except APITimeoutError:
++    r = call("etude-mini", question, 5)
+ print(f"{r.model}: {r.choices[0].message.content}")
+```
+
+time python3 /srv/lab/ask.py "환불 규정 알려 줘"
+
+# 시간 제한이 없으면 느린 모델 하나가 화면 전체를 멈춘다. 대신 답한 모델 이름을 남겨 두면 얼마나 자주 넘어갔는지 볼 수 있다''',
+    5: '''# 오늘 쓴 양을 먼저 더해 한도와 견주고, 답을 받은 뒤에는 이번에 쓴 양을 한 줄 더한다
+```edit /srv/lab/team_ask.py
+ rows = [json.loads(line) for line in open(USAGE)]
+-# TODO 1: 이 팀이 오늘 쓴 total_tokens 의 합을 구해, 한도 이상이면 요청하지 않고
+-#         "예산 초과: <쓴 토큰>/<한도>" 를 찍고 종료 코드 3 으로 끝낸다
++used = sum(x["total_tokens"] for x in rows if x["team"] == team)
++if used >= limits[team]:
++    print(f"예산 초과: {used}/{limits[team]}")
++    sys.exit(3)
+ 
+ r = client.chat.completions.create(model="etude-mini", messages=[{"role": "user", "content": question}])
+-# TODO 2: USAGE 끝에 {"team": 팀, "model": 모델, "total_tokens": r.usage.total_tokens} 한 줄을 더한다
++with open(USAGE, "a") as f:
++    f.write(json.dumps({"team": team, "model": r.model, "total_tokens": r.usage.total_tokens}) + "\\n")
+ print(r.choices[0].message.content)
+```
+
+cd /srv/lab
+for t in search billing support; do python3 team_ask.py $t "안내문 만들어 줘"; echo "exit $?"; done
+tail -2 usage.jsonl
+
+# 보내기 전에 막는 한도와 보낸 뒤 적는 기록이 한 쌍이다. 서버가 여러 대면 기록을 파일 대신 DB·Redis 에 모은다''',
+})
+
 if __name__ == '__main__':
     preview(b)

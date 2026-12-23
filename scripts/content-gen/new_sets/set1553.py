@@ -254,3 +254,106 @@ b.nt('400 을 내는 도구 정의 고치기',
      [chk('tools.json 의 함수 이름이 check_stock 이고 sku 가 필수 매개변수다', f'jq -e \'.[0].function | .name == "check_stock" and .parameters.type == "object" and .parameters.properties.sku.type == "string" and (.parameters.required | index("sku"))\' {L}/tools.json'),
       chk('고친 도구로 보낸 요청이 도구 호출로 끝났다', logq('any(.[]; .status == 200 and .finish_reason == "tool_calls")')),
       chk('args.json 의 sku 가 질문의 상품 코드다', f'jq -e --arg s "$(cat /var/tmp/.lab_sku)" \'.sku == $s\' {L}/args.json')])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 첫 호출 하나만 처리하던 것을, 온 호출마다 되풀이하게 바꾼다. 결과가 하나라도 빠지면 다음 요청이 400 이다
+```edit /srv/lab/weather.py
+     messages.append(msg)
+-    call = msg.tool_calls[0]
+-    args = json.loads(call.function.arguments)
+-    result = get_weather(args["city"])
+-    messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result, ensure_ascii=False)})
++    for call in msg.tool_calls:
++        args = json.loads(call.function.arguments)
++        result = get_weather(args["city"])
++        messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result, ensure_ascii=False)})
+     r = client.chat.completions.create(model="etude-mini", messages=messages, tools=TOOLS)
+```
+
+python3 /srv/lab/weather.py "서울, 부산 중 어디가 더 따뜻해?"
+
+# 한 응답의 tool_calls 는 여러 개일 수 있다. id 마다 tool 메시지를 하나씩 모두 돌려줘야 다음 요청이 받아들여진다''',
+    2: '''# 환불을 부르기 전에 주문 번호와 금액을 검사하는 함수를 끼운다. 예외 대신 error 를 돌려줘야 모델이 까닭을 안다
+```edit /srv/lab/refund.py
+ 
++def checked_refund(order_id, amount):
++    if order_id not in PAID:
++        return {"error": "없는 주문 번호"}
++    try:
++        amount = int(amount)
++    except (TypeError, ValueError):
++        return {"error": "금액이 숫자가 아님"}
++    if not 1 <= amount <= PAID[order_id]:
++        return {"error": f"금액은 1원 이상 {PAID[order_id]}원 이하"}
++    return refund(order_id, amount)
++
++
+ TOOLS = [{"type": "function", "function": {
+```
+
+# 환불은 검사하는 함수를 거쳐서만 부른다. get 을 쓰면 인자가 빠져 있어도 멈추지 않는다
+```edit /srv/lab/refund.py
+         args = json.loads(call.function.arguments)
+-        result = refund(args["order_id"], args["amount"])
++        result = checked_refund(args.get("order_id"), args.get("amount"))
+         messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result, ensure_ascii=False)})
+```
+
+cat /srv/lab/payments.json
+# 첫 번째 주문 번호로 물어본다. 화면에 보이는 번호를 그대로 적어도 된다
+id=$(jq -r 'keys[0]' /srv/lab/payments.json)
+python3 /srv/lab/refund.py "$id 주문 100원 환불해 주세요"
+python3 /srv/lab/refund.py "$id 주문 99999999원 환불해 주세요"
+cat /srv/lab/refunds.log
+
+# 모델이 만든 인자는 사용자 입력과 같다. 돈·삭제·권한처럼 되돌리기 어려운 도구는 앱이 실행 전에 검증하고,
+# 거절 이유를 tool 결과로 돌려줘 모델이 사용자에게 설명하게 한다''',
+    3: '''# 끝없이 도는 while 을 5번만 도는 for 로 바꾼다. step 은 0, 1, 2, 3, 4 가 된다
+```edit /srv/lab/loop.py
+ messages = [{"role": "user", "content": sys.argv[1]}]
+-while True:
++for step in range(5):
+     r = client.chat.completions.create(model="etude-mini", messages=messages, tools=TOOLS)
+```
+
+# 다섯 번째 응답에도 도구 호출이 있으면, 도구를 실행하기 전에 멈춘다
+```edit /srv/lab/loop.py
+         break
++    if step == 4:
++        print("단계 한도에 걸려 멈췄습니다.")
++        break
+     messages.append(msg)
+```
+
+python3 /srv/lab/loop.py "휴가 규정 알려 줘"
+python3 /srv/lab/loop.py "재택 규정 알려 줘"
+
+# 도구를 쓰는 루프에는 늘 상한(요청 수·시간·비용)을 둔다. 모델이 같은 일을 되풀이해도 비용과 시간이 끝없이 늘지 않게''',
+    4: '''bash /srv/lab/ask.sh   # 첫 오류: 함수 이름에 빈칸은 쓸 수 없다
+
+```edit /srv/lab/tools.json
+     "function": {
+-      "name": "check stock",
++      "name": "check_stock",
+       "description": "상품 코드로 창고 재고 수량을 알려 준다",
+```
+
+bash /srv/lab/ask.sh   # 다음 오류: parameters 의 type 이 틀렸다
+
+# JSON Schema 에서 키와 값의 묶음은 object 다
+```edit /srv/lab/tools.json
+       "parameters": {
+-        "type": "dict",
++        "type": "object",
+         "properties": {
+```
+
+bash /srv/lab/ask.sh
+# 모델이 부르려는 도구의 인자를 저장한다
+jq -r '.choices[0].message.tool_calls[0].function.arguments' /tmp/stock_res.json > /srv/lab/args.json
+cat /srv/lab/args.json
+
+# 함수 이름에 공백은 안 되고, parameters 는 JSON Schema 라 최상위 type 이 object 다(파이썬의 dict 가 아니다)''',
+})

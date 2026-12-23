@@ -190,3 +190,34 @@ python3 /srv/lab/agent.py "로그가 너무 큰 것 같아"
      S2,
      [chk('경로 오류 뒤 스스로 고쳐 가장 큰 로그 파일을 답한다', RUN2),
       chk('오류를 tool 결과로 돌려줬다', f': > {LOG} && ' + RUN2 + ' && ' + logq('any(.[]; [.messages[]? | select(.role == "tool") | .content] | join(" ") | contains("\\"error\\""))'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    7: '''# 모델이 고른 이름으로 함수를 찾아 실행하고, 결과를 대화에 붙여 다음 판단에 쓰게 한다
+```edit /srv/lab/agent.py
+     #   2) 결과를 {"role": "tool", "tool_call_id": call.id, "content": json.dumps(결과, ensure_ascii=False)} 로 messages 에 붙인다
++    for call in msg.tool_calls:
++        result = FUNCS[call.function.name](**json.loads(call.function.arguments))
++        messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result, ensure_ascii=False)})
+ else:
+```
+
+python3 /srv/lab/agent.py "디스크가 왜 이렇게 찼어?"
+
+# 모델은 disk_usage → big_files 를 스스로 이어 불렀다. 코드는 "고른 도구 실행 + 결과 돌려주기" 만 한다''',
+    8: '''# 예외를 잡아 오류 글을 결과로 준다. 모델이 읽고 인자를 고쳐 다시 부른다
+```edit /srv/lab/agent.py
+         # TODO: 도구가 예외를 던지면 스크립트가 멈춘다. 예외를 잡아 {"error": "예외 글"} 을 결과로 돌려주게 한다
+-        result = FUNCS[call.function.name](**json.loads(call.function.arguments))
++        try:
++            result = FUNCS[call.function.name](**json.loads(call.function.arguments))
++        except Exception as e:
++            result = {"error": str(e)}
+         messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(result, ensure_ascii=False)})
+```
+
+python3 /srv/lab/agent.py "로그가 너무 큰 것 같아"
+
+# 오류도 관찰이다. 모델에게 돌려주면 다음 행동을 고칠 수 있다. 같은 오류가 되풀이되면 반복 한도가 멈춘다''',
+})

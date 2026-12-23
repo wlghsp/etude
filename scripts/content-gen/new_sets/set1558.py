@@ -148,3 +148,19 @@ python3 /srv/lab/extract.py && cat /srv/lab/invoices.csv
      S2,
      [chk('스크립트를 다시 돌리면 세 메일이 csv 에 들어간다', f'rm -f {L}/invoices.csv && (cd {L} && timeout 30 python3 extract.py >/dev/null 2>&1) && diff -q {L}/invoices.csv /var/tmp/.lab_csv >/dev/null'),
       chk('메일마다 LLM 에 물어 뽑았다', logq('(map(select(.path == "/v1/chat/completions" and .status == 200)) | length) >= 3'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    8: '''# response_format 을 주면 ```json 표식 없이 JSON 만 온다
+```edit /srv/lab/extract.py
+ for path in sorted(glob.glob('/srv/lab/mails/*.txt')):
+-    r = client.chat.completions.create(model="etude-mini", temperature=0, messages=[
++    r = client.chat.completions.create(model="etude-mini", temperature=0, response_format={"type": "json_object"}, messages=[
+         {"role": "system", "content": SYSTEM},
+```
+
+python3 /srv/lab/extract.py && cat /srv/lab/invoices.csv
+
+# JSON 모드가 없는 모델·API 도 있어 "중괄호 부분만 자르기" 를 함께 두기도 한다. 어느 쪽이든 읽은 뒤 키·값 검사는 따로 한다''',
+})

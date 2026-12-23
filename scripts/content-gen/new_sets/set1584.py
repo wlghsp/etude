@@ -189,5 +189,73 @@ b.nt('바뀐 문서에서 나온 사실만 바꾸기',
 g = L + "/graph.tsv"; open(g, "w").write(A("old")); m = out("update.py", "wiki-2", "/dev/null")
 assert m == A("del") and open(g).read() == "".join(x + "\n" for x in A("old").splitlines() if not x.endswith("\twiki-2")); open(g, "w").write(A("aft"))'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''# 두 묶음을 합치고, 그 안의 모든 이름이 합친 묶음을 가리키게 한다. 그래야 다음 짝도 이어진다
+```edit /srv/lab/merge.py
+ for a, b in same:
+-    # TODO 1: a 의 묶음과 b 의 묶음을 합친 set 을 만들고(아직 없으면 자기 하나만 든 묶음), 그 안의 모든 이름이 합친 set 을 가리키게 한다
+-    pass
++    merged = group.get(a, {a}) | group.get(b, {b})
++    for name in merged:
++        group[name] = merged
+ 
+```
+
+# 묶음에서 가장 앞선 이름이 대표다
+```edit /srv/lab/merge.py
+     ""\"묶음을 대표하는 이름: 묶음에서 가나다·ABC 순으로 가장 앞선 이름. 묶음이 없으면 그대로.""\"
+-    # TODO 2
+-    return name
++    return min(group.get(name, {name}))
+ 
+```
+
+python3 /srv/lab/merge.py
+cat /srv/lab/graph.tsv
+
+# A=B, B=C 면 A=C 다. 짝을 하나씩 바꿔 적으면 이어진 짝을 놓친다. 잘못된 짝 하나가 큰 묶음 둘을 합칠 수 있으니, 묶음이 갑자기 커지면 사람이 본다''',
+    5: '''# set 에 넣으면 같은 문서가 두 번 나와도 하나로 센다
+```edit /srv/lab/filter.py
+     s, p, o, doc = line.split("\\t")
+-    # TODO 1: 이 사실의 문서 묶음에 doc 을 넣는다
++    sources.setdefault((s, p, o), set()).add(doc)
+ 
+```
+
+# docs & official 은 두 묶음에 모두 있는 문서다. 하나라도 있으면 참이다
+```edit /srv/lab/filter.py
+     row = "\\t".join(fact) + f"\\t{len(docs)}\\n"
+-    # TODO 2: 서로 다른 문서 2개 이상에 나왔거나, 공식 문서에 한 번이라도 나왔으면 keep 에, 아니면 doubt 에 row 를 더한다
+-    keep.append(row)
++    if len(docs) >= 2 or docs & official:
++        keep.append(row)
++    else:
++        doubt.append(row)
+ open("/srv/lab/graph.tsv", "w").write("".join(keep))
+```
+
+cd /srv/lab; python3 filter.py; echo "== 남긴 사실"; cat graph.tsv; echo "== 사람이 볼 것"; cat doubt.tsv
+
+# LLM 이 잘못 읽은 사실은 대개 한 문서에서 한 번만 나온다. 같은 문서에 두 번 나온 것은 근거 하나다. 거른 것은 버리지 말고 사람이 볼 목록으로 남긴다''',
+    6: '''# 이 문서에서 나온 옛 줄만 빼고 새 줄을 넣는다. 같은 사실이 다른 문서에 남아 있을 수 있어, 문서 이름을 떼고 앞뒤를 견준다
+```edit /srv/lab/update.py
+ 
+-# TODO 1: after 를 만든다. 다른 문서에서 나온 줄은 그대로 두고, 이 문서에서 나온 옛 줄은 모두 빼고, 새 사실에 문서 이름을 붙여 넣는다
+-after = rows
+-# TODO 2: 문서 이름을 뗀 사실끼리 견줘, 그래프에서 완전히 사라진 사실(gone)과 처음 생긴 사실(added)을 set 으로 구한다
+-gone, added = set(), set()
++after = [x for x in rows if x[3] != doc] + [x + (doc,) for x in new]
++before_facts, after_facts = {x[:3] for x in rows}, {x[:3] for x in after}
++gone, added = before_facts - after_facts, after_facts - before_facts
+ open(GRAPH, "w").write("".join("\\t".join(x) + "\\n" for x in sorted(set(after))))
+```
+
+cd /srv/lab; cp graph.tsv before.tsv; python3 update.py wiki-2 new.tsv; diff before.tsv graph.tsv
+
+# 사실마다 나온 문서를 적어 두면(출처), 문서 하나가 바뀔 때 전체를 다시 뽑지 않아도 된다. 다른 문서도 말하는 사실은 살아남는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

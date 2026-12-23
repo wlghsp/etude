@@ -145,5 +145,55 @@ q, a = list(J("e").items())[1]; clear(); out("split.py", q)
 us = [x["messages"][1]["content"] for x in chat() if "자료:" in x["messages"][1]["content"]]
 assert len(us) == len(a) and all(l.rsplit("[", 1)[1].rstrip("]") in u for l, u in zip(a, us))'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# 앞 대화가 있을 때만 모델에게 혼자서도 뜻이 통하는 질문으로 고쳐 달라고 한다
+```edit /srv/lab/followup.py
+ REWRITE = "앞 대화를 보고 마지막 질문을 혼자서도 뜻이 통하게 고쳐 쓴다. 고친 질문만 답한다."
+-# TODO: 앞 대화가 있으면, 대화의 글들과 마지막 질문을 줄바꿈으로 이어 llm(REWRITE, 이은 글) 로 질문을 고쳐 쓴다.
+-#       앞 대화가 없으면 질문을 그대로 쓴다.
++if history:
++    lines = [f"{m['role']}: {m['content']}" for m in history]
++    question = llm(REWRITE, "\\n".join(lines + [f"마지막 질문: {question}"]))
+ print("검색한 질문:", question, file=sys.stderr)
+```
+
+cd /srv/lab
+python3 followup.py leave.json "그럼 신청은 언제까지 해요?"
+python3 followup.py trip.json "그럼 신청은 언제까지 해요?"
+python3 followup.py empty.json "휴가 신청은 언제까지 해야 하나요"
+
+# 검색은 질문 한 줄만 보고 찾는다. 사람에게는 분명한 "그럼" 도 앞 대화를 채워 주지 않으면 검색에는 아무 뜻이 없다''',
+    4: '''# 후보마다 점수를 한 번씩만 구해 짝지어 두고 정렬한다
+```edit /srv/lab/rerank.py
+ candidates = search(question, k=6)
+-# TODO: 후보마다 score 를 한 번씩 구해 점수가 높은 순서로 늘어놓고, 앞의 두 개만 best 에 둔다
+-best = candidates[:2]
++scored = [(score(c), c) for c in candidates]
++scored.sort(key=lambda p: p[0], reverse=True)
++best = [c for _, c in scored[:2]]
+ print("고른 청크:", ", ".join(c["id"] for c in best), file=sys.stderr)
+```
+
+python3 /srv/lab/rerank.py "배포한 뒤에 오류가 늘면 어떻게 하나요"
+
+# 벡터 검색은 질문과 문단을 따로 숫자로 바꿔 견주지만, 재정렬은 둘을 함께 읽고 판단한다. 느린 대신 정확해서 후보 몇 개에만 쓴다''',
+    5: '''# 나눈 질문마다 따로 찾아 따로 답한다
+```edit /srv/lab/split.py
+ SPLIT = "질문을 한 번에 하나씩만 묻는 질문들로 나눠 {\\"questions\\": [...]} JSON 으로 답한다. 하나만 묻고 있으면 그대로 하나를 담는다."
+-# TODO: llm(SPLIT, question, response_format={"type": "json_object"}) 로 질문을 나누고,
+-#       나눈 질문마다 따로 찾아(search) 답한(ask) 결과를 "- 답" 한 줄씩 찍는다
+-print("- " + ask(question, search(question)))
++parts = json.loads(llm(SPLIT, question, response_format={"type": "json_object"}))["questions"]
++for q in parts:
++    print("- " + ask(q, search(q)))
+```
+
+python3 /srv/lab/split.py "$(sed -n 1p /srv/lab/questions.txt)"
+
+# 한 질문에 두 가지가 섞이면 임베딩은 그 중간쯤을 가리켜 둘 다 어중간하게 찾는다. 나눠 찾으면 각각의 정답 문단이 들어온다''',
+})
+
 if __name__ == '__main__':
     preview(b)

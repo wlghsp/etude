@@ -205,5 +205,51 @@ f = L + "/pages.json"; old = open(f).read(); open(f, "w").write("[4, 7]"); clear
 try: assert out("investigate.py", "로그에서 오류 수를 조사해 줘") == "끝까지 봤습니다. 오류는 모두 11건입니다." and len(chat()) == 3
 finally: open(f, "w").write(old)'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''# inspect.signature 가 함수의 인자 목록을 준다. 기본값이 없는 인자만 꼭 필요한 것이다
+```edit /srv/lab/toolgen.py
+     props, required = {}, []
+-    # TODO: 인자마다 props[이름] = {"type": JSON 타입} 을 넣고, 기본값이 없는 인자의 이름은 required 에 더한다
++    for name, p in inspect.signature(fn).parameters.items():
++        props[name] = {"type": JSON_TYPE[p.annotation]}
++        if p.default is inspect.Parameter.empty:
++            required.append(name)
+     return {"type": "function", "function": {
+```
+
+python3 /srv/lab/toolgen.py "3층에서 8명 회의할 곳 찾아 줘"
+
+# 도구 정의를 함수 옆에 손으로 베껴 두면 함수만 고쳐지고 정의는 낡는다. 함수에서 바로 만들면 늘 같다(많은 에이전트 라이브러리가 이렇게 한다)''',
+    5: '''# 금액이 큰 순서로 5건만 고르고 두 칸만 남긴다. 전체 건수는 따로 알려 준다
+```edit /srv/lab/orders.py
+     rows = [o for o in ORDERS if o["status"] == status]
+-    # TODO: rows 를 통째로 돌려주지 말고 {"total": 전체 건수, "rows": 금액(amount)이 큰 5건} 을 돌려준다.
+-    #       rows 의 항목에는 id 와 amount 만 남긴다.
+-    return rows
++    top = sorted(rows, key=lambda o: o["amount"], reverse=True)[:5]
++    return {"total": len(rows), "rows": [{"id": o["id"], "amount": o["amount"]} for o in top]}
+ 
+```
+
+python3 /srv/lab/orders.py "배송이 멈춘 주문 알려 줘"
+jq -c '[.prompt_tokens, .status]' /var/log/etude-ai/requests.jsonl
+
+# 도구 결과도 입력 토큰이다. 전체 건수와 앞의 몇 건, 필요한 열만 주면 모델이 "몇 건인지" 와 "무엇부터 볼지" 를 답할 수 있다''',
+    6: '''# 마지막 번째에만 도구를 못 쓰게 하면, 모델이 모은 것으로 답할 수밖에 없다
+```edit /srv/lab/investigate.py
+ for step in range(1, MAX_STEPS + 1):
+-    # TODO: 마지막 번째(step 이 MAX_STEPS)에는 tool_choice 를 "none" 으로, 그 전에는 "auto" 로 보낸다
+-    choice = "auto"
++    choice = "none" if step == MAX_STEPS else "auto"
+     msg = client.chat.completions.create(model="etude-mini", messages=messages, tools=TOOLS, tool_choice=choice).choices[0].message
+```
+
+python3 /srv/lab/investigate.py "로그에서 오류 수를 조사해 줘"
+
+# 도구를 끄고 한 번 더 부르면 그때까지의 결과로 답이 나온다. 조사를 다 못 했다는 사실도 답에 담게 하는 것이 정직하다''',
+})
+
 if __name__ == '__main__':
     preview(b)

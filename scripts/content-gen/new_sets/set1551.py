@@ -175,3 +175,59 @@ b.nt('돌릴 때마다 바뀌는 분류 고치기',
      [chk('labels.txt 가 맞다', f'[ "$(cat {L}/labels.txt)" = "$(cat /var/tmp/.lab_ans)" ]'),
       chk('세 번 돌려도 같은 결과다', f'for i in 1 2 3; do [ "$(bash {L}/classify.sh 2>/dev/null)" = "$(cat /var/tmp/.lab_ans)" ] || exit 1; done'),
       chk('요청의 temperature 가 0 이다', logq('[.[] | select(.status == 200)] | (length > 0 and all(.[-4:][]; .temperature == 0))'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cat /srv/lab/pricing.txt
+head -3 /srv/lab/yesterday.jsonl
+
+# 성공한 요청만 "모델 입력토큰 출력토큰" 으로 뽑는다
+jq -r 'select(.status == 200) | [.model, .prompt_tokens, .completion_tokens] | @tsv' /srv/lab/yesterday.jsonl > /tmp/ok.tsv
+head -3 /tmp/ok.tsv
+
+# 모델마다 토큰을 더해 가격표의 단가를 곱한다. 단가가 100만 토큰당이라 1000000 으로 나눈다
+awk '$1 == "etude-mini" {i += $2; o += $3} END {printf "etude-mini %.2f\\n", (i * 0.50 + o * 1.50) / 1000000}' /tmp/ok.tsv > /srv/lab/cost.txt
+awk '$1 == "etude-large" {i += $2; o += $3} END {printf "etude-large %.2f\\n", (i * 3.00 + o * 12.00) / 1000000}' /tmp/ok.tsv >> /srv/lab/cost.txt
+cat /srv/lab/cost.txt
+
+# 출력 단가가 입력보다 3~4배 비싸고, 큰 모델은 요청 수가 적어도 비용의 큰 몫을 차지한다''',
+    2: '''bash /srv/lab/chat.sh "오늘 할 일 알려 줘"   # API 오류: 보낸 대화가 컨텍스트 한도를 넘었다
+
+# 보낼 목록(msgs.json)에서만 첫 메시지와 끝의 6개를 남긴다. history.json 을 쌓는 줄은 그대로 둔다
+```edit /srv/lab/chat.sh
+ Q="$1"
+-jq --arg q "$Q" '. + [{role: "user", content: $q}]' $H > /tmp/msgs.json
++jq --arg q "$Q" '. + [{role: "user", content: $q}] | [.[0]] + .[-6:]' $H > /tmp/msgs.json
+ jq -n --slurpfile m /tmp/msgs.json '{model: "etude-mini", messages: $m[0]}' > /tmp/chat_req.json
+```
+
+bash /srv/lab/chat.sh "오늘 할 일 알려 줘"
+
+# 오류: context_length_exceeded. 대화 기록은 앱이 들고 다니므로 무엇을 보낼지도 앱이 정한다.
+# 역할 지시(system)는 남기고 오래된 대화를 덜어 낸다. 더 나아가면 옛 대화를 요약 한 줄로 바꿔 넣기도 한다''',
+    3: '''# 429 를 받으면 SDK 가 기다렸다가 다시 보내게 횟수를 준다
+```edit /srv/lab/ask.py
+ # max_retries: 실패(429·5xx·연결 오류)했을 때 SDK 가 스스로 다시 보내는 횟수
+-client = OpenAI(max_retries=0)
++client = OpenAI(max_retries=5)
+```
+
+python3 /srv/lab/ask.py
+
+# SDK 가 429 의 Retry-After 를 읽고 기다렸다가 다시 보낸다. 직접 짤 때도 같은 규칙: Retry-After 를 따르고, 없으면 지수 백오프 + 무작위 지연,
+# 횟수 상한을 둔다(끝없이 재시도하면 몰림이 더 심해진다). 400 처럼 다시 보내도 안 되는 오류는 재시도하지 않는다''',
+    4: '''# temperature 가 높으면 답을 섞어 고른다. 0 이면 가장 그럴듯한 답만 고른다
+```edit /srv/lab/classify.sh
+     model: "etude-mini",
+-    temperature: 1.0,
++    temperature: 0,
+     messages: [
+```
+
+bash /srv/lab/classify.sh > /srv/lab/labels.txt
+cat /srv/lab/labels.txt
+
+# temperature 0: 매번 가장 그럴듯한 답만 고른다. 분류·추출처럼 정답이 하나인 일에 쓴다.
+# 진짜 모델은 0 이어도 아주 드물게 달라질 수 있어, 결과를 저장해 두고 seed 를 함께 주기도 한다''',
+})

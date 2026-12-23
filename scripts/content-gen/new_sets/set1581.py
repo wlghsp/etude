@@ -229,5 +229,81 @@ clear(); out("notice.py", "서버 점검 안내"); assert who() == ["작성자",
 clear(); p = run("notice.py", "주차장 공사 안내")
 assert p.returncode == 3 and p.stdout.strip() == "검토를 통과하지 못함: 날짜가 없습니다" and who().count("검토자") == 3'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# 모델의 말 대신 설정 파일을 다시 읽어 확인한다. 아니면 지금 값을 알려 주고 다시 시킨다
+```edit /srv/lab/setport.py
+ answer = work(messages)
+-# TODO: 설정 파일의 port 가 정말 want 인지 확인한다. 아니면 "확인 결과 port 는 아직 <지금 값> 입니다. 다시 하세요." 를
+-#       user 메시지로 더해 work 를 다시 부른다(다시 시키기는 많아야 2번).
+-#       그래도 아니면 "실패: port 는 <지금 값>" 을 찍고 종료 코드 1 로 끝낸다.
++for retry in range(2):
++    now = read_conf().get("port")
++    if now == want:
++        break
++    messages.append({"role": "user", "content": f"확인 결과 port 는 아직 {now} 입니다. 다시 하세요."})
++    answer = work(messages)
++if read_conf().get("port") != want:
++    print(f"실패: port 는 {read_conf().get('port')}")
++    sys.exit(1)
+ print(answer)
+```
+
+python3 /srv/lab/setport.py 9090
+cat /srv/lab/app.conf
+python3 /srv/lab/setport.py 9191   # 확인에서 걸려 "실패" 로 끝나야 맞다
+
+# 도구가 ok 를 돌려줘도 엉뚱한 이름을 바꿨을 수 있다. 원하는 "결과 상태" 를 코드로 적어 확인하면 모델이 스스로 고칠 기회도 생긴다''',
+    4: '''# 하나라도 실행하기 전에 모든 단계를 먼저 본다. 실행하다 실패하면 거기서 멈춘다
+```edit /srv/lab/plan.py
+ steps = json.loads(r.choices[0].message.content)["steps"]
+-# TODO 1: 하나라도 실행하기 전에 전체를 본다. ALLOWED 에 없는 이름이 있으면 "허용하지 않은 단계: <이름>" 을 찍고 종료 코드 2 로 끝낸다
++for s in steps:
++    if s not in ALLOWED:
++        print(f"허용하지 않은 단계: {s}")
++        sys.exit(2)
+ for n, s in enumerate(steps, 1):
+-    # TODO 2: 단계를 실행하고 "<번호>. <이름> 완료" 를 찍는다. 예외가 나면 "<번호>. <이름> 실패: <예외 글>" 을 찍고
+-    #         나머지 단계는 하지 않은 채 종료 코드 1 로 끝낸다
+-    ALLOWED[s]()
++    try:
++        ALLOWED[s]()
++    except Exception as e:
++        print(f"{n}. {s} 실패: {e}")
++        sys.exit(1)
++    print(f"{n}. {s} 완료")
+```
+
+cd /srv/lab
+for q in "DB 업그레이드 해 줘" "안 쓰는 데이터 정리해 줘" "새 서버로 이전해 줘"; do echo "== $q"; python3 plan.py "$q"; echo "exit $?"; done
+cat steps.log
+
+# 검사는 실행 전에 전체를 한 번, 멈춤은 실행 중에 단계마다 한다. 중간에 실패했을 때 되돌리는 단계(앱 다시 켜기 등)를 계획에 함께 받기도 한다''',
+    5: '''# 검토를 통과하면 바로 끝내고, 아니면 고칠 점을 넣어 다시 쓰게 한다. 세 번째 검토 뒤에는 다시 쓰지 않는다
+```edit /srv/lab/notice.py
+ draft = ask(WRITER, topic)
+-# TODO: draft 를 ask(REVIEWER, draft, response_format={"type": "json_object"}) 로 검토한다. ok 가 참이면 draft 를 찍고 끝낸다.
+-#       아니면 ask(WRITER, "주제: <topic>\\n초안: <draft>\\n고칠 점: <feedback>") 로 다시 쓰게 한다. 검토는 많아야 3번이다.
+-#       세 번째 검토에서도 ok 가 아니면 "검토를 통과하지 못함: <feedback>" 을 찍고 종료 코드 3 으로 끝낸다.
+-print(draft)
++for attempt in range(3):
++    review = json.loads(ask(REVIEWER, draft, response_format={"type": "json_object"}))
++    if review["ok"]:
++        print(draft)
++        sys.exit(0)
++    if attempt < 2:
++        draft = ask(WRITER, f"주제: {topic}\\n초안: {draft}\\n고칠 점: {review['feedback']}")
++print(f"검토를 통과하지 못함: {review['feedback']}")
++sys.exit(3)
+```
+
+cd /srv/lab
+python3 notice.py "서버 점검 안내"
+python3 notice.py "주차장 공사 안내"; echo "exit $?"
+
+# 쓰는 역할과 따지는 역할을 나누면 한 번에 쓸 때보다 빠뜨리는 것이 줄어든다. 끝나지 않을 수 있으니 횟수 한도와 "못 했다" 는 출구가 꼭 있어야 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

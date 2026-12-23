@@ -208,5 +208,79 @@ b.nt('이어진 것끼리 묶어 묶음마다 요약 만들기',
      [chk('이어진 것끼리 묶고 요약을 저장한다', pychk('c1', 'g = L + "/groups.json"; os.path.exists(g) and os.remove(g); out("groups.py"); assert json.load(open(g)) == J("g")')),
       chk('묶음마다 LLM 을 한 번만 부른다', pychk('c2', 'clear(); out("groups.py"); assert [x["messages"][-1]["content"] for x in chat()] == [", ".join(g["members"]) for g in J("g")]'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''# 질문에 나온 말로 관계를 먼저 좁히고, 그래도 많으면 앞의 LIMIT 개만 남긴다
+```edit /srv/lab/hub.py
+ near = [f for f in facts if ENTITY in (f[0], f[2])]        # auth-svc 와 이어진 모든 사실
+-# TODO: 1) question 에 WORDS 의 말이 하나라도 나오는 관계를 모아, near 를 그 관계의 사실만으로 줄인다(모인 관계가 없으면 near 그대로)
+-#       2) 그래도 LIMIT 개보다 많으면 앞의 LIMIT 개만 남긴다. extra 에는 뺀 수를 둔다
+-extra = 0
++wanted = [rel for rel, words in WORDS.items() if any(w in question for w in words)]
++if wanted:
++    near = [f for f in near if f[1] in wanted]
++extra = max(0, len(near) - LIMIT)
++near = near[:LIMIT]
+ lines = [f"[{src}] " + TEMPLATE[rel].format(s=s, o=o) for s, rel, o, src in near]
+```
+
+cd /srv/lab
+python3 hub.py "auth-svc 의 담당 팀은 어디인가요?"
+python3 hub.py "auth-svc 에 기대는 서비스는 무엇인가요?"
+
+# 수십 개와 이어진 노드(허브)는 이웃을 다 넣으면 한도도 넘고 필요한 사실이 묻힌다. 관계로 거르고 수를 묶되, 뺀 것이 있다는 사실은 숨기지 않는다''',
+    5: '''# 모델이 준 질의를 돌리기 전에 세 칸을 모두 검사한다. out 은 주어에서 목적어로, in 은 거꾸로 찾는다
+```edit /srv/lab/ask.py
+ print("질의:", json.dumps(q, ensure_ascii=False))
+-# TODO 1: entity 가 NAMES 에, relation 이 RELATIONS 에, direction 이 "out" 이나 "in" 에 없으면
+-#         "잘못된 질의" 를 찍고 종료 코드 2 로 끝낸다. 칸이 아예 빠져 있어도 같다
+-# TODO 2: facts 에서 질의에 맞는 이름을 모아 정렬해 found 에 둔다
+-found = []
++if q.get("entity") not in NAMES or q.get("relation") not in RELATIONS or q.get("direction") not in ("out", "in"):
++    print("잘못된 질의")
++    sys.exit(2)
++if q["direction"] == "out":
++    found = sorted(o for s, p, o in facts if s == q["entity"] and p == q["relation"])
++else:
++    found = sorted(s for s, p, o in facts if o == q["entity"] and p == q["relation"])
+ print(", ".join(found) or "없음")
+```
+
+cd /srv/lab
+for q in "order 는 무엇에 기대?" "order 에 기대는 것은?" "order-db 를 쓰는 것은?" "order 의 사장은 누구야?" "billing 의 담당 팀은?"; do python3 ask.py "$q"; done
+
+# 모델에게 질의 언어를 통째로 맡기지 않고 고를 칸만 채우게 하면, 코드가 하나하나 검사할 수 있고 읽기 말고는 할 수 없다''',
+    6: '''# start 에서 닿는 것을 모두 모은다. 본 것은 seen 에 넣어 다음에 또 묶지 않는다
+```edit /srv/lab/groups.py
+         continue
+-    # TODO 1: start 에서 near 를 따라 닿는 모든 노드를 group(set)에 모으고, seen 에도 넣는다(start 도 넣는다)
+-    group = {start}
++    group, todo = {start}, [start]
++    while todo:
++        for n in near[todo.pop()]:
++            if n not in group:
++                group.add(n)
++                todo.append(n)
++    seen |= group
+     groups.append(sorted(group))
+```
+
+# 묶음마다 이름을 이어 한 번씩 요약을 받는다
+```edit /srv/lab/groups.py
+ for g in groups:
+-    # TODO 2: 묶음마다 LLM 을 한 번 불러 요약을 받는다. system 은 "묶음을 한 문장으로 요약하라.", user 는 이름을 ", " 로 이은 글
+-    summary = ""
++    r = client.chat.completions.create(model="etude-mini", temperature=0, messages=[
++        {"role": "system", "content": "묶음을 한 문장으로 요약하라."}, {"role": "user", "content": ", ".join(g)}])
++    summary = r.choices[0].message.content
+     result.append({"members": g, "summary": summary})
+```
+
+python3 /srv/lab/groups.py
+
+# 실제 GraphRAG 는 모두 이어진 큰 그래프에서도 촘촘한 곳끼리 나누려고 Leiden 같은 방법을 쓴다. 여기서는 끊어진 덩어리(연결 요소)로 같은 흐름을 만들었다''',
+})
+
 if __name__ == '__main__':
     preview(b)

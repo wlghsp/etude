@@ -166,3 +166,44 @@ python3 /srv/lab/search.py "비밀번호는 며칠마다 바꿔야 하나요"
      [chk('질문마다 유사도 큰 순서의 id 3개를 찍는다(1)', SAME),
       chk('질문마다 유사도 큰 순서의 id 3개를 찍는다(2)', SAME),
       chk('청크를 한 번의 요청으로 묶어 임베딩했다', f': > {LOG} && (cd {L} && timeout 10 python3 search.py "백업은 며칠 동안 보관하나요" >/dev/null 2>&1) && ' + logq(f'any(.[]; .path == "/v1/embeddings" and .status == 200 and .inputs == {len(CH)})'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    7: EX + '''cd /srv/lab
+# 질문을 맨 앞(0번), 후보 셋을 그 뒤(1~3번)에 놓은 글 목록을 만든다
+cat query.txt candidates.txt | jq -R . | jq -s '{model: "etude-embed", input: .}' > /tmp/emb_req.json
+jq . /tmp/emb_req.json
+curl -s $OPENAI_BASE_URL/embeddings -H "Authorization: Bearer $OPENAI_API_KEY" -H "Content-Type: application/json" -d @/tmp/emb_req.json > /tmp/emb.json
+
+# 0번(질문)과 1, 2, 3번의 유사도를 차례로 본다
+jq '[.data[0].embedding, .data[1].embedding] | transpose | map(.[0] * .[1]) | add' /tmp/emb.json
+jq '[.data[0].embedding, .data[2].embedding] | transpose | map(.[0] * .[1]) | add' /tmp/emb.json
+jq '[.data[0].embedding, .data[3].embedding] | transpose | map(.[0] * .[1]) | add' /tmp/emb.json
+# 가장 큰 숫자가 나온 번호를 적는다
+echo 2 > best.txt
+
+# 질문과 겹치는 말이 많은 문장이 유사도가 크다. 진짜 임베딩은 말이 달라도 뜻이 같으면 가깝게 놓는 점이 다르다''',
+    8: '''# 길이가 1 인 벡터라 내적이 곧 코사인 유사도다
+```edit /srv/lab/search.py
+     # TODO 1: 길이 1 벡터 a, b 의 코사인 유사도
+-    return 0.0
++    return sum(x * y for x, y in zip(a, b))
+ 
+```
+
+# 질문도 같은 모델로 벡터로 바꾸고, 점수와 id 를 짝지어 큰 순서로 정렬한다
+```edit /srv/lab/search.py
+     # TODO 2: 질문을 임베딩하고, 청크마다 cosine 을 구해 큰 순서로 k 개 청크의 id 목록을 돌려준다
+-    return []
++    q = embed_all([query])[0]
++    pairs = [(cosine(q, v), c["id"]) for v, c in zip(vectors, chunks)]
++    pairs.sort(reverse=True)
++    return [cid for _, cid in pairs[:k]]
+ 
+```
+
+python3 /srv/lab/search.py "비밀번호는 며칠마다 바꿔야 하나요"
+
+# 색인(청크 벡터)은 한 번에 묶어 받는다(요청 수·시간을 줄인다). 질문은 같은 모델로 임베딩해 내적 큰 순서로 k 개를 고른다''',
+})

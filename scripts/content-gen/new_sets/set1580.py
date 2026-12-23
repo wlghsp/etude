@@ -243,5 +243,64 @@ lead = [x for x in c if x.get("tools") == ["research"]]; sub = [x for x in c if 
 assert len(lead) == 2 and len(sub) == 4 and not any("INFO ok" in json.dumps(x["messages"]) for x in lead)
 assert all(x["messages"][0]["content"] in ("조사: web", "조사: db") for x in sub)'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''# 저장해 둔 대화가 있으면 그것으로 시작한다
+```edit /srv/lab/nightly.py
+ messages = [{"role": "user", "content": "야간 점검을 해 줘"}]
+-# TODO 1: SESSION 파일이 있으면 messages 를 그 내용으로 바꾼다(이어 하기)
++if os.path.exists(SESSION):
++    messages = json.load(open(SESSION))
+ done = 0
+```
+
+# 도구 결과까지 붙인 뒤에 저장해야 이어 할 때 짝이 맞는다
+```edit /srv/lab/nightly.py
+         messages.append({"role": "tool", "tool_call_id": call.id, "content": json.dumps(run_tool(call.function.name), ensure_ascii=False)})
+-    # TODO 2: messages 전체를 SESSION 파일에 저장한다
++    json.dump(messages, open(SESSION, "w"), ensure_ascii=False)
+     done += 1
+```
+
+cd /srv/lab; rm -f calls.log session.json
+CRASH_AFTER=1 python3 nightly.py; echo "exit $?"
+python3 nightly.py
+cat calls.log
+
+# 대화 기록이 곧 에이전트의 상태다. 단계마다 저장해 두면 다른 서버에서도 이어 갈 수 있다. 저장하다 죽는 경우까지 막으려면 임시 파일에 쓰고 이름을 바꾼다''',
+    5: '''# tool 메시지의 자리를 모아 마지막 둘만 빼고 내용을 줄인다. dict(m, …) 은 사본이라 원래 기록은 그대로다
+```edit /srv/lab/reader.py
+     ""\"모델에게 보낼 대화 기록. 원래 기록(messages)은 바꾸지 않는다.""\"
+-    # TODO: tool 메시지 가운데 마지막 두 개는 그대로 두고, 그보다 오래된 것은 content 만 "(생략됨)" 으로 바꾼 사본을 넣는다.
+-    #       메시지의 수와 순서, tool_call_id 는 그대로여야 한다.
+-    return messages
++    tool_at = [i for i, m in enumerate(messages) if m["role"] == "tool"]
++    old = tool_at[:-2]
++    return [dict(m, content="(생략됨)") if i in old else m for i, m in enumerate(messages)]
+ 
+```
+
+python3 /srv/lab/reader.py
+jq -c '[.status, .prompt_tokens]' /var/log/etude-ai/requests.jsonl
+
+# 메시지를 아예 지우면 tool_call_id 의 짝이 깨져 400 이 난다. 자리는 남기고 내용만 줄인다. 원래 기록은 따로 남아 있어 나중에 볼 수 있다''',
+    6: '''# 로그는 새 대화 안에서만 읽고, 바깥에는 결론 글만 돌려준다
+```edit /srv/lab/lead.py
+     ""\"하위 에이전트: 자기만의 대화에서 로그를 읽고 결론 글만 돌려준다.""\"
+-    # TODO: 새 messages 를 {"role": "user", "content": "조사: <service>"} 하나로 시작해 loop(messages, [read_log 도구], {"read_log": read_log}) 를 돌리고
+-    #       그 답 글을 돌려준다
+-    return json.dumps(read_log(service), ensure_ascii=False)
++    messages = [{"role": "user", "content": f"조사: {service}"}]
++    return loop(messages, [tool("read_log", "서비스 로그를 읽는다", "service")], {"read_log": read_log})
+ 
+```
+
+python3 /srv/lab/lead.py "web 과 db 의 오류를 비교해 줘"
+jq -c '[.tools[0], .prompt_tokens]' /var/log/etude-ai/requests.jsonl
+
+# 로그 원문은 하위 대화에만 있고 주 대화에는 한 줄 요약만 남는다. 하위 에이전트도 도구 하나로 보면 된다''',
+})
+
 if __name__ == '__main__':
     preview(b)

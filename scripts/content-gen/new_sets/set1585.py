@@ -169,5 +169,54 @@ try: open(f, "w").write("".join("\t".join(x.split()) + "\n" for x in ("a depends
 finally: open(f, "w").write(o)
 assert g == "X relies_on Y (1건: b->c)\nY relies_on X (1건: c->a)"'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# s 에서 갈 수 있고 거기서 s 로 돌아올 수도 있으면 같은 고리에 있다
+```edit /srv/lab/cycles.py
+ for s in edges:
+-    # TODO: s 에서 갈 수 있고(reach) 거기서 다시 s 로 돌아올 수도 있는 노드를 모은다. 하나라도 있으면(고리 위에 있으면)
+-    #       s 까지 넣어 이름 순으로 정렬한 튜플을 groups 에 넣는다
+-    pass
++    members = {n for n in reach(edges, s) if s in reach(edges, n)}
++    if members:
++        groups.add(tuple(sorted(members | {s})))
+ for g in sorted(groups):
+```
+
+python3 /srv/lab/cycles.py
+
+# 서로 갈 수 있는 노드의 묶음을 강한 연결 요소라고 한다. 이 묶음은 하나씩 따로 배포하거나 켤 수 없으니, 순환을 끊을 곳을 찾아야 한다''',
+    4: '''# 한 벌뿐인 부품마다 영향 받는 수를 세고, 수는 큰 순서(-x[0]), 이름은 앞선 순서로 정렬한다
+```edit /srv/lab/weak.py
+ copies = dict(line.split("\\t") for line in open("/srv/lab/copies.tsv").read().splitlines())    # 부품 -> 몇 벌 떠 있는지(글자)
+-# TODO: 한 벌뿐인 부품마다 (영향 받는 수, 이름) 을 모아, 많은 순(같으면 이름 순)으로 앞의 3개를 top 에 둔다.
+-#       영향 받는 수는 users 를 따라 갈 수 있는 모든 노드의 수다(reach 를 쓴다)
+-top = []
++single = [(len(reach(users, name)), name) for name, n in copies.items() if n == "1"]
++top = sorted(single, key=lambda x: (-x[0], x[1]))[:3]
+ for n, name in top:
+```
+
+python3 /srv/lab/weak.py
+
+# 멈추면 많은 것이 함께 멈추고 여분도 없는 부품을 단일 장애점이라고 한다. 바로 쓰는 수만 세면 여러 단계 아래의 DB 를 놓친다''',
+    5: '''# 두 서비스의 담당 팀을 찾아, 둘 다 있고 서로 다를 때만 근거를 더한다
+```edit /srv/lab/teams.py
+     for o in edges[s]:
+-        # TODO: 규칙: s 가 o 에 바로 기대고 두 서비스의 담당 팀이 다르면, s 의 팀은 o 의 팀에 기댄다.
+-        #       evidence[(s 의 팀, o 의 팀)] 목록에 "s->o" 를 더한다. 담당 팀이 적혀 있지 않은 것은 건너뛴다
+-        pass
++        a, z = owner.get(s), owner.get(o)
++        if a and z and a != z:
++            evidence.setdefault((a, z), []).append(f"{s}->{o}")
+ for (a, z), why in sorted(evidence.items()):
+```
+
+python3 /srv/lab/teams.py
+
+# 규칙으로 만든 사실은 원래 사실이 바뀌면 함께 바뀌어야 한다. 근거를 같이 남겨 두면 왜 생겼는지 보이고 다시 계산하기도 쉽다''',
+})
+
 if __name__ == '__main__':
     preview(b)

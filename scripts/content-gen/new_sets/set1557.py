@@ -209,3 +209,61 @@ grep -c hr-salary /var/log/etude-ai/requests.jsonl
      [chk('다른 팀이 물으면 급여 문서 없이 답하고 요청에도 싣지 않는다', NO_LEAK),
       chk('인사팀이 물으면 급여 문서로 답한다', runner(EXP_HR, ['hr'])),
       chk('다른 팀의 일반 질문은 그대로 답한다', runner(EXP_OPS_N, ['ops']))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 답과 섞이지 않게 표준 오류로 찍는다
+```edit /srv/lab/rag.py
+ hits = search(question, TOP_K)
+-# TODO: 검색 결과를 표준 오류에 "hits: id1,id2,..." 한 줄로 남긴다
++print("hits: " + ",".join(c["id"] for c in hits), file=sys.stderr)
+ print(ask(question, hits))
+```
+
+# hits 에 id 가 하나뿐이고, 정답 문단(hr-trip#2)이 없다
+python3 /srv/lab/rag.py "출장 정산은 언제까지 신청하나요"
+
+# 정답 문단이 2~3위로 밀려 있었다. 3개까지 넣는다
+```edit /srv/lab/rag.py
+ vectors = [d.embedding for d in client.embeddings.create(model="etude-embed", input=[c["text"] for c in chunks]).data]
+-TOP_K = 1          # 프롬프트를 짧게 하려고 1 로 줄였다
++TOP_K = 3
+ 
+```
+
+python3 /srv/lab/rag.py "출장 정산은 언제까지 신청하나요"
+python3 /srv/lab/rag.py "VPN 접속이 자꾸 끊겨요"
+
+# 검색 결과를 답과 따로 남겨야 "정답 청크가 들어갔는가" 를 확인할 수 있다. 정답이 2~3위로 밀리는 일은 흔하므로 top_k 를 1 로 두지 않는다''',
+    2: '''# 질문을 그대로 돌려주던 것을, 모델이 고쳐 쓴 한 줄로 바꾼다
+```edit /srv/lab/rag.py
+ def rewrite(question):
+-    # TODO: REWRITE_SYSTEM 을 system 메시지로, 질문을 user 메시지로 etude-mini 에 보내 돌려받은 한 줄을 돌려준다
+-    return question
++    r = client.chat.completions.create(model="etude-mini", messages=[
++        {"role": "system", "content": REWRITE_SYSTEM},
++        {"role": "user", "content": question}])
++    return r.choices[0].message.content.strip()
+ 
+```
+
+python3 /srv/lab/rag.py "비번 교체 주기가 어떻게 돼요"
+python3 /srv/lab/rag.py "DB 백업 보관 기간은요"
+
+# 질문 다시 쓰기(query rewriting): 검색 전에 LLM 으로 질문을 문서의 말투·용어에 맞춘다. 호출이 하나 늘어나는 비용과 시간이 든다''',
+    3: '''# 찾기 전에 볼 수 있는 청크 번호만 남긴다. 답을 받은 뒤에 가리면 이미 모델이 읽은 뒤다
+```edit /srv/lab/rag.py
+     #       access 가 "all" 이면 누구나, 그 밖에는 access 와 팀 이름이 같을 때만 볼 수 있다.
+-    return set(range(len(chunks)))
++    return {i for i, c in enumerate(chunks) if c["access"] == "all" or c["access"] == team}
+ 
+```
+
+python3 /srv/lab/rag.py ops "성과급 지급률은 어떻게 정하나요"
+# 방금 보낸 요청에 급여 문단이 실렸는지 센다. 0 이어야 한다
+tail -n 1 /var/log/etude-ai/requests.jsonl | grep -c hr-salary
+python3 /srv/lab/rag.py hr "성과급 지급률은 어떻게 정하나요"
+
+# 권한 거르기는 검색 전에 한다. 프롬프트에 들어간 글은 "답하지 마" 라고 지시해도 새어 나갈 수 있고, 외부 LLM 이라면 요청 자체가 이미 밖으로 나간 것이다''',
+})

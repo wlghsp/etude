@@ -219,5 +219,64 @@ for q in ("비밀번호를 몇 번 틀리면 잠기나요", "휴가 신청은 �
 q = "비밀번호를 몇 번 틀리면 잠기나요"; clear(); a = out("parent.py", q); u = chat()[-1]["messages"][-1]["content"]
 assert "[it-password]" in a and all(u.count(f"[{p}] {P[p]}") == 1 for p in ref(q))'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    4: '''# 답에서 [문서#번호] 를 모두 뽑아 넘겨준 자료의 id 인지 견준다
+```edit /srv/lab/checked.py
+ answer = ask(question, hits)
+-# TODO: 답에 붙은 출처 id([hr-leave#2] 꼴)를 모두 뽑아, 하나도 없거나 hits 에 없는 id 가 섞여 있으면
+-#       "출처 확인 실패" 를 찍고 종료 코드 2 로 끝낸다. "자료에서 찾을 수 없습니다." 라는 답은 출처가 없어도 그대로 찍는다.
++if answer != "자료에서 찾을 수 없습니다.":
++    cited = re.findall(r"\\[([a-z-]+#\\d+)\\]", answer)
++    given = [h["id"] for h in hits]
++    if not cited or any(c not in given for c in cited):
++        print("출처 확인 실패")
++        sys.exit(2)
+ print(answer)
+```
+
+cd /srv/lab
+while read -r q; do echo "== $q"; python3 checked.py "$q"; done < questions.txt
+
+# 출처가 진짜라고 답까지 맞는 것은 아니다. 하지만 준 적 없는 자료를 댄 답은 지어낸 것이 분명하니 보여 주기 전에 막을 수 있다''',
+    5: '''# 앞에서부터 담되, 넘치는 청크는 건너뛰고 다음 것을 본다
+```edit /srv/lab/budget.py
+     ""\"가까운 순서의 청크에서 예산 안에 들어가는 것만 골라 돌려준다.""\"
+-    # TODO: 앞에서부터 보며 "[id] 글" 줄의 토큰 수가 남은 예산 안이면 담고 그만큼 뺀다.
+-    #       들어가지 않는 청크는 건너뛰고 다음 것을 본다(뒤의 짧은 청크가 들어갈 수 있다).
+-    return chunks
++    picked, left = [], budget
++    for c in chunks:
++        n = tokens(f"[{c['id']}] {c['text']}")
++        if n <= left:
++            picked.append(c)
++            left -= n
++    return picked
+ 
+```
+
+python3 /srv/lab/budget.py "휴가 신청은 언제까지 해야 하나요"
+
+# 개수(top_k)로만 자르면 긴 청크가 걸린 날 한도를 넘는다. 토큰으로 세면 비용이 일정하고, 질문과 답이 들어갈 자리도 늘 남는다''',
+    6: '''# 가까운 순서를 지키며 같은 문서는 한 번만 적고, 앞의 두 문서를 통째로 준다
+```edit /srv/lab/parent.py
+     hits = rag.search(question, k=4)
+-    # TODO: hits 의 문장이 든 문서를 가까운 순서로, 같은 문서는 한 번만, 앞의 두 개까지 골라
+-    #       [{"id": 문서 id, "text": 문서 전체 글}, ...] 로 돌려준다
+-    return hits
++    order = []
++    for h in hits:
++        if h["parent"] not in order:
++            order.append(h["parent"])
++    return [{"id": p, "text": parents[p]} for p in order[:2]]
+ 
+```
+
+python3 /srv/lab/parent.py "비밀번호를 몇 번 틀리면 잠기나요"
+
+# 찾는 단위와 읽는 단위를 나누면 "30분 동안 잠긴다" 옆의 "급하면 헬프데스크" 까지 함께 들어간다. 문서가 아주 길면 문서 대신 앞뒤 문단까지만 넓힌다''',
+})
+
 if __name__ == '__main__':
     preview(b)

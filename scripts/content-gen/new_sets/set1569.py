@@ -187,3 +187,70 @@ python3 /srv/lab/retrieval_eval.py
      S3,
      [chk('recall@3 와 MRR, 놓친 질문이 맞다', f"jq -e '. == {json.dumps(EXPECT3, ensure_ascii=False)}' {L}/metrics.json >/dev/null"),
       chk('임베딩으로 실제로 검색했다', logq('[.[] | select(.path == "/v1/embeddings" and .status == 200)] | length >= 9'))])
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''# 프롬프트마다 맞힌 문의의 id 를 모으고, v1 에만 있는 id 를 골라낸다
+```edit /srv/lab/eval.py
+ #       /srv/lab/report.json 에 {"v1_correct": 맞은 수, "v2_correct": 맞은 수, "regressions": [v1 은 맞고 v2 는 틀린 id, 이름 순]} 을 쓴다
++right = {"v1": [], "v2": []}
++for v in ("v1", "v2"):
++    for g in gold:
++        answer = classify(prompts[v], g["text"]).strip(" .")
++        if answer == g["label"]:
++            right[v].append(g["id"])
++
++report = {
++    "v1_correct": len(right["v1"]),
++    "v2_correct": len(right["v2"]),
++    "regressions": sorted(i for i in right["v1"] if i not in right["v2"]),
++}
++with open("/srv/lab/report.json", "w") as f:
++    json.dump(report, f)
++print(report)
+```
+
+python3 /srv/lab/eval.py
+
+# 점수가 오른 v2 도 전에 맞던 t07·t12 를 틀린다. 반영하려면 그 두 사례를 보고 프롬프트를 다시 고친다''',
+    2: '''# max_workers 가 동시에 도는 수다. list 로 감싸야 모두 끝날 때까지 기다린다
+```edit /srv/lab/bench.py
+ # TODO: one(0) … one(n-1) 을 동시에 c 개씩 돌린다(ThreadPoolExecutor(max_workers=c) 와 map). 모두 끝날 때까지 기다린다
++with ThreadPoolExecutor(max_workers=c) as ex:
++    list(ex.map(one, range(n)))
+ elapsed = time.perf_counter() - t0
+```
+
+cd /srv/lab
+python3 bench.py 6 1 > b1.json
+python3 bench.py 6 6 > b6.json
+cat b1.json b6.json
+
+# 응답을 기다리는 시간이 대부분인 LLM 호출은 동시에 보내면 처리량이 크게 는다. 다만 서비스의 요청 한도(429)와 비용 한도 안에서 정한다''',
+    3: '''# 질문마다 정답이 몇 위인지 모은 뒤, 3위 안의 비율과 1/순위 의 평균을 낸다. index 는 0부터 세므로 1을 더한다
+```edit /srv/lab/retrieval_eval.py
+ #   missed = 3위 안에 못 든 질문의 정답 id(이름 순) 을 /srv/lab/metrics.json 에 쓴다
++ranks = []
++missed = []
++for e in evalset:
++    r = rank(e["question"]).index(e["relevant"]) + 1
++    ranks.append(r)
++    if r > 3:
++        missed.append(e["relevant"])
++
++n = len(ranks)
++metrics = {
++    "recall_at_3": round((n - len(missed)) / n, 3),
++    "mrr": round(sum(1 / r for r in ranks) / n, 3),
++    "missed": sorted(missed),
++}
++with open("/srv/lab/metrics.json", "w") as f:
++    json.dump(metrics, f)
++print(ranks, metrics)
+```
+
+python3 /srv/lab/retrieval_eval.py
+
+# "VPN 이 계속 끊겨요"(끊겨요/끊기면), "아파서 쉬면 서류"(쉬면/병가)는 겹치는 말이 적어 점수가 잡음 수준이라 놓친다. 이 실습의 임베딩은 겹치는 말 흉내라 그렇고, 진짜 임베딩은 뜻으로 가깝게 본다. 질문 바꿔 쓰기·동의어(1557)나 모델 교체로 고칠 곳이 숫자로 드러난다''',
+})

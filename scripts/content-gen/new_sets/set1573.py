@@ -186,5 +186,71 @@ b.nt('한 번에 분류하고 빠진 것만 다시 묻기',
      [chk('모든 문의에 라벨이 있고 없던 id 는 없다', pychk('c1', 'os.path.exists(L + "/labels.json") and os.remove(L + "/labels.json"); out("batch.py")\nassert json.load(open(L + "/labels.json")) == J("lab")')),
       chk('두 번째부터는 빠진 문의만 보낸다', pychk('c2', 'clear(); out("batch.py")\nassert [len(x["messages"][-1]["content"].strip().split("\\n")) for x in chat()] == J("sizes")'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# 두 표식 사이만 꺼낸다. (.*?) 는 가장 가까운 닫는 표식까지고, re.S 는 줄이 바뀌어도 이어 찾게 한다
+```edit /srv/lab/decide.py
+ text = r.choices[0].message.content
+-# TODO: text 에서 <answer> 와 </answer> 사이의 글만 뽑아 앞뒤 공백을 떼고 찍는다.
+-#       표식이 없거나 환불·교환·수리가 아니면 "결론 없음" 을 표준 오류로 찍고 종료 코드 2 로 끝낸다.
+-print(text)
++m = re.search(r"<answer>(.*?)</answer>", text, re.S)
++label = m.group(1).strip() if m else ""
++if label not in ("환불", "교환", "수리"):
++    print("결론 없음", file=sys.stderr)
++    sys.exit(2)
++print(label)
+```
+
+cd /srv/lab
+while read -r q; do echo "$q -> $(python3 decide.py "$q") (exit $?)"; done < questions.txt
+
+# 근거 글에는 다른 라벨 이름도 나온다. 글 전체에서 낱말을 찾지 말고 정해 둔 표식 안만 읽고, 표식이 없으면 실패로 다룬다''',
+    4: '''# 요청을 반복문 안에 넣는다. finish_reason 이 length 가 아니면 다 온 것이라 빠져나온다
+```edit /srv/lab/hosts.py
+ max_tokens = 30
+-# TODO: 답이 길이 때문에 잘렸으면(finish_reason 이 "length") max_tokens 를 두 배로 늘려 다시 부른다.
+-#       잘리지 않은 답이 올 때까지 되풀이하되, max_tokens 가 300 을 넘게 되면 부르지 말고
+-#       "답이 너무 깁니다" 를 표준 오류로 찍고 종료 코드 2 로 끝낸다.
+-r = client.chat.completions.create(model="etude-mini", temperature=0, max_tokens=max_tokens, messages=messages, response_format={"type": "json_object"})
++while True:
++    r = client.chat.completions.create(model="etude-mini", temperature=0, max_tokens=max_tokens, messages=messages, response_format={"type": "json_object"})
++    if r.choices[0].finish_reason != "length":
++        break
++    max_tokens *= 2
++    if max_tokens > 300:
++        print("답이 너무 깁니다", file=sys.stderr)
++        sys.exit(2)
+ for h in json.loads(r.choices[0].message.content)["hosts"]:
+```
+
+cd /srv/lab
+python3 hosts.py small.txt; python3 hosts.py many.txt; python3 hosts.py toomany.txt; echo "exit $?"
+jq -c '[.max_tokens, .finish_reason]' /var/log/etude-ai/requests.jsonl
+
+# 잘린 JSON 을 고쳐 읽으려 하지 말고 finish_reason 으로 먼저 거른다. 끝없이 늘리지 않도록 위쪽 한도도 함께 둔다''',
+    5: '''# 돌 때마다 아직 라벨이 없는 것만 모아 보낸다. 보낸 적 없는 id 는 걸러 낸다
+```edit /srv/lab/batch.py
+ labels = {}
+-# TODO: 아직 라벨이 없는 문의만 모아 classify 로 보내기를 되풀이한다(많아야 4번). 다 받으면 바로 멈춘다.
+-#       받은 답에서 보낸 적 없는 id 는 버린다.
+-labels = classify(items)
++known = {x["id"] for x in items}
++for attempt in range(4):
++    missing = [x for x in items if x["id"] not in labels]
++    if not missing:
++        break
++    labels.update({k: v for k, v in classify(missing).items() if k in known})
+ json.dump(labels, open("/srv/lab/labels.json", "w"), ensure_ascii=False, sort_keys=True)
+```
+
+cd /srv/lab
+python3 batch.py && jq -c . labels.json
+jq -r '.messages[1].content | split("\\n") | length' /var/log/etude-ai/requests.jsonl
+
+# 여러 건을 묶으면 규칙 글을 한 번만 보내 싸지만, 빠지거나 지어낸 id 가 섞인다. 보낸 id 와 받은 id 를 늘 견준다''',
+})
+
 if __name__ == '__main__':
     preview(b)

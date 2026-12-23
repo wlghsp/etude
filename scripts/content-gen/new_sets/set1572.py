@@ -197,5 +197,59 @@ b.nt('긴 회의록을 나눠 요약하고 합치기',
      [chk('모든 안건의 결정이 순서대로 들어 있다', pychk('c1', 'assert open(L + "/final.txt").read().strip() == A("final") == out("minutes.py")')),
       chk('구간마다 한 번, 합치기 한 번을 한도 안에서 불렀다', pychk('c2', 'clear(); out("minutes.py")\nassert [x["status"] for x in chat()] == [200] * (J("n") + 1)'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: EX + '''cd /srv/lab
+cat teams.txt
+
+# 도움말의 틀에 키 셋을 적는다. team 에는 teams.txt 의 이름 셋만 허용한다 (vi 로 적어도 된다)
+cat > schema.json <<'EOF'
+{
+  "type": "object",
+  "properties": {
+    "team": {"type": "string", "enum": ["database", "security", "network"]},
+    "host": {"type": "string"},
+    "affected": {"type": "integer"}
+  },
+  "required": ["team", "host", "affected"],
+  "additionalProperties": false
+}
+EOF
+jq . schema.json
+python3 extract.py > ticket.json
+cat ticket.json
+
+# 스키마는 LLM 과 받는 프로그램 사이의 약속이다. 허용 값은 enum, 빠지면 안 되는 키는 required 로 적는다''',
+    5: '''# 예시마다 "입력" 과 "답" 두 줄을 system 끝에 붙인다
+```edit /srv/lab/label.py
+ system = "장애 신고를 분류 코드 하나로 답한다."
+-# TODO: 예시마다 "입력: <text>" 줄과 "답: <label>" 줄을 만들어 system 끝에 줄바꿈으로 이어 붙인다
++for e in examples:
++    system += f"\\n입력: {e['text']}\\n답: {e['label']}"
+ r = client.chat.completions.create(model="etude-mini", temperature=0, messages=[
+```
+
+python3 /srv/lab/label.py "사내망이 자꾸 끊겨요"
+tail -1 /var/log/etude-ai/requests.jsonl | jq -r '.messages[0].content'
+
+# 코드 이름처럼 말로 설명하기 어려운 꼴은 예시 두세 개가 긴 설명보다 잘 통한다. 예시도 입력 토큰이라 꼭 필요한 만큼만 넣는다''',
+    6: '''# 빈 줄로 나눠 구간마다 요약하고, 요약들을 이어 한 번 더 정리한다
+```edit /srv/lab/minutes.py
+ text = open("/srv/lab/minutes.txt").read().strip()
+-# TODO: 글을 빈 줄로 나눈 구간마다 ask("구간 요약: 결정만 한 줄로", 구간) 을 부르고,
+-#       받은 요약을 줄바꿈으로 이어 ask("구간 요약을 합쳐 정리한다", 이은 글) 로 최종 답을 받는다
+-final = ask("구간 요약: 결정만 한 줄로", text)
++parts = [p for p in text.split("\\n\\n") if p.strip()]
++notes = [ask("구간 요약: 결정만 한 줄로", p) for p in parts]
++final = ask("구간 요약을 합쳐 정리한다", "\\n".join(notes))
+ print(final)
+```
+
+python3 /srv/lab/minutes.py | tee /srv/lab/final.txt
+
+# 구간마다 요약(map)하고 그 요약들을 합치는(reduce) 방법이다. 구간 요약은 서로 기대지 않아 동시에 보낼 수도 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

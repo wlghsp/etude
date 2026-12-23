@@ -205,5 +205,85 @@ with contextlib.redirect_stdout(io.StringIO()): import fields
 n = fields.norm
 assert n("amount", "1,234,000 원") == n("amount", 1234000) == "1234000" and n("date", "2026. 12. 7.") == n("date", "2026-12-07") == "2026-12-07" and n("vendor", " 새 봄 식당") == "새봄식당" and n("date", None) == ""'''))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''# True 는 1 로 더해져 맞은 수가 된다. 우연히 맞을 비율은 라벨마다 두 비율을 곱해 더한다
+```edit /srv/lab/kappa.py
+ n = len(rows)
+-# TODO 1: agree = 사람과 채점 모델의 판정이 같은 비율
+-agree = 0
++agree = sum(x["human"] == x["judge"] for x in rows) / n
+ chance = 0                                                        # 서로 상관없이 찍어도 맞을 비율
+ for label in ("pass", "fail"):
+-    # TODO 2: 사람이 label 을 준 비율 × 채점 모델이 label 을 준 비율을 chance 에 더한다
+-    pass
+-# TODO 3: kappa = (agree - chance) / (1 - chance). chance 가 1 이면 0 으로 둔다
+-kappa = 0
++    h = sum(x["human"] == label for x in rows) / n
++    j = sum(x["judge"] == label for x in rows) / n
++    chance += h * j
++kappa = (agree - chance) / (1 - chance) if chance < 1 else 0
+ print(f"일치 {agree:.2f} 우연 {chance:.2f} 카파 {kappa:.2f}")
+```
+
+cd /srv/lab
+python3 kappa.py judge_a.jsonl
+python3 kappa.py judge_b.jsonl
+
+# 대부분이 pass 인 자료에서는 무조건 pass 라고 해도 일치율이 높다. 카파는 그 몫을 뺀다. 흔히 0.6 을 넘으면 쓸 만하다고 보지만 정해진 법칙은 아니다''',
+    4: '''# 정확도와 1000건 비용을 구하고, 목표를 넘은 모델 가운데 가장 싼 것을 고른다
+```edit /srv/lab/pick.py
+     mine = [x for x in rows if x["model"] == model]
+-    # TODO 1: accuracy(맞힌 비율)와 cost(이 모델로 1000건을 처리할 때의 비용, 원)를 구한다.
+-    #         요청 하나의 비용 = 입력 토큰 × input 단가 / 1000000 + 출력 토큰 × output 단가 / 1000000
+-    accuracy, cost = 0, 0
++    accuracy = sum(x["correct"] for x in mine) / len(mine)
++    total = sum(x["prompt_tokens"] * price[model]["input"] + x["completion_tokens"] * price[model]["output"] for x in mine) / 1_000_000
++    cost = total / len(mine) * 1000
+     table.append((model, accuracy, cost))
+     print(f"{model}: 정확도 {accuracy:.2f}, 1000건에 {cost:.0f}원")
+-# TODO 2: 정확도가 target 이상인 것 가운데 cost 가 가장 작은 모델의 이름을 best 에 둔다. 하나도 없으면 None
+-best = None
++passed = [x for x in table if x[1] >= target]
++best = min(passed, key=lambda x: x[2])[0] if passed else None
+ print("고른 모델:", best or "없음")
+```
+
+cd /srv/lab; cat price.json; python3 pick.py 0.9; python3 pick.py 0.99
+
+# 단가가 싼 모델도 답을 길게 쓰면 비싸진다. 단가표가 아니라 내 질문으로 잰 토큰 수로 견준다. 지연 시간 기준도 같은 방법으로 더할 수 있다''',
+    5: '''# 견주기 전에 두 값의 모양을 맞춘다. \\D 는 숫자가 아닌 글자, zfill(2) 는 3 을 03 으로 만든다
+```edit /srv/lab/fields.py
+     text = str(value).strip()
+-    # TODO 1: amount 는 숫자만 남긴 글("12,000원" -> "12000"), date 는 "2026.3.5" 나 "2026-03-05" 를 모두 "2026-03-05" 로,
+-    #         vendor 는 빈칸을 모두 뺀 글로 돌려준다
+-    return text
++    if field == "amount":
++        return re.sub(r"\\D", "", text)
++    if field == "date":
++        return "-".join(x.zfill(2) for x in re.findall(r"\\d+", text))
++    return text.replace(" ", "")
+ 
+```
+
+# 칸이 빠져 있어도 멈추지 않게 get 으로 꺼낸다
+```edit /srv/lab/fields.py
+     got = json.loads(r.choices[0].message.content)
+-    # TODO 2: 칸마다 norm 한 값이 정답과 같으면 right[칸] 을 1 늘리고, 다르면 "<번호> <칸>: <뽑은 값> (정답 <정답>)" 을 찍는다.
+-    #         got 에 칸이 없을 수도 있다
++    for f in FIELDS:
++        if norm(f, got.get(f)) == norm(f, g[f]):
++            right[f] += 1
++        else:
++            print(f"{n} {f}: {got.get(f)} (정답 {g[f]})")
+ for f in FIELDS:
+```
+
+python3 /srv/lab/fields.py
+
+# 전체 정확도 하나로는 고칠 곳이 안 보인다. 칸마다 재면 "금액은 믿어도 되고 상호는 사람이 본다" 처럼 나눠 쓸 수 있다. 꼴만 다른 값을 틀렸다고 세면 모델이 억울하게 낮게 나온다''',
+})
+
 if __name__ == '__main__':
     preview(b)
