@@ -317,5 +317,79 @@ b.fill('방화벽 규칙 없이 라우팅만',
        'open 은 route 처럼 NAT 없이 라우팅하지만 libvirt 가 방화벽 규칙을 넣지 않습니다. route 는 전달 허용 규칙을 넣고, nat 은 주소 변환 규칙까지 넣으며, '
        'bridge 는 libvirt 가 관리하지 않는 호스트 브리지를 그대로 씁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/net
+grep -e '<name>' -e '<forward' *.xml
+
+# forward 줄이 없으면 isolated, forward 는 있는데 mode 가 없으면 nat 다
+cat > /tmp/modes.txt <<'EOF'
+backend isolated
+dmz route
+guest bridge
+lab nat
+mgmt nat
+public open
+EOF
+
+# <forward/> 나 <forward dev='eno1'/> 처럼 mode 가 없으면 nat 이다. net-define 한 뒤 virsh net-dumpxml 로 보면 mode='nat' 이 채워져 나온다
+# forward 가 아예 없으면 격리 네트워크다. VM 끼리와 호스트까지만 통한다
+# bridge 모드는 libvirt 가 만들지 않은 호스트 브리지를 그대로 쓰므로 ip·dhcp 가 없다''',
+    2: EX + '''grep -e '<forward' -e '<ip address' /srv/net/routed.xml
+cat /srv/net/host-addr.txt
+
+# netmask 끝이 192 이면 /26 이고 대역은 256 - 192 = 64 개씩 나뉜다. 129 가 든 칸의 시작 번호를 구한다. 255.255.255.0 은 /24 라 늘 0 이다
+echo $((129 / 64 * 64))
+
+# via 는 forward 의 dev(eno1) 에 붙은 호스트 주소다
+cat > /tmp/upstream.txt <<'EOF'
+ip route add 10.199.38.128/26 via 198.51.100.193
+EOF
+
+# 255.255.255.128 은 /25, 255.255.255.192 는 /26 이다. 대역 시작 주소는 게이트웨이 주소를 블록 크기(128, 64)로 내린 값이다
+# via 에 virbr 주소를 쓰면 라우터가 그 주소에 닿지 못한다. 라우터와 같은 LAN 에 있는 호스트 주소로 보내야 호스트가 virbr 로 넘긴다
+# nat 모드라면 이 경로가 필요 없다. 호스트 주소로 바꿔 나가므로 응답이 호스트로 돌아오기 때문이다''',
+    3: EX + '''cat /srv/net/ticket.txt
+
+# eno1 줄의 master 가 우리가 쓸 브리지다
+grep master /srv/net/host-links.txt
+
+cat > /srv/net/host-bridge.xml <<'EOF'
+<network>
+  <name>host-bridge</name>
+  <forward mode='bridge'/>
+  <bridge name='br1'/>
+</network>
+EOF
+
+# 실제 서버에서는 virsh net-define /srv/net/host-bridge.xml; virsh net-start host-bridge; virsh net-autostart host-bridge
+# VM 쪽은 <interface type='network'><source network='host-bridge'/> 로 붙인다. 브리지 이름이 바뀌어도 네트워크 정의 하나만 고치면 된다
+# virbr0 은 libvirt 가 만든 default 망의 브리지라 LAN 과 이어져 있지 않다''',
+    4: EX + '''cd /srv/net
+
+# nat 모드인 망의 대역을 보고, MASQUERADE 줄에 그 대역이 있는지 견준다
+grep -e '<forward' -e 'ip address' *.xml
+grep MASQUERADE iptables-nat.txt
+
+echo office > /tmp/broken-nat.txt
+
+# MASQUERADE 가 없으면 VM 의 사설 주소 그대로 밖으로 나가고, 바깥에서는 그 주소로 응답을 돌려보낼 수 없다
+# libvirt 는 네트워크를 시작할 때 규칙을 넣으므로, 그 네트워크를 다시 시작(virsh net-destroy·net-start)하면 보통 다시 생긴다. 붙어 있던 VM 의 연결이 끊길 수 있어 시간을 잡는다
+# 호스트의 방화벽을 다시 읽는 스크립트가 libvirt 규칙을 지우지 않게 하는 것이 근본 대책이다''',
+    5: EX + '''grep -e 'ip address' -e '<range' /srv/net/default.xml
+
+# netmask 를 접두사 길이로 바꾼다. 255 는 8, 254 는 7, 0 은 0 으로 세어 더한다. 255.255.255.0 은 24, 255.255.254.0 은 23 이다
+echo 192.168.122.1/23 > /tmp/virbr0.txt
+
+# 범위마다 (끝 - 시작 + 1) 을 구해 더한다. 범위가 둘이면 두 번 구해 더한다. 세 번째 숫자 하나는 주소 256개다
+echo $(((123 * 256 + 48 - 122 * 256 - 123 + 1))) > /tmp/dhcp-size.txt
+cat /tmp/dhcp-size.txt
+
+# 설치 때 default 는 192.168.122.1/24 에 범위 .2~.254(253개)다. 범위를 줄였다면 VM 이 늘어날 때 주소가 모자랄 수 있다
+# 고정 할당(host)은 보통 범위 밖에 둔다. 범위 안에 두면 다른 VM 에 먼저 나간 주소와 겹칠 수 있다
+# 지금 나간 주소는 virsh net-dhcp-leases default 로 본다''',
+})
+
 if __name__ == '__main__':
     preview(b)

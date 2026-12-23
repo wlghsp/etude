@@ -107,5 +107,74 @@ b.nt('안에서 KVM 을 쓸 수 있는 VM',
      '''),
      [chk('안에서 KVM 을 쓸 수 있는 VM 만 적었다', same_lines('/tmp/nested.txt', 'nest'))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: EX + '''cat /srv/ha/splits.txt
+
+# 한쪽 표 × 2 가 전체 표보다 커야 과반이다. 전체가 5표면 3표, 4표도 3표가 필요하다
+cat > /tmp/quorum.txt <<'EOF'
+rack-a 없음
+branch 없음
+lab 왼쪽
+rack-b 오른쪽
+dc1-dc2 없음
+seoul-busan 오른쪽
+edge 없음
+EOF
+
+# 과반은 동시에 두 쪽이 가질 수 없다. 그래서 스플릿 브레인이 생기지 않는다
+# 호스트가 짝수면 반반으로 갈려 둘 다 멈출 수 있다. 두 대짜리 클러스터에 심판 한 표를 더하는 까닭이다
+# 심판은 VM 을 돌리지 않는 작은 서버나 공유 디스크의 작은 영역이면 되고, 두 호스트와 다른 장소에 둔다''',
+    5: EX + '''# 역할끼리 모아 본다. 같은 역할의 host 칸, rack 칸이 모두 같은지 본다
+sort -t, -k2,2 -k3,3 /srv/ha/placement.csv
+
+cat > /tmp/together.txt <<'EOF'
+dns 호스트
+lb 호스트
+web 랙
+EOF
+
+# '떨어뜨려 두기' 규칙을 안티 어피니티라 한다. 처음 배치뿐 아니라 HA 로 다시 켜질 때와 점검으로 옮길 때도 지켜져야 한다
+# 규칙이 '반드시' 면 남은 호스트가 모자랄 때 VM 이 켜지지 않는다. '되도록' 으로 두면 켜지되 모일 수 있어 나중에 다시 나눠야 한다''',
+    6: EX + '''cat /srv/ha/hosts.csv
+
+# 호스트마다 빈 메모리(mem - used)를 구한다. 모두 더하면 368 이다
+awk -F, 'NR > 1 {print $1, $2 - $3; s += $2 - $3} END {print "합", s}' /srv/ha/hosts.csv
+
+# 죽은 호스트가 쓰던 양에서 나머지 호스트의 빈 메모리(합 - 자기 빈 메모리)를 뺀다
+echo kvm01 $((352 - (368 - 32)))
+echo kvm02 $((209 - (368 - 47)))
+echo kvm03 $((208 - (368 - 176)))
+echo kvm04 $((143 - (368 - 113)))
+
+# 0 보다 크면 그만큼 모자란다
+cat > /tmp/nplus1.txt <<'EOF'
+kvm03 16
+kvm01 16
+EOF
+
+# 한 대를 잃어도 버티는 것을 N+1 이라 한다. 가장 많이 쓰는 호스트가 죽는 경우가 기준이다
+# 합으로는 들어가도 큰 VM 하나가 어느 호스트에도 안 들어갈 수 있다. 실제로는 VM 크기까지 놓고 따진다
+# 모자라면 호스트를 늘리거나, 덜 중요한 VM 은 살리지 않기로 순서(재시작 우선순위)를 정해 둔다''',
+    8: EX + '''cd /srv/nested
+
+# Y 나 1 인 호스트는 kvm11 하나다
+grep . */nested
+
+# 그 호스트에서 host-passthrough 이거나 vmx 를 require 한 VM 을 적는다. vmx 를 disable 한 것은 뺀다
+grep -e 'cpu mode' -e vmx kvm11/*.xml
+
+cat > /tmp/nested.txt <<'EOF'
+build01
+ci01
+demo01
+git01
+EOF
+
+# 켜려면 호스트의 /etc/modprobe.d/ 에 options kvm_intel nested=1 을 적고, VM 을 모두 끈 뒤 모듈을 다시 올린다. AMD 는 kvm_amd 다. 요즘 커널은 기본으로 켜져 있다
+# 게스트 안에서는 grep -c vmx /proc/cpuinfo 와 ls /dev/kvm 으로 확인한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -354,5 +354,97 @@ b.fill('슬롯에 꽂는 메모리 장치',
        "`model='dimm'` 이 슬롯 하나를 차지하는 핫플러그 메모리입니다. 크기는 `<target><size>`, 붙일 NUMA 노드는 `<node>` 로 정합니다. "
        "`balloon` 은 `<memballoon>` 이라는 다른 장치이고, `numa`·`hugepage` 는 메모리 장치 모델이 아닙니다.")
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/vm/ticket.txt
+
+# vi 로 열어 두 군데에 넣는다. 공유 메모리는 <devices> 밖이다
+```edit /srv/vm/qemu/db02.xml
++  <memoryBacking>
++    <source type='memfd'/>
++    <access mode='shared'/>
++  </memoryBacking>
+   <os>
+```
+
+# 파일시스템 장치는 <devices> 안 맨 끝에 넣는다
+```edit /srv/vm/qemu/db02.xml
+     </interface>
++    <filesystem type='mount' accessmode='passthrough'>
++      <driver type='virtiofs'/>
++      <source dir='/srv/share/models'/>
++      <target dir='projfs1'/>
++    </filesystem>
+   </devices>
+```
+
+# virtiofsd 데몬이 호스트 쪽에서 파일을 읽고 쓰고, 게스트와는 공유 메모리로 데이터를 주고받는다. 그래서 VM 메모리가 공유 가능해야 한다
+# 실제 서버: virsh edit VM 으로 고친 뒤 VM 을 껐다 켠다. Ubuntu 22.04 는 virtiofsd 가 qemu-system-common 에 들어 있다(/usr/lib/qemu/virtiofsd)
+# 게스트 안에서는 mount -t virtiofs 태그 /마운트지점 으로 붙인다(다음 문제)''',
+    2: EX + '''cat /srv/vm/ticket.txt
+
+# 호스트 디렉터리마다 바로 아래 줄의 태그를 본다
+grep -A1 'source dir' /srv/vm/qemu/wiki01.xml
+
+# 게스트의 / 는 guest-wiki01 폴더다. >> 로 끝에 더한다
+cd /srv/vm/guest-wiki01
+echo 'vfs1  /mnt/archive  virtiofs  defaults  0  0' >> etc/fstab
+echo 'vfs0  /opt/reports  virtiofs  defaults  0  0' >> etc/fstab
+mkdir -p ./mnt/archive ./opt/reports
+cat etc/fstab
+
+# 태그는 정의의 <target dir> 값이다. 게스트에서는 장치 이름이 생기지 않으니 UUID·/dev 경로로는 찾을 수 없다
+# 공유가 빠진 채 부팅하면 이 줄 때문에 부팅이 멈출 수 있다. 꼭 필요하지 않은 공유는 옵션에 nofail 을 더한다
+# 게스트 커널에 virtiofs 모듈이 있어야 한다(리눅스 5.4 이상, Ubuntu 22.04 는 기본 포함)''',
+    4: EX + '''cat /srv/vm/ticket.txt
+grep -e '<memory' -e '<vcpu' -e '<cpu' /srv/vm/qemu/build01.xml
+
+# vi 로 열어 두 군데를 고친다. 먼저 상한과 슬롯 수
+```edit /srv/vm/qemu/build01.xml
++  <maxMemory slots='8' unit='GiB'>16</maxMemory>
+   <memory unit='KiB'>4194304</memory>
+```
+
+# vCPU 가 4개라 번호는 0-3 이고, 셀 메모리는 위 <memory> 와 같다
+```edit /srv/vm/qemu/build01.xml
+-  <cpu mode='host-model' check='partial'/>
++  <cpu mode='host-model' check='partial'>
++    <numa>
++      <cell id='0' cpus='0-3' memory='4194304' unit='KiB'/>
++    </numa>
++  </cpu>
+```
+
+# 실제 서버: virsh edit 으로 고친 뒤 VM 을 껐다 켠다. 그다음부터는 virsh attach-device VM dimm.xml --live --config 로 DIMM 을 꽂는다(다음 문제)
+# 셀 memory 의 합은 처음 메모리와 같아야 하고, 꽂은 DIMM 만큼 <memory> 가 늘어난다. maxMemory 를 넘을 수 없다
+# 게스트 커널이 메모리 핫플러그를 받아야 한다. 리눅스는 새 메모리를 온라인으로 올려야 쓸 수 있다(udev 규칙이나 memhp_default_state=online)''',
+    5: EX + '''cat /srv/vm/ticket.txt
+cd /srv/vm/qemu
+
+# VM 마다 상한과 슬롯 수, 지금 메모리, 꽂힌 DIMM 을 본다. maxMemory 줄이 없으면 꽂을 수 없다
+grep -e '<maxMemory' -e '<memory' *.xml
+
+# 2 GiB 는 2097152 KiB 다. DIMM 수가 slots 보다 적고, 지금 메모리에 이만큼 더해도 maxMemory 를 넘지 않는 VM 만 적는다
+echo $((2 * 1048576))
+cat > /tmp/can-add.txt <<'EOF'
+api01
+db01
+EOF
+
+cat > /tmp/dimm.xml <<'EOF'
+<memory model='dimm'>
+  <target>
+    <size unit='GiB'>2</size>
+    <node>0</node>
+  </target>
+</memory>
+EOF
+
+# 실제 서버: virsh attach-device VM /tmp/dimm.xml --live --config (지금과 정의 둘 다). 정의에 maxMemory 가 없는 VM 은 먼저 정의를 고치고 다시 시작해야 한다
+# 슬롯이 다 찼거나 상한까지 여유가 모자라면 attach-device 가 거절된다. 작은 DIMM 여러 개보다 큰 DIMM 하나가 슬롯을 아낀다
+# 꽂은 메모리는 게스트에서 온라인으로 올려야 보인다(free -g 로 확인)''',
+}, vi=[1, 4])
+
 if __name__ == '__main__':
     preview(b)

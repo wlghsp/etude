@@ -263,5 +263,69 @@ b.fill('스냅샷에 참여하지 않는 디스크',
        ['no', 'external', 'internal', 'manual'], [0],
        '`snapshot=\'no\'` 는 이 디스크가 스냅샷에 참여하지 않는다는 뜻입니다. `internal` 은 qcow2 안에 함께 저장, `external` 은 별도 파일로 분리, `manual` 은 libvirt 가 관리하지 않는 스토리지를 사용자가 직접 처리한다는 뜻입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm/domains
+
+# VM 마다 두 번 나온 target 이름만 본다. 파일 이름이 VM 이름이다
+for f in *.xml; do echo $f; grep -o "target dev='[^']*'" $f | sort | uniq -d; done
+
+cat > /tmp/dup_dev.txt <<'EOF'
+web01 sda
+web03 vdc
+EOF
+
+# target dev 는 게스트 안의 실제 이름을 보장하지 않는 "순서 힌트" 지만, 한 VM 안에서는 서로 달라야 한다
+# 고칠 때는 비어 있는 다음 이름(vdc, sdb 처럼)을 준다. 실제 서버라면 virsh domblklist VM이름 으로 Target 목록을 본다''',
+    2: EX + '''cd /srv/vm
+cat ticket.txt
+
+# vi 로 두 정의를 고친다. DB 데이터 디스크: 쓰기 오류면 멈추고, 읽기 오류는 게스트에 알린다
+```edit /srv/vm/domains/db02.xml
+-      <driver name='qemu' type='raw' cache='none' io='native'/>
++      <driver name='qemu' type='raw' cache='none' io='native' error_policy='stop' rerror_policy='report'/>
+```
+
+# 로그 디스크: 호스트 공간이 찼을 때만 멈춘다
+```edit /srv/vm/domains/log01.xml
+-      <driver name='qemu' type='qcow2'/>
++      <driver name='qemu' type='qcow2' error_policy='enospace'/>
+       <source file='/srv/vm/images/log01-logs.qcow2'/>
+```
+
+# DB 는 쓰기 오류를 게스트에 넘기면 DB 가 일부만 쓰인 채 계속 돌 수 있다. 멈춰 두면 스토리지를 고친 뒤 virsh resume 으로 이어 간다
+# 읽기 오류까지 멈추게 하면 읽기 한 번 실패로 DB 전체가 멈춘다. 그래서 읽기는 rerror_policy='report' 로 게스트(DB)가 처리하게 한다
+# 실제 서버에서 멈춘 VM 은 virsh domstate --reason 에 paused (I/O error) 로 보인다''',
+    4: EX + '''cd /srv/vm
+grep 교육용 ticket.txt
+grep -e 'device=' -e '<target dev' domains/train11.xml domains/train19.xml
+
+# 이 VM 들의 하드디스크는 target 줄에 bus='virtio' 가 있다. 그 줄 아래에 한 줄씩 넣는다. vi 로 넣어도 된다
+sed -i "/<target dev=.*bus='virtio'/a \\\\      <transient/>" domains/train11.xml domains/train19.xml
+grep -B4 '<transient' domains/train11.xml domains/train19.xml
+
+# QEMU 는 VM 이 뜰 때 원본 위에 임시 오버레이(원본경로.TRANSIENT-VM이름)를 만들어 쓰고, VM 이 끝나면 버린다. 원본 이미지는 바뀌지 않는다
+# libvirt 문서는 transient 디스크가 있으면 마이그레이션·스냅샷·블록 작업이 막힐 수 있다고 한다. 교육용처럼 되돌리는 것이 목적인 VM 에만 쓴다
+# 같은 원본을 여러 VM 이 transient 로 함께 쓰려면 shareBacking='yes' 를 더한다''',
+    5: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 이미지마다 백킹 파일을 본다. /mnt/nfs-golden 으로 시작하는 것이 대상이다
+for i in images/*.qcow2; do echo $i; qemu-img info $i | grep '^backing file:'; done
+
+# 그 이미지를 쓰는 디스크의 driver 줄 번호를 본다. source file 바로 위 줄이다
+grep -n -B1 'source file' domains/*.xml
+
+# 그 번호의 driver 줄에만 넣는다. vi 로 고쳐도 된다
+sed -i "12s|/>| copy_on_read='on'/>|" domains/api02.xml
+sed -i "12s|/>| copy_on_read='on'/>|" domains/ci01.xml
+sed -i "12s|/>| copy_on_read='on'/>|" domains/web03.xml
+grep -A1 copy_on_read domains/*.xml
+
+# copy_on_read 는 백킹에서 읽은 블록을 위 이미지에 써 두어, 같은 곳을 다시 읽을 때 느린 NFS 까지 가지 않게 한다. 대신 이미지가 그만큼 커진다
+# 로컬 디스크의 골든 이미지를 읽는 디스크에는 이득이 적다. 처음부터 다 옮겨 오려면 꺼진 VM 에서 qemu-img rebase(백킹 바꾸기)나 convert 로 펴는 방법도 있다''',
+}, vi=[2])
+
 if __name__ == '__main__':
     preview(b)

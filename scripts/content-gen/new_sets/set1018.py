@@ -113,5 +113,37 @@ b.fill('진행 중인 마이그레이션 보기',
        ['domjobinfo', 'dominfo', 'domstats', 'domjobabort'], [0],
        '`virsh domjobinfo` 는 진행 중인 작업(마이그레이션·저장 등)의 처리량, 남은 양, 대역폭, Dirty rate 를 보여 줍니다. `--completed` 를 붙이면 끝난 작업의 결과(실제 정지 시간 등)를 봅니다. `domjobabort` 는 작업을 취소합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/vm/domjobinfo.txt
+
+# Dirty rate × Page size 를 MiB 로 바꾼다
+echo $((15360 * 4096 / 1048576))
+
+# Memory bandwidth 가 이 값보다 크면 yes, 작으면 no 다
+cat > /tmp/converge.txt <<'EOF'
+60
+yes
+EOF
+
+# 끝나지 않으면 --auto-converge(vCPU 를 늦춰 더럽히는 속도를 낮춤)나 --postcopy 를 쓰거나, virsh migrate-setspeed 로 대역폭을 늘리거나,
+# virsh migrate-setmaxdowntime 으로 허용 정지 시간을 늘린다. 쓰기가 많은 배치 작업이 끝난 뒤에 옮기는 것도 방법이다''',
+    3: EX + '''# 공유 스토리지가 붙은 위치는 /var/lib/libvirt/shared 다
+cat /srv/vm/mounts.txt
+
+# 디스크 종류와 그 아래 파일 경로를 본다. device='cdrom' 은 세지 않는다
+grep -h -e '<name>' -e '<disk ' -e 'source file' /srv/vm/qemu/*.xml
+
+# shared 밖의 디스크가 하나라도 있는 VM 을 적는다
+cat > /tmp/copy.txt <<'EOF'
+batch01
+db01
+mon01
+EOF
+
+# 이런 VM 은 virsh migrate --live --copy-storage-all ... 로 디스크까지 복사하며 옮긴다. 디스크 크기만큼 시간이 걸리고, 도착 호스트에 같은 경로의 빈 이미지가 미리 있어야 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

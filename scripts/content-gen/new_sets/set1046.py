@@ -72,7 +72,7 @@ b.nt('SSH 호스트 키 지우기',
 # 4
 b.nt('셸 기록과 로그 지우기',
      INTRO + '이미지 안의 **셸 기록**(`/root/.bash_history`, `/home/ops/.bash_history`)과 `/var/log` 아래의 **`.log` 파일**(하위 디렉터리 포함)을 모두 지우세요. 디렉터리와 다른 파일은 남겨 둡니다. 기록에는 비밀번호가 남아 있습니다.',
-     'ls 로 /var/log 와 /var/log/nginx 를 보고 .log 파일마다 rm 을 합니다. 3번처럼 rm 명령 목록을 만들어 debugfs -w -f - 로 넘기면 편합니다.',
+     'ls 로 /var/log 와 /var/log/nginx 를 보고 .log 파일마다 rm 을 합니다. 파일마다 debugfs -w -R "rm 경로" 를 한 번씩 치면 됩니다.',
      f"{{ echo 'rm /root/.bash_history'; echo 'rm /home/ops/.bash_history'\n  for d in /var/log /var/log/nginx; do debugfs -R \"ls $d\" {G} 2>/dev/null | tr -s ' ' '\\n' | grep '\\.log$' | sed \"s:^:rm $d/:\"; done\n}} | debugfs -w -f - {G}\ndebugfs -R 'ls -l /var/log' {G}\n\n# 골든 이미지의 기록·로그는 모든 복제본에 그대로 퍼진다. 셸 기록의 비밀번호, 로그의 IP·토큰이 대표적이다. 이미지를 만들기 전에 비밀값은 바꾸는 것도 함께 한다",
      SETUP,
      [chk('셸 기록이 없다', f'! {exists("/root/.bash_history")} && ! {exists("/home/ops/.bash_history")}'),
@@ -113,6 +113,34 @@ b.fill('여러 debugfs 명령 한꺼번에',
        "printf 'rm /a\\nrm /b\\n' | debugfs -w {0} - golden.img",
        ['-f', '-R', '-c', '-i'], [0],
        '`-f 파일` 은 파일에서 명령을 한 줄씩 읽고, - 는 표준 입력입니다. `-R` 은 명령 하나만, `-c` 는 catastrophic 모드(비트맵을 읽지 않음), `-i` 는 e2image 파일을 엽니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''debugfs -R 'ls /etc/ssh' /var/lib/libvirt/images/golden.img
+
+# ssh_host_ 로 시작하는 파일을 하나씩 지운다
+for f in ssh_host_ecdsa_key ssh_host_ed25519_key ssh_host_rsa_key; do
+  debugfs -w -R "rm /etc/ssh/$f" /var/lib/libvirt/images/golden.img
+  debugfs -w -R "rm /etc/ssh/$f.pub" /var/lib/libvirt/images/golden.img
+done
+debugfs -R 'ls /etc/ssh' /var/lib/libvirt/images/golden.img
+
+# 호스트 키가 같은 서버들은 서로를 사칭할 수 있고, 하나의 키가 새면 모두가 위험하다. 우분투는 키가 없으면 첫 부팅에 cloud-init 이나 ssh 패키지 스크립트가 새로 만든다(ssh-keygen -A)''',
+    4: '''# 디렉터리마다 .log 파일을 본다. nginx 는 하위 디렉터리다
+debugfs -R 'ls /var/log' /var/lib/libvirt/images/golden.img
+debugfs -R 'ls /var/log/nginx' /var/lib/libvirt/images/golden.img
+
+debugfs -w -R 'rm /root/.bash_history' /var/lib/libvirt/images/golden.img
+debugfs -w -R 'rm /home/ops/.bash_history' /var/lib/libvirt/images/golden.img
+debugfs -w -R 'rm /var/log/cloud-init.log' /var/lib/libvirt/images/golden.img
+debugfs -w -R 'rm /var/log/syslog.log' /var/lib/libvirt/images/golden.img
+debugfs -w -R 'rm /var/log/nginx/access.log' /var/lib/libvirt/images/golden.img
+
+debugfs -R 'ls /var/log' /var/lib/libvirt/images/golden.img
+
+# 골든 이미지의 기록·로그는 모든 복제본에 그대로 퍼진다. 셸 기록의 비밀번호, 로그의 IP·토큰이 대표적이다. 이미지를 만들기 전에 비밀값은 바꾸는 것도 함께 한다''',
+})
 
 if __name__ == '__main__':
     preview(b)

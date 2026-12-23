@@ -324,5 +324,61 @@ b.fill('정의와 함께 모든 디스크 지우기',
        '`--remove-all-storage` 는 libvirt 가 저장 볼륨으로 아는 그 VM 의 디스크를 모두 지웁니다. `--storage` 는 뒤에 지울 target·경로 목록을 줘야 하고, `--managed-save` 는 저장 상태를, '
        '`--nvram` 은 UEFI 변수 파일을 함께 지웁니다. 다른 VM 과 함께 쓰는 디스크가 있으면 `--remove-all-storage` 대신 `--storage` 로 골라 지웁니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: EX + '''cat /srv/vm/autostart-policy.txt
+cd /etc/libvirt/qemu
+ls -l . autostart
+
+# prod- 인데 autostart 에 없는 VM 은 링크를 만든다
+ln -s /etc/libvirt/qemu/prod-auth.xml autostart/
+ln -s /etc/libvirt/qemu/prod-mq.xml autostart/
+
+# prod- 가 아닌데 autostart 에 있는 VM 은 링크만 지운다
+rm autostart/test-db.xml
+rm autostart/test-web.xml
+ls -l autostart
+
+# 실제 서버에서는 virsh autostart prod-xx / virsh autostart --disable test-xx 로 한다. virsh dominfo 의 Autostart 줄이 enable/disable 로 바뀐다
+# libvirt 가 떠 있을 때 손으로 링크를 바꾸면 libvirt 가 정의를 다시 읽기 전까지 dominfo 에 반영되지 않을 수 있다. 그래서 운영에서는 virsh 를 쓴다
+# autostart 는 호스트가 켜질 때만 동작한다. 지금 꺼져 있는 VM 을 켜 주지는 않는다''',
+    4: EX + '''cd /srv/vm/retire
+cat ticket.txt
+grep -n -e '<disk' -e 'source file' -e 'target dev' -e shareable legacy-db.xml
+
+# device='disk' 이면서 <shareable/> 이 없는 디스크만 적는다
+cat > /tmp/cleanup.txt <<'EOF'
+/var/lib/libvirt/images/legacy-db.qcow2
+/var/lib/libvirt/images/legacy-db-logs.qcow2
+/var/lib/libvirt/images/legacy-db-swap.raw
+EOF
+
+# --storage 에는 그 디스크들의 target 이름을 쉼표로 잇는다
+cat > /tmp/undefine.txt <<'EOF'
+virsh undefine legacy-db --storage vda,vdb,vdc
+EOF
+
+# <shareable/> 디스크는 다른 VM 도 쓰고 있다. 지우면 그 VM 이 망가진다. 설치 ISO 도 여러 VM 이 함께 쓰는 미디어라 남긴다
+# --storage 에는 target(vda) 이나 경로를 쓸 수 있다. 꺼진 VM 이어야 하고, 지운 디스크는 되살릴 수 없으니 먼저 백업 여부를 확인한다
+# UEFI VM 이면 --nvram 도 함께 줘야 정의가 지워진다''',
+    5: EX + '''cat /srv/vm/list-all.txt
+cd /var/lib/libvirt/qemu/save
+ls -lh
+
+# 저장 파일이 있고 목록에도 있는 VM
+cat > /tmp/saved.txt <<'EOF'
+web01
+EOF
+
+# 목록에 없는 VM 의 저장 파일은 지운다
+rm git01.save mail01.save
+ls
+
+# 실제 서버에서는 virsh list --all --managed-save 로 보면 이런 VM 의 State 가 saved 로 나오고, virsh dominfo 의 Managed save 줄이 yes 다
+# 저장된 상태를 버리고 새로 부팅하려면 virsh managedsave-remove VM 을 쓴다. QEMU 를 크게 올린 뒤에는 옛 저장 상태가 안 맞아 시작이 실패할 수 있어 미리 정리한다
+# virsh undefine 은 저장 이미지가 있는 VM 이면 --managed-save 를 줘야 정의를 지우고, 그때 이미지도 함께 지운다. 정의 파일을 손으로 지우면 이렇게 주인 없는 저장 파일이 남는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

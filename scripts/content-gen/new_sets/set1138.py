@@ -501,5 +501,126 @@ b.nt('virsh console 에 아무것도 나오지 않는 VM',
       chk('grub.cfg 의 모든 커널 줄에 console=ttyS0 이 있고 나머지는 그대로다', py(C4b)),
       chk('/etc/default/grub 의 GRUB_CMDLINE_LINUX 에도 들어 있고 파일시스템이 깨끗하다', py(C4c))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 볼륨마다 파티션이 시작하는 섹터를 본다
+for v in pool/*.img; do sfdisk -d $v | grep start; done
+
+# 파티션을 하나씩 열어 호스트 이름을 읽는다. 읽히지 않으면 같은 볼륨의 다른 파티션으로 해 본다
+debugfs -R 'cat /etc/hostname' 'pool/vol-7ef630b74678.img?offset='$((45056 * 512))
+debugfs -R 'cat /etc/hostname' 'pool/vol-7f04d8f9418d.img?offset='$((51200 * 512))
+debugfs -R 'cat /etc/hostname' 'pool/vol-bbcb32b962cf.img?offset='$((4096 * 512))
+debugfs -R 'cat /etc/hostname' 'pool/vol-c15733528b0d.img?offset='$((2048 * 512))
+
+# 나온 이름의 VM 정의에 그 볼륨 경로를 적는다. 정의가 없는 VM 의 볼륨은 그냥 둔다
+sed -i "s|source file='.*'|source file='/srv/vm/pool/vol-7f04d8f9418d.img'|" domains/log15.xml
+sed -i "s|source file='.*'|source file='/srv/vm/pool/vol-bbcb32b962cf.img'|" domains/api38.xml
+sed -i "s|source file='.*'|source file='/srv/vm/pool/vol-c15733528b0d.img'|" domains/app07.xml
+
+# 파일시스템이 없는 파티션(BIOS 부팅용)이나 /boot 파티션을 열면 debugfs 가 아무것도 내놓지 않는다. 그래서 파티션마다 다 시도한다
+# libguestfs 가 있는 서버라면 virt-cat -a 볼륨 /etc/hostname 이나 virt-inspector 가 같은 일을 한다. 둘 다 디스크를 읽기 전용으로 연다
+# 실제 서버에서는 virsh edit VM 으로 고치고, 볼륨 이름에 VM 이름을 넣어 두면(예: web01-os.img) 이런 일이 없다''',
+    2: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 파티션 2 를 열어 보니 루트다. fstab 을 꺼낸다
+sfdisk -d images/app15-os.img | grep start
+debugfs -R 'ls /' 'images/app15-os.img?offset='$((51200 * 512))
+debugfs -R 'cat /etc/fstab' 'images/app15-os.img?offset='$((51200 * 512)) > /tmp/fstab
+cat /tmp/fstab
+
+# /boot 파티션, 루트 파티션, 데이터 디스크의 UUID 를 차례로 본다
+blkid -p -O $((2048 * 512)) images/app15-os.img
+blkid -p -O $((51200 * 512)) images/app15-os.img
+blkid -p images/app15-data.img
+
+# 장치 이름을 그 UUID 로 바꾼다. 편집기로 고쳐도 된다
+sed -i 's|^/dev/sda1|UUID=5e871887-f8ed-4a3d-9bfa-f3ef7dc71a4e|' /tmp/fstab
+sed -i 's|^/dev/sda2|UUID=57d57ca5-a524-4273-a134-159e3e1b8093|' /tmp/fstab
+sed -i 's|^/dev/sdb|UUID=649f1ee0-1925-42c7-ae14-a90ec6c64aa6|' /tmp/fstab
+cat /tmp/fstab
+
+# 옛 파일을 지우고 고친 파일을 넣은 뒤 파일시스템을 검사한다
+debugfs -w -R 'rm /etc/fstab' 'images/app15-os.img?offset='$((51200 * 512))
+debugfs -w -R 'write /tmp/fstab /etc/fstab' 'images/app15-os.img?offset='$((51200 * 512))
+e2fsck -fn 'images/app15-os.img?offset='$((51200 * 512))
+
+# 게스트의 장치 이름은 버스와 붙인 순서로 정해진다. sata·scsi 는 sdX, virtio-blk 는 vdX 다. 디스크를 하나 더 붙여도 순서가 바뀔 수 있다
+# 루트는 grub.cfg 의 root=UUID= 로 이미 찾으므로 커널은 뜬다. 그 뒤 fstab 의 /dev/sd* 장치(nofail 이 없는 /boot 등)가 나타나지 않아 기다리다 emergency mode 로 떨어진다
+# /dev/vda2 로 고쳐도 지금은 뜨지만, 다음에 버스나 디스크 순서가 바뀌면 또 깨진다. UUID 나 LABEL 이 안전하다
+# libguestfs 가 있으면 virt-edit -a 이미지 /etc/fstab 으로 바로 고친다. 실제 서버에서는 VM 이 꺼져 있을 때만 이렇게 쓴다''',
+    3: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 두 번째 파티션이 루트다. 게스트의 passwd 에서 deploy 의 uid, gid, 홈을 본다
+sfdisk -d images/bastion08.img | grep start
+debugfs -R 'cat /etc/passwd' 'images/bastion08.img?offset='$((4096 * 512)) | grep ^deploy
+
+# uid 1449, gid 1026, 홈 /srv/deploy 로 명령 파일을 쓴다
+cat > /tmp/inject.txt <<'EOF'
+mkdir /srv/deploy/.ssh
+write /srv/vm/keys/deploy.pub /srv/deploy/.ssh/authorized_keys
+sif /srv/deploy/.ssh mode 040700
+sif /srv/deploy/.ssh uid 1449
+sif /srv/deploy/.ssh gid 1026
+sif /srv/deploy/.ssh/authorized_keys mode 0100600
+sif /srv/deploy/.ssh/authorized_keys uid 1449
+sif /srv/deploy/.ssh/authorized_keys gid 1026
+EOF
+
+debugfs -w -f /tmp/inject.txt 'images/bastion08.img?offset='$((4096 * 512))
+debugfs -R 'ls -l /srv/deploy/.ssh' 'images/bastion08.img?offset='$((4096 * 512))
+e2fsck -fn 'images/bastion08.img?offset='$((4096 * 512))
+
+# 호스트에서 chown deploy 를 하면 호스트의 deploy(또는 그 이름이 없다는 오류)를 쓴다. 게스트 안의 이름은 게스트의 /etc/passwd 로 번호를 찾아 쓴다
+# sshd 의 StrictModes(기본 yes)는 홈·.ssh·authorized_keys 를 그 사용자 말고 다른 사람이 쓸 수 있으면 키를 무시한다
+# libguestfs 가 있으면 virt-customize -a 이미지 --ssh-inject deploy:file:keys/deploy.pub 가 이 일을 한다. SELinux 를 쓰는 게스트라면 그 뒤 --selinux-relabel 도 필요하다
+# 클라우드 이미지라면 cloud-init 의 ssh_authorized_keys 로 첫 부팅에 넣는 편이 보통이다''',
+    4: EX + '''cd /srv/vm
+cat ticket.txt
+
+# vi 로 정의를 열어 직렬 포트와 콘솔을 넣는다
+```edit /srv/vm/domains/k8s-node31.xml
++    <serial type='pty'>
++      <target port='0'/>
++    </serial>
++    <console type='pty'>
++      <target type='serial' port='0'/>
++    </console>
+   </devices>
+```
+
+# 파티션 1(/boot)의 grub.cfg 를 꺼내 linux 줄 끝마다 콘솔 인자를 붙이고 다시 넣는다
+sfdisk -d images/k8s-node31.img | grep start
+debugfs -R 'cat /grub/grub.cfg' 'images/k8s-node31.img?offset='$((2048 * 512)) > /tmp/grub.cfg
+sed -i '/^\\s*linux\\s/s/$/ console=tty0 console=ttyS0,115200/' /tmp/grub.cfg
+grep 'linux\\s' /tmp/grub.cfg
+debugfs -w -R 'rm /grub/grub.cfg' 'images/k8s-node31.img?offset='$((2048 * 512))
+debugfs -w -R 'write /tmp/grub.cfg /grub/grub.cfg' 'images/k8s-node31.img?offset='$((2048 * 512))
+
+# 파티션 2(루트)의 /etc/default/grub 도 꺼내 vi 로 고친다. 따옴표 안에 있던 값은 그대로 두고 뒤에 console 두 개만 붙인다
+debugfs -R 'cat /etc/default/grub' 'images/k8s-node31.img?offset='$((51200 * 512)) > /tmp/grub.def
+```edit /tmp/grub.def
+-GRUB_CMDLINE_LINUX="apparmor=1 security=apparmor"
++GRUB_CMDLINE_LINUX="apparmor=1 security=apparmor console=tty0 console=ttyS0,115200"
+```
+
+debugfs -w -R 'rm /etc/default/grub' 'images/k8s-node31.img?offset='$((51200 * 512))
+debugfs -w -R 'write /tmp/grub.def /etc/default/grub' 'images/k8s-node31.img?offset='$((51200 * 512))
+
+# 두 파티션 모두 깨진 곳이 없는지 본다
+e2fsck -fn 'images/k8s-node31.img?offset='$((2048 * 512))
+e2fsck -fn 'images/k8s-node31.img?offset='$((51200 * 512))
+
+# console= 를 여러 번 주면 커널 메시지는 모두로 나가고, /dev/console(init 의 출력)은 마지막 것이 된다. tty0 를 앞에 두면 VNC 화면에도 계속 나온다
+# 게스트가 systemd 이고 ttyS0 장치가 있으면, 커널 인자의 console=ttyS0 을 보고 보통 그 포트에 로그인 프롬프트(serial-getty@ttyS0)를 띄운다
+# grub.cfg 만 고치면 다음 커널 업데이트 때 update-grub 이 /etc/default/grub 으로 다시 만들어 사라진다. GRUB 메뉴까지 직렬로 보려면 GRUB_TERMINAL="serial console" 과 GRUB_SERIAL_COMMAND="serial --speed=115200" 도 넣는다
+# XML 에 serial 이 없으면 virsh console 은 붙을 장치가 없다고 한다. 실제 서버에서는 virsh edit 로 넣고 VM 을 껐다 켜야 장치가 생긴다''',
+}, vi=[4])
+
 if __name__ == '__main__':
     preview(b)

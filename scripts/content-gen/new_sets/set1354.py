@@ -335,5 +335,88 @@ b.fill('NFS 풀의 형식',
        ['nfs', 'lvm2', 'raw', 'dos'], [0],
        'netfs 풀의 형식은 붙이는 프로토콜(nfs 등)이고 적지 않으면 auto 입니다. lvm2 는 logical 풀, dos 는 disk 풀의 파티션 표 형식, raw 는 볼륨 형식입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''# running 인 풀의 Available 을 단위까지 견준다. MiB < GiB < TiB 다
+cat /srv/pool/pool-list.txt
+
+echo backup > /tmp/lowpool.txt
+
+# --details 를 빼면 Name·State·Autostart 만 나온다. 풀 하나만 볼 때는 virsh pool-info 풀이름
+# netfs·rbd 처럼 여러 호스트가 함께 쓰는 풀의 남은 공간은 다른 호스트가 쓰는 만큼 줄어든다. 숫자는 pool-refresh 뒤에 다시 본다''',
+    2: EX + '''cat /srv/pool/ticket.txt /srv/pool/default.xml
+
+# 이 호스트의 주소가 든 줄의 경로를 쓴다
+cat /srv/pool/showmount.txt
+
+cat > /srv/pool/nfs-vm.xml <<'EOF'
+<pool type='netfs'>
+  <name>nfs-vm</name>
+  <source>
+    <host name='nfs02.example.com'/>
+    <dir path='/export/kvm-disks'/>
+    <format type='nfs'/>
+  </source>
+  <target>
+    <path>/var/lib/libvirt/images/nfs-vm</path>
+  </target>
+</pool>
+EOF
+
+# 실제 서버에서는 virsh pool-define /srv/pool/nfs-vm.xml; virsh pool-build nfs-vm(붙일 디렉터리 만들기); virsh pool-start nfs-vm; virsh pool-autostart nfs-vm
+# pool-start 가 NFS 를 붙인다(mount). 붙이지 못하면 풀이 시작되지 않으니 showmount 로 이 호스트에 열려 있는지 먼저 본다
+# 여러 호스트가 같은 내보내기를 같은 경로에 붙이면 VM 을 호스트 사이에서 옮길 때 디스크 경로가 그대로다''',
+    3: EX + '''cat /srv/pool/ticket.txt
+
+# pvs 표에서 티켓의 디스크 줄에 적힌 VG 를 쓴다
+cat /srv/pool/lvm.txt
+
+cat > /srv/pool/lvm-vm.xml <<'EOF'
+<pool type='logical'>
+  <name>lvm-vm</name>
+  <source>
+    <name>vg_vms</name>
+    <format type='lvm2'/>
+  </source>
+  <target>
+    <path>/dev/vg_vms</path>
+  </target>
+</pool>
+EOF
+
+# 실제 서버에서는 virsh pool-define /srv/pool/lvm-vm.xml; virsh pool-start lvm-vm; virsh pool-autostart lvm-vm
+# 이 풀에서 vol-create-as 로 만든 볼륨은 파일이 아니라 논리 볼륨(/dev/VG/이름)이고 형식은 늘 raw 다
+# <source> 에 <device path='/dev/sdX'/> 를 적고 pool-build 하면 그 디스크로 VG 를 새로 만든다. 이미 있는 VG 에 build 하면 안 된다''',
+    4: EX + '''# 풀마다 맡은 디렉터리를 보고, 디스크 경로에서 파일 이름을 뺀 부분과 견준다
+grep '<path>' /srv/pool/pools/*.xml
+cat /srv/pool/domblklist.txt
+
+cat > /tmp/vol-pool.txt <<'EOF'
+/var/lib/libvirt/images/ci01.qcow2 default
+/dev/vg_vms/ci01-db lvm-vm
+/var/lib/libvirt/images/iso/ubuntu-22.04.5-live-server-amd64.iso iso
+/var/lib/libvirt/images/nfs-store/git01.qcow2 nfs-store
+/srv/backup/vm/git01-restore.qcow2 backup
+/var/lib/libvirt/images/api01.qcow2 default
+/srv/old/api01-legacy.img -
+/var/lib/libvirt/images/nfs-store/db01.qcow2 nfs-store
+/dev/vg_vms/db01-data lvm-vm
+EOF
+
+# /var/lib/libvirt/images/iso/ 아래 ISO 는 default 가 아니라 iso 풀의 볼륨이다. NFS 를 붙인 하위 디렉터리도 마찬가지다
+# 실제 서버에서는 virsh vol-pool 경로 로 바로 물어볼 수 있다. 풀에 속하지 않은 경로는 오류가 난다
+# 어느 풀에도 없는 디스크는 libvirt 가 볼륨으로 관리하지 않으므로 vol-list·vol-delete 로 보이지 않는다''',
+    5: EX + '''grep -n -e '<disk' -e '<driver' -e protocol /srv/pool/erp01.xml
+
+# RBD 디스크의 driver 줄에만 cache='none' 이 있다. 그 줄의 qcow2 만 바꾼다
+sed -i "/cache='none'/s/qcow2/raw/" /srv/pool/erp01.xml
+grep -n -e '<disk' -e '<driver' /srv/pool/erp01.xml
+
+# rbd 풀은 raw 볼륨만 다루므로 RBD 디스크의 driver type 은 raw 로 맞춘다
+# 로컬 파일 디스크의 cache 속성은 없으므로 이 sed 는 RBD 디스크의 driver 줄만 바꾼다
+# Ceph 쪽에서 스냅샷·복제(clone)를 쓰므로 qcow2 의 백킹 체인이 필요 없다. 실제 서버에서는 virsh edit VM 으로 고친다''',
+})
+
 if __name__ == '__main__':
     preview(b)

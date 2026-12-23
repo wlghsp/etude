@@ -136,5 +136,17 @@ b.order('VM 에 필터 적용하기', '실행 중인 VM 의 NIC 에 기존 필�
         ['VM 을 다시 시작한다', '도메인 XML 의 interface 에 filterref 를 넣는다', '포트별 적용 목록에서 필터가 걸렸는지 본다', '정의된 필터 목록에서 쓸 이름을 찾는다', '그 필터의 정의를 열어 무엇을 막는지 본다'], [3, 4, 1, 0, 2],
         '`nwfilter-list` 로 이름을 찾고, `nwfilter-dumpxml` 로 내용을 보고, `virsh edit` 으로 `<filterref>` 를 넣고, VM 을 다시 시작한 뒤 `nwfilter-binding-list` 로 포트에 걸렸는지 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''# web02 의 포트 이름을 보고, 그 포트에 걸린 필터를 찾는다
+cat /tmp/web02_iflist.log
+grep vnet2 /tmp/bindings.log
+
+echo no-mac-spoofing > /tmp/web02_filter.txt
+
+# web02 만 clean-traffic 이 아니라 MAC 사칭만 막는 필터다. IP·ARP 사칭은 막히지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -132,5 +132,55 @@ b.fill('QEMU 를 마이크로 VM 으로',
        ['microvm', '-kernel', 'q35', '-bios', '-cdrom'], [0, 1],
        '`microvm` 머신에는 기본으로 PCI 가 없어서 디스크도 `virtio-blk-pci` 가 아니라 `virtio-blk-device`(virtio-mmio)로 답니다. 커널에 virtio-mmio 드라이버가 들어 있어야 합니다. `q35` 는 PCI 가 있는 보통의 머신이고, `-bios` 는 펌웨어 파일을 정하는 옵션입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cat /srv/vm/win11.xml
+
+# UEFI, 머신 유형, 보안 부팅은 <os> 안을 고친다
+```edit /srv/vm/win11.xml
+-  <os>
+-    <type arch='x86_64' machine='pc-i440fx-jammy'>hvm</type>
++  <os firmware='efi'>
++    <type arch='x86_64' machine='pc-q35-6.2'>hvm</type>
++    <firmware>
++      <feature enabled='yes' name='secure-boot'/>
++      <feature enabled='yes' name='enrolled-keys'/>
++    </firmware>
+```
+
+# TPM 은 <devices> 안에 넣는다
+```edit /srv/vm/win11.xml
++    <tpm model='tpm-crb'>
++      <backend type='emulator' version='2.0'/>
++    </tpm>
+   </devices>
+```
+
+# 문법을 확인한다. 아무것도 안 나오면 정상이다
+python3 -c "import xml.dom.minidom as m; m.parse('/srv/vm/win11.xml')"
+
+# 옛 pc 계열에 이 기능을 요구하면 맞는 펌웨어가 없어 'Unable to find any firmware to satisfy' 라며 시작하지 못한다
+# <loader secure='yes'/> 는 펌웨어가 보안 부팅을 지원한다고 알리는 표시일 뿐, 켜고 끄는 스위치가 아니다. 키가 등록되지 않은 펌웨어가 골라지면 지원은 해도 꺼져 있다
+# firmware='efi' 를 쓰면 libvirt 가 맞는 OVMF 파일과 NVRAM 경로를 채워 넣는다. 경로를 손으로 적지 않아도 된다
+# 이미 BIOS 로 설치한 게스트를 UEFI 로 바꾸면 부팅하지 못한다. 설치하기 전에 정한다''',
+    4: EX + '''cd /srv/qmp
+
+# 상태가 io-error 인 VM 을 찾는다. paused 는 사람이 멈춘 것이다
+grep '"status"' *.status.json
+
+# 그 VM 의 디스크마다 io-status 와 파일을 본다. ok 가 아닌 디스크를 적는다
+grep -e '"device"' -e io-status -e '"file"' log01.block.json web01.block.json
+
+cat > /tmp/ioerr.txt <<'EOF'
+log01 nospace /var/lib/libvirt/images/log01.qcow2
+web01 failed /var/lib/libvirt/images/web01.qcow2
+EOF
+
+# nospace 는 호스트의 디스크가 찬 것이다. 공간을 비운 뒤 virsh resume 하면 멈춘 쓰기부터 이어 간다. failed 는 그 밖의 읽기·쓰기 실패라 스토리지부터 살핀다
+# virsh domstate --reason 은 이것을 paused (I/O error) 로 짧게 보여 준다. 어느 디스크인지는 virsh domblkerror 로도 본다
+# QMP 로 상태를 바꾸는 명령을 직접 보내면 libvirt 가 아는 것과 어긋날 수 있다. 읽는 용도로만 쓴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

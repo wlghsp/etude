@@ -164,5 +164,21 @@ b.nt('DB 디스크를 공간을 미리 잡은 qcow2 로 바꾸기',
           f'[ -n "$v" ] && [ -n "$a" ] && [ "$v" = "$(qemu-img info --output=json {V}/db02.qcow2 | {JSZ % "virtual-size"})" ] && [ "$a" -ge "$v" ]'),
       chk('원본 db02.qcow2 는 그대로다', f'cd {V} && md5sum -c --quiet /var/tmp/.lab_md5 >/dev/null 2>&1')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm
+cat note.txt
+qemu-img snapshot -l web03.qcow2
+
+# 패치한 날(2026-12-10)보다 앞선 것 가운데 마지막을 꺼낸다
+mkdir -p export
+qemu-img convert -l snapshot.name=auto-2026-12-09 -O qcow2 web03.qcow2 export/web03-before-patch.qcow2
+qemu-img info export/web03-before-patch.qcow2
+
+# convert -l 은 원본을 바꾸지 않고 그 시점의 내용만 읽어 새 파일을 만든다. 결과 파일에는 스냅샷이 없다
+# 복사해서 snapshot -a 로 되돌린 뒤 convert 해도 같지만, 원본에 snapshot -a 를 하면 지금 데이터가 사라진다''',
+})
+
 if __name__ == '__main__':
     preview(b)

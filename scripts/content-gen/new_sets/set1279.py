@@ -477,5 +477,91 @@ b.nt('백업을 암호화 볼륨에 다시 만들지 않고 되돌리기',
       chk('볼륨의 가상 크기와 내용이 백업과 같다', py(C4b)),
       chk('백업 파일과 키 파일은 그대로다', py(C4c))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm/images
+cat ../ticket.txt
+qemu-img snapshot -l crm05-os.qcow2
+qemu-img snapshot -l crm05-data.qcow2
+
+# 최근 날짜 2개에 들지 않는 auto- 를 지운다. 남길 날짜인데 이름이 둘이면 그 이름도 한 번 적는다(ID 가 작은 것이 지워진다)
+for n in auto-2026-12-05 auto-2026-12-06 auto-2026-12-07 auto-2026-12-08; do qemu-img snapshot -d $n crm05-os.qcow2; done
+for n in auto-2026-12-05 auto-2026-12-06 auto-2026-12-07 auto-2026-12-08 auto-2026-12-09; do qemu-img snapshot -d $n crm05-data.qcow2; done
+
+# 남은 것을 확인한다
+qemu-img snapshot -l crm05-os.qcow2
+qemu-img snapshot -l crm05-data.qcow2
+
+# 지운다고 이미지 파일이 바로 작아지지는 않는다. 풀린 클러스터는 이미지 안에서 다시 쓰인다
+# convert 로 새로 쓰면 파일은 줄지만 내부 스냅샷이 모두 빠진다(남길 스냅샷이 있으면 쓰지 않는다)
+# 켜진 VM 이라면 qemu-img 대신 virsh snapshot-delete 로 지운다(실행 중인 이미지를 qemu-img 로 바꾸면 깨질 수 있다)''',
+    2: EX + '''cd /srv/vm/images
+cat ../ticket.txt ../backup.conf
+
+# 디스크마다 가상 크기와 backup-base 비트맵의 flags 를 본다. auto 하나만 있어야 믿을 수 있고, 아니면 full 이다
+for f in *.qcow2; do qemu-img info $f | grep -e '^image' -e "virtual size"; qemu-img info $f | sed -n '/bitmaps:/,/refcount/p'; done
+
+# 믿을 수 있는 디스크만 비트맵과 함께 내보내, data 가 false 인 곳의 길이를 더한다
+for v in dns21 erp04 ldap06; do
+  qemu-nbd -r -f qcow2 -B backup-base -k /tmp/$v.sock --fork $v.qcow2
+  echo $v
+  qemu-img map --output=json --image-opts "driver=nbd,server.type=unix,server.path=/tmp/$v.sock,x-dirty-bitmap=qemu:dirty-bitmap:backup-base" | grep '"data": false' | grep -o '"length": [0-9]*' | awk '{s += $2} END {print s}'
+done
+
+# 바뀐 양이 가상 크기의 25%(backup.conf 의 full_if_changed_pct) 이상이면 full, 아니면 inc 다
+cat > ../backup-plan.txt <<'EOF'
+ci02.qcow2 full 134217728
+dns21.qcow2 full 134217728
+erp04.qcow2 inc 2228224
+ldap06.qcow2 inc 4980736
+mon25.qcow2 full 134217728
+wiki17.qcow2 full 134217728
+EOF
+
+# -t 없이 띄운 qemu-nbd 는 map 이 접속을 끊으면 스스로 내려간다
+# in-use 는 비트맵을 연 프로그램이 제대로 닫지 못했다는 뜻이다(qemu 가 죽었을 때). 표시가 빠졌을 수 있어 qemu-nbd 가 거절한다
+# 실제 백업 도구(libvirt backup-begin 등)는 전체 백업을 끝낸 뒤 비트맵을 새로 시작한다. 계획만 세우는 지금은 건드리지 않는다''',
+    3: EX + '''cd /srv/vm/images
+cat ../ticket.txt
+ls -l db28.raw
+
+# 진짜 raw 가 비워지지 않게, 임시 데이터 파일로 같은 크기의 qcow2 를 먼저 만든다
+qemu-img create -f qcow2 -o data_file=/var/tmp/tmp.raw,data_file_raw=on db28.qcow2 67108864
+
+# 데이터 파일을 진짜 raw 의 절대 경로로 바꾸고 비트맵을 단다
+qemu-img amend -o data_file=/srv/vm/images/db28.raw db28.qcow2
+rm /var/tmp/tmp.raw
+qemu-img bitmap --add db28.qcow2 since-full
+
+qemu-img compare -f raw -F qcow2 db28.raw db28.qcow2
+qemu-img info db28.qcow2
+
+# data_file_raw=on 으로 만들면 모든 클러스터가 데이터 파일의 같은 위치를 가리키게 잡힌다. 그래서 amend 로 데이터 파일만 바꿔도 raw 내용이 그대로 보인다
+# data_file_raw 없이 만들면 클러스터가 비어 있어 qcow2 로 읽으면 0 만 보인다(compare 가 다르다고 한다)
+# create 에 바로 data_file=진짜 raw 를 주면 raw 가 비워진다. 실제 디스크라면 먼저 사본이나 스토리지 스냅샷을 떠 두고 한다
+# 이후 qcow2 로 VM 을 돌리면 쓰기는 raw 에 그대로 들어가고, 비트맵은 qcow2 쪽에 쌓인다''',
+    4: EX + '''cd /srv/vm/images
+cat ../ticket.txt
+qemu-img info app02.qcow2
+qemu-img info /srv/backup/app02-2026-12-13.qcow2 | grep 'virtual size'
+
+# 길어서 변수에 담는다. KEY 는 키 파일, VOL 은 암호화 볼륨을 여는 옵션이다
+KEY='--object secret,id=s0,file=/srv/vm/keys/app02.key'
+VOL='driver=qcow2,file.filename=/srv/vm/images/app02.qcow2,encrypt.key-secret=s0'
+
+# 백업의 가상 크기(바이트)로 늘리고, -n 으로 내용만 쓴다
+qemu-img resize $KEY --image-opts "$VOL" 83886080
+qemu-img convert -n $KEY /srv/backup/app02-2026-12-13.qcow2 --target-image-opts "$VOL"
+
+qemu-img compare $KEY --image-opts "driver=qcow2,file.filename=/srv/backup/app02-2026-12-13.qcow2" "$VOL"
+qemu-img info app02.qcow2
+
+# resize 도 비밀값 없이는 거절된다(Parameter 'encrypt.key-secret' is required)
+# -n 은 대상이 비어 있다고 가정하지 않아 백업에서 0 인 곳도 0 으로 덮는다. 대상의 옛 데이터가 남지 않는다
+# --target-is-zero 는 대상이 이미 0 일 때만 쓰는 옵션이다. 옛 데이터가 있는 볼륨에 주면 그 데이터가 남는다
+# -n 없이 같은 경로로 convert 하면 암호화되지 않은 새 qcow2 가 생긴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

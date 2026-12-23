@@ -110,5 +110,28 @@ b.fill('두 목록에서 한쪽에만 있는 줄',
        ['-23', '-13', '-12', '-3'], [0],
        '-2 는 둘째 파일에만 있는 줄을, -3 은 둘 다에 있는 줄을 숨기므로 -23 이면 첫 파일에만 있는 줄이 남습니다. -12 는 둘 다에 있는 줄만 남깁니다. 두 입력이 정렬돼 있어야 결과가 맞습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''# 정의에 적힌 파일과 실제로 있는 파일을 견준다
+grep -e '<name>' -e 'source file' /etc/libvirt/qemu/*.xml
+ls /var/lib/libvirt/images
+
+echo 'report /var/lib/libvirt/images/report.qcow2' > /tmp/missing.txt
+
+# 이미지를 정리하다 쓰는 디스크를 지운 경우가 많다. 백업에서 되살리거나, 필요 없는 VM 이면 virsh undefine 으로 정의도 지운다''',
+    3: EX + '''cd /etc/libvirt/qemu
+
+# 두 번 이상 나오는 파일만 본다
+grep -ho "source file='[^']*'" *.xml | sort | uniq -d
+
+# 그 디스크 정의에 <shareable/> 이 있는지 본다
+grep -A3 -e db-data.raw -e shared-data.raw *.xml
+
+echo /var/lib/libvirt/images/shared-data.raw > /tmp/shared.txt
+
+# db-data.raw 는 두 VM 모두 shareable 이라 클러스터 파일시스템(OCFS2·GFS2 등)용으로 의도한 것이다. shared-data.raw 는 그런 표시가 없어, ext4 같은 일반 파일시스템을 두 VM 이 동시에 마운트하면 데이터가 깨진다''',
+})
+
 if __name__ == '__main__':
     preview(b)

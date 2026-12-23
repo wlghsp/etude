@@ -562,5 +562,121 @@ done
      [chk('대상 VM 에 graphics·tablet·sound·audio·SPICE 채널·redirdev 가 없고 video 는 없거나 none', py(C4a)),
       chk('직렬 콘솔·에이전트 채널·XML 의 다른 부분, 데스크톱 VM 은 그대로다', py(C4b))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 같은 카드 두 장의 주소와, render01 이 쓰는 주소를 본다
+grep '10de:2204' /srv/host/lspci-nnD.txt
+grep -A3 '<hostdev' domains/render01.xml
+
+# render01 이 쓰지 않는 0000:b3:00.0 의 그룹 번호를 보고, 그 그룹의 장치를 모두 본다
+readlink /srv/host/sys/bus/pci/devices/0000:b3:00.0/iommu_group
+ls /srv/host/sys/kernel/iommu_groups/23/devices
+
+# 장치가 무엇인지 보고 PCI 브리지 [0604] 는 뺀다
+ls /srv/host/sys/kernel/iommu_groups/23/devices | grep -F -f - /srv/host/lspci-nnD.txt
+
+# 남은 장치마다 hostdev 를 하나씩 넣는다
+```edit /srv/vm/domains/ml02.xml
++    <hostdev mode='subsystem' type='pci' managed='yes'>
++      <source>
++        <address domain='0x0000' bus='0xb3' slot='0x00' function='0x0'/>
++      </source>
++    </hostdev>
++    <hostdev mode='subsystem' type='pci' managed='yes'>
++      <source>
++        <address domain='0x0000' bus='0xb3' slot='0x00' function='0x1'/>
++      </source>
++    </hostdev>
++    <hostdev mode='subsystem' type='pci' managed='yes'>
++      <source>
++        <address domain='0x0000' bus='0xb3' slot='0x00' function='0x2'/>
++      </source>
++    </hostdev>
++    <hostdev mode='subsystem' type='pci' managed='yes'>
++      <source>
++        <address domain='0x0000' bus='0xb3' slot='0x00' function='0x3'/>
++      </source>
++    </hostdev>
+     <memballoon model='virtio'/>
+```
+
+# 그룹의 장치 하나만 넘기면 VFIO 가 그룹을 쓸 수 없다(같은 그룹의 다른 장치가 호스트 드라이버에 남아 있으면 격리가 안 된다). 그래서 GPU 의 오디오·USB 기능도 함께 준다
+# 루트 포트 같은 브리지는 넘기는 대상이 아니다. 루트 포트가 ACS 를 지원하지 않으면 그 아래 장치들이 브리지와 한 그룹으로 묶인다
+# 주소를 bus='65' 처럼 0x 없이 쓰면 10진수 65(=0x41)로 읽혀 엉뚱한 장치를 가리킨다
+# managed='yes' 면 libvirt 가 VM 을 켤 때 호스트 드라이버(nvidia·snd_hda_intel)에서 떼어 vfio-pci 에 묶고, 끄면 되돌린다
+# 실제 서버에서는 virsh nodedev-list --cap pci, virsh nodedev-dumpxml pci_0000_65_00_0 의 <iommuGroup> 으로도 같은 것을 볼 수 있다''',
+    2: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 브리지마다 MTU 를 보고, NIC 가 붙은 브리지와 모델을 본다
+grep mtu /srv/host_ip_link.txt
+grep -A4 "type='bridge'" domains/*.xml
+
+# 브리지 NIC 에 남아 있던 mtu 줄을 지우고 새로 넣는다
+sed -i "/type='bridge'/,/<\\/interface>/{/<mtu size/d}" domains/*.xml
+
+# 1500 이 아닌 브리지마다 두 줄씩: source 줄 아래에 mtu 를 넣고, 그 NIC 의 e1000 을 virtio 로 바꾼다
+sed -i "/bridge='br-v17'/a \\      <mtu size='9000'/>" domains/*.xml
+sed -i "/bridge='br-v17'/,/<\\/interface>/s/e1000/virtio/" domains/*.xml
+sed -i "/bridge='br-v249'/a \\      <mtu size='1450'/>" domains/*.xml
+sed -i "/bridge='br-v249'/,/<\\/interface>/s/e1000/virtio/" domains/*.xml
+sed -i "/bridge='br-v44'/a \\      <mtu size='9000'/>" domains/*.xml
+sed -i "/bridge='br-v44'/,/<\\/interface>/s/e1000/virtio/" domains/*.xml
+grep -A5 "type='bridge'" domains/*.xml
+
+# 게스트 MTU 가 브리지보다 작으면 큰 프레임의 이점을 못 쓰고, 크면 브리지를 못 지나는 큰 패킷이 버려진다. 작은 ping 은 되는데 큰 전송만 멈추는 증상이 흔하다
+# VXLAN 같은 오버레이는 바깥 머리(50바이트 정도)만큼 MTU 가 작다(1450). 이것을 게스트가 모르면 1500 으로 보내다 끊긴다
+# <mtu> 는 QEMU 에서 virtio-net 의 host_mtu 로 게스트에 전해진다. 게스트 드라이버가 그 값을 받아 인터페이스 MTU 를 맞추는 것이 보통이다
+# 실제 서버에서는 virsh edit 로 고치고 VM 을 껐다 켠 뒤, 게스트에서 ip link 로 MTU 를, ping -M do -s 8972 같은 명령으로 큰 패킷이 지나가는지 확인한다''',
+    3: EX + '''cd /srv/vm
+cat ticket.txt
+grep -e '<vcpu' -e '<target dev' -e "type='scsi'" domains/file20.xml
+
+# vi 로 정의를 열어 이미 있는 SCSI 컨트롤러의 모델을 바꾸고, 큐 수를 vCPU 수(12)로 준다
+```edit /srv/vm/domains/file20.xml
+-    <controller type='scsi' index='0' model='lsilogic'/>
++    <controller type='scsi' index='0' model='virtio-scsi'>
++      <driver queues='12'/>
++    </controller>
+```
+
+# vdb 부터 sdb, sdc … 로 바꾼다. vda 는 그대로 두고, sda 는 CD-ROM 이 쓰고 있다
+sed -i "s/dev='vd\\([b-z]\\)' bus='virtio'/dev='sd\\1' bus='scsi'/" domains/file20.xml
+
+# 옮긴 디스크에 남은 PCI 주소를 지운다
+sed -i "/dev='sd[b-z]'/,/<\\/disk>/{/type='pci'/d}" domains/file20.xml
+grep -A2 '<target dev' domains/file20.xml
+
+# 템플릿에 남아 있던 lsilogic 은 게스트가 에뮬레이션 LSI 드라이버로 다루는 컨트롤러다. 새 컨트롤러를 index 0 으로 하나 더 넣지 말고 그 모델을 바꾼다
+# queues 를 vCPU 수만큼 주면 입출력 요청이 여러 큐로 나뉘어 한 CPU 에 몰리지 않는다(libvirt 문서 권장)
+# CD-ROM 이 sata 의 sda 다. 데이터 디스크도 sda 부터 이름을 붙이면 target 이름이 겹친다. target 이름은 libvirt 가 순서를 정하는 데 쓰는 힌트일 뿐,
+#   게스트 안의 /dev/sdX 이름과 꼭 같지는 않다 — 그래서 게스트 fstab 은 UUID 로 적어 두는 것이 안전하다
+# PCI 주소를 지우면 libvirt 가 정의할 때 보통 SCSI 주소(drive: controller·bus·target·unit)를 채워 준다
+# 실제 서버에서는 virsh edit 로 고치고 VM 을 껐다 켠 뒤, 게스트에서 lsblk -S 로 디스크가 SCSI 로 보이는지 확인한다''',
+    4: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 티켓의 대상 서버를 모두 적는다(두 대일 수도, 세 대일 수도 있다)
+cd domains
+grep -e '<graphics' -e '<input' -e '<sound' -e '<audio' -e '<channel' -e '<redirdev' -e '<video' db23.xml gw19.xml redis17.xml
+
+# 한 줄짜리 장치를 지운다. 편집기로 지워도 된다
+sed -i -e '/<graphics .*\\/>/d' -e "/<input type='tablet'/d" -e '/<sound /d' -e '/<audio /d' -e '/<redirdev /d' db23.xml gw19.xml redis17.xml
+
+# 여러 줄짜리는 여는 줄부터 닫는 줄까지 지운다
+sed -i -e '/<graphics/,/<\\/graphics>/d' -e '/<video>/,/<\\/video>/d' -e "/type='spicevmc'/,/<\\/channel>/d" db23.xml gw19.xml redis17.xml
+grep -e '<graphics' -e '<input' -e '<channel' -e '<console' db23.xml gw19.xml redis17.xml
+
+# 그래픽 콘솔은 화면을 네트워크로 내보내는 서버다. 0.0.0.0 에 비밀번호 없이 열려 있으면 그 포트에 닿는 누구나 콘솔을 쥘 수 있다
+# graphics 가 있고 video 가 없으면 libvirt 가 보통 기본 비디오를 붙인다. 화면이 없으면 video 를 지워도 되지만, model none 은 "비디오 없음" 을 분명히 적는 방법이다
+# sound 가 쓰던 <audio type='spice'> 백엔드, spicevmc 채널·redirdev 는 SPICE 그래픽이 있어야 의미가 있다. 남겨 두면 정의가 거절될 수 있으니 함께 지운다
+# PS/2 마우스·키보드는 x86 머신에서 libvirt 가 스스로 다시 넣는 경우가 많아 남겨도 된다
+# 실제 서버에서는 virsh edit 로 고치고 껐다 켠 뒤 virsh domdisplay(아무것도 안 나와야 함)와 virsh console 로 확인한다''',
+}, vi=[3])
+
 if __name__ == '__main__':
     preview(b)

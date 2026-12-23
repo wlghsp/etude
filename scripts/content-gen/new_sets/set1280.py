@@ -658,5 +658,119 @@ b.nt('옮겨 올 VM 자리를 balloon 으로 비우기',
       chk('setmem.sh 가 줄인 VM 마다 XML 과 같은 크기로 --live --config 한 줄이다', py(C4b)),
       chk('balloon 없는 VM, <memory> 와 다른 설정은 그대로다', py(C4c))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm
+cat ticket.txt
+grep -e '<vcpu' -e shares -e period -e quota domains/*.xml
+
+# vi 로 열어 고친다. VM 전체 3 코어 = global_quota 가 global_period 의 3 배
+```edit /srv/vm/domains/batch83.xml
+     <shares>1024</shares>
++    <global_period>100000</global_period>
++    <global_quota>300000</global_quota>
+   </cputune>
+```
+
+# 이 VM 의 quota 는 vCPU 하나하나에 걸려 있었다. vCPU 가 8개라 상한이 8배로 풀린다. 전체 상한으로 바꾼다
+```edit /srv/vm/domains/report84.xml
+     <shares>1024</shares>
+-    <period>100000</period>
+-    <quota>200000</quota>
++    <global_period>100000</global_period>
++    <global_quota>200000</global_quota>
+   </cputune>
+```
+
+# batch 의 shares 1024 의 2 배
+```edit /srv/vm/domains/web37.xml
+-    <shares>1024</shares>
++    <shares>2048</shares>
+```
+
+# 실제 서버에서는 virsh schedinfo VM --set global_quota=200000 --live --config 처럼 바로 바꿀 수도 있다(virsh schedinfo VM 으로 지금 값 확인)
+# quota 만 쓰고 싶으면 quota = 코어 × period ÷ vCPU 수. 이때는 vCPU 하나도 그만큼밖에 못 써서 스레드 하나짜리 일은 더 느려진다
+# shares 는 CPU 가 남을 때는 아무 제한이 없다. 상한이 필요하면 quota 쪽이다''',
+    2: EX + '''cd /srv/vm/domains
+cat ../ticket.txt
+
+# 지금 걸려 있는 iothread 를 모두 떼고, 스레드 수를 바쁜 디스크 수로 맞춘다
+sed -i "s| iothread='1'||" pgdb33.xml
+sed -i 's|<iothreads>1<|<iothreads>3<|' pgdb33.xml
+
+# 바쁜 디스크의 driver 줄 번호를 본다. serial 바로 위에 나온 driver 가 그 디스크 것이다
+grep -n -e '<driver' -e '<serial>' pgdb33.xml
+
+# 그 줄에만 번호를 하나씩 건다. 편집기로 고쳐도 된다
+# pgdata
+sed -i "39s|io='native'|io='native' iothread='1'|" pgdb33.xml
+# pgindex
+sed -i "51s|io='native'|io='native' iothread='2'|" pgdb33.xml
+# pgwal
+sed -i "57s|io='native'|io='native' iothread='3'|" pgdb33.xml
+
+# vi 로 열어 emulatorpin 과 같은 CPU 에 고정한다
+```edit /srv/vm/domains/pgdb33.xml
+     <emulatorpin cpuset='2-3'/>
++    <iothreadpin iothread='1' cpuset='2-3'/>
++    <iothreadpin iothread='2' cpuset='2-3'/>
++    <iothreadpin iothread='3' cpuset='2-3'/>
+```
+
+grep -n -e iothread -e '<serial>' pgdb33.xml
+
+# 실제 서버에서는 virsh edit 로 고치고 VM 을 껐다 켠다. 켜진 VM 은 virsh iothreadinfo VM 으로 스레드와 CPU 고정을 보고,
+# virsh iothreadpin VM 번호 CPU목록 --live --config 로 고정만 바꿀 수 있다
+# iothread 속성은 virtio 디스크(virtio-blk)나 virtio-scsi 컨트롤러에서 쓴다. sata·ide 디스크에는 걸 수 없다''',
+    3: EX + '''cd /srv/plan
+cat policy.txt hosts.csv
+
+# 놓을 수 있는 호스트마다 남은 vCPU 와 남은 메모리를 구한다. 비율(4)과 예약 16 GiB 는 policy.txt 값이다
+awk -F, '$2 == "active" {print $1, "vCPU", $3 * 4 - $5, "메모리", $4 - 16 - $6}' hosts.csv
+
+# 새 VM 을 메모리가 큰 것부터 본다
+sort -t, -k3 -nr new_vms.csv
+
+# 큰 VM 부터 남은 양에서 빼며 놓는다. 같은 그룹은 다른 호스트에 둔다. 막히면 앞에서 놓은 것을 옮겨 본다
+cat > placement.csv <<'EOF'
+vm,host
+cache01,kvm02
+db01,kvm03
+db02,kvm05
+mon01,kvm03
+web01,kvm03
+web02,kvm01
+web03,kvm02
+EOF
+
+# 먼저 맞는 호스트에 차례로 넣기만 하면(되돌아가지 않으면) 뒤의 큰 VM 이 들어갈 곳이 없어질 수 있다
+# 실제로는 배치 뒤 virsh -c qemu+ssh://호스트/system nodeinfo·list 로 호스트를 다시 보고, 하나씩 만들며 남은 양을 확인한다''',
+    4: EX + '''cd /srv/vm
+cat ticket.txt
+grep MemAvailable host/meminfo
+grep memballoon domains/*.xml
+
+# 모자라는 양(KiB) = (옮겨 올 16 GiB + 남길 2 GiB) - 지금 MemAvailable
+echo $(((16 + 2) * 1048576 - 6021331))
+
+# VM 마다 지금 양과 줄일 수 있는 양을 본다. balloon 이 없는 VM(sap60)은 뺀다
+for f in stats/*.txt; do
+  awk '{v[$1] = $2} END {print FILENAME, v["actual"], v["actual"] - (v["available"] - v["usable"] + 1048576)}' $f
+done
+
+# 합이 12853037 이 될 때까지 앞에서부터 줄인다. 새 값은 지금 양에서 줄일 양을 뺀 것이다
+sed -i '/<currentMemory/s/16777216/10459739/' domains/api64.xml
+sed -i '/<currentMemory/s/16777216/10241656/' domains/ci67.xml
+
+cat > setmem.sh <<'EOF'
+virsh setmem api64 10459739 --live --config
+virsh setmem ci67 10241656 --live --config
+EOF
+
+# 실제 서버에서는 setmem 뒤 virsh dommemstat VM 의 actual 이 새 값까지 내려왔는지 본다. 게스트 드라이버가 없거나 게스트가 그만큼 내놓지 못하면 덜 줄 수 있다
+# balloon 장치가 없는 VM(hugepages·패스스루 VM 에서는 끄기도 한다)은 setmem 으로 줄일 수 없어 계획에서 뺀다''',
+}, vi=[1, 2])
+
 if __name__ == '__main__':
     preview(b)

@@ -296,5 +296,73 @@ b.fill('@ 앞의 장치 이름만 남기기',
        ['-f1', '-f2', '-c1', '-s'], [0],
        '`cut -d@ -f1` 은 `@` 를 구분자로 첫째 칸, 곧 장치 이름(`bond0.120`)만 남깁니다. `-f2` 는 상위 장치(`bond0`), `-c1` 은 첫 글자 하나입니다. `@` 가 없는 줄은 줄 전체가 그대로 나옵니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 파일 이름이 VM 이름이고, 그 옆의 type 이 유형이다. NIC 마다 한 줄씩 나온다
+grep '<interface ' domains/*.xml
+
+cat > /tmp/nic_types.txt <<'EOF'
+api01 network
+build01 network
+build01 network
+cache01 network
+ci01 bridge
+ci01 direct
+db01 direct
+db02 ethernet
+db02 network
+edge01 bridge
+edge01 network
+git01 bridge
+mon01 direct
+mon01 direct
+EOF
+
+# network 는 libvirt 가상 네트워크(default 는 NAT), bridge 는 호스트 브리지(br0), direct 는 물리 NIC 에 macvtap 으로 직접, ethernet 은 미리 만든 tap 을 쓴다
+# 실제 서버에서는 virsh domiflist VM이름 이 NIC 마다 Type·Source 를 보여 준다''',
+    2: EX + '''# 호스트에 있는 장치 이름을 본다. @ 뒤는 상위 장치라 이름이 아니다
+cat /srv/host/ip-br-link.txt
+
+# VM 이 붙은 장치를 본다. mode= 가 있는 줄이 direct NIC 이고, /dev/ 로 시작하는 줄은 디스크다
+cd /srv/vm/domains
+grep 'source dev' *.xml
+
+# 호스트 목록에 똑같은 이름이 없는 것만 적는다
+cat > /tmp/missing_dev.txt <<'EOF'
+db02 ens1f0
+git01 bond0.221
+EOF
+
+# ens1f0 처럼 이름 앞부분만 같은 장치(ens1f0np0)가 있어 grep 을 -x 없이 쓰면 "있다" 로 잘못 나온다
+# bond0.120@bond0 의 @bond0 는 상위 장치 표시라 장치 이름은 bond0.120 이다. @ 를 떼지 않으면 있는 장치를 없다고 잘못 본다
+# 고칠 때는 바뀐 새 이름(예: eth1 → ens…np…)을 확인해 <source dev> 를 바꾼다. 실제 서버라면 ip -br link 를 직접 본다''',
+    3: EX + '''cd /srv/vm
+cat ticket.txt
+grep "state='down'" domains/*.xml
+
+# 조사 중인 VM(web01)을 뺀 파일에서만 그 줄을 지운다
+sed -i "/<link state='down'\\/>/d" domains/api02.xml domains/web03.xml
+grep '<link' domains/*.xml
+
+# 실제 서버에서는 VM 을 끄지 않고 virsh domif-setlink VM이름 vnetN up 으로 바로 올릴 수 있고, --config 를 주면 정의에도 남는다
+# 링크를 내리는 것은 NIC 를 빼는 것과 달리 MAC·PCI 주소가 그대로라 게스트의 NIC 이름·설정이 바뀌지 않는다''',
+    4: EX + '''cd /srv/vm
+cat ticket.txt
+grep -e "network='dmz'" -e isolated domains/*.xml
+
+# 이미 들어 있는 줄을 모두 걷어 내고, 방화벽(edge01)을 뺀 dmz VM 에만 다시 넣는다
+sed -i '/<port isolated/d' domains/*.xml
+sed -i "/<source network='dmz'/a \\      <port isolated='yes'/>" domains/git01.xml domains/log01.xml domains/mon01.xml
+grep -e "network='dmz'" -e isolated domains/*.xml
+
+# isolated='yes' 인 포트끼리는 서로 못 보고, isolated 가 아닌 포트(방화벽)와는 통한다. 그래서 방화벽에 isolated 를 걸면 dmz VM 과 방화벽 사이도 끊긴다
+# libvirt 6.1.0 부터는 <network> 정의 안에 <port isolated='yes'/> 를 두어 그 네트워크의 게스트끼리 막을 수도 있다(Linux 브리지·tap 을 쓰는 네트워크만)
+# 실제 서버에서는 virsh edit 로 고친 뒤 VM 을 다시 시작해야 반영된다''',
+})
+
 if __name__ == '__main__':
     preview(b)

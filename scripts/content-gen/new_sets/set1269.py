@@ -558,5 +558,93 @@ b.nt('vCPU 일부만 쓰는 Windows VM 과 정의되지 않는 VM: CPU 토폴로
       chk('vCPU 와 어긋났던 VM 의 토폴로지 곱이 vCPU 수와 같다', py(C4b)),
       chk('vCPU 수, topology 밖의 XML, 멀쩡한 VM, 디스크는 그대로다', py(C4c))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm/images
+cat ../ticket.txt
+du -m *.qcow2
+
+# backing file 이 나오는 web79 가 오버레이다
+qemu-img info app15.qcow2
+qemu-img info web79.qcow2
+
+# 새 파일로 쓰고, 내용이 같으면 바꿔 넣는다
+qemu-img convert -O qcow2 app15.qcow2 app15.new
+qemu-img compare app15.qcow2 app15.new && mv app15.new app15.qcow2
+
+# 오버레이는 -B 로 골든 위에 다시 쓴다
+qemu-img convert -O qcow2 -B golden.qcow2 -F qcow2 web79.qcow2 web79.new
+qemu-img compare web79.qcow2 web79.new && mv web79.new web79.qcow2
+du -m *.qcow2
+
+# -B 의 백킹 경로는 새 이미지 기준으로 풀린다. 같은 폴더에서 golden.qcow2 로 주면 원래처럼 상대 경로가 남는다
+# 오버레이에서 골든 데이터를 0 으로 덮은 곳은 '0 이라는 내용'이라 지워지면 골든 데이터가 다시 보인다. -B 로 쓰면 이런 곳은 0 클러스터로 표시되어 지켜진다(compare 로 확인)
+# 백킹 없이 convert 하면 내용은 같지만 골든과 공유하던 부분까지 복사한 단독 이미지가 된다
+# 실제로는 VM 이 꺼진 동안 한다. 게스트에서 fstrim 이 되고 XML 의 disk driver 에 discard='unmap' 이 있으면 지운 공간이 그때그때 돌아오기도 한다''',
+    2: EX + '''cd /srv/vm/images
+cat ../ticket.txt
+
+# raw 로 풀어 티켓의 크기로 늘리고, 2번 파티션을 디스크 끝까지 늘린다
+qemu-img convert -O raw files12.qcow2 /var/tmp/grow.raw
+qemu-img resize -f raw /var/tmp/grow.raw 112M
+echo ', +' | sfdisk -N 2 /var/tmp/grow.raw
+
+# 2번 파티션의 start 와 size 를 보고 그만큼만 떼어 낸다
+sfdisk -d /var/tmp/grow.raw
+dd if=/var/tmp/grow.raw of=/var/tmp/part.img bs=512 skip=4096 count=225247
+
+# 떼어 낸 파일시스템을 끝까지 늘리고 제자리에 다시 넣는다
+e2fsck -fy /var/tmp/part.img
+resize2fs /var/tmp/part.img
+dd if=/var/tmp/part.img of=/var/tmp/grow.raw bs=512 seek=4096 conv=notrunc
+e2fsck -fn '/var/tmp/grow.raw?offset='$((4096 * 512))
+
+# qcow2 로 돌려놓고 임시 파일을 지운다
+qemu-img convert -f raw -O qcow2 /var/tmp/grow.raw files12.qcow2
+rm /var/tmp/grow.raw /var/tmp/part.img
+qemu-img info files12.qcow2 | grep 'virtual size'
+
+# 떼어 낸 파일은 길이가 곧 파티션 크기라 resize2fs 가 크기 없이도 파티션 끝까지 늘린다
+# resize2fs "grow.raw?offset=$o" 로 바로 돌리면 디스크 파일이 '새 파일시스템 크기' 길이로 잘려 끝의 offset 만큼과 백업 GPT 가 사라진다(크기를 안 주면 파일 끝까지 늘려 파티션 밖으로 나간다)
+# sfdisk 는 디스크를 늘린 뒤 옛 끝에 남은 백업 GPT 도 이번 쓰기에서 끝으로 옮겨 쓴다(경고로 알려 준다)
+# 게스트 안에서 늘리는 방법도 있다: qemu-img resize 뒤 VM 을 켜고 growpart /dev/vda 2 와 resize2fs /dev/vda2. virt-resize 가 있으면 새 이미지로 한 번에 한다
+# 실제 VM 디스크라면 먼저 사본을 떠 두고 한다''',
+    3: EX + '''cd /srv/vm
+cat ticket.txt
+grep '<os' domains/*.xml
+
+# 이미지를 raw 로 풀어 파티션 표를 본다. type=C12A7328 로 시작하는 파티션이 ESP 다
+for v in dns02 hr05 mon10 vpn12 wiki09; do
+  echo $v
+  qemu-img convert -O raw images/$v.qcow2 /var/tmp/$v.raw
+  sfdisk -d /var/tmp/$v.raw | grep -e label: -e type=
+  rm /var/tmp/$v.raw
+done
+
+# ESP 가 있는데 속성이 없으면 넣고, ESP 가 없는데 있으면 뺀다
+sed -i "s/<os firmware='efi'>/<os>/" domains/dns02.xml
+sed -i "s/<os firmware='efi'>/<os>/" domains/hr05.xml
+sed -i "s/<os>/<os firmware='efi'>/" domains/vpn12.xml
+grep '<os' domains/*.xml
+
+# firmware='efi' 를 주면 libvirt 가 설치된 펌웨어 설명 파일에서 OVMF 와 NVRAM 템플릿을 골라 준다(libvirt 5.2 이후, 문서 기준)
+# GPT 디스크라도 BIOS boot 파티션이 있으면 GRUB 이 BIOS 방식으로 설치된 것이다. 클라우드 이미지처럼 ESP 와 BIOS boot 가 다 있는 디스크는 둘 다로 켜질 수 있다
+# 실제 서버에서는 virsh edit 로 고치고, 게스트에서 /sys/firmware/efi 가 있으면 UEFI 로 켜진 것이다''',
+    4: EX + '''cd /srv/vm
+cat ticket.txt inventory.csv
+grep -e '<vcpu' -e '<topology' domains/*.xml
+
+# Windows Pro 이거나 네 값의 곱이 vCPU 수와 다른 VM 만 소켓 1개, 코어 = vCPU 수로 바꾼다
+sed -i "s|<topology.*|<topology sockets='1' dies='1' cores='6' threads='1'/>|" domains/build09.xml
+sed -i "s|<topology.*|<topology sockets='1' dies='1' cores='8' threads='1'/>|" domains/cad17.xml
+sed -i "s|<topology.*|<topology sockets='1' dies='1' cores='8' threads='1'/>|" domains/vdi21.xml
+grep -e '<vcpu' -e '<topology' domains/*.xml
+
+# 어긋난 VM 은 vCPU 를 늘리면서 토폴로지를 옛 값으로 둔 것이다. libvirt 는 이런 정의를 거절한다(문서 기준)
+# Windows Server Standard 는 소켓 제한이 넉넉해 그대로 둔다. 소켓·코어 단위로 라이선스를 매기는 소프트웨어가 있으면 그 조건도 같이 본다
+# 실제 서버에서는 virsh edit 로 고치고 VM 을 껐다 켠다. 게스트에서 lscpu 나 작업 관리자로 소켓·코어 수를 확인한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

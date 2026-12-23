@@ -117,5 +117,85 @@ b.fill('/proc/stat 의 steal 열',
        ['$9', '$8', '$6', '$5'], [0],
        '$1 이 "cpu" 이므로 user 가 $2 이고 steal 은 여덟 번째 값이라 $9 입니다. $6 은 iowait, $5 는 idle, $8 은 softirq 입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /root/vmstat
+
+# 파일마다 첫 줄의 합계와 steal(아홉 번째 칸)을 뽑는다
+awk 'FNR == 1 {print $2+$3+$4+$5+$6+$7+$8+$9+$10+$11, $9}' web1.stat1 web1.stat2
+
+# steal 차이 ÷ 합계 차이 × 100. 10.4 이 나온다
+python3 -c 'print((60124 - 59916) * 100 / (22670404 - 22668404))'
+echo 10 > /tmp/steal_web1.txt
+
+# steal 은 VM 이 CPU 를 쓰려 했는데 하이퍼바이저가 다른 VM 에 CPU 를 준 시간이다. 게스트 안에서는 고칠 수 없고 호스트의 오버커밋이나 시끄러운 이웃 VM 을 봐야 한다''',
+    2: EX + '''cd /root/vmstat
+
+# 파일마다 첫 줄의 합계와 steal(아홉 번째 칸)을 뽑는다
+awk 'FNR == 1 {print FILENAME, $2+$3+$4+$5+$6+$7+$8+$9+$10+$11, $9}' *.stat1 *.stat2
+
+# VM 마다 steal 차이 ÷ 합계 차이 × 100
+python3 -c 'print("web1", (54204 - 53997) * 100 / (25586088 - 25584088))'
+python3 -c 'print("web2", (61117 - 60839) * 100 / (25095237 - 25093237))'
+python3 -c 'print("db1", (136338 - 135630) * 100 / (52502718 - 52498718))'
+python3 -c 'print("cache1", (49344 - 49336) * 100 / (23508503 - 23506503))'
+
+cat > /tmp/steal_high.txt <<'EOF'
+db1
+web1
+web2
+EOF
+
+# 흔히 steal 이 꾸준히 5~10% 를 넘으면 문제로 본다. 클라우드에서는 같은 크기 인스턴스를 다른 호스트로 옮기거나(정지 후 시작) 전용 호스트를 쓰기도 한다''',
+    3: EX + '''cd /root/vmstat
+
+# 파일마다 첫 줄의 합계와 iowait(여섯 번째 칸)을 뽑는다
+awk 'FNR == 1 {print FILENAME, $2+$3+$4+$5+$6+$7+$8+$9+$10+$11, $6}' *.stat1 *.stat2
+
+# VM 마다 iowait 차이 ÷ 합계 차이 × 100
+python3 -c 'print("web1", (98618 - 98480) * 100 / (26239063 - 26235063))'
+python3 -c 'print("web2", (100026 - 99850) * 100 / (22670053 - 22666053))'
+python3 -c 'print("db1", (207220 - 207190) * 100 / (48105368 - 48097368))'
+python3 -c 'print("cache1", (90550 - 89786) * 100 / (23863927 - 23859927))'
+
+cat > /tmp/iowait_top.txt <<'EOF'
+cache1 19
+EOF
+
+# iowait 는 CPU 가 놀면서 디스크를 기다린 시간이다. VM 이라면 게스트 디스크 캐시 설정, 호스트 스토리지의 지연(iostat 의 await), 같은 디스크를 쓰는 이웃 VM 을 본다''',
+    4: EX + '''cd /root/vmstat
+
+# CPU 마다 합계와 쉰 시간(idle + iowait)을 뽑는다
+awk '/^cpu[0-9]/ {print FILENAME, $1, $2+$3+$4+$5+$6+$7+$8+$9+$10+$11, $5+$6}' db1.stat1 db1.stat2
+
+# 100 - 쉰 시간 차이 ÷ 합계 차이 × 100
+echo cpu0 $((100 - (11122728 - 11121987) * 100 / (12890644 - 12889644)))
+echo cpu1 $((100 - (9824751 - 9823989) * 100 / (11458405 - 11457405)))
+echo cpu2 $((100 - (10645028 - 10644424) * 100 / (12786176 - 12785176)))
+echo cpu3 $((100 - (10222657 - 10222429) * 100 / (12469915 - 12468915)))
+
+echo cpu3 > /tmp/busy_cpu.txt
+
+# 합계 줄의 사용률이 낮아도 한 CPU 가 꽉 찰 수 있다. top 에서 1 을 누르거나 mpstat -P ALL 로 CPU 별로 본다''',
+    5: EX + '''cd /root/vmstat
+
+# CPU 수와 두 장의 합계를 본다
+grep -c '^cpu[0-9]' cache1.stat1
+awk 'FNR == 1 {print $2+$3+$4+$5+$6+$7+$8+$9+$10+$11}' cache1.stat1 cache1.stat2
+
+echo $(((25280663 - 25276663) / 2 / 100)) > /tmp/interval.txt
+
+# USER_HZ 는 getconf CLK_TCK 로 확인한다(대부분 100). vmstat 1 의 각 줄도 1초 간격 두 장의 차이다. 그래서 vmstat 의 첫 줄은 부팅 뒤 평균이라 버린다''',
+    6: '''cat /root/vmhost/host.txt
+
+# vCPU 합계를 구해 물리 코어 수로 나눈다
+awk '{s += $2} END {print s}' /root/vmhost/vms.txt
+python3 -c 'print(24 / 8)'
+echo 3.0 > /tmp/overcommit.txt
+
+# vCPU 오버커밋 자체는 흔하다(일 안 하는 vCPU 는 CPU 를 쓰지 않는다). 모든 VM 이 동시에 바쁠 때 steal 로 드러난다. 지연에 민감한 VM 은 vcpupin 으로 코어를 나눠 주거나 오버커밋이 낮은 호스트로 옮긴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

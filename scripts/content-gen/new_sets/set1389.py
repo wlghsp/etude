@@ -234,7 +234,7 @@ sed -i "/<virtualport type='openvswitch'\/>/a\\$x" domains/$fw.xml
 grep -n -A6 "<virtualport" domains/$fw.xml
 
 # nativeMode='untagged' 는 그 VLAN 의 프레임을 태그 없이 주고받는다(게스트의 기본 인터페이스가 그 VLAN). 'tagged' 는 태그를 단 채로 기본 VLAN 으로 쓴다
-# 게스트(방화벽) 안에서는 eth1.120 처럼 VLAN 인터페이스를 만들어 태그 달린 프레임을 나눠 받는다''',
+# 게스트(방화벽) 안에서는 eth1.번호 처럼 VLAN 인터페이스를 만들어 태그 달린 프레임을 나눠 받는다''',
      SETUP,
      [chk('방화벽 NIC 의 VLAN 목록과 태그 없는 VLAN 이 메모와 같다', pl(C4a)),
       chk('다른 NIC 와 정의 파일의 다른 부분은 그대로다', pl(C4b))])
@@ -274,6 +274,80 @@ b.fill('락을 잃으면 멈춰 두기',
        '<on_lockfailure>{0}</on_lockfailure>',
        ['pause', 'poweroff', 'restart', 'ignore'], [0],
        '`pause` 는 락을 잃은 VM 을 일시 정지해 문제를 푼 뒤 수동으로 재개하게 합니다. `poweroff` 는 바로 끄고, `restart` 는 끈 뒤 락을 다시 얻어 시작하고, `ignore` 는 아무것도 하지 않습니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cd /srv/vm
+cat ticket.txt
+
+# <pm> 이 이미 있는 VM 을 본다. 데스크톱 VDI 는 손대지 않는다
+grep '<suspend' domains/*.xml
+
+# 이미 있는 서버는 yes 를 no 로 바꾼다
+sed -i "/<suspend-to/s/'yes'/'no'/" domains/db01.xml
+
+# 없는 서버는 </os> 아래에 끼워 넣는다
+cat > /tmp/pm.xml <<'EOF'
+  <pm>
+    <suspend-to-mem enabled='no'/>
+    <suspend-to-disk enabled='no'/>
+  </pm>
+EOF
+sed -i '/<\\/os>/r /tmp/pm.xml' domains/api01.xml domains/api02.xml domains/cache01.xml domains/gw01.xml domains/web01.xml
+grep '<suspend' domains/*.xml
+
+# pm 은 게스트에게 "이 기계는 절전을 할 수 있다" 고 알리는 것만 끈다. 게스트 OS 가 다른 길로 절전하려는 것까지 막지는 못한다(퀴즈 461)
+# 서버 VM 이 S3 로 잠들면 서비스는 멈추고 VM 상태는 pmsuspended 로 보인다(virsh dompmwakeup 으로 깨운다)''',
+    3: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 서비스 NIC 가 어디에 붙었는지 본다. network='default' 인 VM 에는 달 수 없다
+grep -e 'source bridge' -e 'source network' domains/*.xml
+cat > /tmp/vlan_skip.txt <<'EOF'
+web01
+EOF
+
+# 나머지 VM 의 openvswitch 줄 아래에 메모의 번호를 넣는다
+sed -i "/<virtualport type='openvswitch'/a \\      <vlan><tag id='167'/></vlan>" domains/api01.xml
+sed -i "/<virtualport type='openvswitch'/a \\      <vlan><tag id='177'/></vlan>" domains/api02.xml
+sed -i "/<virtualport type='openvswitch'/a \\      <vlan><tag id='129'/></vlan>" domains/db01.xml
+sed -i "/<virtualport type='openvswitch'/a \\      <vlan><tag id='163'/></vlan>" domains/mq01.xml
+grep '<vlan>' domains/*.xml
+
+# 태그는 OVS 포트에 걸려 게스트는 태그 없는 프레임만 본다(게스트 설정이 필요 없다). ovs-vsctl set port vnetN tag=번호 를 libvirt 가 대신 해 준다
+# 가상 네트워크 NIC 에 VLAN 이 필요하면 그 VM 을 OVS·브리지 쪽으로 옮기거나, 게스트 안에서 VLAN 인터페이스를 만든다''',
+    4: EX + '''cd /srv/vm
+grep '^4)' ticket.txt
+
+# vi 로 정의를 열어 메모의 VLAN 을 모두 적고, 태그 없는 프레임이 갈 131 에만 nativeMode 를 더한다
+```edit /srv/vm/domains/gw01.xml
+       <virtualport type='openvswitch'/>
++      <vlan>
++        <tag id='113'/>
++        <tag id='131' nativeMode='untagged'/>
++        <tag id='174'/>
++      </vlan>
+```
+
+# nativeMode='untagged' 는 그 VLAN 의 프레임을 태그 없이 주고받는다(게스트의 기본 인터페이스가 그 VLAN). 'tagged' 는 태그를 단 채로 기본 VLAN 으로 쓴다
+# 게스트(방화벽) 안에서는 eth1.번호 처럼 VLAN 인터페이스를 만들어 태그 달린 프레임을 나눠 받는다''',
+    5: EX + '''cd /srv/vm
+cat ticket.txt
+
+# NIC 가 둘인 VM 을 고른다. 방화벽(fw01)은 뺀다
+grep -c '<interface ' domains/*.xml
+grep -e 'source network' -e 'source bridge' domains/*.xml
+
+# 관리망 NIC 는 1번, 서비스 NIC(default 나 ovsbr0 에 붙은 것)는 2번이다. vi 로 넣어도 된다
+sed -i "/<source network='mgmt'/a \\\\      <acpi index='1'/>" domains/api01.xml domains/db01.xml domains/git01.xml domains/mq01.xml domains/web01.xml
+sed -i "/<source network='default'/a \\\\      <acpi index='2'/>" domains/api01.xml domains/db01.xml domains/git01.xml domains/mq01.xml domains/web01.xml
+sed -i "/<source bridge='ovsbr0'/a \\\\      <acpi index='2'/>" domains/api01.xml domains/db01.xml domains/git01.xml domains/mq01.xml domains/web01.xml
+grep -B1 '<acpi' domains/*.xml
+
+# PCI 주소는 장치를 더하거나 빼면 바뀔 수 있어 enp1s0 같은 이름도 따라 바뀐다. acpi index 는 주소와 상관없이 게스트에 같은 번호를 알린다
+# 번호는 한 VM 의 모든 장치에서 겹치면 안 되고 1 부터 16*1024-1 사이다(퀴즈 465)''',
+}, vi=[4])
 
 if __name__ == '__main__':
     preview(b)

@@ -256,5 +256,76 @@ b.fill('체인 맨 아래까지 한 번에 합치기',
        '`commit -b 이미지` 는 합칠 곳(BASE)을 정합니다. snap1 을 건너뛰어 app.qcow2 에 합치며, 사이의 snap1 은 내용이 맞지 않게 되므로 `-b` 는 `-d`(합친 뒤 비우지 않기)를 함께 뜻합니다. '
        '`-F` 는 백킹 형식, `-U` 는 잠금을 나눠 여는 옵션입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm/images
+
+# 켜진 VM 이라 -U 를 붙여 읽는다. virtual size 의 괄호 안 숫자와 backing file 을 본다
+qemu-img info -U web01.qcow2
+
+echo '26843545600 golden-rocky9.qcow2' > /tmp/web01_info.txt
+
+# 오버레이의 가상 크기는 백킹(골든)과 다를 수 있다. 골든의 크기를 적으면 틀린다
+# -U 로 읽은 값은 VM 이 쓰는 도중이라 어긋날 수 있다(특히 disk size·check 결과). 가상 크기·백킹 이름처럼 잘 안 바뀌는 값을 볼 때 쓴다
+# 실제 서버에서 libvirt 를 쓴다면 virsh domblkinfo web01 vda 로 VM 에 물어볼 수도 있다''',
+    2: EX + '''# 켜진 VM 마다 줄 맨 끝의 이미지를 본다
+ps -ef | grep qemu-nbd
+
+# 그 이미지와 아래에 깔린 백킹 파일을 끝까지 본다
+qemu-img info -U --backing-chain /srv/vm/images/web01.qcow2 | grep ^image
+qemu-img info -U --backing-chain /srv/vm/images/api02.qcow2 | grep ^image
+qemu-img info -U --backing-chain /srv/vm/images/web03.qcow2 | grep ^image
+
+# 나온 파일 이름을 겹치지 않게 정렬해 적는다
+cat > /tmp/in_use.txt <<'EOF'
+api02.qcow2
+golden-rocky9.qcow2
+web01.qcow2
+web03.qcow2
+EOF
+
+# 다른 방법: ls -l /proc/PID/fd 로 프로세스가 연 파일을 본다(백킹 파일도 보인다)
+# 백킹 파일(골든 이미지)은 읽기 잠금만 걸려 있어 info 는 되지만 snapshot -c·commit 같은 쓰기는 'Failed to get "write" lock' 으로 막힌다
+# 꺼진 VM 이 쓰는 골든 이미지도 지우면 안 된다. 다만 그건 '지금 열려 있는가' 가 아니라 정의 파일·백킹 체인을 보고 따로 가린다''',
+    3: EX + '''cat /srv/vm/ticket.txt
+cd /srv/vm/images
+
+# 이 VM 만 끈다. 끝날 때까지 잠깐 기다린다
+kill $(cat /run/vm/app05.pid)
+sleep 1
+
+# -U 없이 열리면 잠금이 풀린 것이다
+qemu-img info app05.qcow2
+qemu-img resize app05.qcow2 +10G
+qemu-img info app05.qcow2 | grep 'virtual size'
+
+# 다른 VM 은 그대로 돌고 있다
+ps -ef | grep qemu-nbd
+
+# resize 는 -U 를 받지 않는다. 쓰기는 다른 프로그램과 나눠 할 수 없기 때문이다
+# 켠 채로 늘리려면 libvirt 의 virsh blockresize VM vda 크기 처럼 VM(QEMU) 에게 시킨다. qemu-img 로 켜진 VM 의 이미지를 고치면 깨질 수 있다
+# 늘린 뒤에는 게스트 안에서 파티션·파일시스템을 늘려야 새 공간을 쓴다''',
+    5: EX + '''cat /srv/vm/ticket.txt
+cd /srv/vm/images
+qemu-img info --backing-chain app07-snap2.qcow2 | grep -e '^image' -e '^backing file:'
+
+# 합친 뒤 견줄 사본을 떠 둔다
+qemu-img convert -O qcow2 app07-snap2.qcow2 /tmp/before.qcow2
+
+# 맨 위에서 맨 아래까지 한 번에 합치고, 내용이 같은지 본다
+qemu-img commit -b app07.qcow2 app07-snap2.qcow2
+qemu-img compare app07.qcow2 /tmp/before.qcow2
+
+# 정의가 맨 아래 이미지를 쓰게 고치고 스냅샷 파일을 지운다
+sed -i 's/app07-snap2.qcow2/app07.qcow2/' /srv/vm/domains/app07.xml
+grep 'source file' /srv/vm/domains/app07.xml
+rm app07-snap1.qcow2 app07-snap2.qcow2 /tmp/before.qcow2
+
+# 두 번 나눠 해도 된다: commit snap2(→ snap1 에 합침), 그다음 commit snap1(→ 맨 아래에 합침)
+# commit -b 뒤 snap1 은 맨 아래가 바뀌어 내용이 맞지 않는 파일이 된다. 그래서 바로 지운다
+# 정의 파일을 고치지 않으면 VM 은 지운 snap2 를 찾다가 시작하지 못한다. 실제 서버라면 virsh edit VM이름 으로 고친다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -324,5 +324,106 @@ b.fill('터널링과 함께 쓰는 옵션',
        '`--tunnelled` 는 `--p2p` 와 함께 써야 합니다. p2p 에서 원래 호스트의 libvirtd 가 목적지 libvirtd 에 연결하고, 터널링은 그 연결로 메모리 데이터를 보냅니다. '
        '`--direct` 는 libvirtd 를 거치지 않는 다른 방식이고, `--offline` 은 정의만 옮기며, `--persistent` 는 목적지에 정의를 남기는 옵션이라 빈칸의 조건을 채우지 못합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm
+cat hostA-list.txt hostB-list.txt
+
+# A 에서 shut off 이고 B 에서 running 인 VM
+cat > /tmp/undefine-on-A.txt <<'EOF'
+build01
+db01
+EOF
+
+# B 에서 shut off 이고 A 에서 running 인 VM
+cat > /tmp/undefine-on-B.txt <<'EOF'
+log01
+wiki01
+EOF
+
+# 정리는 꺼진 쪽 호스트에서 virsh undefine VM (디스크는 지우지 않는다. 공유 스토리지의 같은 디스크다)
+# 다음부터는 virsh migrate --live --persistent --undefinesource VM qemu+ssh://목적지/system 으로 옮기면 원래 호스트의 정의가 함께 지워진다
+# 두 호스트에서 같은 VM 이 동시에 켜지는 것을 막으려면 sanlock·virtlockd 같은 디스크 잠금도 함께 쓴다''',
+    2: EX + '''cat /srv/vm/ticket.txt
+cd /srv/hostA/images
+
+# VM 마다 어느 골든 이미지 위에 있는지 본다
+for v in db01 db02 mon01 web01 web02; do echo $v; qemu-img info $v.qcow2 | grep '^backing file:'; done
+
+# 골든 이미지마다 hostB 에 있는 같은 이름의 파일과 내용을 견준다
+for g in golden-*; do echo $g; qemu-img compare $g /srv/hostB/images/$g; done
+
+# 바탕이 identical 이면 inc, 다르거나 hostB 에 없으면 all 이다
+cat > /tmp/inc.txt <<'EOF'
+mon01
+EOF
+
+cat > /tmp/all.txt <<'EOF'
+db01
+db02
+web01
+web02
+EOF
+
+# 실제 명령: virsh migrate --live --persistent --undefinesource --copy-storage-inc VM qemu+ssh://hostB/system
+# inc 를 쓰기 전에 목적지에 같은 경로로 빈 오버레이를 미리 만들어 둔다: (hostB 에서) qemu-img create -f qcow2 -b 바탕.qcow2 -F qcow2 VM.qcow2 (크기는 원본과 같게)
+# 목적지에 바탕 이미지가 없거나 내용이 다르면 --copy-storage-all 을 쓴다. 바탕 이미지를 먼저 복사해 두고 inc 를 쓰는 방법도 있다
+# 이름만 보고 판단하지 않는다. 골든 이미지를 같은 이름으로 다시 만드는 일이 흔하다. compare 는 형식이 달라도 게스트가 보는 내용을 비교한다''',
+    3: EX + '''cd /srv/vm
+
+# 플래그를 한 줄에 하나씩 펴서 견준다. < 로 시작하는 줄이 hostA 에만 있는 플래그다
+grep ^flags hostA-cpuinfo.txt | tr ' ' '\\n' | sort > /tmp/a.txt
+grep ^flags hostB-cpuinfo.txt | tr ' ' '\\n' | sort > /tmp/b.txt
+diff /tmp/a.txt /tmp/b.txt
+
+cat > /tmp/missing.txt <<'EOF'
+avx512bw
+avx512vbmi
+avx512vl
+clwb
+gfni
+vaes
+xsaves
+EOF
+
+# 그 이름을 require 로 요구하는 VM 을 찾는다
+grep "policy='require'" xml/*.xml | grep -w -f /tmp/missing.txt
+
+cat > /tmp/blocked.txt <<'EOF'
+ci01
+mq01
+EOF
+
+# require 로 적은 기능이 목적지 CPU 에 없으면 그 VM 은 hostB 에서 시작도, 그쪽으로 마이그레이션도 안 된다
+# CPU 모델(<model>)이 담은 기능은 require 를 적지 않아도 필요하다. 빠진 플래그가 모델 안의 것이라면 그 모델을 쓰는 VM 이 모두 못 뜬다. 여기서는 모델 밖 기능만 빠졌다
+# 실제 서버에서는 virsh hypervisor-cpu-compare 로 정의의 CPU 를 목적지에서 확인하고, 여러 호스트에서 다 되는 모델은 virsh hypervisor-cpu-baseline 으로 구한다
+# cpuinfo 의 플래그 이름과 libvirt 기능 이름은 대부분 같지만 다른 것도 있다(sse4_1 ↔ sse4.1). 여기서 쓴 이름은 같은 것들이다''',
+    4: EX + '''cat /srv/vm/ticket.txt
+
+cat > /tmp/migrate.txt <<'EOF'
+virsh migrate --live --p2p --tunnelled --persistent --undefinesource api02 qemu+ssh://kvm-c03.example.com/system
+EOF
+
+# --tunnelled 는 --p2p 와 함께여야 한다. p2p 에서는 원래 호스트의 libvirtd(root) 가 목적지에 SSH 로 붙으므로 그 계정의 SSH 키가 목적지에 등록돼 있어야 한다
+# 터널링은 데이터가 libvirtd 를 한 번 더 거쳐 느릴 수 있다. 포트를 열 수 있으면 --migrateuri 나 TLS(--tls) 쪽이 빠르다
+# --persistent 가 없으면 목적지에서는 일시(transient) VM 이 되고, --undefinesource 가 없으면 원래 호스트에 정의가 남는다(1번 문제)''',
+    5: EX + '''cat /srv/vm/note.txt
+grep -B1 'source file' /srv/hostB/etc/libvirt/qemu/wiki01.xml
+
+# hostA 의 디스크는 바탕 이미지 위에 얹힌 것이다
+cd /srv/hostA/var/lib/libvirt/images
+qemu-img info --backing-chain wiki01.qcow2 | grep -e '^image' -e '^backing file:'
+
+# convert 는 바탕까지 합쳐 혼자서도 열리는 파일을 만든다
+qemu-img convert -O qcow2 wiki01.qcow2 /srv/hostB/var/lib/libvirt/images/wiki01.qcow2
+qemu-img info /srv/hostB/var/lib/libvirt/images/wiki01.qcow2
+qemu-img compare wiki01.qcow2 /srv/hostB/var/lib/libvirt/images/wiki01.qcow2
+
+# 바탕 이미지까지 같은 디렉터리에 cp 해도 된다(백킹 이름이 같은 디렉터리 기준이라). 다른 VM 도 같은 바탕을 쓴다면 이쪽이 공간을 아낀다
+# 실제로는 scp·rsync 로 옮긴다. 큰 디스크는 qemu-img convert 가 빈 영역을 건너뛰어 빠르고 작다
+# 처음부터 디스크까지 옮기려면 VM 을 켜 둔 채 --copy-storage-all 로 라이브 마이그레이션한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

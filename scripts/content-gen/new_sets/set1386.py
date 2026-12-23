@@ -304,5 +304,102 @@ b.fill('볼륨 경로를 바꾸지 않게',
        '`/dev/disk/by-path` 의 이름은 `ip-주소:3260-iscsi-IQN-lun-N` 꼴이라 서버·타깃·LUN 으로 정해집니다. `by-uuid`·`by-label`·`by-partuuid` 는 파일시스템이나 파티션 안의 값으로 '
        '정해져서, 아직 아무것도 없는 새 LUN 은 그 아래에 나타나지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/vm/ticket.txt /srv/vm/discovery.txt
+
+# 티켓의 이름으로 끝나는 IQN 을 그대로 옮긴다
+cat > /tmp/iscsi-pool.xml <<'EOF'
+<pool type='iscsi'>
+  <name>lun-pool</name>
+  <source>
+    <host name='192.0.2.85' port='3260'/>
+    <device path='iqn.2023-11.com.example:storage.dbstore'/>
+  </source>
+  <target>
+    <path>/dev/disk/by-path</path>
+  </target>
+</pool>
+EOF
+
+# 실제 서버: virsh pool-define /tmp/iscsi-pool.xml; virsh pool-start 풀; virsh pool-autostart 풀. pool-start 때 libvirt 가 타깃에 로그인한다
+# /dev/sdX 이름은 로그인 순서·재부팅에 따라 바뀔 수 있어서, 주소·IQN·LUN 번호가 들어간 /dev/disk/by-path 를 쓴다
+# CHAP 인증이 필요하면 <source> 안에 <auth type='chap' username='...'><secret usage='...'/></auth> 를 더한다''',
+    2: EX + '''cat /srv/vm/ticket.txt /srv/vm/vol-list.txt
+
+# 티켓의 용량과 같은 줄의 Name 을 volume 에 쓴다
+cat > /tmp/disk.xml <<'EOF'
+<disk type='volume' device='disk'>
+  <driver name='qemu' type='raw'/>
+  <source pool='san-vm' volume='unit:0:0:4'/>
+  <target dev='vdb' bus='virtio'/>
+</disk>
+EOF
+
+# iscsi 풀의 볼륨은 스토리지 서버에서 미리 만든 LUN 이라 virsh vol-create 로 새로 만들 수 없다(앞 퀴즈). 새 LUN 은 스토리지 쪽에서 만든 뒤 virsh pool-refresh 로 보인다
+# 여러 호스트가 같은 LUN 을 보는 공유 스토리지면 마이그레이션 때 디스크를 복사할 필요가 없다
+# 실제 서버: virsh attach-device VM /tmp/disk.xml --live --config''',
+    3: EX + '''cat /srv/vm/ticket.txt
+
+# 다른 풀이 쓰는 장치를 보고, 파일시스템이 든 장치를 찾는다
+grep 'device path' /srv/vm/pools/*.xml
+blkid /srv/vm/dev/*
+
+# 파일시스템이 있는데 풀이 쓰지 않는 장치로 쓴다
+cat > /tmp/fs-pool.xml <<'EOF'
+<pool type='fs'>
+  <name>ssd-pool</name>
+  <source>
+    <device path='/dev/sdc'/>
+    <format type='ext4'/>
+  </source>
+  <target>
+    <path>/var/lib/libvirt/images/ssd-pool</path>
+  </target>
+</pool>
+EOF
+
+# 실제 서버: virsh pool-define /tmp/fs-pool.xml; virsh pool-start 이름 (이때 마운트된다). 대상 디렉터리가 없으면 pool-build 로 만든다
+# format 을 틀리게 적으면 pool-start 의 마운트가 실패한다. 빈 장치를 fs 풀로 쓰려면 먼저 파일시스템을 만들어야 한다
+# 같은 장치를 두 풀이 마운트하면 파일시스템이 망가질 수 있다. 장치를 고르기 전에 기존 풀 정의와 findmnt 를 확인한다''',
+    4: EX + '''cat /srv/vm/ticket.txt
+
+# Disklabel type 과 아래 파티션 줄들을 본다. format 에는 Disklabel type 값(gpt 나 dos)을 그대로 적는다
+fdisk -l /srv/vm/dev/*
+
+cat > /tmp/disk-pool.xml <<'EOF'
+<pool type='disk'>
+  <name>rawdisk</name>
+  <source>
+    <device path='/dev/sdc'/>
+    <format type='gpt'/>
+  </source>
+  <target>
+    <path>/dev</path>
+  </target>
+</pool>
+EOF
+
+cat > /tmp/disk-vols.txt <<'EOF'
+sdc1
+sdc2
+sdc3
+EOF
+
+# 실제 서버: virsh pool-define /tmp/disk-pool.xml; virsh pool-start 이름; virsh vol-list 이름 --details 로 sdb1 같은 볼륨이 보인다
+# 새 볼륨(virsh vol-create-as)은 새 파티션을 만들고, vol-delete 는 파티션을 지운다. 지운 파티션의 데이터는 되돌리기 어렵다
+# 빈 디스크에 새 파티션 표를 쓰는 virsh pool-build 는 기존 파티션을 모두 잃게 할 수 있으니, 표가 이미 있는 디스크에는 쓰지 않는다''',
+    5: EX + '''cat /srv/vm/ticket.txt
+sfdisk -F /srv/vm/dev/*
+
+# Sectors 가 가장 큰 줄의 값을 MiB 로 바꾼다
+echo $((147456 / 2048)) > /tmp/max-mib.txt
+
+# 맨 뒤의 짧은 빈 구간(GPT 면 백업 표 자리를 뺀 나머지)도 나오지만 작다. 요약 줄의 합을 그대로 쓰면 만들 수 없는 크기가 된다
+# 실제 서버: virsh pool-info 이름 의 Available 도 합계라 같은 함정이 있다. virsh vol-create-as 이름 sdb4 40G 처럼 만들고, 너무 크면 거절된다
+# 흩어진 빈 공간은 파티션을 옮기지 않는 한 합칠 수 없다. 처음부터 크게 남겨 두거나 LVM(logical 풀)을 쓴다''',
+})
+
 if __name__ == '__main__':
     preview(b)

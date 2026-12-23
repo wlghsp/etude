@@ -80,5 +80,62 @@ b.fill('머리말만 고치는 rebase',
        ['-u', '-f', '-c', '-p'], [0],
        '-u(unsafe)는 머리말의 백킹 이름만 바꿉니다. 새 백킹 파일이 옛 것과 내용이 같을 때(이름만 바꾸거나 옮긴 경우) 씁니다. -u 없이 rebase 하면 두 백킹 파일의 차이를 계산해 overlay 에 써 넣습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    3: '''cd /var/lib/libvirt/images
+
+# 이름이 있는 위치와 이름 길이를 읽고, 그 자리에서 이름을 꺼낸다
+od -An -tu8 --endian=big -j 8 -N 8 web-snap2.qcow2
+od -An -tu4 --endian=big -j 16 -N 4 web-snap2.qcow2
+dd if=web-snap2.qcow2 bs=1 skip=528 count=15 status=none; echo
+
+# 나온 파일로 똑같이 한다
+od -An -tu8 --endian=big -j 8 -N 8 web-snap1.qcow2
+od -An -tu4 --endian=big -j 16 -N 4 web-snap1.qcow2
+dd if=web-snap1.qcow2 bs=1 skip=528 count=14 status=none; echo
+
+# 여기서는 위치가 0 이다. 맨 아래까지 왔다
+od -An -tu8 --endian=big -j 8 -N 8 web-base.qcow2
+
+cat > /tmp/chain.txt <<'EOF'
+web-snap2.qcow2
+web-snap1.qcow2
+web-base.qcow2
+EOF
+
+# qemu-img info --backing-chain 이 이 순서로 보여 준다. 체인 가운데 파일 하나만 지워도 그 위의 모든 이미지를 못 쓴다''',
+    4: '''cd /var/lib/libvirt/images
+ls
+
+# 앞 24바이트를 본다. 51 46 49 fb 로 시작하면 진짜 qcow2 다
+for f in *; do echo $f; od -An -tx1 -N 24 $f; done
+
+# 9~16번째 바이트(이름의 위치)가 0 이 아닌 파일만 백킹이 있다. 모두 02 10, 곧 528 이다
+# 둘째 줄의 앞 네 바이트가 이름 길이다. 0d 는 13, 0e 는 14, 0f 는 15 다
+dd if=db-old.qcow2 bs=1 skip=528 count=13 status=none; echo
+dd if=web-snap1.qcow2 bs=1 skip=528 count=14 status=none; echo
+dd if=web-snap2.qcow2 bs=1 skip=528 count=15 status=none; echo
+
+# 나온 이름 가운데 ls 에 없는 것을 적는다
+echo 'db-old.qcow2 db-base.qcow2' > /tmp/broken.txt
+
+# 백킹 파일을 옮기거나 이름을 바꾸면 이렇게 된다. 백킹 파일은 이름(경로)으로만 이어져 있다''',
+    5: '''cd /var/lib/libvirt/images
+
+# 이름이 있는 위치와 길이를 읽는다. 528 과 13 이 나온다
+od -An -tu8 --endian=big -j 8 -N 8 db-old.qcow2
+od -An -tu4 --endian=big -j 16 -N 4 db-old.qcow2
+
+# 그 자리에만 새 이름을 덮어쓴다. conv=notrunc 가 없으면 파일의 나머지가 잘린다
+printf db-gold.qcow2 | dd of=db-old.qcow2 bs=1 seek=528 conv=notrunc status=none
+
+# 다시 읽어 확인한다
+dd if=db-old.qcow2 bs=1 skip=528 count=13 status=none; echo
+ls -l db-old.qcow2
+
+# qemu-img rebase -u -b db-gold.qcow2 -F qcow2 db-old.qcow2 가 하는 일이다(-u 는 데이터는 건드리지 않고 머리말만 고친다). 이름 길이가 다르면 길이 칸도 함께 고쳐야 해서 손으로는 하지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

@@ -107,5 +107,18 @@ b.order('스냅샷 체인 정리 순서', '오래 쌓인 스냅샷 체인을 정
         ['합친 뒤 `qemu-img check` 로 정상 여부를 확인한다', '`commit`(실행 중이면 `blockcommit`)으로 오버레이를 아래 이미지에 합친다', '`qemu-img info --backing-chain` 으로 합칠 오버레이를 정한다', '합칠 이미지 파일을 복사해 백업해 둔다'], [2, 3, 1, 0],
         '체인 구조를 먼저 알아야 어떤 파일을 합칠지 정할 수 있고, 합치기는 되돌리기 어려워 백업을 먼저 만들어 둡니다. 합친 뒤에는 이미지 검사로 정상 여부를 확인합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    1: '''cat /tmp/domiflist.log
+
+# web01 의 MAC 이 있는 임대 줄을 본다
+grep 52:54:00:aa:bb:01 /tmp/leases.log
+
+echo 192.0.2.101 > /tmp/web01_ip.txt
+
+# 게스트가 호스트 이름을 알리지 않는 경우가 많아 MAC 으로 찾는다. VM 에 IP 가 안 보일 때 임대 목록에 그 MAC 이 있는지 보면 DHCP 문제인지 게스트 내부 문제인지 가른다. 임대는 있는데 게스트가 못 받으면 게스트 NIC 설정을 본다''',
+})
+
 if __name__ == '__main__':
     preview(b)

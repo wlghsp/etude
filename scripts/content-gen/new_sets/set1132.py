@@ -413,5 +413,98 @@ b.nt('기존 망과 겹치지 않는 NAT 네트워크 정의하기',
       chk('DHCP 범위가 그 /24 안에 100개 이상이고 게이트웨이를 빼고 있다', py(C4c)),
       chk('기존 네트워크 정의 파일은 그대로다', py(C4d))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm
+
+# 이미지마다 실제 형식을 본다
+for i in images/*.img; do echo $i; qemu-img info $i | grep 'file format'; done
+
+# XML 에 적힌 형식과 줄 번호를 본다. 바로 위의 driver 줄이 그 source 파일의 것이다
+grep -n -e '<driver' -e 'source file' domains/*.xml
+
+# 실제와 다른 driver 줄만 고친다. 맨 앞의 숫자가 위에서 본 줄 번호이고, 그 줄에서만 바꾼다. vi 로 고쳐도 된다
+sed -i '12s/qcow2/raw/' domains/db01.xml
+sed -i '17s/raw/qcow2/' domains/db01.xml
+sed -i '12s/raw/qcow2/' domains/web01.xml
+
+# qcow2 를 raw 로 적으면 게스트가 qcow2 머리(메타데이터)를 디스크 내용으로 본다. 부팅이 안 되고, 게스트가 쓰면 이미지가 망가진다
+# raw 를 qcow2 로 적으면 QEMU 가 'Image is not in qcow2 format' 으로 열지 않는다
+# libvirt 가 형식을 짐작하지 않는 것은 보안 때문이다. raw 디스크를 쓰는 게스트가 qcow2 머리를 써 넣어 호스트의 다른 파일을 백킹으로 가리키게 할 수 있다
+# 실제 서버에서는 virsh edit VM 으로 고친다''',
+    2: EX + '''cd /srv/vm
+cat ticket.txt
+qemu-img info images/app02-os.qcow2 | grep 'file format'
+qemu-img info images/app02-data.raw | grep 'file format'
+
+# -b 는 원래 디스크, -F 는 그 디스크의 형식이다
+qemu-img create -f qcow2 -b /srv/vm/images/app02-os.qcow2 -F qcow2 images/app02-os.prepatch-1482.qcow2
+qemu-img create -f qcow2 -b /srv/vm/images/app02-data.raw -F raw images/app02-data.prepatch-1482.qcow2
+
+# XML 이 새 파일을 쓰게 한다. 데이터 디스크는 형식도 raw 에서 qcow2 로 바뀐다
+```edit /srv/vm/domains/app02.xml
+-      <source file='/srv/vm/images/app02-os.qcow2'/>
++      <source file='/srv/vm/images/app02-os.prepatch-1482.qcow2'/>
+```
+
+```edit /srv/vm/domains/app02.xml
+-      <driver name='qemu' type='raw'/>
+-      <source file='/srv/vm/images/app02-data.raw'/>
++      <driver name='qemu' type='qcow2'/>
++      <source file='/srv/vm/images/app02-data.prepatch-1482.qcow2'/>
+```
+
+# raw 디스크 위에 얹은 오버레이는 qcow2 다. XML 의 driver type 을 raw 로 두면 오버레이의 qcow2 머리를 디스크 내용으로 읽어 버린다
+# 되돌리려면 XML 을 원래 파일로 돌리고 오버레이를 버린다. 패치가 잘 되면 나중에 qemu-img commit(또는 virsh blockcommit)으로 합친다
+# 백킹 파일이 된 원래 디스크를 직접 고치면 그 위 오버레이가 모두 망가진다''',
+    3: EX + '''cd /srv/vm
+
+# 디스크 파일과 UEFI 파일을 본다. cdrom, loader, template 은 빼는 것이다
+grep -e 'source file' -e loader -e nvram -e 'device=' domains/erp01.xml
+
+# qcow2 디스크는 바탕 파일을 끝까지 따라간다
+qemu-img info --backing-chain /srv/vm/images/erp01.snap1.qcow2 | grep -e '^image' -e '^backing file:'
+
+cat > backup/erp01.list <<'EOF'
+/srv/vm/images/erp01.snap1.qcow2
+/srv/vm/images/erp01.qcow2
+/srv/vm/golden/erp-base.qcow2
+/srv/vm/golden/ubuntu-22.04.qcow2
+/srv/vm/data/erp01-data.raw
+/var/lib/libvirt/qemu/nvram/erp01_VARS.fd
+/srv/vm/domains/erp01.xml
+EOF
+
+# 골든 이미지처럼 여러 VM 이 함께 쓰는 백킹 파일도 이 VM 을 되살리려면 필요하다. 빠지면 새 호스트에서 'Could not open backing file' 로 못 뜬다
+# NVRAM(VARS) 파일에는 부팅 순서와 Secure Boot 키 같은 UEFI 변수가 들어 있다. 빠뜨리면 템플릿에서 새로 만들어져 부팅 항목을 잃을 수 있다
+# ISO 는 VM 상태가 아니라 미디어라 백업에서 뺀다. 새 호스트에서는 XML 의 cdrom 항목을 떼거나 그 호스트의 ISO 경로로 바꾼다
+# OVMF_CODE 는 읽기 전용 펌웨어라 패키지로 다시 깔면 된다. 새 호스트의 경로가 다르면 XML 의 loader·nvram 경로를 고친다
+# 상대 경로 백킹은 오버레이 파일이 있는 폴더 기준이다. 폴더 구조를 바꿔 옮기면 qemu-img rebase -u 로 다시 잇는다''',
+    4: EX + '''cd /srv/vm
+
+# 이미 쓰는 브리지 이름과 대역을 본다. netmask 255.255.240.0 은 /20 이라 세 번째 숫자 16개를 차지한다
+grep -e 'bridge name' -e 'ip address' networks/*.xml
+grep 192.168 host-routes.txt
+
+# 어디에도 들지 않는 브리지 번호와 /24 를 골라 쓴다
+cat > networks/ops.xml <<'EOF'
+<network>
+  <name>ops</name>
+  <forward mode='nat'/>
+  <bridge name='virbr3' stp='on' delay='0'/>
+  <ip address='192.168.1.1' netmask='255.255.255.0'>
+    <dhcp>
+      <range start='192.168.1.100' end='192.168.1.250'/>
+    </dhcp>
+  </ip>
+</network>
+EOF
+
+# 실제 서버에서는 virsh net-define networks/ops.xml; virsh net-start ops; virsh net-autostart ops
+# libvirt 는 net-start 때 호스트 경로 표와 충돌하는지 확인하고 거절할 수 있다(버전에 따라 검사 범위가 다르다). 네트워크가 먼저 뜬 뒤에 VPN 경로가 생기면 막아 주지 않아 패킷이 엉뚱한 쪽으로 간다
+# 192.168.122.0/24 는 libvirt 의 default 네트워크가 쓰는 기본값이라, 중첩 가상화로 게스트 안에 libvirt 를 또 깔면 흔히 겹친다''',
+})
+
 if __name__ == '__main__':
     preview(b)

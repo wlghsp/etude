@@ -83,5 +83,23 @@ b.order('호스트에서 KVM 사용 가능 여부 확인', 'KVM 을 쓸 수 있�
         ['`virt-host-validate` 로 종합 점검한다', '`lsmod | grep kvm` 으로 KVM 모듈이 올라와 있는지 본다', '`/dev/kvm` 장치 파일이 있는지 본다', 'CPU 의 가상화 지원(vmx·svm)을 본다'], [3, 1, 2, 0],
         'CPU 지원 → 커널 모듈 → 장치 파일 → 종합 점검 순서로 확인합니다. 앞 단계에서 막히면(BIOS 에서 꺼짐, 모듈 없음) 뒤 단계도 실패합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import plain
+plain(b, {
+    2: '''grep -e Socket -e Core -e Thread /tmp/lscpu.log
+
+# 소켓 2 × 코어 8 × 스레드 2
+echo $((2 * 8 * 2)) > /tmp/logical.txt
+
+# 2 × 8 × 2 = 32. vCPU 를 물리 몇 배까지 줄지(오버커밋) 계산할 때 이 값이 기준이 된다''',
+    4: '''cat /tmp/dominfo.log
+
+# Max memory 의 KiB 를 1024 로 나눈다
+echo $((2097152 / 1024)) > /tmp/max_mib.txt
+echo running > /tmp/state.txt
+
+# 최대 2048MiB 인데 사용 중(Used memory)은 1024MiB 다. 풍선(balloon) 드라이버로 게스트에 실제 준 메모리를 줄여 둔 상태일 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

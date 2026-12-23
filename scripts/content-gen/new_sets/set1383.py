@@ -377,5 +377,131 @@ b.fill('체크포인트로 추적하기',
        "`checkpoint='bitmap'` 이면 qcow2 디스크 안에 체크포인트 이름의 dirty bitmap 을 만들어 그 뒤 바뀐 블록을 표시합니다. 추적하지 않을 디스크는 `checkpoint='no'` 입니다. "
        "`internal` 은 스냅샷 XML 에서 쓰는 값이고, `yes`·`dirty` 는 이 속성의 값이 아닙니다.")
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/vm/ticket.txt
+
+# 디스크마다 종류, 파일, target 이름을 짝지어 본다
+grep -e '<disk ' -e 'source file' -e 'target dev' /srv/vm/qemu/web02.xml
+
+# scratch 디스크는 backup='no' 로, 나머지 디스크는 yes 로 적는다. cdrom 은 적지 않는다
+cat > /tmp/backup.xml <<'EOF'
+<domainbackup mode='push'>
+  <disks>
+    <disk name='vda' backup='yes' type='file'>
+      <target file='/backup/web02/vda.qcow2'/>
+      <driver type='qcow2'/>
+    </disk>
+    <disk name='vdb' backup='no'/>
+    <disk name='vdc' backup='yes' type='file'>
+      <target file='/backup/web02/vdc.qcow2'/>
+      <driver type='qcow2'/>
+    </disk>
+  </disks>
+</domainbackup>
+EOF
+
+# 실제 서버: virsh backup-begin VM /tmp/backup.xml 로 시작하고 virsh domjobinfo VM 으로 진행을 본다. 끝나면 /backup/VM/ 에 디스크별 파일이 생긴다
+# 백업은 시작한 순간의 디스크 상태를 담는다. 그 뒤 게스트가 쓴 것은 들어가지 않는다(다음 백업 몫)
+# 메모리 상태는 담지 않는다. 그래서 되살리면 전원이 끊겼다 켜진 것과 같다. 일관성이 중요하면 게스트 에이전트로 파일시스템을 잠깐 얼린 뒤 시작한다''',
+    2: EX + '''cat /srv/vm/ticket.txt /srv/vm/checkpoint-list.txt
+grep '검증 통과' /srv/vm/backup.log
+
+# 마지막으로 통과한 백업이 2026-12-16 것이니 그날의 체크포인트가 기준이다
+cat > /tmp/backup.xml <<'EOF'
+<domainbackup mode='push'>
+  <incremental>cp-20261216</incremental>
+  <disks>
+    <disk name='vda' backup='yes' type='file'>
+      <target file='/backup/db01/20261219/vda.qcow2'/>
+      <driver type='qcow2'/>
+    </disk>
+    <disk name='vdb' backup='yes' type='file'>
+      <target file='/backup/db01/20261219/vdb.qcow2'/>
+      <driver type='qcow2'/>
+    </disk>
+    <disk name='vdc' backup='no'/>
+  </disks>
+</domainbackup>
+EOF
+
+cat > /tmp/checkpoint.xml <<'EOF'
+<domaincheckpoint>
+  <name>cp-20261219</name>
+  <disks>
+    <disk name='vda' checkpoint='bitmap'/>
+    <disk name='vdb' checkpoint='bitmap'/>
+    <disk name='vdc' checkpoint='no'/>
+  </disks>
+</domaincheckpoint>
+EOF
+
+# 지운 백업의 체크포인트를 기준으로 증분을 받으면 그 사이 바뀐 것을 담은 백업이 없어 되살릴 수 없다. 기준은 마지막으로 남아 있는 좋은 백업의 체크포인트다
+# 실제 서버: virsh backup-begin VM /tmp/backup.xml /tmp/checkpoint.xml. 되살릴 때는 전체 백업 위에 증분들을 차례로 얹는다
+# 체크포인트는 디스크 안의 비트맵(qemu-img info 의 bitmaps)으로 남는다. 쓸모없는 체크포인트는 virsh checkpoint-delete 로 지운다''',
+    3: EX + '''cd /srv/save
+
+# 파일마다 앞 16바이트를 본다. Part 로 끝나면 저장이 끝나지 않은 파일이다
+for f in *; do echo "$f $(head -c 16 $f)"; done
+
+# 안에 든 VM 이름과 디스크 경로를 뽑고, 그 디스크가 정말 있는지 견준다
+grep -a -o -e '<name>[^<]*</name>' -e "<source file='[^']*'" *
+ls /var/lib/libvirt/images/
+
+cat > /tmp/owners.txt <<'EOF'
+before-patch.sav mon01
+keep-me.sav mail01
+old.sav dns01
+test.sav cache01
+EOF
+
+cat > /tmp/cannot.txt <<'EOF'
+old.sav
+test.sav
+EOF
+
+# 실제 서버에서는 virsh save-image-dumpxml 파일 로 안의 정의를 보고, 디스크 경로가 바뀌었으면 virsh save-image-edit 파일 로 고친 뒤 restore 한다
+# LibvirtQemudPart 는 저장이 끝나지 않은 파일이다(디스크가 가득 찼거나 중간에 끊김). 되살릴 수 없으니 원인을 정리한 뒤 지운다
+# save 파일은 디스크 내용은 담지 않는다. 저장한 뒤 디스크를 바꾸면 되살린 메모리와 디스크가 어긋나 게스트 파일시스템이 망가질 수 있다''',
+    4: EX + '''cd /var/lib/libvirt/qemu/snapshot/mon01
+grep -e '<state>' -e '<memory' *.xml
+
+# memory 가 internal 이나 external 인 스냅샷
+cat > /tmp/with-mem.txt <<'EOF'
+after-install
+nightly-a
+pre-kernel
+EOF
+
+# state 가 disk-snapshot 인 스냅샷
+cat > /tmp/crash.txt <<'EOF'
+nightly-b
+pre-db-migrate
+EOF
+
+# 메모리를 담은 스냅샷(state running·paused, memory internal·external)으로 되돌리면 그 순간의 프로그램·연결 상태까지 이어진다
+# 실행 중에 --disk-only 로 찍은 스냅샷은 메모리에만 있던(아직 디스크에 안 쓴) 데이터가 빠져 있어 정전 뒤 부팅과 같다. 저널·DB 복구가 돈다
+# 꺼진 상태(shutoff)에서 찍은 스냅샷은 메모리가 없어도 깨끗하게 종료된 디스크다. 실제 서버에서는 virsh snapshot-list VM --details, virsh snapshot-dumpxml VM 이름 으로 본다
+# 참고: 외부(external) 스냅샷으로 snapshot-revert 하는 기능은 libvirt 9.9 부터 들어왔다. Ubuntu 22.04 의 libvirt 8.0 에서는 외부 스냅샷으로 되돌릴 수 없어 손으로 체인을 다뤄야 한다''',
+    5: EX + '''cat /srv/vm/note.txt /srv/vm/domblklist.txt
+
+# 지금 쓰는 파일마다 그 아래 파일들을 끝까지 따라가 본다
+qemu-img info -U --backing-chain /var/lib/libvirt/images/web02.backup-snap | grep ^image
+qemu-img info -U --backing-chain /var/lib/libvirt/images/web02-data.backup-snap | grep ^image
+
+# 디스크마다 첫 줄(지금 쓰는 오버레이)을 빼고 적는다
+cat > /tmp/copy.txt <<'EOF'
+/var/lib/libvirt/images/web02.pre-patch
+/var/lib/libvirt/images/web02.qcow2
+/var/lib/libvirt/images/web02-data.raw
+EOF
+
+# 체인 아래의 파일은 오버레이가 생긴 순간부터 읽기만 되므로, 그 순간의 일관된(전원이 끊긴 것과 같은) 사본을 VM 을 멈추지 않고 뜰 수 있다
+# 백킹 파일이 여럿이면(패치 전 오버레이 등) 모두 있어야 체인이 완성된다. 맨 아래 바탕만 복사하면 되살릴 수 없다
+# 복사가 끝나면 virsh blockcommit VM vda --active --shallow --pivot (vdb 도) 로 오늘 만든 오버레이만 바로 아래 파일에 합치고, 남은 오버레이 파일을 지운다
+# --shallow(또는 --base)를 빼면 체인 맨 아래까지 모두 합쳐 버려 패치 전 오버레이 같은 중간 단계도 사라진다''',
+})
+
 if __name__ == '__main__':
     preview(b)

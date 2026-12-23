@@ -528,5 +528,105 @@ b.nt('멈춘 노드가 재시작되지 않는다: 워치독 장치와 동작',
      [chk('워치독을 쓰는 VM 마다 i6300esb·reset 워치독이 하나 있다', py(C4a)),
       chk('워치독을 안 쓰는 VM 의 XML, 다른 장치, 디스크는 그대로다', py(C4b))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 섹터를 4096바이트로 보고 파티션 표를 읽는다. gpt 로 나오는 디스크가 4Kn 에서 만든 것이다
+# dos 로 나오면 512 기준 디스크이고, 아무것도 안 나오면 파티션이 없는 디스크다
+for v in images/*.img; do echo $v; fdisk -l -b 4096 $v | grep Disklabel; done
+
+# 그 디스크의 source 줄 아래에 blockio 를 넣는다. vi 로 넣어도 된다
+sed -i "/bk62-data2.img/a \\\\      <blockio logical_block_size='4096' physical_block_size='4096'/>" domains/bk62.xml
+sed -i "/fs18-data1.img/a \\\\      <blockio logical_block_size='4096' physical_block_size='4096'/>" domains/fs18.xml
+grep -B3 '<blockio' domains/*.xml
+
+# 512 기준으로 읽으면(sfdisk -d, fdisk -l) 4Kn GPT 디스크에는 디스크 전체를 덮는 보호 MBR(종류 ee) 하나만 보인다. 게스트 커널이 보는 것도 보통 이와 같다
+# 통째로 ext4 인 디스크는 파티션 표가 없어 섹터 크기와 상관없이 읽히므로 그대로 둔다. ext4 블록(4096)이 섹터 크기를 뜻하지는 않는다
+# 다른 방법은 파티션 표를 512 섹터 기준으로 다시 쓰는 것(스토리지 실습 1133)인데, 원본 디스크를 바꾸므로 P2V 직후에는 VM 쪽을 맞추는 편이 안전하다
+# 실제 서버에서는 virsh edit 로 넣고 VM 을 껐다 켠다. 게스트에서 cat /sys/block/vdb/queue/logical_block_size 로 4096 이 보이는지 확인한다''',
+    2: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 두 번째 파티션이 루트다. 에이전트 설정에서 지금 쓰는 라이선스 파일을 찾아 읽는다
+sfdisk -d images/mes27.img | grep start
+debugfs -R 'cat /etc/mesd/mesd.conf' 'images/mes27.img?offset='$((4096 * 512))
+debugfs -R 'cat /opt/mesd/lic/site-2025.lic' 'images/mes27.img?offset='$((4096 * 512))
+
+# vi 로 정의를 열어 bind.system 의 product 와 serial 을 적는다
+```edit /srv/vm/domains/mes27.xml
+     <type arch='x86_64' machine='pc-q35-6.2'>hvm</type>
++    <smbios mode='sysinfo'/>
+```
+
+```edit /srv/vm/domains/mes27.xml
++  <sysinfo type='smbios'>
++    <system>
++      <entry name='product'>MES-Edge-Node</entry>
++      <entry name='serial'>MXHGH-6796</entry>
++    </system>
++  </sysinfo>
+   <features>
+```
+
+# 라이선스 파일이 둘이면 이름이 최신처럼 보이는 것보다 프로그램 설정이 가리키는 쪽을 본다. 지난 파일은 만료일도 지났다
+# libvirt 문서: sysinfo 의 system uuid 를 적으려면 domain 의 <uuid> 와 같아야 한다. SMBIOS 의 시스템 UUID 는 보통 domain <uuid> 가 그대로 쓰인다
+# 그래서 <uuid> 를 새로 만든 VM 에서도 UUID 에 묶인 라이선스가 풀릴 수 있다. VM 을 옮길 때는 virsh dumpxml 로 XML 을 통째로 가져가는 편이 안전하다
+# 실제 서버에서는 virsh edit 로 넣고 VM 을 껐다 켠 뒤, 게스트에서 sudo dmidecode -s system-serial-number 로 확인한다''',
+    3: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 기본 커널 링크가 가리키는 파일을 본다
+debugfs -R 'stat /boot/vmlinuz' images/edge06.img | grep link
+debugfs -R 'stat /boot/initrd.img' images/edge06.img | grep link
+
+# 그 두 파일을 호스트로 꺼낸다
+debugfs -R 'dump /boot/vmlinuz-5.15.0-114-generic boot/edge06/vmlinuz-5.15.0-114-generic' images/edge06.img
+debugfs -R 'dump /boot/initrd.img-5.15.0-114-generic boot/edge06/initrd.img-5.15.0-114-generic' images/edge06.img
+head -c 60 boot/edge06/vmlinuz-5.15.0-114-generic
+
+# vi 로 정의를 열어 kernel 과 initrd 를 꺼낸 파일로 바꾼다
+```edit /srv/vm/domains/edge06.xml
+-    <kernel>/srv/vm/boot/edge06/vmlinuz-5.15.0-74-generic</kernel>
+-    <initrd>/srv/vm/boot/edge06/initrd.img-5.15.0-74-generic</initrd>
++    <kernel>/srv/vm/boot/edge06/vmlinuz-5.15.0-114-generic</kernel>
++    <initrd>/srv/vm/boot/edge06/initrd.img-5.15.0-114-generic</initrd>
+```
+
+# vmlinuz.old 는 바로 전 커널이고, XML 에 있던 커널은 autoremove 로 게스트의 모듈까지 지워진 더 옛 버전이다(/var/log/apt/history.log)
+# 커널과 initrd 는 같은 버전 짝으로 바꾼다. initrd 안의 모듈도 그 커널 버전용이다
+# 직접 커널 부팅 VM 은 게스트에서 커널을 올릴 때마다 호스트 쪽도 바꿔야 한다. 이 수고를 없애려면 디스크에 부트로더를 두고 <kernel> 을 빼는 방법도 있다
+# 실제 서버에서는 virt-copy-out(libguestfs)으로 꺼내기도 한다. 고친 뒤 VM 을 껐다 켜고 게스트에서 uname -r 로 확인한다''',
+    4: EX + '''cd /srv/vm
+cat ticket.txt
+grep '<watchdog' domains/*.xml
+
+# 게스트마다 루트(파티션 2)를 열어 sbd 와 systemd 의 워치독 설정을 본다. 둘 다 없거나 RuntimeWatchdogSec 이 0 이면 안 쓰는 VM 이다
+for v in images/*.img; do sfdisk -d $v | grep '2 : start'; done
+debugfs -R 'cat /etc/default/sbd' 'images/app30.img?offset='$((4096 * 512))
+debugfs -R 'cat /etc/systemd/system.conf.d/10-watchdog.conf' 'images/app30.img?offset='$((4096 * 512))
+debugfs -R 'cat /etc/default/sbd' 'images/ha29.img?offset='$((4096 * 512))
+debugfs -R 'cat /etc/systemd/system.conf.d/10-watchdog.conf' 'images/ha29.img?offset='$((4096 * 512))
+debugfs -R 'cat /etc/default/sbd' 'images/mq12.img?offset='$((4096 * 512))
+debugfs -R 'cat /etc/systemd/system.conf.d/10-watchdog.conf' 'images/mq12.img?offset='$((4096 * 512))
+debugfs -R 'cat /etc/default/sbd' 'images/pcs05.img?offset='$((4096 * 512))
+debugfs -R 'cat /etc/systemd/system.conf.d/10-watchdog.conf' 'images/pcs05.img?offset='$((4096 * 512))
+debugfs -R 'cat /etc/default/sbd' 'images/web35.img?offset='$((4096 * 512))
+debugfs -R 'cat /etc/systemd/system.conf.d/10-watchdog.conf' 'images/web35.img?offset='$((4096 * 512))
+
+# 쓰는 VM 만 고친다. 워치독이 있으면 action 을 바꾸고, 없으면 NIC 아래에 한 줄 넣는다
+sed -i "s/action='pause'/action='reset'/" domains/ha29.xml
+sed -i "/<\\/interface>/a \\    <watchdog model='i6300esb' action='reset'/>" domains/mq12.xml
+sed -i "s/action='none'/action='reset'/" domains/pcs05.xml
+grep '<watchdog' domains/*.xml
+
+# 이 게스트들에서 systemd 워치독 설정은 10-watchdog.conf 하나뿐이다. 실제로는 debugfs -R 'ls /etc/systemd/system.conf.d' 로 다른 파일과 /etc/systemd/system.conf 도 본다
+# action='none' 이면 워치독이 터져도 아무 일이 없고, 'pause' 면 VM 이 멈춘 채 남는다. 펜싱(sbd)은 노드가 실제로 재시작되어야 다른 노드가 안전하게 넘겨받는다
+# 장치가 없으면 게스트에 /dev/watchdog 이 생기지 않아, 설정에 따라 sbd 가 시작을 거부할 수 있다. i6300esb 는 PCI 장치라 게스트에 같은 이름의 드라이버가 필요하다
+# 실제 서버에서는 virsh edit 로 고치고 VM 을 껐다 켠다. 게스트에서 ls -l /dev/watchdog* 와 wdctl 로 장치를 확인한다''',
+}, vi=[2, 3])
+
 if __name__ == '__main__':
     preview(b)

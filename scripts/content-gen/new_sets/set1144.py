@@ -534,5 +534,119 @@ b.nt('새 OS 디스크로 부팅하게 장치별 부팅 순서 정하기',
      [chk('새 디스크 1번, ISO 2번, 옛 디스크는 순서 없음, os 의 boot dev 없음', py(C4a)),
       chk('target·XML 의 다른 부분과 디스크·ISO 파일은 그대로다', py(C4b))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 게스트 fstab 에서 serial 과 마운트 위치의 짝을 본다. virtio- 뒤가 serial 이다
+sfdisk -d images/pg25-os.img | grep start
+debugfs -R 'cat /etc/fstab' 'images/pg25-os.img?offset='$((2048 * 512)) | grep by-id
+
+# 데이터 디스크마다 마지막으로 마운트되던 위치를 본다
+for d in images/*-data*.img; do echo $d; dumpe2fs -h $d 2>/dev/null | grep 'Last mounted'; done
+
+# vi 로 정의를 열어, 위치가 같은 줄의 serial 을 그 디스크에 넣는다
+```edit /srv/vm/domains/pg25.xml
+       <source file='/srv/vm/images/pg25-data1.img'/>
++      <serial>pgbak-224846</serial>
+```
+
+```edit /srv/vm/domains/pg25.xml
+       <source file='/srv/vm/images/pg25-data2.img'/>
++      <serial>pgdata-c7b350</serial>
+```
+
+```edit /srv/vm/domains/pg25.xml
+       <source file='/srv/vm/images/pg25-data3.img'/>
++      <serial>pgwal-75f97c</serial>
+```
+
+# 디스크 순서(vdb·vdc·vdd)는 붙이는 순서에 따라 바뀔 수 있어 데이터 디스크를 /dev/vdX 로 적으면 위험하다. 이 게스트는 serial 로 찾게 해 두었는데, XML 을 다시 만들며 serial 이 빠졌다
+# Last mounted on 은 ext4 가 마운트된 뒤 처음 파일을 열 때 슈퍼블록에 적어 두는 경로다. 디스크 내용(debugfs -R 'ls /' 이미지)으로도 확인할 수 있다
+# scsi 버스 디스크는 by-id 이름의 모양이 달라지고(scsi-0QEMU_QEMU_HARDDISK_<serial> 처럼), 버스를 바꾸면 fstab 의 by-id 이름도 같이 바꿔야 한다
+# 실제 서버에서는 virsh edit 로 넣고 VM 을 껐다 켠다. 이미지 이름에 용도를 넣어 두거나 XML 을 백업해 두면 이런 추적이 필요 없다''',
+    2: EX + '''cd /srv/vm
+
+# 게스트 OS 와 지금 시계 설정을 본다. Windows 는 localtime 이어야 한다
+grep -e 'os id' -e '<clock' domains/*.xml
+
+# 리눅스는 루트(파티션 2)의 adjtime 셋째 줄을 본다. LOCAL 이면 localtime, UTC 이거나 파일이 없으면 utc 다
+for v in images/*.img; do sfdisk -d $v | grep '2 : start'; done
+debugfs -R 'cat /etc/adjtime' 'images/build29.img?offset='$((4096 * 512))
+debugfs -R 'cat /etc/adjtime' 'images/erp07.img?offset='$((4096 * 512))
+debugfs -R 'cat /etc/adjtime' 'images/file10.img?offset='$((4096 * 512))
+
+# 어긋난 VM 만 고친다. 편집기로 고쳐도 된다
+sed -i "s/offset='utc'/offset='localtime'/" domains/build29.xml
+sed -i "s/offset='localtime'/offset='utc'/" domains/file10.xml
+sed -i "s/offset='utc'/offset='localtime'/" domains/mail20.xml
+
+# /etc/adjtime 이 LOCAL 인 리눅스는 보통 Windows 와 같이 쓰던 PC 를 VM 으로 옮긴(P2V) 경우다. timedatectl 의 'RTC in local TZ' 도 이 값을 보여 준다
+# 게스트를 UTC 로 바꾸는 방법(timedatectl set-local-rtc 0, Windows 의 RealTimeIsUniversal 레지스트리)도 있지만 여기서는 게스트를 그대로 두고 VM 쪽을 맞춘다
+# 호스트 시간대가 UTC 라면 utc 와 localtime 의 차이가 드러나지 않는다. 시간대가 다른 호스트로 옮긴 뒤에야 어긋나기 시작할 수 있다
+# 실제 서버에서는 virsh edit 로 고치고 VM 을 껐다 켠다. 부팅 뒤에는 NTP(chrony)나 게스트 에이전트(virsh domtime --sync)가 시계를 맞춘다''',
+    3: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 에이전트 채널이 이미 있는 VM 을 본다
+grep -c guest_agent domains/*.xml
+
+# 게스트마다 루트(파티션 2)를 열어 패키지 상태를 본다. install ok installed 만 설치된 것이다
+for v in images/*.img; do sfdisk -d $v | grep '2 : start'; done
+debugfs -R 'cat /var/lib/dpkg/status' 'images/auth17.img?offset='$((4096 * 512)) | grep -A1 'Package: qemu-guest-agent'
+debugfs -R 'cat /var/lib/dpkg/status' 'images/cache04.img?offset='$((4096 * 512)) | grep -A1 'Package: qemu-guest-agent'
+debugfs -R 'cat /var/lib/dpkg/status' 'images/db28.img?offset='$((4096 * 512)) | grep -A1 'Package: qemu-guest-agent'
+debugfs -R 'cat /var/lib/dpkg/status' 'images/ldap38.img?offset='$((4096 * 512)) | grep -A1 'Package: qemu-guest-agent'
+debugfs -R 'cat /var/lib/dpkg/status' 'images/queue03.img?offset='$((4096 * 512)) | grep -A1 'Package: qemu-guest-agent'
+
+# 설치되지 않은 VM 의 이름을 적는다
+cat > need-agent.txt <<'EOF'
+cache04
+ldap38
+EOF
+
+# 넣을 채널을 파일로 쓰고, 설치는 됐는데 채널이 없는 VM 의 NIC 바로 아래에 끼워 넣는다
+cat > /tmp/channel.xml <<'EOF'
+    <channel type='unix'>
+      <target type='virtio' name='org.qemu.guest_agent.0'/>
+    </channel>
+EOF
+sed -i '/<\\/interface>/r /tmp/channel.xml' domains/db28.xml
+sed -i '/<\\/interface>/r /tmp/channel.xml' domains/queue03.xml
+
+# 채널에 <source path> 를 적지 않으면 libvirt 가 VM 마다 소켓 경로를 정해 준다. 버전에 따라 다르지만 보통 VM 을 껐다 켜야 장치가 생긴다
+# 채널만 있고 게스트에 에이전트가 없으면(지웠거나 설치하지 않음) virsh qemu-agent-command·domfsfreeze·--quiesce 가 응답 없음으로 실패한다
+# 게스트에 설치한 뒤에는 systemctl status qemu-guest-agent 로 돌고 있는지 본다. 이 서비스는 보통 virtio 채널 장치가 나타나야 시작된다
+# 백업 쪽에서는 virsh qemu-agent-command VM '{"execute":"guest-ping"}' 로 먼저 에이전트가 응답하는지 확인하고 --quiesce 를 쓰면 실패 원인이 분명해진다''',
+    4: EX + '''cd /srv/vm
+cat ticket.txt
+
+# 두 디스크의 루트(파티션 2)를 열어 버전을 본다. 24.04 가 새 디스크다
+for v in images/*.img; do sfdisk -d $v | grep '2 : start'; done
+debugfs -R 'cat /etc/os-release' 'images/vol-e1b30e7e68.img?offset='$((4096 * 512)) | grep VERSION_ID
+debugfs -R 'cat /etc/os-release' 'images/vol-a93a1d03ee.img?offset='$((4096 * 512)) | grep VERSION_ID
+
+# <os> 안의 boot 줄을 지운다
+sed -i '/<boot dev=/d' domains/web03.xml
+
+# vi 로 정의를 열어 새 디스크에 1번, 설치 ISO 에 2번을 준다
+```edit /srv/vm/domains/web03.xml
+       <source file='/srv/vm/images/vol-e1b30e7e68.img'/>
++      <boot order='1'/>
+```
+
+```edit /srv/vm/domains/web03.xml
+       <source file='/srv/vm/iso/ubuntu-24.04-live-server-amd64.iso'/>
++      <boot order='2'/>
+```
+
+# libvirt 문서: 장치별 boot 요소는 os 의 boot 요소와 함께 쓸 수 없다. 둘 다 있으면 정의할 때 거절될 수 있다
+# 장치별 순서를 쓰면 order 가 없는 장치는 보통 부팅 대상에서 빠진다. 옛 디스크에도 부트로더가 그대로 있어서, 순서를 맡기면 그쪽으로 뜰 수 있다
+# 네트워크 부팅(PXE)도 <interface> 안에 <boot order='3'/> 처럼 같은 방식으로 넣는다
+# 실제 서버에서는 virsh edit 로 고치고, virsh dumpxml VM | grep -B3 '<boot' 로 확인한 뒤 껐다 켠다. 한 번만 ISO 로 뜨고 싶을 때는 부팅 메뉴(<bootmenu enable='yes'/>)를 쓰기도 한다''',
+}, vi=[1, 4])
+
 if __name__ == '__main__':
     preview(b)

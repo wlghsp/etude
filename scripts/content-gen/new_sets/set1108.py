@@ -142,5 +142,18 @@ b.nt('너무 크게 만든 가상 디스크 줄이기',
       chk('앞부분 데이터가 그대로다',
           f'o=$(cat /var/tmp/.lab_o1); r=$(qemu-io -c "read -P 0x61 0 2M" -c "read -P 0x62 ${{o}}M 1M" {V}/app01.qcow2 2>&1); [ "$(echo "$r" | grep -c "^read ")" = 2 ] && ! echo "$r" | grep -q "verification failed"')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: EX + '''cd /srv/vm
+
+# File 이 vm7.qcow2 인 줄의 Length 를 더해 MiB 로 바꾼다
+qemu-img map vm7.qcow2
+echo $(((0x100000 + 0x300000 + 0x100000) / 1048576)) > /tmp/own.txt
+
+# 오버레이가 작을수록 골든 이미지를 많이 공유한다. 오버레이가 커지면 qemu-img commit 이나 새 골든 이미지를 생각한다
+# map 은 백킹 체인 전체를 따라가며 각 범위가 몇 단계 아래(depth)에서 오는지 알려 준다''',
+})
+
 if __name__ == '__main__':
     preview(b)

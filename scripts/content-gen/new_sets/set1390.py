@@ -350,5 +350,85 @@ b.fill('켜진 VM 의 디스크 늘리기',
        '`blockresize` 는 켜진 VM 의 디스크를 QEMU 가 늘리게 해 게스트가 새 크기를 바로 봅니다. `vol-resize` 는 켜진 VM 이 쓰지 않는 볼륨에만 안전합니다. '
        '`blkdeviotune` 은 I/O 제한, `domblkinfo` 는 디스크 크기 보기입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/virsh
+grep '^1)' ticket.txt
+cat vol-list-tenants.txt
+
+# 이름이 고객 이름과 - 로 시작하는 볼륨만, 볼륨마다 wipe 다음 delete
+cat > /tmp/cleanup.sh <<'EOF'
+virsh vol-wipe acme-backup.qcow2 --pool tenants
+virsh vol-delete acme-backup.qcow2 --pool tenants
+virsh vol-wipe acme-mail.qcow2 --pool tenants
+virsh vol-delete acme-mail.qcow2 --pool tenants
+EOF
+
+# vol-delete 만 하면 파일이 지워져도 블록에 데이터가 남을 수 있다(특히 LVM·블록 장치 풀). vol-wipe 의 기본은 zero 방식이다(--algorithm 으로 다른 방식). 볼륨 종류에 따라 실제로 지우는 방법은 다를 수 있다
+# 씬 볼륨은 0 으로 덮으면 공간이 꽉 찬 것처럼 늘 수 있다(퀴즈 474). 풀 공간을 먼저 본다''',
+    2: EX + '''cd /srv/virsh
+grep '^2)' ticket.txt
+
+# 두 VM 이 켜져 있는지, 볼륨이 어느 target 으로 붙어 있는지 본다
+cat list-all.txt domblklist.txt
+
+# 꺼진 VM 은 vol-resize, 켜진 VM 은 blockresize
+cat > /tmp/resize.txt <<'EOF'
+virsh vol-resize erp02-data.qcow2 100G --pool images
+virsh blockresize app03 vdc 120G
+EOF
+
+# vol-resize 를 켜진 VM 의 볼륨에 쓰면 QEMU 가 모르는 사이 파일만 커져 게스트가 바로 보지 못하거나 이미지가 깨질 수 있다
+# blockresize 는 QEMU 에게 늘리게 해 게스트가 새 크기를 바로 본다. 어느 쪽이든 게스트 안의 파티션·파일시스템은 따로 늘린다
+# 줄이는 것은 --shrink 가 있어야 하고 데이터가 잘린다''',
+    3: EX + '''cd /srv/virsh
+grep '^3)' ticket.txt
+
+# 판 번호를 숫자로 견준다. v10 은 v9 보다 새 판이다
+grep tmpl-ubuntu22 vol-list-images.txt | sort -V
+
+cat > /tmp/clone.txt <<'EOF'
+virsh vol-clone tmpl-ubuntu22-v12.qcow2 web07.qcow2 --pool images
+EOF
+
+# 그냥 sort 하면 v10 이 v9 보다 앞에 와 tail -1 이 옛 판을 고른다
+# vol-clone 은 전체를 복사한다. 파일시스템이 지원하면 --reflink 로 바뀌는 블록만 복사하는 가벼운 복제를 할 수 있다(지원하지 않으면 실패한다)''',
+    4: EX + '''cd /srv/virsh
+grep '^4)' ticket.txt
+cat vol-dumpxml-*.txt
+
+# 필요한 요소만 새 값으로 쓴다. allocation 0 은 공간을 미리 잡지 않는다는 뜻이다
+cat > /srv/virsh/db09-data.xml <<'EOF'
+<volume type='file'>
+  <name>db09-data.qcow2</name>
+  <capacity unit='G'>500</capacity>
+  <allocation>0</allocation>
+  <target>
+    <format type='qcow2'/>
+  </target>
+</volume>
+EOF
+
+echo 'virsh vol-create images /srv/virsh/db09-data.xml' > /tmp/create.txt
+
+# vol-create-as images 이름 크기 --format qcow2 --allocation 0 과 같은 일을 XML 로 한다. XML 로 두면 검토·저장소 관리를 할 수 있다
+# key·path 는 풀이 정한다. 남겨 둔 다른 볼륨의 경로는 혼란만 준다
+# 실제 서버라면 만든 뒤 virsh vol-info --pool images 이름 으로 Capacity·Allocation 을 확인한다''',
+    5: EX + '''cd /srv/virsh
+grep '^5)' ticket.txt
+
+# <ip 줄을 위에서부터 0, 1 로 센다. 넣을 주소가 IPv4 면 mac, IPv6 이면 name 으로 가리킨다
+grep '<ip ' net-dumpxml-lab.txt
+
+cat > /tmp/netupdate.txt <<'EOF'
+virsh net-update lab add ip-dhcp-host "<host name='dns02' ip='2001:db8:eb9:f4::33'/>" --parent-index 1 --live --config
+EOF
+
+# libvirt 는 <dhcp> 를 IPv4 <ip> 하나, IPv6 <ip> 하나에만 둘 수 있다. 둘 다 있으면 --parent-index 로 어느 쪽인지 정해 주는 것이 안전하다
+# IPv6 의 host 에 mac 을 쓰면 libvirt 가 받아들이지 않는다(formatnetwork: IPv6 는 name 또는 DUID 인 id 로 가리킨다)
+# --live 는 실행 중인 네트워크에, --config 는 저장된 정의에 넣는다. 둘 다 주면 지금도, 다시 시작한 뒤에도 적용된다''',
+})
+
 if __name__ == '__main__':
     preview(b)

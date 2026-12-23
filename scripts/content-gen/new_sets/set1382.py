@@ -303,5 +303,80 @@ b.fill('KVM 가속을 쓰는 정의',
        "`type='kvm'` 이면 /dev/kvm 으로 하드웨어 가상화를 쓰고, `type='qemu'` 면 가속기 없이 TCG 로 CPU 를 흉내 냅니다. "
        "`hvm` 은 `<os><type>hvm</type>` 에 쓰는 게스트 종류(전가상화)이고, `tcg` 는 domain type 값이 아니라 QEMU 의 `-accel` 값입니다.")
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cat /srv/vm/target.txt
+
+# cmdline 에 그 이름이 있는 폴더가 이 VM 의 PID 다
+grep -l "guest=vpn01," /srv/vm/proc/*/cmdline
+
+# 스레드 이름을 모두 본다. 'CPU 0/KVM' 줄의 폴더 번호가 vCPU 0 의 TID 다
+grep . /srv/vm/proc/43956/task/*/comm
+
+cat > /tmp/vcpu.txt <<'EOF'
+0 47111
+1 23859
+EOF
+
+# 실제 호스트에서는 ps -T -p $(pgrep -f guest=web01,) 나 top -H -p PID 로 같은 스레드를 본다. virsh qemu-monitor-command web01 --hmp 'info cpus' 도 thread_id 를 보여 준다
+# 그래서 VM 하나의 CPU 사용률이 top 에서 100% 를 넘어 보이고(vCPU 4개면 400% 까지), taskset·cgroup 같은 리눅스 도구가 vCPU 에 그대로 쓰인다''',
+    2: EX + '''# 정의에서 vCPU 마다 고정하려던 CPU 를 본다
+cat /srv/vm/target.txt
+grep vcpupin /srv/vm/qemu/wiki01.xml
+
+# 이 VM 의 PID 를 찾고, 스레드마다 이름과 실제로 허용된 CPU 를 본다
+grep -l "guest=wiki01," /srv/vm/proc/*/cmdline
+grep -h -e Name -e Cpus_allowed_list /srv/vm/proc/50002/task/*/status
+
+# 'CPU N/KVM' 아래 줄이 정의와 다른 vCPU 번호를 적는다
+cat > /tmp/unpinned.txt <<'EOF'
+1
+0
+EOF
+
+# 실제 호스트에서는 virsh vcpupin VM 으로 지금 값을, taskset -pc TID 로 스레드의 실제 허용 CPU 를 본다
+# 고치려면 실행 중인 VM 에 virsh vcpupin VM N C --live (정의까지 함께면 --live --config). 0-15 처럼 전체로 보이면 고정이 아예 안 걸린 것이다''',
+    4: EX + '''cd /srv/vm/hosts
+
+# 모듈이 지금 쓰는 값이다. ept 나 npt 가 N 인 호스트를 적는다
+grep . */sys/module/*/parameters/ept */sys/module/*/parameters/npt
+cat > /tmp/no-tdp.txt <<'EOF'
+kvm09
+kvm11
+kvm29
+EOF
+
+# 그 가운데 cpuinfo 에 ept 나 npt 가 있으면(CPU 는 지원) 옵션으로 꺼 둔 것이다. 옵션 줄로 확인한다
+grep -o -w -e ept -e npt */cpuinfo
+grep . */etc/modprobe.d/kvm.conf
+cat > /tmp/disabled.txt <<'EOF'
+kvm09
+kvm11
+EOF
+
+# 모듈 매개변수 파일은 실제 호스트의 /sys/module/kvm_intel/parameters/ept (AMD 는 kvm_amd/parameters/npt) 다. Y 면 쓰고 있다
+# CPU 가 지원하지 않으면 모듈이 스스로 N 으로 둔다(옛 CPU). 이런 호스트는 하드웨어를 바꾸기 전에는 방법이 없다
+# 옵션으로 꺼 둔 호스트는 /etc/modprobe.d 의 ept=0 (npt=0) 줄을 지우고, VM 을 모두 옮기거나 끈 뒤 modprobe -r kvm_intel && modprobe kvm_intel 로 다시 올리면 된다''',
+    5: EX + '''cat /srv/vm/note.txt
+cd /srv/vm/proc
+
+# vCPU 스레드 이름이 TCG 로 끝나는 프로세스의 폴더 번호(PID)를 본다
+grep TCG */task/*/comm
+
+# PID 마다 어느 VM 인지 본다
+grep -a -o 'guest=[^,]*' */cmdline
+
+cat > /tmp/restart.txt <<'EOF'
+mail01
+api01
+EOF
+
+# 정의를 바꿔도 이미 떠 있는 QEMU 프로세스는 처음 받은 인자 그대로다. 게스트 안의 reboot 는 같은 QEMU 프로세스 안에서 일어나서 바뀌지 않는다
+# virsh shutdown VM 으로 끈 뒤(완전히 꺼질 때까지 기다린 뒤) virsh start VM 해야 새 정의로 QEMU 를 다시 띄운다. virsh reboot 도 같은 프로세스라 부족하다
+# 실제 호스트에서는 ps -o args= -p PID 나 /proc/PID/cmdline 으로 같은 것을 본다
+# vCPU 스레드 이름 끝도 가속 방식을 따른다(KVM 이면 CPU 0/KVM, TCG 면 CPU 0/TCG). task/*/comm 으로도 가릴 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

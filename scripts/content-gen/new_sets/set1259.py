@@ -478,5 +478,90 @@ b.nt('도메인 XML 과 이미지로 VM 목록표 만들기',
      [chk('머리줄 아래 VM 이름이 <name> 기준으로 모두, 오름차순으로 있다', py(C4a)),
       chk('VM 마다 vcpu·memory_mib·disks·disk_gib 가 맞다', py(C4b))])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: EX + '''cd /srv/vm
+cat ticket.txt
+grep -B1 'source file' domains/db01.xml
+
+# 늘린 부분까지 미리 잡으며 늘린다
+qemu-img resize -f raw --preallocation=falloc images/db01-data.raw 80M
+
+# WAL 디스크는 XML 에 적힌 대로 qcow2 다
+qemu-img create -f qcow2 -o preallocation=falloc images/db01-wal.qcow2 40M
+
+# 실제로 차지한 크기를 본다
+du -m images/db01-data.raw images/db01-wal.qcow2
+
+# --preallocation 없이 resize 하면 ls -l 은 커져도 du 는 그대로다(늘린 부분은 희소). falloc 은 파일시스템에 공간을 예약하고, full 은 0 을 실제로 써서 보통 더 오래 걸린다
+# qcow2 의 preallocation=metadata 는 관리 정보(L2 표 등)만 잡아 du 가 작다. 데이터 공간까지 잡으려면 falloc 이나 full
+# 실제 서버에서는 VM 을 끈 채 이렇게 늘린 뒤 게스트 안에서 파티션·파일시스템을 늘린다''',
+    2: EX + '''cd /srv/vm/images
+cat ../ticket.txt
+grep -B1 'source file' ../domains/app02.xml
+
+# 파티션의 시작과 크기를 보고, 하나씩 열어 레이블을 읽는다
+sfdisk -d old-app.raw | grep start
+dumpe2fs -h 'old-app.raw?offset='$((2048 * 512)) 2>/dev/null | grep 'volume name'
+dumpe2fs -h 'old-app.raw?offset='$((4096 * 512)) 2>/dev/null | grep 'volume name'
+dumpe2fs -h 'old-app.raw?offset='$((53248 * 512)) 2>/dev/null | grep 'volume name'
+
+# appdata 가 나온 것은 시작 53248, 크기 40960 섹터다. 그만큼만 떼어 낸다
+dd if=old-app.raw of=/var/tmp/part.raw bs=512 skip=53248 count=40960
+qemu-img convert -f raw -O qcow2 /var/tmp/part.raw app02-data.qcow2
+rm /var/tmp/part.raw
+qemu-img info app02-data.qcow2
+
+# dd 로 하려면: dd if=old-app.raw of=/tmp/p.raw bs=512 skip=시작 count=크기 → qemu-img convert -f raw -O qcow2 /tmp/p.raw app02-data.qcow2
+#   dd 결과를 이름만 .qcow2 로 바꾸면 형식은 raw 라 XML 의 type='qcow2' 와 어긋난다
+# 디스크 통째를 convert 하면 파티션 표와 다른 파티션까지 따라오고 가상 크기도 달라진다
+# 게스트 fstab 이 파일시스템 UUID 나 레이블로 마운트한다면 UUID 가 그대로라 그대로 쓸 수 있다. 장치 이름(/dev/vda3 등)으로 적혀 있었다면 새 이름(/dev/vdb)으로 바꾼다''',
+    3: EX + '''cd /srv/vm
+grep '<vcpu' domains/*.xml
+
+# 샘플 수는 머리말을 뺀 2016개라 95 백분위는 0.95 × 2016 을 올린 1916번째다
+wc -l metrics/*.csv
+
+# VM 마다 cpu_pct 의 1916번째 값과 메모리 사용량(total - avail)의 최댓값을 본다
+for v in api01 api02 batch01 db01; do
+  echo $v
+  tail -n +2 metrics/$v.csv | cut -d, -f2 | sort -n | sed -n 1916p
+  tail -n +2 metrics/$v.csv | awk -F, '{print $3 - $5}' | sort -n | tail -1
+done
+
+# api01: 24.0 ÷ 100 × 8 × 1.25 을 올려 vCPU 3개, 20841 × 1.25 ÷ 1024 를 올려 26 GiB
+# 나머지도 같은 식으로 계산해 고친다. 편집기로 고쳐도 된다
+sed -i -e 's|>[0-9]*</vcpu>|>3</vcpu>|' -e 's|<memory[ >].*|<memory unit="GiB">26</memory>|' -e 's|<currentMemory[ >].*|<currentMemory unit="GiB">26</currentMemory>|' domains/api01.xml
+sed -i -e 's|>[0-9]*</vcpu>|>3</vcpu>|' -e 's|<memory[ >].*|<memory unit="GiB">4</memory>|' -e 's|<currentMemory[ >].*|<currentMemory unit="GiB">4</currentMemory>|' domains/api02.xml
+sed -i -e 's|>[0-9]*</vcpu>|>5</vcpu>|' -e 's|<memory[ >].*|<memory unit="GiB">4</memory>|' -e 's|<currentMemory[ >].*|<currentMemory unit="GiB">4</currentMemory>|' domains/batch01.xml
+sed -i -e 's|>[0-9]*</vcpu>|>3</vcpu>|' -e 's|<memory[ >].*|<memory unit="GiB">10</memory>|' -e 's|<currentMemory[ >].*|<currentMemory unit="GiB">10</currentMemory>|' domains/db01.xml
+
+# ⌈0.95n⌉ 은 정수로 (n*95+99)/100. sort -n 은 소수점 있는 숫자도 크기순으로 정렬한다
+# 최댓값으로 vCPU 를 정하면 잠깐 튄 샘플 몇 개 때문에 크게 잡힌다(이 데이터에서는 지금보다도 커질 수 있다). 반대로 메모리를 95 백분위로 정하면 가끔 오는 최고치에서 게스트가 스왑하거나 OOM 이 날 수 있다
+# 실제 서버에서는 virsh setvcpus·setmaxmem·setmem 에 --config 를 주거나 virsh edit 로 바꾸고 VM 을 껐다 켠다''',
+    4: EX + '''cd /srv/vm
+
+# 정의에서 이름, vCPU, 메모리, 디스크를 본다. vcpu 에 current 가 있으면 그 값을 쓰고, device='cdrom' 은 세지 않는다
+grep -h -e '<name>' -e '<vcpu' -e '<memory' -e '<disk' -e 'source file' domains/*.xml
+
+# 이미지마다 가상 크기를 본다
+for i in images/*; do echo $i; qemu-img info $i | grep 'virtual size'; done
+
+cat > inventory.csv <<'EOF'
+name,vcpu,memory_mib,disks,disk_gib
+cache01,2,16896,2,60
+ci-runner,2,16384,3,70
+mail01,8,2048,2,40
+web01,2,2048,1,40
+web02,1,16384,3,130
+EOF
+
+# 정의 파일 이름은 VM 이름이 아니다(virsh 는 <name> 으로 찾는다). 이름을 바꾼 VM 은 파일 이름과 <name> 이 다를 수 있다
+# <vcpu current='2'>4</vcpu> 는 최대 4개까지 늘릴 수 있고 켜질 때는 2개라는 뜻이다
+# 오버레이의 qemu-img info 는 백킹 파일 크기가 아니라 오버레이 자신의 가상 크기를 보여 준다. ISO(CD-ROM)는 VM 디스크 용량에 넣지 않는다
+# 실제 서버에서는 virsh list --all --name 과 virsh dumpxml·domblklist·domblkinfo 로 같은 표를 만들 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)
