@@ -138,5 +138,27 @@ b.fill('ETag 로 묻는 요청 헤더',
        'curl -H \'{0}: "6cd237310244"\' http://127.0.0.1:8080/static/app.js', ['If-None-Match', 'If-Match', 'ETag', 'If-Modified-Since'], [0],
        '`If-None-Match` 는 ETag 로, `If-Modified-Since` 는 시각으로 묻는 조건부 GET 헤더입니다. `If-Match` 는 반대로 "일치할 때만 해라" 라서 PUT 으로 고칠 때 남의 변경을 덮어쓰지 않게 하는 데 씁니다. `ETag` 는 응답 헤더입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# 응답 헤더에서 ETag 줄을 찾는다
+curl -sI http://127.0.0.1:8080/static/app.js
+
+''' + EX + '''# 그 값을 큰따옴표까지 그대로 넣어 다시 묻는다. 304 가 나오면 된다
+curl -s -o /dev/null -w '%{http_code}\\n' -H 'If-None-Match: "3f2a9c"' http://127.0.0.1:8080/static/app.js
+
+# 서버 기록에도 304 로 남는다
+tail -n 1 /var/log/webd.log
+
+# 304 는 '네가 가진 것이 아직 맞다' 는 답이라 본문을 다시 보내지 않는다. 왕복은 한 번 들지만 큰 파일일수록 아끼는 양이 크다''',
+    4: '''# Last-Modified 줄의 시각을 본다
+curl -sI http://127.0.0.1:8080/index.html
+
+# 그 시각을 그대로 넣어 묻는다
+curl -s -o /dev/null -w '%{http_code}\\n' -H 'If-Modified-Since: Sun, 01 Nov 2026 09:00:00 GMT' http://127.0.0.1:8080/index.html
+
+# 서버는 파일 수정 시각이 보낸 시각보다 늦지 않으면 304 를 준다. 시각은 초 단위라 1초 안에 두 번 바뀌면 못 가린다. 둘 다 보내면 표준(RFC 9110)에 따라 더 정밀한 If-None-Match 를 먼저 본다''',
+})
+
 if __name__ == '__main__':
     preview(b)

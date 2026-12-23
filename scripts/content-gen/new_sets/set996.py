@@ -110,5 +110,21 @@ b.order('켜진 장치 이름 바꾸기 순서',
         ['ip link set tmp-eth name lan1', 'ip link show lan1', 'ip link set tmp-eth down', 'ip link set lan1 up'], [2, 0, 3, 1],
         '켜진 장치는 이름을 바꿀 수 없어서 `down` 이 먼저입니다. 이름을 바꾼 뒤에는 새 이름 `lan1` 으로 켜고 확인합니다. 원격 접속 중인 장치를 내리면 접속이 끊기니 콘솔에서 합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''# 상태 칸이 UP 이 아닌 장치를 찾는다
+ip -br link
+
+''' + EX + '''# 이름은 @ 앞까지만 적는다. web0@web0p 는 web0 과 web0p 가 한 쌍이라는 뜻이다
+echo web0 > /tmp/nocarrier.txt
+
+# 내려가 있는 것은 짝이다. 짝을 켠다
+ip link set web0p up
+ip -br link
+
+# veth 는 짝이 내려가 있으면 이쪽이 켜져 있어도 NO-CARRIER(상태 LOWERLAYERDOWN)다. 이쪽을 다시 켜도 소용없고 짝을 켜야 한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

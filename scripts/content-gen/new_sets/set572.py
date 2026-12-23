@@ -92,5 +92,17 @@ b.order('포트포워딩된 패킷의 이동 순서', '외부 클라이언트가
         ['PREROUTING 에서 목적지 주소를 변환한다(DNAT)', 'FORWARD 체인에서 허용 여부를 판단한다', 'POSTROUTING 에서 필요하면 출발지를 변환한다', '패킷이 NAT 장비의 바깥 인터페이스로 도착한다'], [3, 0, 1, 2],
         '들어온 패킷은 먼저 PREROUTING 에서 목적지가 변환되고, 새 목적지를 보고 라우팅 결정이 내려져 FORWARD 에서 허용 여부를 따진 뒤, 나가기 직전 POSTROUTING 에서 출발지 변환이 필요하면 적용됩니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''# 8443 으로 들어온 연결의 줄만 본다
+conntrack -L 2>/dev/null | grep 'dport=8443'
+
+''' + EX + '''# 그 줄의 첫 src= 값이 손님의 주소다
+echo 203.0.113.71 > /tmp/client.txt
+
+# 응답 방향의 dst 도 같은 손님이다. 응답 방향의 src(192.0.2.20)가 실제 내부 서버이고, 원래 방향의 dst(203.0.113.10)는 손님이 접속한 NAT 장비의 바깥 주소다''',
+})
+
 if __name__ == '__main__':
     preview(b)

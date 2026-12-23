@@ -188,5 +188,42 @@ b.nt('hostname -f 가 FQDN 을 내게: hosts 줄의 첫 이름',
       chk('localhost 와 db01 줄은 그대로다',
           'getent hosts localhost | grep -q "^127\\.0\\.0\\.1[[:space:]]" && [ "$(getent hosts db01.$(cat /var/tmp/.lab_dom) | awk \'{print $1}\')" = "$(cat /var/tmp/.lab_dba)" ] && [ "$(hostname)" = "$(cut -d. -f1 /var/tmp/.lab_fqdn)" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''/srv/lab/health.sh
+
+# 두 API 가 실제로 듣는 포트를 본다 (맨 오른쪽 칸이 프로세스 이름)
+ss -ltnp
+
+# ledger-api 가 옛 번호로 적혀 있다
+grep -n ledger-api /etc/services
+
+''' + EX + '''# ledger-api 의 옛 번호를 ss 에서 본 번호로 바꾼다
+sed -i 's/^ledger-api.*/ledger-api 7345\\/tcp/' /etc/services
+# billing-api 는 줄이 없으니 파일 끝에 더한다
+echo 'billing-api 7120/tcp' >> /etc/services
+
+/srv/lab/health.sh
+
+# 옛 ledger-api 줄을 두고 새 줄만 아래에 더하면 위의 옛 줄이 이겨 여전히 FAIL 이다. 번호를 이름으로 바꾼 뒤에는 ss -lt(숫자 옵션 -n 없이)에도 127.0.0.1:billing-api 처럼 이름으로 보인다''',
+    4: '''cat /root/lab/notice.txt
+cat /etc/hosts
+hostname
+hostname -f
+
+# 이 서버 이름이 든 옛 줄을 뺀 나머지를 임시 파일에 담는다. $(hostname) 자리에는 이 서버의 이름이 들어간다
+grep -v "$(hostname)" /etc/hosts > /tmp/hosts.new
+
+''' + EX + '''# 새 줄을 '새 주소  정식이름(호스트이름.도메인)  짧은이름' 순서로 더한다. 주소와 도메인은 안내문의 값이다
+echo "10.62.45.77 $(hostname).dc3.corp.example $(hostname)" >> /tmp/hosts.new
+
+# 만든 내용으로 덮어쓰고 확인한다
+cat /tmp/hosts.new > /etc/hosts
+hostname -f; hostname -d; hostname -i
+
+# 고치기 전 줄은 '옛주소 짧은이름 정식이름' 순서라 짧은 이름이 정식 이름이 됐다. 첫 이름이 정식 이름이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

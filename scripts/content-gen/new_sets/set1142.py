@@ -281,5 +281,42 @@ b.nt('ARP 를 자주 놓치는 장비 쪽만 더 오래 묻기',
       chk('다른 장치(mgmt0)의 값은 그대로다',
           """[ -s /var/tmp/.lab_arp_mgmt ] && [ "$(ip ntable show name arp_cache dev mgmt0 2>/dev/null | tr -s ' ' '\\n' | grep -A1 -x -e retrans -e mcast_probes | tr '\\n' ' ')" = "$(cat /var/tmp/.lab_arp_mgmt)" ]""")])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cat /var/log/vipd.log
+
+# 프로그램 머리의 설명에서 '없는 주소에도 bind' 를 허용하는 키를 찾는다
+head -6 /srv/lab/vipd.pl
+
+echo 'freebind = yes' >> /srv/lab/vipd.conf
+/srv/lab/app.sh restart
+ss -tlnp
+
+# 같은 일을 서버 전체에 켜는 것이 sysctl net.ipv4.ip_nonlocal_bind 다. 서버의 모든 프로그램에 적용되므로 필요한 서비스에만 켜려면 소켓 옵션이 낫다. systemd 소켓 단위(.socket)에서는 FreeBind=yes 가 같은 옵션이다''',
+    2: '''cat /srv/lab/policy.txt
+# timer:(keepalive, ...) 에 남은 시간이 7200초 가까이로 보인다
+ss -tno state established
+
+''' + EX + '''# 지킬 것은 두 가지다: keepidle 은 방화벽 시간보다 짧게, keepidle + keepintvl × keepcnt 는 알아채야 하는 시간 이하로
+# 예를 들어 방화벽이 600초 뒤에 지우고 600초 안에 알아채야 한다면 480 + 40 × 3 = 600초로 맞출 수 있다
+echo 'keepidle = 480' >> /srv/lab/feeder.conf
+echo 'keepintvl = 40' >> /srv/lab/feeder.conf
+echo 'keepcnt = 3' >> /srv/lab/feeder.conf
+
+/srv/lab/app.sh restart
+ss -tno state established
+
+# TCP_KEEPIDLE·TCP_KEEPINTVL·TCP_KEEPCNT 는 그 소켓에만 적용되고 sysctl 의 tcp_keepalive_* 보다 우선한다. SO_KEEPALIVE 를 켜기만 하면 기본 7200초를 써서, 1시간 안팎으로 유휴 연결을 지우는 방화벽·NAT 뒤에서는 아무 도움이 되지 않는다''',
+    4: '''cat /srv/lab/request.txt
+ip ntable show name arp_cache dev uplink0
+
+''' + EX + '''# 500ms 간격으로 4초 동안이면 4000 ÷ 500 = 8번이다. retrans 가 간격(ms), mcast_probes 가 횟수다
+ip ntable change name arp_cache dev uplink0 retrans 500 mcast_probes 8
+ip ntable show name arp_cache dev uplink0
+
+# 운영 서버라면 같은 값을 /etc/sysctl.d/ 의 net.ipv4.neigh.uplink0.retrans_time_ms·mcast_solicit 로 남겨 재부팅 뒤에도 유지한다. ucast_probes 는 이미 MAC 을 아는 이웃을 다시 확인할 때(PROBE) 유니캐스트로 묻는 횟수라 처음 찾을 때의 횟수와는 다르다''',
+})
+
 if __name__ == '__main__':
     preview(b)

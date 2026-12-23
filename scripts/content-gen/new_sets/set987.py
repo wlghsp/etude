@@ -45,7 +45,7 @@ b.nt('큰 응답만 멈추는 목적지 찾기',
       chk('큰 응답만 멈추는 주소와 같다', INTACT + ' && [ "$(tr -d "[:space:]" < /tmp/host.txt)" = "10.50.0.$t" ]')])
 
 b.nt('단편화 금지 ping 으로 경로 MTU 재기',
-     '앞 문제에서 찾은 주소로 **단편화 없이 통과하는 가장 큰 IP 패킷 크기**(머리말 포함, 바이트)를 재서 `/tmp/pmtu.txt` 에 숫자만 적으세요. 중간 경로는 큰 패킷을 알림 없이 버리므로, 응답이 오는지로 판단해야 합니다.',
+     '문제를 열 때마다 `/big` 만 멈추는 주소가 바뀝니다. 앞 문제의 방법으로 그 주소를 다시 찾고, 그 주소로 **단편화 없이 통과하는 가장 큰 IP 패킷 크기**(머리말 포함, 바이트)를 재서 `/tmp/pmtu.txt` 에 숫자만 적으세요. 중간 경로는 큰 패킷을 알림 없이 버리므로, 응답이 오는지로 판단해야 합니다.',
      '`ping` 에 단편화 금지 옵션을 켜고 데이터 크기(`-s`)를 바꿔 가며 보내 보세요. 응답 대기 시간을 짧게 하고, 크기를 반씩 좁히면 빨리 찾습니다. IP 패킷 크기는 데이터에 IP 20 바이트와 ICMP 8 바이트를 더한 값입니다.',
      "h=$(for a in 11 12 13; do [ \"$(curl -s -m 3 -o /dev/null -w '%{size_download}' http://10.50.0.$a:8080/big)\" = 2000000 ] || echo 10.50.0.$a; done)\n"
      "lo=1000; hi=1472\nwhile [ $lo -lt $hi ]; do m=$(( (lo + hi + 1) / 2 )); if ping -c1 -W1 -M do -s $m $h >/dev/null 2>&1; then lo=$m; else hi=$((m - 1)); fi; done\n"
@@ -56,7 +56,7 @@ b.nt('단편화 금지 ping 으로 경로 MTU 재기',
       chk('잰 값이 맞다', INTACT + ' && [ "$(tr -d "[:space:]" < /tmp/pmtu.txt)" = "$L" ]')])
 
 b.nt('그 목적지만 경로 MTU 낮추기',
-     '앞 문제의 주소로 가는 큰 내려받기가 되도록 고치세요. 조건: `INPUT` 규칙(중간 경로)은 그대로, **`lo` 인터페이스의 MTU(65536)도 그대로** 둡니다. 다른 두 주소의 큰 내려받기도 계속 되어야 합니다.',
+     '이번에도 `/big` 만 멈추는 주소가 새로 정해졌으니 먼저 다시 찾으세요. 그 주소로 가는 큰 내려받기가 되도록 고치세요. 조건: `INPUT` 규칙(중간 경로)은 그대로, **`lo` 인터페이스의 MTU(65536)도 그대로** 둡니다. 다른 두 주소의 큰 내려받기도 계속 되어야 합니다.',
      '리눅스는 경로(route)마다 MTU 를 따로 줄 수 있습니다. 로컬 주소의 경로는 `local` 테이블에 있습니다(`ip route show table local`). 경로 MTU 가 줄면 TCP 가 그에 맞춰 MSS 를 작게 잡습니다.',
      "h=$(for a in 11 12 13; do [ \"$(curl -s -m 3 -o /dev/null -w '%{size_download}' http://10.50.0.$a:8080/big)\" = 2000000 ] || echo 10.50.0.$a; done)\n"
      "lo=1000; hi=1472\nwhile [ $lo -lt $hi ]; do m=$(( (lo + hi + 1) / 2 )); if ping -c1 -W1 -M do -s $m $h >/dev/null 2>&1; then lo=$m; else hi=$((m - 1)); fi; done\n"
@@ -85,6 +85,53 @@ b.order('경로 MTU 찾기(PMTUD) 가 동작하는 순서',
         '누가 무엇을 버리고, 누가 누구에게 무엇을 알려 주는지 따라가 보세요.',
         ['보내는 쪽이 그 목적지의 경로 MTU 를 줄여 다시 보낸다', 'MTU 가 작은 구간의 장비가 그 패킷을 버린다', '보내는 쪽이 DF 를 켠 큰 패킷을 보낸다', '그 장비가 다음 구간 MTU 를 담은 ICMP 를 돌려보낸다'], [2, 1, 3, 0],
         '리눅스는 이렇게 알아낸 값을 목적지별로 잠시 기억합니다(`ip route get 주소` 의 `cache ... mtu`). 셋째 단계의 ICMP 가 사라지면 넷째 단계가 일어나지 않아 블랙홀이 됩니다. 그때는 직접 재서 경로 MTU·MSS 를 낮추거나, TCP 가 스스로 작은 크기로 떠보는 MTU 탐색(net.ipv4.tcp_mtu_probing)을 켭니다.')
+
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# 먼저 /big 만 멈추는 주소를 찾는다. 이 주소는 문제를 새로 열 때마다 바뀐다
+curl -s -m 3 -o /dev/null -w '%{size_download}\\n' http://10.50.0.11:8080/big
+curl -s -m 3 -o /dev/null -w '%{size_download}\\n' http://10.50.0.12:8080/big
+curl -s -m 3 -o /dev/null -w '%{size_download}\\n' http://10.50.0.13:8080/big
+
+''' + EX + '''# 2000000 이 나오지 않은 주소가 대상이다. 여기서는 10.50.0.12 라고 하자
+# -M do 는 쪼개기 금지, -s 는 데이터 크기다. 작은 크기는 응답이 오고 큰 크기는 안 온다
+ping -c 1 -W 1 -M do -s 1100 10.50.0.12
+ping -c 1 -W 1 -M do -s 1472 10.50.0.12
+
+# 되는 크기와 안 되는 크기의 가운데를 계속 시험해 좁힌다. 열 번 안쪽이면 딱 1 차이까지 좁혀진다
+ping -c 1 -W 1 -M do -s 1286 10.50.0.12
+ping -c 1 -W 1 -M do -s 1287 10.50.0.12
+
+# 되는 것 중 가장 큰 값에 머리말 28(IP 20 + ICMP 8)을 더해 적는다
+echo $((1286 + 28)) > /tmp/pmtu.txt
+
+# tracepath 은 경로의 장비가 보내는 ICMP(Frag needed)로 pmtu 를 알려 주지만, 블랙홀은 그 ICMP 가 없으니 이렇게 직접 재야 한다''',
+    3: '''# 먼저 /big 만 멈추는 주소를 찾는다. 이 주소는 문제를 새로 열 때마다 바뀐다
+curl -s -m 3 -o /dev/null -w '%{size_download}\\n' http://10.50.0.11:8080/big
+curl -s -m 3 -o /dev/null -w '%{size_download}\\n' http://10.50.0.12:8080/big
+curl -s -m 3 -o /dev/null -w '%{size_download}\\n' http://10.50.0.13:8080/big
+
+''' + EX + '''# 2000000 이 나오지 않은 주소가 대상이다. 여기서는 10.50.0.12 라고 하고, 앞 문제처럼 경로 MTU 도 다시 잰다
+# -M do 는 쪼개기 금지, -s 는 데이터 크기다. 작은 크기는 응답이 오고 큰 크기는 안 온다
+ping -c 1 -W 1 -M do -s 1100 10.50.0.12
+ping -c 1 -W 1 -M do -s 1472 10.50.0.12
+
+# 되는 크기와 안 되는 크기의 가운데를 계속 시험해 좁힌다. 열 번 안쪽이면 딱 1 차이까지 좁혀진다
+ping -c 1 -W 1 -M do -s 1286 10.50.0.12
+ping -c 1 -W 1 -M do -s 1287 10.50.0.12
+
+# 이 서버 안의 주소로 가는 경로는 local 표에 있다
+ip route show table local
+
+# 그 주소의 경로에만 잰 MTU(1286 + 28 = 1314)를 준다
+ip route replace local 10.50.0.12 dev lo table local mtu 1314
+
+# 큰 내려받기가 2000000 바이트를 다 받으면 된다
+curl -s -m 5 -o /dev/null -w '%{size_download}\\n' http://10.50.0.12:8080/big
+
+# 운영에서는 보통 VPN·터널 장비에서 TCP SYN 의 MSS 를 줄이거나(iptables TCPMSS, clamping), 그 대역으로 가는 route 에 mtu 를 준다. 인터페이스 MTU 를 통째로 내리면 다른 목적지까지 손해를 본다''',
+})
 
 if __name__ == '__main__':
     preview(b)

@@ -289,5 +289,40 @@ b.nt('번갈아 묻는 DNS 서버 중 옛 답을 주는 한 대',
           'i=0; while [ $i -lt 12 ]; do [ "$(getent -s dns hosts api.corp.example | awk \'{print $1; exit}\')" = "$(cat /var/tmp/.lab_new)" ] || exit 1; i=$((i+1)); done'),
       chk('DNS 서버 세 대는 그대로 떠 있다', '[ "$(ss -Hlun "sport = :53" | grep -c "10\\.53\\.0\\.[234]:53 ")" = 3 ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    3: '''# 접속 주소만 뽑아 중복을 없앤다 (from 다음 칸)
+grep -o 'from [0-9.]*' /root/lab/auth.log | sort -u
+
+''' + EX + '''# 주소 하나를 역방향으로 풀어 이름을 얻고, 그 이름을 다시 정방향으로 풀어 처음 주소가 나오는지 본다
+getent hosts 10.44.70.25
+getent hosts vpn-gw.corp.example
+
+# 나머지 주소도 같은 방법으로 본다. 실패한 주소만 한 줄에 하나씩, 찾은 만큼 적는다 (둘째부터는 >>)
+echo 10.44.70.61 > /root/lab/suspect.txt
+echo 10.44.70.92 >> /root/lab/suspect.txt
+
+# 실패는 세 가지 모습이다: 역방향에 아무것도 안 나옴, 나온 이름이 정방향으로 안 풀림, 다른 주소로만 풀림. 이름 하나에 주소가 여러 개면 모든 줄을 봐야 한다. sshd 는 UseDNS yes 일 때 이런 확인을 하고, 맞지 않으면 로그에 경고를 남긴다''',
+    4: '''# 여러 번 풀면 답이 섞여 나온다
+for i in 1 2 3 4 5 6; do getent hosts api.corp.example; done
+
+# DNS 응답을 5초 동안 잡으면서 이름을 푼다. 응답 줄은 '서버주소.53 > ... A 주소' 모양이다
+timeout 5 tcpdump -lni lo 'udp src port 53' > /tmp/dns.txt 2>/dev/null &
+sleep 1
+for i in 1 2 3 4 5 6; do getent hosts api.corp.example; done
+wait
+cat /tmp/dns.txt
+# 답이 모두 같으면 서버 하나가 아직 안 걸린 것이니 tcpdump 줄부터 cat 줄까지 다시 한다
+
+''' + EX + '''# 두 서버는 같은 주소를, 한 서버만 다른 주소를 준다. 그 서버의 줄만 뺀 내용으로 덮어쓴다
+grep -v 'nameserver 10.53.0.3' /etc/resolv.conf > /tmp/resolv.new
+cat /tmp/resolv.new > /etc/resolv.conf
+cat /etc/resolv.conf
+
+# 다시 풀면 이제 한 가지 답만 나온다
+for i in 1 2 3 4 5 6; do getent hosts api.corp.example; done''',
+})
+
 if __name__ == '__main__':
     preview(b)

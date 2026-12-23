@@ -165,5 +165,52 @@ b.nt('컨테이너의 eth0@ifN 으로 호스트 쪽 veth 찾기',
      [chk('장치 이름을 저장했다', '[ -s /tmp/hostveth.txt ]'),
       chk('그 컨테이너의 호스트 쪽 veth 와 같다', 'e=$(cat /var/tmp/.lab_host); [ -n "$e" ] && [ "$(tr -d "[:space:]" < /tmp/hostveth.txt)" = "$e" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''cat /srv/lab/vms.txt
+
+# 셋째 칸(MAC)으로 정렬하면 같은 MAC 두 줄이 붙어 나온다
+ip -br link | sort -k3
+
+''' + EX + '''# 둘 중 vms.txt 에서 만든 날이 늦은 쪽의 MAC 을 바꾼다. 장치 이름은 @ 앞까지만 쓴다
+ip link set dev db01 address 02:00:00:aa:bb:01
+ip -br link
+
+# 첫 바이트가 홀수인 MAC(멀티캐스트)은 장치 주소로 쓸 수 없어 Cannot assign requested address 가 난다. 실제 VM 이라면 복제본 VM 의 설정(가상 랜카드 MAC)도 함께 바꿔야 다시 켤 때 되돌아가지 않는다''',
+    3: '''cat /srv/lab/worklog.txt
+
+# <...> 안에 NOARP 가 있는 장치를 찾는다. vip0 은 일부러 꺼 둔 것이라 뺀다
+ip -br link | grep NOARP
+
+''' + EX + '''# 남은 장치의 ARP 를 다시 켠다. 장치 이름은 @ 앞까지만 쓴다
+ip link set dev bk0 arp on
+ip -br link
+
+# ARP 가 꺼진 장치로 ping 하면 짝 장치의 tcpdump -e 에 ARP 요청이 없고, 목적지 MAC 이 자기 MAC 인 IP 패킷만 보인다. 켠 뒤에는 who-has 요청이 먼저 나간다''',
+    4: '''cat /srv/lab/worklog.txt
+
+''' + EX + '''# 게이트웨이로는 lan0 으로 나가는데, 고정 항목은 mgmt0 에 들어 있다
+ip route get 10.60.0.254
+ip neigh show 10.60.0.254
+
+# 잘못 넣은 것을 지우고, 기록에 적힌 MAC 을 lan0 에 고정으로 넣는다
+ip neigh del 10.60.0.254 dev mgmt0
+ip neigh replace 10.60.0.254 lladdr 02:00:00:12:34:56 dev lan0 nud permanent
+ip neigh show 10.60.0.254
+
+# 커널은 lan0 으로 나갈 때 lan0 의 이웃 표만 본다. 그래서 mgmt0 에 넣은 항목은 쓰이지 않고 lan0 에서 계속 ARP 를 묻는다''',
+    5: '''# eth0@if 뒤의 번호를 본다
+cat /srv/lab/ticket.txt
+
+''' + EX + '''# 호스트에서 줄 맨 앞 번호가 그 번호인 장치를 찾는다
+ip -o link | grep '^42:'
+
+# 이름은 @ 앞까지만 적는다
+echo veth3fa2b1 > /tmp/hostveth.txt
+
+# 같은 네임스페이스라 ip link 는 짝 이름을 @뒤에 그대로 보여 준다. 컨테이너 안에서는 짝이 호스트에 있어 @if번호 로 보인다. ethtool -S 장치 의 peer_ifindex 로도 짝 번호를 볼 수 있다''',
+})
+
 if __name__ == '__main__':
     preview(b)

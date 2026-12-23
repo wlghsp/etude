@@ -280,5 +280,74 @@ b.order('지연을 걸어 시험하는 절차', '서버의 `eth0` 에 시험용 
         ['`tc qdisc del dev eth0 root` 로 지연을 걷어 낸다', '`tc qdisc show dev eth0` 로 지금 붙어 있는 qdisc 를 기록해 둔다', '`tc qdisc show dev eth0` 로 처음 기록과 같아졌는지 확인한다', '`ping` 으로 왕복 시간이 늘어났는지 확인한다', '`tc qdisc add dev eth0 root netem delay 100ms` 로 지연을 건다'], [1, 4, 3, 0, 2],
         '변경 전에 상태를 기록해 두어야 나중에 같은지 비교할 수 있습니다. 지연을 건 뒤 ping 으로 효과를 확인하고, 시험이 끝나면 root qdisc 를 지워 원래대로 돌립니다. 마지막 확인은 처음 기록과 비교하는 것입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cat /srv/lab/ip_addr.txt
+
+# preferred_lft 0sec 인 줄과 바로 윗줄(주소)만 골라 본다
+grep -B1 'preferred_lft 0sec' /srv/lab/ip_addr.txt
+
+''' + EX + '''# inet6 가 아니라 inet 으로 시작하는 쪽이 IPv4 주소다
+echo 192.0.2.77/24 > /tmp/old_ip.txt
+
+# preferred_lft 가 0 이 되면 deprecated 표시가 붙는다. 갱신(DHCP 등)이 멈췄다는 신호다. IPv6 는 새 연결의 출발 주소로 피하지만 IPv4 는 그대로 고를 수 있어 눈에 띄는 경고 없이 지나치기 쉽다. valid_lft 까지 끝나면 커널이 주소를 지운다''',
+    2: '''# 플래그가 있는 줄만 본다
+grep '<' /srv/lab/ip_link.txt
+
+# 그중 LOWER_UP 이 없는 줄만 남기고, 다시 UP 이 있는 줄만 남긴다 (M-DOWN 만 있는 줄이 빠진다)
+grep '<' /srv/lab/ip_link.txt | grep -v LOWER_UP | grep 'UP>'
+
+''' + EX + '''# 남은 줄의 이름을 적는다. eno1.120@eno1 은 @ 앞까지만 적는다
+printf 'eno1\\neno1.120\\nens3f0\\n' > /tmp/nolink.txt
+
+# UP 은 관리자가 올렸다는 뜻(ip link set up), LOWER_UP 은 아래 계층(케이블·부모 장치)이 살아 있다는 뜻이다. 켜 두었는데 케이블이 빠지면 NO-CARRIER 가 붙고(vlan 같은 위 장치는 state LOWERLAYERDOWN), 관리자가 내린 장치는 UP 이 없고 state DOWN 이다''',
+    3: '''ss -ltn
+
+''' + EX + '''# Local Address 가 0.0.0.0, * 또는 [::] 인 줄의 포트만 작은 것부터 적는다. 127.0.0.x 와 [::1] 은 뺀다
+printf '9312\\n9455\\n9701\\n' > /tmp/ports_open.txt
+
+# 127.0.0.x 나 [::1] 에만 묶인 포트는 바깥에서 닿지 않는다. 0.0.0.0(IPv4 전부), [::] 와 *(IPv6 전부, 보통 IPv4 도 함께)는 모든 주소로 받는다''',
+    4: '''# TCP: 줄의 괄호 안 estab 뒤 숫자
+ss -s
+
+# 서버 쪽 소켓(출발 포트가 9210)만 고르면 한 줄이 접속자 한 명이다
+ss -tnH state established '( sport = :9210 )' | wc -l
+
+''' + EX + '''# 읽은 두 값을 적는다
+echo 14 > /tmp/estab.txt
+echo 5 > /tmp/clients.txt
+
+# 같은 서버 안의 연결은 클라이언트 끝과 서버 끝이 모두 소켓이라 estab 은 연결 수의 두 배로 나온다. 한쪽(sport = 서버 포트)만 골라야 접속자 수가 된다''',
+    5: '''# -p 는 프로세스까지 보여 준다. Recv-Q 가 0 이 아닌 줄을 찾는다
+ss -tnp
+
+''' + EX + '''# 그 줄의 users:(("agent-...",pid=숫자)) 에서 pid 를 읽어 종료한다
+kill 1234
+
+ss -tnp
+
+# Recv-Q 가 쌓이는 쪽이 읽지 않는 쪽이다. 서버(feed-hub) 쪽 소켓은 Recv-Q 가 0 이라 서버를 의심하면 안 된다. 쌓인 채로 두면 상대의 전송 창이 닫혀 서버 쪽 Send-Q 도 막힌다''',
+    6: '''# 재전송 필드가 있는 줄과 바로 윗줄(주소)을 함께 보되, 필요한 부분만 뽑는다
+grep -oE '^ESTAB.*| retrans:[0-9]+/[0-9]+' /srv/lab/ss_ti.txt
+
+''' + EX + '''# retrans:앞/뒤 에서 뒤 숫자(누계)가 가장 큰 것의 바로 윗줄에서, 마지막 칸(상대 주소:포트)을 적는다
+echo 192.0.2.41:5432 > /tmp/bad_peer.txt
+
+# retrans:현재/누계 — 앞은 지금 아직 회복하지 못한 재전송 수, 뒤는 연결이 시작된 뒤의 누적이다. 누계가 크면 그 경로에서 패킷이 자주 사라지는 것이고, rtt 만 큰 연결은 느릴 뿐 손실은 아니다''',
+    7: '''# 포트 번호를 네 자리 16진수로 바꾼다. 8080 이면 1f90 이다
+cat /srv/lab/port.txt
+printf '%04x\\n' $(cat /srv/lab/port.txt)
+
+''' + EX + '''# 목적지 포트는 뒤 네 자리다. 바로 윗줄의 flowid 가 가는 클래스다
+grep -B1 'match 00001f90/0000ffff' /srv/lab/tc_filter.txt
+
+# 그 클래스 줄에서 rate 뒤의 값을 적는다 (ceil 이 아니다)
+grep 'class htb 1:20 ' /srv/lab/tc_class.txt
+echo 20Mbit > /tmp/rate.txt
+
+# match 00001f90/0000ffff at 20 은 목적지 포트 8080 이다(마스크 0000ffff 가 아래 두 바이트). 1f900000/ffff0000 은 출발 포트라 같은 숫자여도 다른 클래스를 가리킨다. rate 는 보장, ceil 은 남는 대역을 빌려 쓸 때의 상한이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

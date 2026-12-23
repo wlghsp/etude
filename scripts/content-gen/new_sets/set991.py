@@ -108,5 +108,45 @@ b.fill('본딩 상태 파일 위치',
        'cat /proc/net/{0}/bond0', ['bonding', 'bond', 'team', 'lacp'], [0],
        '본딩 드라이버는 `/proc/net/bonding/본딩이름` 에 상태를 보여 줍니다. 설정 값은 `/sys/class/net/bond0/bonding/` 아래 파일로도 읽고 바꿀 수 있습니다. team 은 다른 방식(teamd)의 링크 묶기입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cat /srv/lab/bond0
+
+''' + EX + '''# 지금 쓰는 링크: 위쪽의 Currently Active Slave 줄
+echo ens1f0 > /tmp/active.txt
+# 자주 끊긴 링크: Slave Interface 묶음마다 있는 Link Failure Count 가 큰 쪽
+echo ens1f1 > /tmp/flaky.txt
+
+# active-backup 은 한 번에 한 링크만 쓰고, 끊기면 다른 쪽으로 넘긴다. Link Failure Count 가 계속 느는 링크는 케이블·SFP·스위치 포트를 점검한다. 넘어간 뒤 원래 쪽으로 돌아오지 않는 것이 기본이다(primary 를 정하지 않았을 때)''',
+    2: '''cat /srv/lab/bond1
+
+# 필요한 줄만 골라 보면 비교하기 쉽다. 맨 위 Aggregator ID 가 지금 쓰는 묶음의 번호다
+grep -E 'Slave Interface|Aggregator ID|system mac' /srv/lab/bond1
+
+''' + EX + '''# 맨 위 번호와 Aggregator ID 가 다른 링크를 적는다
+echo ens2f1 > /tmp/odd.txt
+
+# 상대 시스템 MAC 이 00:00:00:00:00:00 이면 스위치에서 LACP 응답(LACPDU)을 받지 못한 것이다. 그 스위치 포트가 포트 채널에 안 들어가 있거나 다른 스위치에 꽂혔을 때 흔하다. MII 가 up 이어도 묶음에서는 빠진다''',
+    3: '''cat /srv/lab/links.txt
+
+''' + EX + '''# Duplex: Half 이고 tx_late_collisions 가 큰 링크
+echo eno2 > /tmp/half.txt
+# Duplex: Full 인데 Speed 가 100Mb/s 인 링크
+echo eno3 > /tmp/slow.txt
+
+# 이중 모드 불일치는 링크가 up 이고 ping 도 되지만, 부하가 걸리면 느려지고 오류 카운터가 늘어서 찾기 어렵다. 양쪽을 모두 자동 협상으로 두거나 모두 같은 값으로 고정한다. 1G 링크가 100Mb 로 붙으면 케이블(8가닥 중 일부 불량)을 먼저 의심한다''',
+    4: '''# 앞의 몇 줄에서 MAC 이 몇 번째 칸인지 본다
+head -5 /srv/lab/switch.log
+
+# 셋째 칸(MAC)만 뽑아 같은 것끼리 센다. 유독 많이 나온 MAC 이 맨 아래에 온다
+awk '{print $3}' /srv/lab/switch.log | sort | uniq -c | sort -n
+
+''' + EX + '''# 맨 아래 MAC 을 적는다
+echo 52:54:00:aa:bb:cc > /tmp/flap.txt
+
+# 같은 MAC 이 두 포트를 번갈아 보이면 프레임이 고리를 돌고 있다는 신호다(스패닝 트리가 막지 못한 루프, 잘못 꽂은 케이블, 두 포트에 다리 놓은 서버 등). 그 두 포트 중 하나를 내려 고리를 끊고 원인을 찾는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

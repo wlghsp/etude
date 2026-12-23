@@ -101,5 +101,17 @@ b.order('원격 서버에서 firewalld 설정 바꾸기', 'SSH 로 접속한 서
         ['`--reload` 로 설정을 적용한다', '적용 뒤 `--list-all` 로 새 포트가 열렸는지 확인한다', '`--permanent --add-port` 로 영구 설정에 추가한다', '변경 전에 `--list-all` 로 현재 zone 의 상태를 기록해 둔다'], [3, 2, 0, 1],
         '변경 전 현재 상태를 보고, 영구 설정에 추가하고, reload 로 적용한 뒤, 목록에서 포트가 열렸는지 확인합니다. 22번(SSH)이 열려 있는 상태를 유지하며 변경해야 접속이 끊기지 않습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    2: '''# -n 을 주면 포트가 숫자로 나온다
+nft -n list chain inet filter input
+
+''' + EX + '''# 'tcp dport ... accept' 줄의 포트만 작은 것부터 적는다. 마지막 포트는 실습마다 다르다
+printf '22\\n80\\n443\\n8512\\n' > /tmp/ports.txt
+
+# udp dport 53 과 tcp dport 23 reject 는 빠진다. 집합 표기 { 80, 443 } 가 한 규칙에 여러 포트를 묶는 nftables 의 장점이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

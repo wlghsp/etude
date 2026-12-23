@@ -1,0 +1,31 @@
+-- 네트워크 분야 순서: 기초 단원 한가운데 있던 이론 두 세트(992 라우팅 프로토콜·BGP, 995 데이터센터 망 설계)를 경로와 정책 라우팅을 배운 뒤(단원 85 끝)로 옮긴다.
+-- 옮긴 사이의 세트를 두 칸씩 당긴다. 절댓값이라 다시 실행해도 결과가 같다.
+UPDATE quest_set SET display_order = 96, unit_id = (SELECT id FROM unit WHERE id = 47) WHERE id = 378;
+UPDATE quest_set SET display_order = 97, unit_id = (SELECT id FROM unit WHERE id = 47) WHERE id = 991;
+UPDATE quest_set SET display_order = 98, unit_id = (SELECT id FROM unit WHERE id = 47) WHERE id = 590;
+UPDATE quest_set SET display_order = 99, unit_id = (SELECT id FROM unit WHERE id = 47) WHERE id = 1147;
+UPDATE quest_set SET display_order = 100, unit_id = (SELECT id FROM unit WHERE id = 47) WHERE id = 1288;
+UPDATE quest_set SET display_order = 101, unit_id = (SELECT id FROM unit WHERE id = 83) WHERE id = 405;
+UPDATE quest_set SET display_order = 102, unit_id = (SELECT id FROM unit WHERE id = 83) WHERE id = 570;
+UPDATE quest_set SET display_order = 103, unit_id = (SELECT id FROM unit WHERE id = 83) WHERE id = 396;
+UPDATE quest_set SET display_order = 104, unit_id = (SELECT id FROM unit WHERE id = 83) WHERE id = 997;
+UPDATE quest_set SET display_order = 105, unit_id = (SELECT id FROM unit WHERE id = 83) WHERE id = 1130;
+UPDATE quest_set SET display_order = 106, unit_id = (SELECT id FROM unit WHERE id = 83) WHERE id = 1266;
+UPDATE quest_set SET display_order = 107, unit_id = (SELECT id FROM unit WHERE id = 83) WHERE id = 397;
+UPDATE quest_set SET display_order = 108, unit_id = (SELECT id FROM unit WHERE id = 84) WHERE id = 569;
+UPDATE quest_set SET display_order = 109, unit_id = (SELECT id FROM unit WHERE id = 84) WHERE id = 985;
+UPDATE quest_set SET display_order = 110, unit_id = (SELECT id FROM unit WHERE id = 84) WHERE id = 566;
+UPDATE quest_set SET display_order = 111, unit_id = (SELECT id FROM unit WHERE id = 84) WHERE id = 589;
+UPDATE quest_set SET display_order = 112, unit_id = (SELECT id FROM unit WHERE id = 84) WHERE id = 591;
+UPDATE quest_set SET display_order = 113, unit_id = (SELECT id FROM unit WHERE id = 84) WHERE id = 1002;
+UPDATE quest_set SET display_order = 114, unit_id = (SELECT id FROM unit WHERE id = 85) WHERE id = 404;
+UPDATE quest_set SET display_order = 115, unit_id = (SELECT id FROM unit WHERE id = 85) WHERE id = 571;
+UPDATE quest_set SET display_order = 116, unit_id = (SELECT id FROM unit WHERE id = 85) WHERE id = 572;
+UPDATE quest_set SET display_order = 117, unit_id = (SELECT id FROM unit WHERE id = 85) WHERE id = 588;
+UPDATE quest_set SET display_order = 118, unit_id = (SELECT id FROM unit WHERE id = 85) WHERE id = 840;
+UPDATE quest_set SET display_order = 119, unit_id = (SELECT id FROM unit WHERE id = 85) WHERE id = 841;
+UPDATE quest_set SET display_order = 120, unit_id = (SELECT id FROM unit WHERE id = 85) WHERE id = 408;
+UPDATE quest_set SET display_order = 121, unit_id = (SELECT id FROM unit WHERE id = 85) WHERE id = 409;
+UPDATE quest_set SET display_order = 122, unit_id = (SELECT id FROM unit WHERE id = 85) WHERE id = 843;
+UPDATE quest_set SET display_order = 123, unit_id = (SELECT id FROM unit WHERE id = 85) WHERE id = 992;
+UPDATE quest_set SET display_order = 124, unit_id = (SELECT id FROM unit WHERE id = 85) WHERE id = 995;

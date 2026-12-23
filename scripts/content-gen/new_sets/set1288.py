@@ -263,5 +263,72 @@ b.nt('같은 포트를 주소별로 나눠 열기',
           'set -- $(cat /var/tmp/.lab_q4); ! ss -ltnH "sport = :$4" | awk \'{print $4}\' | grep -Eq "^(0\\.0\\.0\\.0|\\*):" && '
           'grep -qx "port = $4" /srv/lab/admin.conf && grep -qx "addr = 10.$1.$2.$3" /srv/lab/api.conf && grep -qx "port = $4" /srv/lab/api.conf')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cat /srv/lab/targets.txt
+
+''' + EX + '''# 주소마다 ping 을 보내 메시지를 본다. 다섯 주소를 하나씩 한다
+ping -c 3 -w 5 10.57.60.40
+
+# 응답이 오면 ok, 'Network is unreachable' 이면 noroute, 'Destination Host Unreachable' 이면 nohost
+# 아무 말 없이 100% packet loss 만 나오면 timeout 이다. 주소마다 한 줄씩 적는다
+# 아래는 두 줄만 보인 것이다. 나머지 세 주소도 같은 방법으로 적어 모두 다섯 줄이 되게 한다
+echo '10.57.60.40 nohost' >> /srv/lab/report.txt
+echo '172.20.5.9 noroute' >> /srv/lab/report.txt
+
+cat /srv/lab/report.txt
+
+# noroute 는 패킷이 이 서버를 떠나지도 않았다(경로 표를 고칠 일). nohost 는 같은 선에서 그 주소의 장비가 답하지 않는다(꺼짐·주소 틀림). timeout 은 패킷은 나갔지만 답이 없다. 상대 장비나 중간 방화벽 쪽을 봐야 한다''',
+    2: '''cat /srv/lab/notice.txt
+ip addr show lan0
+
+''' + EX + '''# 지금은 DB 로 갈 때 src 가 업무용 주소다
+ip route get 10.57.60.140
+
+# DB 주소 하나(/32)로 가는 경로에만 src 로 DB 접속용 주소를 준다
+ip route add 10.57.60.140/32 dev lan0 src 10.57.60.85
+
+# DB 는 바뀌고, 다른 서버는 그대로인지 본다
+ip route get 10.57.60.140
+ip route get 10.57.60.200
+
+# 대역 경로(/24)의 src 를 바꾸면 같은 대역의 모든 서버로 출발지가 바뀌어 다른 서버들의 방화벽에 막힌다''',
+    3: '''cat /srv/lab/order.txt
+ip addr show lan0
+
+# 0 이면 주 주소를 지울 때 보조 주소(VIP)까지 함께 지워진다
+cat /proc/sys/net/ipv4/conf/lan0/promote_secondaries
+
+''' + EX + '''# 모두 비우고, 주 주소가 될 새 주소를 먼저 붙인 다음 VIP 를 붙인다 (VIP 가 잠깐 빠지므로 실제로는 점검 시간에 한다)
+ip addr flush dev lan0
+ip addr add 10.57.60.41/24 dev lan0
+ip addr add 10.57.60.100/24 dev lan0
+
+# 주소와 함께 사라진 기본 경로를 지시서의 게이트웨이로 다시 넣는다
+ip route add default via 10.57.60.1
+
+# VIP 에 secondary 가 붙고, src 가 새 주소면 된다
+ip addr show lan0
+ip route get 8.8.8.8
+
+# 새 주소를 붙이고 옛 주소를 지우는 순서로 하면: promote_secondaries=0 에서는 새 주소·VIP·기본 경로가 한꺼번에 사라지고, 1 이면(커널 문서 기준) 보조 주소 하나가 주 주소로 올라가 출발지가 새 주소가 아닐 수 있다''',
+    4: '''cat /var/log/api.log
+
+# 0.0.0.0 으로 연 관리 화면이 모든 주소의 그 포트를 쥐고 있다
+ss -ltnp
+
+# 관리 화면의 addr 를 127.0.0.1 로 바꾼다
+cat /srv/lab/admin.conf
+sed -i 's/^addr = .*/addr = 127.0.0.1/' /srv/lab/admin.conf
+sh /srv/lab/svc.sh restart admin
+sh /srv/lab/svc.sh start api
+
+# 같은 포트가 127.0.0.1 과 lan0 주소에 하나씩, 두 줄로 보인다
+ss -ltn
+
+# 순서도 중요하다: api 를 먼저 띄워 두면 이번에는 0.0.0.0 으로 다시 띄운 admin 이 Address already in use 로 실패한다''',
+})
+
 if __name__ == '__main__':
     preview(b)

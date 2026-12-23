@@ -292,5 +292,52 @@ b.order('같은 서브넷 호스트에 처음 ping 할 때', '같은 서브넷�
         ['192.0.2.20 이 자기 MAC 을 담아 요청한 호스트에게만 응답한다', '목적지가 같은 서브넷이라 게이트웨이가 아닌 목적지 자신의 MAC 이 필요하다고 판단한다', '응답의 MAC 을 ARP 캐시에 저장하고 그 MAC 앞으로 ICMP 요청을 보낸다', 'ARP 캐시에 항목이 없어 그 IP 의 주인을 찾는 요청을 브로드캐스트한다'], [1, 3, 0, 2],
         '먼저 라우팅 결정으로 이번 프레임의 다음 목적지(직접 전달이므로 목적지 자신)가 정해지고, 그 MAC 이 캐시에 없으면 ARP 요청을 브로드캐스트합니다. 해당 호스트가 유니캐스트로 응답하면 그 MAC 을 캐시에 저장하고, 이후에야 ICMP 프레임을 그 MAC 앞으로 보냅니다. 같은 서브넷이 아니면 ARP 로 묻는 대상은 게이트웨이입니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    5: '''head -3 /srv/lab/proc_net_tcp.txt
+
+# 넷째 칸(st)이 08 인 줄만 골라 둘째 칸(로컬 주소:포트)을 같은 것끼리 센다
+awk '$4 == "08" {print $2}' /srv/lab/proc_net_tcp.txt | sort | uniq -c | sort -n
+
+''' + EX + '''# 맨 아래 줄의 콜론 뒤(포트)는 16진수다. 앞에 0x 를 붙여 10진수로 바꾼다
+echo $((0x1F90))
+echo 8080 > /tmp/cw_port.txt
+
+# CLOSE_WAIT 은 상대가 먼저 닫았는데 이쪽 앱이 close 하지 않은 소켓이라 그 포트의 앱이 연결을 정리하지 않는 것이다''',
+    6: '''# 게이트웨이의 MAC 을 본다
+grep '^192.0.2.1 ' /srv/lab/neigh.txt
+
+''' + EX + '''# 그 MAC 을 쓰는 줄을 모두 찾는다
+grep 52:54:00:1a:2b:3c /srv/lab/neigh.txt
+
+# 게이트웨이를 뺀 IP 를 마지막 숫자가 작은 것부터 적는다
+printf '192.0.2.35\\n192.0.2.140\\n' > /tmp/suspects.txt
+
+# 한 MAC 에 IP 가 여럿 보이는 것이 항상 공격은 아니다(가상화 호스트·프록시 ARP). 하지만 게이트웨이의 MAC 을 다른 호스트가 주장한다면 중간자 공격의 전형이다''',
+    7: '''# 고정 항목(permanent)을 빼고 MAC 순서로 정렬해, 'MAC 과 포트' 만 남긴 파일을 시각마다 만든다
+grep -v permanent /srv/lab/fdb_0900.txt | cut -d' ' -f1-3 | sort > /tmp/a.txt
+grep -v permanent /srv/lab/fdb_0910.txt | cut -d' ' -f1-3 | sort > /tmp/b.txt
+
+# 두 파일의 다른 줄만 본다. < 는 9시, > 는 9시 10분이다
+diff /tmp/a.txt /tmp/b.txt
+
+''' + EX + '''# < 와 > 양쪽에 모두 나온 MAC 이 포트를 옮긴 것이다. 한쪽에만 있으면 사라졌거나 새로 생긴 것이라 뺀다
+printf '52:54:00:0a:11:22\\n52:54:00:5b:33:44\\n52:54:00:c7:55:66\\n' > /tmp/moved.txt
+
+# 33:33:00:00:00:01 같은 줄은 포트마다 있는 permanent·self 항목이라 건너뛴다. 학습된 MAC 이 포트 사이를 오가면 그 MAC 이 두 경로로 보인다는 뜻이다''',
+    8: '''# 터널 이름과, 양 끝 주소·key 가 적힌 줄만 골라 본다 (ikey·okey 가 key 다)
+grep -E '^[0-9]+:|ikey' /srv/lab/hq_tunnels.txt
+grep -E '^[0-9]+:|ikey' /srv/lab/peer_tunnels.txt
+
+''' + EX + '''# 본사 줄의 remote 주소를 지점 쪽에서 local 로 찾아 key 를 비교한다. 다섯 개를 차례로 본다
+grep 'local 198.51.100.12 ' /srv/lab/peer_tunnels.txt
+
+# key 가 다른 터널의 본사 쪽 이름을 이름순으로 적는다
+printf 'tun-busan\\ntun-daegu\\n' > /tmp/bad_tunnels.txt
+
+# ttl·mtu 가 달라도 터널은 동작하지만 key 가 다르면 받는 쪽이 맞는 터널을 찾지 못해 패킷이 전달되지 않는다. 이름은 장비 안에서만 의미가 있고 터널의 정체는 (local, remote, key) 로 정해진다''',
+})
+
 if __name__ == '__main__':
     preview(b)

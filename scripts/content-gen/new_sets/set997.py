@@ -143,5 +143,18 @@ b.order('주소를 받은 뒤 충돌을 알아채는 흐름',
         ['클라이언트가 DHCPDECLINE 을 보낸다', '서버가 DHCPACK 으로 주소를 준다', '서버가 그 주소를 abandoned 로 표시한다', '클라이언트가 ARP 로 그 주소에 응답하는 장비가 있는지 확인한다'], [1, 3, 0, 2],
         'ACK 를 받은 클라이언트는 주소를 쓰기 전에 ARP 로 확인하고(RFC 2131 권장), 응답이 오면 DECLINE 을 보냅니다. 서버는 그 주소를 abandoned 로 두고 한동안 주지 않으며, 클라이언트는 DISCOVER 부터 다시 시작합니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 파일 끝에 가장 최근 임대가 있다
+tail -12 /tmp/dhcp/dhclient.eth0.leases
+
+''' + EX + '''# fixed-address 를 첫 줄에, option routers 를 둘째 줄에 적는다 (끝의 세미콜론은 뺀다)
+echo 10.57.0.120 > /tmp/lease.txt
+echo 10.57.0.1 >> /tmp/lease.txt
+
+# dhclient 는 새 임대를 파일 끝에 덧붙인다. 그래서 마지막 블록이 지금 쓰는 임대이고, 위쪽은 지난 기록이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

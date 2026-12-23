@@ -171,5 +171,67 @@ b.nt('랜카드를 바꿨더니 같은 대역의 DB 로 못 간다',
           'set -- $(cat /var/tmp/.lab_q4); ip -o link show old0 2>/dev/null | grep -q "[<,]UP[,>]" && '
           '[ "$(ip -o -4 addr show dev new0 | awk \'{print $4}\')" = "10.$1.$2.$4/24" ]')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cat /srv/lab/net.txt
+ip -br addr show lan0
+
+''' + EX + '''# 예를 들어 192.168.57.70/28 이면 이 서브넷은 .64~.79 라서 게이트웨이 .1 이 밖에 있다
+# 잘못된 주소를 지우고, 설계표대로 /24 로 다시 붙인다
+ip addr del 192.168.57.70/28 dev lan0
+ip addr add 192.168.57.70/24 dev lan0
+
+# 이제 게이트웨이가 같은 서브넷 안이라 기본 경로가 들어간다
+ip route add default via 192.168.57.1
+ip route get 8.8.8.8
+
+# 접두가 /28 이면 같은 서브넷은 16개 주소뿐이라 .1 은 '다른 대역' 이 되고, 다른 대역에 있는 게이트웨이로는 보낼 수 없다''',
+    2: '''cat /srv/lab/net.txt
+# 접두가 /16 이다. DB 대역까지 같은 서브넷으로 본다
+ip -br addr show lan0
+
+''' + EX + '''# DB 로 가는 길에 via 가 없다. 게이트웨이를 거치지 않고 직접 보내려 한다는 뜻이다
+ip route get 10.57.88.40
+
+# 넓은 주소를 지우고 설계표대로 /24 로 다시 붙인다
+ip addr del 10.57.23.70/16 dev lan0
+ip addr add 10.57.23.70/24 dev lan0
+# 주소를 지울 때 기본 경로도 함께 사라졌으니 다시 넣는다
+ip route add default via 10.57.23.1
+
+# 이제 via 게이트웨이가 나온다
+ip route get 10.57.88.40
+
+# 다른 서브넷의 목적지는 게이트웨이의 MAC 으로 보낸다. 그래서 ARP 로 묻는 것도 게이트웨이다''',
+    3: '''cat /srv/lab/notice.txt
+
+''' + EX + '''# 지금은 프린터로 갈 때도 via 게이트웨이다
+ip route get 10.57.95.40
+
+# via 없이 장치만 적으면 '이 선에 바로 붙어 있는 대역' 이라는 뜻이다
+ip route add 10.57.95.0/24 dev lan0
+
+# 프린터는 via 가 없어지고, 파일 서버 대역은 그대로 게이트웨이로 간다
+ip route get 10.57.95.40
+ip route get 10.57.96.9
+
+# 주소를 더 붙여도 직접 가지만, 그러면 이 서버가 그 대역의 주소를 하나 차지한다. 경로 한 줄이면 충분하다''',
+    4: '''cat /srv/lab/worklog.txt
+
+# 같은 대역 줄이 old0(linkdown)과 new0 에 하나씩 있다
+ip route
+ip -br addr show old0
+
+''' + EX + '''# DB 로 갈 때 선이 빠진 old0 을 쓰고 있다
+ip route get 10.57.60.99
+
+# 원인인 old0 의 옛 주소를 지우면 그 경로도 함께 사라진다
+ip addr del 10.57.60.12/24 dev old0
+ip route get 10.57.60.99
+
+# ip link set old0 down 으로도 경로는 사라지지만, 다시 켜면 옛 주소와 경로가 그대로 돌아온다''',
+})
+
 if __name__ == '__main__':
     preview(b)

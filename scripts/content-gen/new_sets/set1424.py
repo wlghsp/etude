@@ -223,5 +223,58 @@ b.nt('보내기를 끝냈다고 알려야 답하는 서버',
      [chk('보고서를 저장했다', '[ -s /tmp/report.txt ]'),
       chk('서버가 준 보고서다', 't=$(cat /var/tmp/.lab_tok); [ -n "$t" ] && grep -qx "report-id=$t" /tmp/report.txt && grep -q "^hosts=" /tmp/report.txt')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cat /srv/lab/discovery.txt
+
+# brd 뒤의 주소가 이 서브넷의 브로드캐스트 주소다
+ip addr show lan0
+
+''' + EX + '''# 그냥 보내면 Permission denied 가 난다. 주소와 포트는 위에서 읽은 값이다
+echo hello-lan | nc -u -w1 10.75.0.127 9345
+
+# -b 를 붙이면 브로드캐스트를 허용하고 보낸다
+echo hello-lan | nc -u -b -w1 10.75.0.127 9345
+
+# 리눅스는 SO_BROADCAST 를 켜지 않은 소켓이 브로드캐스트 주소로 보내는 것을 EACCES(Permission denied) 로 막는다. -b 가 그 옵션을 켠다. 브로드캐스트 프레임은 목적지 MAC ff:ff:ff:ff:ff:ff 로 나가고, 같은 서버에서 0.0.0.0 으로 기다리는 소켓도 받는다''',
+    2: '''cat /srv/lab/qos.txt
+
+''' + EX + '''# -T ef 가 DSCP 를 EF 로 표시한다. 포트는 안내문의 값이다
+echo voice-test | nc -u -T ef -w1 10.50.0.1 5432
+
+# voice-ef 의 packets 가 1 이상이면 된다
+nft list table ip lab1424
+
+# -T 는 ef·af41·cs5 같은 DSCP 이름이나 TOS 바이트 값(0xb8)을 받는다. -T 46 은 TOS 바이트를 46 으로 두어 DSCP 46 이 되지 않는다(EF 는 46 을 왼쪽으로 2비트 민 0xb8). 프로그램에서는 setsockopt(IP_TOS) 로 같은 값을 준다''',
+    3: '''# perl 줄의 Local 이 받는 주소:포트, Peer 가 정해 둔 상대의 주소:포트다
+ss -uanp
+
+''' + EX + '''# -s 와 -p 로 출발 주소·포트를 그 상대와 똑같이 맞춰 보낸다. 끝의 두 값은 받는 주소와 포트다
+echo metric-ok | nc -u -w1 -s 10.50.0.4 -p 7201 10.50.0.1 8345
+
+cat /var/log/lab/metricd.log
+
+# 출발지를 정하지 않고 보내면 커널이 그 데이터그램을 metricd 에 넘기지 않고 버린다(nstat 의 UdpNoPorts 가 오른다). UDP 소켓에 connect 하면 상태가 ESTAB 로 보이지만, TCP 처럼 상대와 주고받는 것은 없고 커널이 상대를 기억해 둘 뿐이다''',
+    4: '''cat /srv/lab/alert.txt
+
+''' + EX + '''# DB 포트로 맺은 연결을 프로세스별로 센다. 포트는 알림의 값이다
+ss -Htnp state established '( dport = :5433 )' | grep -o 'pid=[0-9]*' | sort | uniq -c
+
+# 가장 많이 쥔 pid 가 무엇인지 확인하고 멈춘다
+ps -o pid,args -p 1234
+kill 1234
+ss -Htnp state established '( dport = :5433 )'
+
+# 프로세스가 끝나면 커널이 그 소켓을 모두 닫는다. ss -K 로 연결만 끊으면 프로그램이 다시 연결을 열 수 있으니, 새는 원인(프로그램)을 멈추거나 고친다. ss 의 sport·dport 거르기는 따옴표로 감싼 괄호 안에 쓴다''',
+    5: '''cat /srv/lab/invd.txt
+
+''' + EX + '''# -N 은 입력이 끝나면 '보내기 끝' 을 알린다. 포트는 안내문의 값이다
+echo REPORT | nc -N 10.50.0.1 7345 > /tmp/report.txt
+cat /tmp/report.txt
+
+# -N 은 입력이 끝나면 shutdown(SHUT_WR) 으로 쓰는 쪽만 닫아 FIN 을 보내고, 받는 쪽은 열어 둔 채 답을 기다린다. 옵션 없이 쓰면 nc 는 입력이 끝나도 연결을 그대로 둬서 서버와 서로 기다린다''',
+})
+
 if __name__ == '__main__':
     preview(b)

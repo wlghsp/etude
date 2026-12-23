@@ -197,5 +197,58 @@ b.nt('패킷을 버리는 tc 클래스 찾아 그 클래스만 올리기',
           'S=$(cut -d: -f2 /var/tmp/.lab_1278_q4); for c in 10 20 30; do [ $c = $S ] || tc class show dev wan0 classid 1:$c; done | cmp -s - /var/tmp/.lab_1278_q4_others '
           '&& tc filter show dev wan0 | cmp -s - /var/tmp/.lab_1278_q4_filter && tc qdisc show dev wan0 | cmp -s - /var/tmp/.lab_1278_q4_qdisc')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''# 같은 연결이 앱 쪽과 DB 쪽, 두 줄로 보인다
+ss -tan
+
+# 앱 쪽 소켓만 고른다: 출발지가 127.0.0.12 이고 목적지 포트가 5432
+ss -Htn state established src 127.0.0.12 '( dport = :5432 )' | wc -l
+ss -Htn state close-wait src 127.0.0.12 '( dport = :5432 )' | wc -l
+
+''' + EX + '''# 나온 두 숫자를 차례로 적는다
+printf '6\\n3\\n' > /tmp/db_conns.txt
+
+# DB 쪽 소켓은 src 가 127.0.0.1:5432 라서 위 필터에 걸리지 않는다. CLOSE-WAIT 는 상대가 FIN 을 보냈는데 이쪽 앱이 아직 close 하지 않은 상태다. 앱이 닫을 때까지 남는다''',
+    2: '''# 장치마다 지금까지 보낸 패킷 수를, 10초 간격으로 두 번 읽는다
+grep . /sys/class/net/uplink*/statistics/tx_packets; sleep 10; grep . /sys/class/net/uplink*/statistics/tx_packets
+
+''' + EX + '''# 10초 동안 늘어난 수를 10으로 나눈 값이 초당 패킷 수다. 가장 많이 늘어난 장치를 적는다
+echo uplink3 > /tmp/busy.txt
+echo $(((305990 - 300010) / 10)) >> /tmp/busy.txt
+cat /tmp/busy.txt
+
+# 누적값이 가장 큰 장치가 지금 바쁜 장치는 아니다. 예전에 한꺼번에 많이 보냈을 수 있다''',
+    3: '''# 대부분의 순간에는 이상한 경로가 보이지 않는다
+ip route
+
+# 10초 동안 경로가 바뀌는 순간을 시각과 함께 받아 적는다
+timeout 10 ip -ts monitor route
+
+''' + EX + '''# Deleted 가 없는 줄이 생긴 순간이다. 같은 대역이 다시 생길 때까지의 시간(초)이 주기다
+printf '10.95.17.0/24\\n3\\n' > /tmp/flap.txt
+
+# 그 대역을 다루는 스크립트를 찾고, 그것을 돌리는 프로세스의 번호를 본다
+grep -l 10.95.17.0 /opt/netagent/*.sh
+ps -eo pid,args | grep agent-
+
+# 그 프로세스만 끝내고, 경로가 남아 있으면 지운다
+kill 1234
+ip route
+ip route del 10.95.17.0/24''',
+    4: '''# 몇 초 간격으로 두 번 보고, dropped 가 늘어나는 클래스를 찾는다. 그 클래스만 rate 가 낮다
+tc -s class show dev wan0; sleep 3; tc -s class show dev wan0
+
+''' + EX + '''# 찾은 클래스를 적는다
+echo 1:20 > /tmp/drop_class.txt
+
+# 그 클래스의 rate 와 ceil 만 다른 클래스와 같게 바꾼다
+tc class change dev wan0 parent 1: classid 1:20 htb rate 4mbit ceil 4mbit
+
+# 이제 dropped 가 더 늘지 않는다
+tc -s class show dev wan0; sleep 3; tc -s class show dev wan0''',
+})
+
 if __name__ == '__main__':
     preview(b)

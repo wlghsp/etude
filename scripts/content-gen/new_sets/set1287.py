@@ -384,5 +384,75 @@ b.nt('옮긴 서버 주소 하나만 대신 답하기',
           '[ "$(ip neigh show proxy | grep -c .)" -eq 1 ] && '
           'perl /var/tmp/.lab_ask.pl lan0p 10.60.0.20 10.60.0.99 | grep -q "응답 없음"')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cat /srv/lab/README /srv/lab/mcrecv.conf
+
+# 시세는 feed0 까지 오는데, 그룹 가입은 svc0 에 되어 있다
+timeout 2 tcpdump -ni feed0 udp
+ip maddr show
+
+# feed0 의 주소를 본다
+ip -br addr show feed0
+
+''' + EX + '''# iface 를 feed0 의 주소로 바꾸고 다시 띄운다
+sed -i 's/^iface = .*/iface = 10.97.0.1/' /srv/lab/mcrecv.conf
+/srv/lab/app.sh restart
+
+# 받은 개수가 늘어나면 된다
+sleep 2; cat /run/lab/mcrecv.count
+
+# 0.0.0.0 이면 그룹으로 가는 경로(여기서는 기본 경로)의 장치 svc0 에 가입해, feed0 로 오는 시세는 받는 소켓이 없어 버려졌다. iface 를 그대로 두고 'ip route add 그룹/32 dev feed0' 로 경로를 줘도 feed0 에 가입한다. 장치에 묶으면 경로가 바뀌어도 흔들리지 않는다''',
+    2: '''cat /srv/lab/policy.txt
+cat /srv/lab/pusher.conf
+
+''' + EX + '''# 요구가 '4초 안에' 라면 4000 밀리초로 적고 다시 띄운다
+sed -i 's/^user_timeout_ms = .*/user_timeout_ms = 4000/' /srv/lab/pusher.conf
+/srv/lab/app.sh restart
+
+# 주 소비자를 끊어 보고, 예비로 넘어가는지 로그를 본 뒤 되돌린다
+/srv/lab/blackhole.sh on
+sleep 6
+tail -n 3 /var/log/pusher.log
+/srv/lab/blackhole.sh off
+
+# keepalive 는 그대로 둬도 된다. 데이터가 오가지 않는 조용한 연결이 끊긴 것은 keepalive 가, 보낸 데이터가 매달린 것은 user timeout 이 잡는다. 너무 짧게 잡으면 잠깐의 혼잡이나 상대의 GC 멈춤에도 연결을 끊고 넘어간다''',
+    3: '''cat /srv/lab/inventory.txt
+
+# ARP 를 5초 동안 보면서, 배운 이웃을 지우고 다시 묻게 한다
+timeout 5 tcpdump -eni lan0 arp &
+sleep 1
+ip neigh del 10.60.0.254 dev lan0
+ping -c1 -W1 10.60.0.254
+wait
+
+''' + EX + '''# 한 요청에 두 MAC 이 답한다. 목록에서 게이트웨이(gw-a)가 아닌 쪽이 범인이다
+echo 02:7c:11:22:33:44 > /tmp/intruder.txt
+
+# ARP 를 거르는 표와 체인을 만들고, 그 MAC 이 보낸 ARP 를 버린다
+nft add table arp guard
+nft add chain arp guard input '{ type filter hook input priority 0; policy accept; }'
+nft add rule arp guard input ether saddr 02:7c:11:22:33:44 drop
+
+# 다시 물어도 이제 게이트웨이의 MAC 만 남는다
+ip neigh del 10.60.0.254 dev lan0
+ping -c1 -W1 10.60.0.254
+ip neigh show 10.60.0.254 dev lan0
+
+# 고정 항목은 ARP 를 하지 않고 적힌 MAC 만 쓰므로, 장애로 gw-b 로 넘어가 MAC 이 바뀌면 따라가지 못한다. 프린터 자기 주소의 ARP 도 막히니 장비를 고치면 규칙을 지운다''',
+    4: '''cat /srv/lab/README
+
+''' + EX + '''# 지금은 응답이 없다. 주소는 README 의 db-old 주소다
+/srv/lab/plc-ask.sh 10.60.0.77
+
+# 그 주소 하나만 lan0 에서 대신 답하게 한다
+ip neigh add proxy 10.60.0.77 dev lan0
+ip neigh show proxy
+/srv/lab/plc-ask.sh 10.60.0.77
+
+# 커널은 묻는 주소로 가는 경로가 질문이 들어온 장치(lan0)가 아닌 다른 장치(rack2)일 때만, 그리고 IP 포워딩이 켜진 장치에서만 프록시 항목으로 답한다. 주소를 lo 등에 붙이면 이 서버가 db-old 행세를 하게 되어, 옮긴 진짜 db-old 와 주소가 겹친다''',
+})
+
 if __name__ == '__main__':
     preview(b)

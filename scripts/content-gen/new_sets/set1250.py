@@ -316,5 +316,34 @@ b.nt('파일이 없는 유닉스 소켓 찾아 붙기',
       chk('운영 lockd 는 다시 띄우지 않았고 프로그램은 그대로다',
           'set -- $(cat /var/tmp/.lab_lockd); ss -xlpH | grep "@$1 " | grep -q "pid=$3," && md5sum -c --quiet /var/tmp/.lab_lockd_md5 >/dev/null 2>&1')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cat /srv/lab/worker.conf
+
+# reuseport 를 켜고, 옵션 없이 떠 있는 1번도 다시 띄운 뒤 2번을 띄운다
+sed -i 's/^reuseport = .*/reuseport = yes/' /srv/lab/worker.conf
+/srv/lab/app.sh restart 1
+/srv/lab/app.sh start 2
+
+# 같은 포트에 LISTEN 이 두 줄 보인다
+ss -tlnp
+
+''' + EX + '''# 여러 번 접속하면 두 번호가 섞여 나온다. 포트는 worker.conf 의 port 값이다
+for i in 1 2 3 4 5 6; do nc -w1 127.0.0.1 8145 </dev/null; done
+
+# 커널이 연결마다 두 소켓 중 하나를 골라 그 소켓의 대기열에 넣는다. 그래서 한쪽이 바빠도 그쪽 몫의 연결은 그쪽에서 기다린다. 같은 포트를 나누려면 모든 프로세스의 실효 uid 가 같아야 한다(다른 사용자가 포트를 가로채지 못하게 하는 장치)''',
+    4: '''cat /srv/lab/README
+
+# lockd 가 듣는 유닉스 소켓을 본다. README 의 운영 PID 와 pid= 가 같은 줄이 운영이다
+ss -xlp | grep lockd
+
+''' + EX + '''# 그 줄의 @ 로 시작하는 이름을 @ 까지 그대로 적는다
+echo 'socket = @lockd-1a2b3c4d' > /srv/lab/lockctl.conf
+perl /srv/lab/lockctl.pl status
+
+# abstract 소켓은 파일이 없으니 파일 권한(chmod·chown)으로 막을 수 없다. 같은 네트워크 네임스페이스 안의 이름이라, 이름을 알면 붙을 수 있다. 대신 소켓이 모두 닫히면 이름도 사라져 소켓 파일만 남는 일은 생기지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

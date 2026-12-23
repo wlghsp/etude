@@ -126,5 +126,18 @@ b.order('이름이 안 풀릴 때 점검 순서', '앱이 `api.example.com` 을 
         ['`/etc/resolv.conf` 에서 확인한 그 서버에 `dig @서버 이름` 으로 직접 질의해 답하는지 확인', '`dig +trace 이름` 으로 어느 위임 단계에서 끊기는지 확인', '`getent hosts 이름` 으로 시스템이 실제로 어떻게 해석하는지 확인', '`/etc/resolv.conf` 로 어느 DNS 서버에 묻도록 되어 있는지 확인'], [2, 3, 0, 1],
         '시스템 해석 결과(hosts 포함)를 먼저 보고, 설정된 서버를 확인한 뒤, 그 서버에 직접 질의하고, 마지막에 위임을 따라가며 상위 단계의 문제를 찾습니다. 앞 단계에서 원인이 나오면 뒤 단계는 필요 없습니다.')
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    4: '''# www 로 시작하는 답 줄의 둘째 칸이 남은 TTL(초)이다
+grep '^www' /tmp/dig_t1.log
+grep '^www' /tmp/dig_t2.log
+
+# 300 에서 240 으로 줄었으니 60초가 지났다
+echo 60 > /tmp/elapsed.txt
+
+# WHEN 줄의 시각도 1분 차이가 난다. 캐시에서 온 응답이라 Query time 이 0 msec 다. TTL 이 0 이 되면 다시 권한 서버에 묻는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

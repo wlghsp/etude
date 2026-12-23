@@ -162,5 +162,49 @@ b.nt('백업 계정의 트래픽은 모두 백업망으로',
       chk('백업 계정으로 낸 실제 연결이 백업망 주소에서 출발한다',
           K4 + 'timeout 2 runuser -u $5 -- nc 198.18.0.9 873 </dev/null >/dev/null 2>&1 & sleep 0.4; ss -Htn state syn-sent "( dport = :873 )" dst 198.18.0.9 | grep -q " $3:"; s=$?; wait; exit $s')])
 
+# 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
+from plain_sol import EX, plain
+plain(b, {
+    1: '''cat /srv/net/task1.txt
+
+''' + EX + '''# 이 포트에 붙은 연결을 본다. 넷째 칸이 클라이언트 주소다
+ss -tn state established '( sport = :15230 )'
+
+# 클라이언트 주소별로 센다 (콜론 앞까지 잘라 같은 것끼리)
+ss -Htn state established '( sport = :15230 )' | awk '{print $4}' | cut -d: -f1 | sort | uniq -c
+
+# 가장 많은 주소만 dst 로 골라 끊는다. 먼저 -K 없이 같은 조건으로 목록을 확인하면 안전하다
+ss -K -tn state established '( sport = :15230 )' dst 127.0.0.35
+ss -tn state established '( sport = :15230 )'
+
+# ss -K 는 맞은 소켓을 닫으면서 상대에게 RST 를 보낸다. 그래서 클라이언트 쪽 소켓도 함께 끝난다. 필터 없이 ss -K -t 를 치면 이 서버의 TCP 연결이 모두 끊긴다''',
+    3: '''cat /srv/net/task3.txt
+
+''' + EX + '''# 안내문의 대역과 TCP 포트를 넣어 규칙을 만든다. to 는 목적지, dport 는 목적지 포트, lookup 은 볼 표다
+ip rule add to 198.51.100.0/24 ipproto tcp dport 8443 lookup 300 pref 1000
+ip rule show
+
+# TCP 는 전용 회선 주소로, UDP 는 기본 회선 주소로 나가는지 src 를 본다
+ip route get 198.51.100.7 ipproto tcp dport 8443
+ip route get 198.51.100.7 ipproto udp dport 8443
+
+# 규칙은 pref 가 작은 것부터 본다. 선택자를 여러 개 주면 모두 맞아야 그 규칙을 탄다. 재부팅하면 ip rule 은 사라진다. 운영에서는 쓰는 네트워크 설정 도구(NetworkManager 의 ipv4.routing-rules 등)에 같은 규칙을 적어 둔다''',
+    4: '''cat /srv/net/task4.txt
+ip rule show
+
+''' + EX + '''# 안내문의 계정이 몇 번 사용자인지 본다
+id -u backup
+
+# 그 번호 하나만 고르는 규칙을, 이미 있는 rsync 규칙(1000)보다 작은 pref 로 넣는다
+ip rule add uidrange 34-34 lookup 310 pref 900
+ip rule show
+
+# 백업 계정은 백업망, root 는 rsync 회선으로 나가는지 src 를 본다
+ip route get 198.18.0.9 uid 34 ipproto tcp dport 873
+ip route get 198.18.0.9 uid 0 ipproto tcp dport 873
+
+# pref 를 주지 않으면 ip rule add 는 지금 있는 가장 앞 규칙(0 제외)보다 1 작은 번호를 쓴다. 순서가 중요하면 pref 를 직접 적는다. uidrange 는 그 사용자가 만든 소켓에만 걸린다. 그 사용자의 요청을 대신 처리하는 다른 데몬(root 로 도는 프록시 등)의 트래픽은 걸리지 않는다''',
+})
+
 if __name__ == '__main__':
     preview(b)
