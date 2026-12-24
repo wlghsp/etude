@@ -23,7 +23,7 @@ R = f'redis-cli -p {PORT}'
 REDIS_UP = (f"{R} shutdown nosave >/dev/null 2>&1; sleep 0.3; redis-server --port {PORT} --bind 127.0.0.1 --save '' --appendonly no --dir /tmp --daemonize yes >/dev/null; "
             f"i=0; while ! {R} ping >/dev/null 2>&1 && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done")
 
-b = SetBuilder(1075, '운영 설계 실습 2: 에러 예산 소진 속도로 호출하기, 일부에게만 켜기, 킬 스위치, 사고 원인 버전 찾기',
+b = SetBuilder(1075, '에러 예산 경보와 킬 스위치 실습: 에러 예산 소진 속도로 호출하기, 일부에게만 켜기, 킬 스위치, 사고 원인 버전 찾기',
                '서비스를 운영하는 장치를 직접 만듭니다. 두 시간 창의 에러 예산 소진 속도로 지금 사람을 깨울지 정하고, 새 기능을 사용자 번호 해시로 10%에게만 켜고, '
                '재배포 없이 느린 추천을 끄는 킬 스위치를 달고, 배포 기록과 오류 급증 시각을 맞춰 사고를 낸 버전을 찾습니다.',
                'linux', '시스템 설계', 81, 0, '🛠️',

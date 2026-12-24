@@ -20,7 +20,7 @@ def setup(body, files=()):
 
 RND = "$(od -An -tu4 -N4 /dev/urandom | tr -d ' ')"
 
-b = SetBuilder(1083, '여러 서비스 작업 실습 3: 준비된 채 남은 2단계 커밋, 만료된 임시 예약, 결제사 대사, 되돌리기 역순',
+b = SetBuilder(1083, '남은 예약과 어긋난 결제 찾기 실습: 준비된 채 남은 2단계 커밋, 만료된 임시 예약, 결제사 대사, 되돌리기 역순',
                '진짜 MariaDB 로 여러 서비스에 걸친 작업의 뒷정리를 합니다. 조정자가 죽어 준비(PREPARE)된 채 잠금을 쥐고 남은 XA 트랜잭션을 조정자 기록대로 확정·취소하고, '
                '재고 임시 예약(Try)의 만료를 풀고 남은 수량을 바로 보여 주고, 결제사 정산 파일과 우리 주문을 맞춰 환불·누락·금액 불일치를 찾고, saga 기록에서 되돌리기 명령을 완료한 단계의 역순으로 만듭니다.',
                'linux-db', '시스템 설계', 92, 0, '🧾',
@@ -127,7 +127,7 @@ awk '{split($2,a,"="); split($3,b,"="); split($4,c,"="); o=a[2]; if(c[2]=="done"
   END{ for(o in f) for(i=n[o]; i>=1; i--) print o, "undo_" st[o, i] }' saga.log | sort -k1,1n -s > /srv/.lab_ans4
 ''')
 b.nt('실패한 saga 의 되돌리기 명령을 완료한 단계의 역순으로 만들기',
-     '주문 saga 는 `reserve_stock → charge_card → create_shipment → send_mail` 순서로 진행되고, 그 기록이 `/srv/lab/saga.log`(`시각 order=번호 step=단계 status=done|failed`)에 있습니다. 어떤 단계가 `failed` 인 주문은 **이미 끝난(done) 단계만** 되돌려야 하고, 되돌리기는 **끝난 순서의 반대**로 해야 합니다(예: 결제 취소 → 재고 풀기). 실패한 단계 자체는 되돌리지 않습니다.\n\n'
+     '주문 saga(여러 서비스의 작업을 단계로 나눠 진행하고, 실패하면 끝난 단계를 되돌리는 방식)는 `reserve_stock → charge_card → create_shipment → send_mail` 순서로 진행되고, 그 기록이 `/srv/lab/saga.log`(`시각 order=번호 step=단계 status=done|failed`)에 있습니다. 어떤 단계가 `failed` 인 주문은 **이미 끝난(done) 단계만** 되돌려야 하고, 되돌리기는 **끝난 순서의 반대**로 해야 합니다(예: 결제 취소 → 재고 풀기). 실패한 단계 자체는 되돌리지 않습니다.\n\n'
      '실패한 주문마다 되돌리기 명령 `주문번호 undo_단계` 를 한 줄씩, **주문 번호 오름차순**, 같은 주문 안에서는 **역순**으로 `/tmp/compensate.txt` 에 쓰세요. 끝난 단계가 하나도 없는 실패 주문은 줄이 없습니다.',
      '`awk` 로 주문마다 done 단계를 순서대로 배열에 모으고(`st[주문, ++n[주문]] = 단계`), failed 를 본 주문을 표시해 둔 뒤, `END` 에서 실패 주문마다 n 부터 1 까지 거꾸로 출력합니다. 주문 번호 순 정렬은 `sort -k1,1n -s`(같은 주문 안의 순서는 유지)로 합니다.',
      "awk '{split($2, a, \"=\"); split($3, b, \"=\"); split($4, c, \"=\"); o = a[2]\n  if (c[2] == \"done\") {n[o]++; st[o, n[o]] = b[2]} else if (c[2] == \"failed\") f[o] = 1}\n"

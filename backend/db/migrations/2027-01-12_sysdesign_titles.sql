@@ -1,0 +1,36 @@
+-- 시스템 설계 세트 제목에서 화면 순서와 맞지 않는 번호('실습 5' 가 '실습 3' 앞에 오는 등)와 한 단원에 두 번 나오는 '첫 실습' 을 없애고, 무엇을 하는지로 바꾼다.
+-- 제목은 --sync 마이그레이션이 다루지 않아 따로 적는다(원본 setNNN.py 의 제목과 같다). 여러 번 실행해도 결과가 같다.
+UPDATE quest_set SET title = '목록 캐시와 버티는 캐시 실습: 목록 캐시를 한 번에 읽기, DB 점검 중에도 낡은 값으로 버티기, 같은 검색을 같은 키로, 겹친 가격 수정이 남긴 옛 캐시' WHERE id = 1276;
+UPDATE quest_set SET title = '캐시 지우기와 옛 값 막기 실습: 한 상품의 캐시만 지우기, 옛 값이 다시 들어오는 경쟁, 모아 둔 조회수 잃지 않기, 정적 파일만 캐시하기' WHERE id = 1080;
+UPDATE quest_set SET title = '몰리는 키 나누기와 캐시 경보 실습: 핫 키를 복사본으로 나누기, 구간 적중률과 쫓겨난 키로 경보, 없는 번호는 DB 앞에서 거르기, 같은 초에 몰린 만료 흩뜨리기' WHERE id = 1359;
+UPDATE quest_set SET title = '밀린 큐와 순서 지키기 실습: 재시도 간격에 상한과 지터, 가득 찬 큐의 배압, 주문별 순서를 지키는 파티션, DLQ 골라 되돌리기' WHERE id = 1076;
+UPDATE quest_set SET title = '오래 걸리는 작업과 여러 고객사의 큐 실습: 오래 걸리는 작업의 임대 늘리기, 고객사를 돌아가며 꺼내기, 50개씩 묶어 보내기, 접수 번호로 진행 상태 알려 주기' WHERE id = 1253;
+UPDATE quest_set SET title = '늦은 메시지 다루기 실습: 가장 오래 기다린 메시지로 경보, DLQ 를 조금씩 되돌리기, 두 번 가면 안 되는 푸시, 한 계좌 이벤트 묶어 쓰기, 약속 못 지킬 주문 거절' WHERE id = 1396;
+UPDATE quest_set SET title = '서버를 늘리면 겹치는 일 정리하기 실습: 서버마다 도는 예약 작업, DB 한도를 넘는 연결 풀, 일관된 해시 링, 흩어진 업로드 모으기' WHERE id = 1077;
+UPDATE quest_set SET title = '연결을 끊지 않고 서버 늘리기 실습: 오래 붙는 연결 나누기, 연결을 끊지 않고 서버 더하기, 서버마다 어긋난 설정, 무효화가 안 닿는 서버' WHERE id = 1117;
+UPDATE quest_set SET title = '세션 저장소 옮기고 줄이기 실습: 세션 저장소 무중단 이전, 옛 저장소에만 남은 세션 옮기기, 서버마다 따로 두던 캐시, 세션에서 큰 목록 빼기, 서버 안에 남는 상태' WHERE id = 1397;
+UPDATE quest_set SET title = '파티션과 샤드 다루기 실습: 오래된 월 파티션 지우기·파티션 가지치기·샤드 밖 조회 표·뜨거운 키·반만 끝난 두 샤드 송금' WHERE id = 1057;
+UPDATE quest_set SET title = '샤딩 키 고르고 샤드 늘리기 실습: 샤딩 키 후보 재기, 모든 샤드에 묻는 질의의 느린 비율, 뜨거운 카운터 나눠 쓰기, 샤드 4개를 8개로, 논리 조각 배치표' WHERE id = 1398;
+UPDATE quest_set SET title = '나눈 샤드 운영하기 실습: 판매자 하나 다른 샤드로 옮기기, 샤드 전체 순위, 겹치지 않는 주문 번호, 옮긴 데이터 대조' WHERE id = 1118;
+UPDATE quest_set SET title = '조심해서 배포하기 실습: 올리기 전 설정 검사, 한 대에만 먼저 올리기, 그 한 대만 되돌리기, 그룹으로 나눈 서버의 스레드' WHERE id = 1369;
+UPDATE quest_set SET title = '에러 예산 경보와 킬 스위치 실습: 에러 예산 소진 속도로 호출하기, 일부에게만 켜기, 킬 스위치, 사고 원인 버전 찾기' WHERE id = 1075;
+UPDATE quest_set SET title = '느린 요청 추적과 믿을 수 있는 감시 실습: 느린 요청의 진짜 범인 span, 디스크가 찰 때까지 남은 시간, 로그가 끊겼는데 OK 인 감시, 깜빡이는 알림 줄이기' WHERE id = 1119;
+UPDATE quest_set SET title = '떠난 고객사 정리하기 실습: 계약이 끝난 고객사의 데이터 찾기·지우기·증명, 키를 없애 백업까지 못 읽게, 고객사 → DB 목록 표' WHERE id = 1370;
+UPDATE quest_set SET title = '고객사 번호와 전용 DB 실습: 다른 회사 고객을 가리키는 주문, 고객사마다 1번부터 매기는 번호, 큰 고객사를 전용 DB 로, 요금제별 사용자 수 상한' WHERE id = 1252;
+UPDATE quest_set SET title = '멈추거나 겹친 주문 정리하기 실습: 오래 멈춘 흐름 찾기, 만료 취소와 승인이 겹칠 때, 결과 모르는 결제 정리, 단계 기록으로 이어 가기' WHERE id = 1362;
+UPDATE quest_set SET title = '남은 예약과 어긋난 결제 찾기 실습: 준비된 채 남은 2단계 커밋, 만료된 임시 예약, 결제사 대사, 되돌리기 역순' WHERE id = 1083;
+UPDATE quest_set SET title = '되돌리기와 취소의 순서 실습: 덮어쓰는 되돌리기, 먼저 온 취소, 두 응답 합치기, 결제 뒤에는 앞으로' WHERE id = 1277;
+UPDATE quest_set SET title = 'DB 열과 JSON 형식 바꾸기 실습: 옛 앱과 함께 열 이름 바꾸기, ENUM 에 새 값, 옛 INSERT 가 사는 NOT NULL 열, 섞인 JSON 을 한 모양으로, 지울 열을 쓰는 곳 찾기' WHERE id = 1082;
+UPDATE quest_set SET title = 'API 버전 나누고 끝내기 실습: 버전 경로로 새 서버 나누기, 옛 버전에 종료 날짜 알리기, 410 으로 끄기, 옛 필드 이름 함께 싣기, 없는 필드의 기본값' WHERE id = 1395;
+UPDATE quest_set SET title = '겹치거나 멈춘 배치 다루기 실습: 겹쳐 도는 실행 막기, 반쯤 쓴 파일 안 보이게, 나눠서 시간 안에, 멈춘 배치 끊기, 다 끝났다는 표시' WHERE id = 1079;
+UPDATE quest_set SET title = '빠뜨린 행과 다시 집계하기 실습: 도는 사이 건너뛴 회원, 깨진 줄에 반쯤 들어간 정산, 사흘 치 다시 집계, 쉬어 가며 다시 계산' WHERE id = 1363;
+UPDATE quest_set SET title = '뒤바뀐 변경과 처음 채우기 실습: 늦게 온 옛 변경 버리기, 지운 뒤 되살아나는 상품, 따라가기 지연 재기, 처음 채울 때 위치 먼저' WHERE id = 1371;
+UPDATE quest_set SET title = 'DB 안의 파생 데이터 실습: 트리거로 세는 좋아요 수, 한순간에 바꾸는 요약 표, 원본에서 계산되는 열, 같은 초에 늦게 온 행, 지운 행 전파' WHERE id = 1081;
+UPDATE quest_set SET title = 'HAProxy 로 주 서버 전환하기 실습: HAProxy 가 주인만 골라 쓰기, 읽기는 복제본에만, 감지 시간 맞추기, 서버 하나만 빼기, 쓰기 잃지 않는 계획 전환, 지금 주인 찾기' WHERE id = 1111;
+UPDATE quest_set SET title = '시간대와 서머타임 실습: 규칙이 바뀐 나라의 내년 회의, 서머타임 날 건너뛰거나 두 번 도는 새벽 작업, UTC 와의 차이를 붙인 로그, 시간대 없는 세 서버 로그 합치기' WHERE id = 1366;
+UPDATE quest_set SET title = '되돌아간 시계와 오차 다루기 실습: 시계가 되돌아가자 겹친 주문 번호, 함께 고친 장바구니의 사라진 물건, 지연을 빼고 재는 시계 차이, 오차 한도만큼 기다리는 커밋' WHERE id = 1289;
+UPDATE quest_set SET title = '작은 설계 종합: 조건이 바뀌면 답이 바뀐다 (게임 순위표, 좌석 예약, 팔로우 피드)' WHERE id = 838;
+UPDATE quest_set SET title = '순위표와 짧은 주소 만들기 실습: 내 순위와 앞뒤, 같은 점수면 먼저 한 사람, 겹치지 않는 짧은 코드, 팔로워 많은 사람의 글' WHERE id = 1058;
+UPDATE quest_set SET title = '작은 설계 종합 심화: 조건이 바뀌면 답이 바뀐다 (알림 발송, 단축 URL 의 클릭 집계, 주문 사슬)' WHERE id = 790;
+UPDATE quest_set SET title = '좌석 잡기와 방문자 세기 실습: 좌석 묶음 잡기, 단축 URL 순 방문자, 일간·주간 활성 사용자, 가까운 가게, 최근 1시간 인기 검색어' WHERE id = 1084;
+UPDATE quest_set SET title = '순위표·좌석·짧은 주소 더 단단하게 만들기 실습: 막아도 열리는 단축 URL, 두 번 세는 과금 방문자, Redis 없는 순위표, 떠난 사람이 잡고 있는 좌석' WHERE id = 1393;

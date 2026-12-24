@@ -223,7 +223,7 @@ b.nt('IP 하나가 동시에 붙잡는 연결 수 제한하기',
      '다른 IP 의 요청은 영향을 받지 않아야 하고, 앞의 요청이 끝나면 같은 IP 도 다시 받아야 합니다. '
      '(다른 IP 시험: `curl --interface 127.0.0.2 http://127.0.0.1:8080/`)',
      '초당 요청 수가 아니라 **지금 열려 있는 연결 수**를 셉니다. stick-table 에 `store conn_cur` 를 두고, `http-request track-sc0 src table 표이름` 으로 IP 를 추적한 뒤 '
-     '`http-request deny deny_status 429 if { sc_conn_cur(0) gt 2 }` 로 막습니다. 표는 1071 처럼 별도 backend 에 `stick-table type ip size 10k expire 30s store conn_cur` 로 만듭니다. '
+     '`http-request deny deny_status 429 if { sc_conn_cur(0) gt 2 }` 로 막습니다. 표는 별도 backend 에 `stick-table type ip size 10k expire 30s store conn_cur` 로 만듭니다. '
      f'반영: `{RELOAD}`',
      f"cat >> {C} <<'EOF'\n\nbackend per_ip\n    stick-table type ip size 10k expire 30s store conn_cur\nEOF\n"
      f"sed -i '/default_backend app/i\\    http-request track-sc0 src table per_ip\\n    http-request deny deny_status 429 if {{ sc_conn_cur(0) gt 2 }}' {C}\n{RELOAD}\nsleep 1\n"

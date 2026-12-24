@@ -30,7 +30,7 @@ def up(t, files, extra=''):
 RND = "r=$(od -An -N4 -tu4 /dev/urandom | tr -d ' '); "
 RD = "rd() { mariadb -N -e \"SHOW GLOBAL STATUS WHERE Variable_name IN ('Handler_read_next','Handler_read_rnd_next','Handler_read_prev')\" | awk '{ s += $2 } END { print s }'; }; "
 
-b = SetBuilder(1393, '작은 설계 손연습 3: 막아도 열리는 단축 URL, 두 번 세는 과금 방문자, Redis 없는 순위표, 떠난 사람이 잡고 있는 좌석',
+b = SetBuilder(1393, '순위표·좌석·짧은 주소 더 단단하게 만들기 실습: 막아도 열리는 단축 URL, 두 번 세는 과금 방문자, Redis 없는 순위표, 떠난 사람이 잡고 있는 좌석',
                '앞 퀴즈에서 "조건이 바뀌면 답이 바뀐다" 로 고른 판단을 HAProxy·셸·MariaDB 로 해 봅니다. 단축 URL 을 302 로 바꾸고 막은 링크에 경고를 보이고, '
                '과금용 순 방문자를 모든 서버의 로그로 정확히 세고, 순위를 1분마다 미리 계산해 두고, 결제하는 10분 동안 잡은 좌석을 만료 시각으로 풉니다.',
                'linux-db', '시스템 설계', 82, 0, '🧩',
