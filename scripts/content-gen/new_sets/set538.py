@@ -72,5 +72,16 @@ b.order('패키지를 안전하게 지우는 순서', '운영 서버에서 패�
         ['`dnf remove -y 패키지` 로 실제로 제거한다', '`rpm -q 패키지` 로 설치돼 있는지 확인한다', '`rpm -q 패키지` 로 사라졌는지, `dnf history` 로 기록이 남았는지 확인한다', '`dnf remove --assumeno 패키지` 로 함께 지워질 목록을 미리 본다', '미리 본 목록을 읽고 꼭 필요한 패키지가 섞여 있지 않은지 판단한다'], [1, 3, 4, 0, 2],
         '먼저 `rpm -q` 로 지울 패키지가 정말 있는지 확인하고, `--assumeno` 로 함께 지워질 의존 패키지 목록을 미리 봅니다. 목록을 읽고 필수 패키지가 섞여 있으면(예: dnf 자체) 진행하지 않습니다. 문제가 없을 때만 `dnf remove -y` 로 제거하고, 마지막에 `rpm -q` 와 `dnf history` 로 결과와 기록을 확인합니다. 미리보기 없이 `-y` 부터 쓰면 필요한 패키지까지 지울 수 있습니다.')
 
+from plain_sol import plain, EX
+plain(b, {
+    10: '''# Command line 에 remove 가 있는 줄을 찾는다. 맨 앞 숫자가 그 트랜잭션의 ID 다
+dnf history list
+
+''' + EX + '''dnf history info 5 > /tmp/q10.txt
+cat /tmp/q10.txt
+
+# list 는 ID·명령·시각·작업을 요약하고, info ID 는 Packages Altered 에 Removed vim-minimal... 처럼 무엇이 바뀌었는지 보여 준다''',
+})
+
 if __name__ == '__main__':
     preview(b)

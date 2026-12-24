@@ -332,7 +332,7 @@ b.nt('한도에 붙은 Pod 셋 중 정말 위험한 것',
 # 2
 b.nt('노드 메모리를 보고 힙을 정하는 앱이 한도에서 죽는다',
      'Deployment `scorer` 의 Pod 는 시작할 때 ConfigMap `scorer-conf` 의 스크립트 `start.sh` 를 실행합니다. 이 스크립트가 힙 크기(`heap=…MB` 로 출력)를 정해 그만큼 메모리를 잡는데, Pod 는 시작하자마자 OOMKilled 로 반복 재시작합니다. 메모리 한도는 **128Mi 로 고정**이고 Deployment 의 명령(`sh /conf/start.sh`)과 한도는 바꾸면 안 됩니다.\n\n**ConfigMap 의 스크립트만** 고쳐서, Pod 가 재시작 없이 돌게 하세요. 힙은 컨테이너 메모리 한도의 20~85% 사이가 되어야 하고, 한도가 다른 Pod(채점이 24Mi 로 시험합니다)에서 같은 스크립트를 돌려도 그 한도에 맞아야 합니다. `heap=…MB` 를 출력하는 줄과 마지막 `exec awk …` 줄은 그대로 둡니다.',
-     '스크립트가 메모리 크기를 어디서 읽는지 보세요. 컨테이너 안에서 그 명령이 보여 주는 값이 누구의 메모리인지 한도 파일과 비교해 보면 알 수 있습니다. 고친 ConfigMap 은 새로 뜨는 Pod 부터 반영됩니다.',
+     '스크립트가 메모리 크기를 어디서 읽는지 보고, Pod 로그의 `heap=…MB` 를 한도 128Mi 와 비교해 보세요. 컨테이너 자신의 한도는 `/sys/fs/cgroup` 아래 파일에서 읽을 수 있습니다. 고친 ConfigMap 은 새로 뜨는 Pod 부터 반영됩니다.',
      'kubectl get cm scorer-conf -n "$NS" -o jsonpath=\'{.data.start\\.sh}\'\n'
      'kubectl exec deploy/scorer -n "$NS" -- sh -c \'free -m | head -2; cat /sys/fs/cgroup/memory.max\'   # free 는 노드 전체, memory.max 가 컨테이너 한도 (Pod 가 죽는 중이면 몇 번 다시 시도)\n'
      'kubectl apply -n "$NS" -f - <<\'EOF\'\n'
@@ -480,11 +480,13 @@ echo $(( (15204352 + 31457280) * 100 / 67108864 ))
 echo "mailer 69" > /tmp/risk.txt
 
 # memory.current 가 가장 높은 Pod 는 디스크 파일 캐시(file)가 찬 것이라 위험하지 않다. 메모리 볼륨에 쓴 파일은 shmem(file 에도 포함)으로 한도에 그대로 잡힌다''',
-    2: '''# 스크립트는 free 로 메모리를 읽는다. free 가 보여 주는 것은 노드 전체이고, 컨테이너 한도는 memory.max 에 있다
+    2: '''# 스크립트는 free 로 메모리를 읽어 그 4분의 1 을 힙으로 잡는다
 kubectl get cm scorer-conf -n $NS -o yaml
-kubectl exec deploy/scorer -n $NS -- sh -c 'free -m | head -2; cat /sys/fs/cgroup/memory.max'
 
-# vi 가 열리면 두 줄만 고치고 :wq 로 저장한다
+# 로그의 heap 이 한도 128Mi 보다 훨씬 크다. free 는 컨테이너 안에서도 노드 전체의 메모리를 보여 주기 때문이다. 컨테이너의 한도는 /sys/fs/cgroup/memory.max 에 있다
+kubectl logs deploy/scorer -n $NS
+
+# vi 가 열리면 맨 위 data 아래 start.sh 의 두 줄만 고치고 :wq 로 저장한다 (아래 annotations 에 보이는 같은 스크립트는 기록이라 고치지 않는다)
 #   total=$(free -m | awk ...)  →  total=$(( $(cat /sys/fs/cgroup/memory.max) / 1048576 ))
 #   heap=$((total / 4))         →  heap=$((total / 2))
 kubectl edit cm scorer-conf -n $NS
@@ -494,7 +496,6 @@ kubectl rollout restart deploy/scorer -n $NS
 kubectl rollout status deploy/scorer -n $NS --timeout=90s
 kubectl logs deploy/scorer -n $NS
 
-# kubectl exec 는 Pod 가 막 죽은 순간에는 실패한다. 몇 번 다시 치면 된다
 # 한도를 올리는 것은 답이 아니다: 노드 메모리가 8GB 이면 4분의 1 은 약 2GB 라 올릴 수 있는 최대(1Gi)로도 모자란다. 스크립트가 한도를 스스로 읽게 해야 한도가 바뀌어도 맞는다''',
 })
 

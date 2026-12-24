@@ -130,5 +130,17 @@ b.order('SELinux 때문인지 의심될 때 점검 순서', '서비스가 파일
         ['`ls -Z` 로 대상 파일의 타입이 서비스가 기대하는 타입과 다른지 비교한다', '서비스를 다시 시도해 접근이 되는지 확인한다', '`getenforce` 로 SELinux 가 Enforcing 인지 확인한다', '`restorecon -Rv 경로` 로 기본 컨텍스트를 복원한다', '`audit.log` 에서 `denied` AVC 줄을 찾아 프로세스·파일·타입을 읽는다'], [2, 4, 0, 3, 1],
         'Enforcing 인지 확인(`getenforce`) → 감사 로그의 `denied` 줄로 막힌 프로세스·대상·타입 읽기 → `ls -Z` 로 라벨 비교 → `restorecon` 으로 복원 → 서비스 재시도로 확인합니다. 로그를 읽기 전에 `restorecon` 부터 돌리면 원인이 라벨이 아닐 때(boolean·포트 라벨) 시간만 쓰게 됩니다.')
 
+from plain_sol import plain
+plain(b, {
+    8: '''# 다섯째 칸이 컨텍스트다. 콜론으로 나눈 세 번째 값(타입)이 httpd_sys_content_t 가 아닌 줄을 찾는다
+cat /srv/lab/se/ls-lZ.txt
+
+# report.html 은 user_home_t, logo.png 는 user_tmp_t 다
+echo report.html > /tmp/wrong.txt
+echo logo.png >> /tmp/wrong.txt
+
+# user_home_t(홈에서 mv 한 파일), user_tmp_t(/tmp 에서 옮긴 파일)는 원래 위치의 라벨을 그대로 가져온 것이다''',
+})
+
 if __name__ == '__main__':
     preview(b)

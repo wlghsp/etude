@@ -108,5 +108,41 @@ b.fill('달력 표현식 미리 확인하기',
        "systemd-analyze {0} 'Mon..Fri 02:30'", ['calendar', 'timestamp', 'verify', 'blame'], [0],
        '`systemd-analyze calendar` 는 정규화된 모양과 다음 실행 시각(`--iterations=N` 이면 N 번)을 보여 줍니다. `timestamp` 는 한 시점, `verify` 는 유닛 파일 문법 점검, `blame` 은 부팅 때 오래 걸린 유닛입니다.')
 
+from plain_sol import plain, EX
+plain(b, {
+    2: EX + '''cat /srv/ticket.txt
+
+# 요청의 시각으로 표현식을 적어, 다음 실행 시각이 맞는지 먼저 본다
+systemd-analyze calendar 'Mon..Fri 02:30'
+
+cat > /etc/systemd/system/rotate.timer <<'EOF'
+[Unit]
+Description=rotate on weekdays
+
+[Timer]
+OnCalendar=Mon..Fri 02:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --now rotate.timer
+systemctl list-timers rotate.timer --no-pager
+
+# Persistent=true 는 마지막 실행 시각을 디스크에 남겨, 꺼져 있던 동안 지나간 실행을 켜진 뒤 한 번 돌린다. Mon..Fri 02:30 은 systemd 가 Mon..Fri *-*-* 02:30:00 으로 정규화한다''',
+    4: '''# DESCRIPTION 에 truncate 가 적힌 줄을 찾는다. -l 은 긴 이름을 자르지 않고 보여 준다
+systemctl list-units --type=timer --no-pager -l
+
+''' + EX + '''# 맨 앞 칸의 run- 으로 시작하는 이름을 그대로 복사해 멈춘다
+systemctl stop run-rf15009de355f4442933bbb534ee5d5c1.timer
+
+# truncate 줄만 없어지고 두 예약은 남아 있다. 장부도 50줄 그대로다
+systemctl list-units --type=timer --no-pager -l
+wc -l /srv/data/ledger.csv
+
+# 임시(transient) 유닛은 파일이 /run/systemd/transient 에만 있어 멈추면 사라지고 재부팅해도 남지 않는다. 그래서 '한 번만' 예약에 알맞다. at 명령과 달리 실행 결과가 저널에 남는다''',
+})
+
 if __name__ == '__main__':
     preview(b)

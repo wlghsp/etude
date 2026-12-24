@@ -90,5 +90,18 @@ b.order('새 앱 로그에 logrotate 를 적용하는 순서', '새 앱의 로�
         ['`logrotate -f` 로 강제 회전을 한 번 실행한다', '`ls -l` 로 회전된 파일과 새 로그 파일을 확인한다', '`/etc/logrotate.d/` 에 앱 로그용 설정 파일을 만든다', '`logrotate -d` 로 설정을 미리 점검한다'], [2, 3, 0, 1],
         '설정 작성 → `-d` 로 안전 점검(문법·보존 개수 확인, 파일은 그대로) → `-f` 로 시험 회전 → `ls -l` 로 결과 확인입니다. `-d` 없이 바로 `-f` 를 돌리면 설정 실수가 곧바로 실제 로그에 반영되므로, 점검을 앞에 둡니다. 시험이 끝나면 앱이 새 파일에 정상적으로 쓰는지(필요하면 `postrotate`)도 한 번 확인합니다.')
 
+from plain_sol import plain
+plain(b, {
+    3: '''# 규칙 줄은 *.info;mail.none;authpriv.none;cron.none 으로 시작한다. .none 이 붙은 종류가 제외되는 것이다
+grep /var/log/messages /etc/rsyslog.conf
+
+echo mail > /tmp/q3.txt
+echo authpriv >> /tmp/q3.txt
+echo cron >> /tmp/q3.txt
+cat /tmp/q3.txt
+
+# 이 종류들은 각자 다른 파일(maillog, secure, cron)로 간다''',
+})
+
 if __name__ == '__main__':
     preview(b)

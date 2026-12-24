@@ -329,7 +329,7 @@ b.nt('서버 안에서 127.0.0.1 로 부르면 거절되고 [::1] 로 부르면 
 # 5
 b.nt('curl localhost 는 되는데 옛 앱만 접속이 거절된다',
      '`/srv/lab/oldapp.pl` 은 `/srv/lab/oldapp.conf` 의 `host` 이름을 풀어 얻은 **주소 목록의 첫 번째 주소로만** 접속하는 옛 방식의 앱입니다(실패해도 다음 주소를 시도하지 않습니다). 설정의 `host=localhost` 로 접속하면 `connect failed` 가 나지만, `curl http://localhost:포트/` 는 잘 됩니다. 서비스는 사정상 `127.0.0.1` 에서만 듣게 **그대로 두어야** 하고, 앱 스크립트와 설정 파일도 고칠 수 없습니다.\n\n`perl /srv/lab/oldapp.pl` 이 서비스의 응답(토큰)을 출력하도록, **이 서버의 이름 풀이 쪽**을 고치세요. `localhost` 이름은 계속 풀려야 합니다.',
-     '`getent ahosts localhost` 로 이름이 어떤 주소들로 풀리는지와 그 순서를 보세요. 순서를 정하는 규칙이 설정 파일에 있고, 이름 자료(hosts)를 고쳐도 됩니다. 단, /etc/hosts 는 편집기 방식에 따라 저장이 거부될 수 있습니다.',
+     '`/etc/hosts` 에서 `localhost` 가 어떤 주소들에 적혀 있는지 보고, 서비스가 듣는 주소와 견주세요. 주소가 여럿일 때 무엇을 먼저 줄지 정하는 규칙은 `/etc/gai.conf` 에 있고, 이름 자료(hosts)를 고쳐도 됩니다. (`getent ahosts` 나 `curl` 은 `127.0.0.1` 만 보여 줄 수 있어 이 앱이 받는 순서와 다릅니다.) 단, /etc/hosts 는 편집기 방식에 따라 저장이 거부될 수 있습니다.',
      "perl /srv/lab/oldapp.pl\nperl -e 'use Socket qw(:all); my ($e,@r)=getaddrinfo(q(localhost),q(80),{socktype=>SOCK_STREAM}); for my $x (@r){print +(getnameinfo($x->{addr},NI_NUMERICHOST))[1],qq( )} print qq(\\n)'\necho 'precedence ::ffff:0:0/96  100' >> /etc/gai.conf\nperl /srv/lab/oldapp.pl; echo\n\n# getaddrinfo 는 목적지 주소를 gai.conf 의 규칙으로 정렬한다. 기본은 IPv6 우선이라 localhost 는 ::1 이 먼저다. 위 precedence 한 줄은 IPv4 매핑 주소(::ffff:0:0/96)의 우선순위를 올려 127.0.0.1 이 먼저 오게 한다. /etc/hosts 에서 ::1 localhost 줄을 빼는 방법도 같은 결과(단 도커의 hosts 는 sed -i 가 안 되므로 cat > 로 다시 쓴다)",
      LOCALH, [chk('앱과 설정 파일은 그대로다', "[ \"$(md5sum < /srv/lab/oldapp.pl | cut -d' ' -f1)\" = " + OLDAPP_MD5 + " ] && [ \"$(cat /srv/lab/oldapp.conf)\" = \"$(printf 'host=localhost\\nport=" + str(LOC_P) + "')\" ]"),
           chk('서비스가 듣는 주소 범위는 그대로다', f"[ \"$(ss -ltn | awk '$4 ~ /:{LOC_P}$/ {{n++}} END {{print n+0}}')\" = 1 ] && ss -ltn | awk '$4 ~ /:{LOC_P}$/ {{print $4}}' | grep -qx 127.0.0.1:{LOC_P}"),
@@ -369,6 +369,21 @@ b.order('시계가 틀어진 서버를 찾아 바로잡는 순서',
 # 화면 풀이: 사람이 하는 순서 (위 nt 의 정답은 검증용으로 남는다)
 from plain_sol import plain
 plain(b, {
+    5: '''# 앱은 이름을 풀어 얻은 첫 번째 주소로만 접속한다. localhost 는 127.0.0.1 과 ::1 두 곳에 적혀 있는데, 서비스는 127.0.0.1 에서만 듣는다
+perl /srv/lab/oldapp.pl
+grep localhost /etc/hosts
+ss -ltn
+
+# 주소가 둘이면 기본 규칙은 IPv6(::1)를 먼저 준다. gai.conf 에 주석으로 들어 있는 "IPv4 를 먼저" 규칙을 켠다. 끝이 100 인 줄이다
+```edit /etc/gai.conf
+-#precedence ::ffff:0:0/96  100
++precedence ::ffff:0:0/96  100
+```
+
+perl /srv/lab/oldapp.pl
+
+# ::ffff:0:0/96 은 IPv4 주소를 IPv6 모양으로 적은 것이다. 그 우선순위를 올려 127.0.0.1 이 먼저 오게 했다
+# /etc/hosts 에서 ::1 줄의 localhost 를 빼는 방법도 같은 결과다(도커의 hosts 는 sed -i 가 안 되므로 vi 나 cat > 로 다시 쓴다)''',
     1: '''# hosts 에 적힌 이름과 주소를 본다
 cat /etc/hosts
 

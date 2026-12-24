@@ -60,26 +60,26 @@ b.nt('패키지가 준 적 없는 실행 파일 찾기',
       chk('소속 없는 파일을 빠짐없이 적었다', EXP3 + 'comm -23 /tmp/.q3.exp /tmp/.q3.got > /tmp/.q3.miss; [ -s /tmp/.q3.exp ] && [ ! -s /tmp/.q3.miss ]; r=$?; rm -f /tmp/.q3.*; exit $r')])
 
 # 4 ---------------------------------------------------------------
-LIST4 = """openssl-libs CVE-2024-6119
-openssl-libs CVE-2025-9231
+LIST4 = """openssl-libs CVE-2024-12797
+openssl-libs CVE-2025-4802
 curl-minimal CVE-2025-9086
 curl-minimal CVE-2024-6197
 bash CVE-2022-3715
-bash CVE-2024-6119
-glibc CVE-2024-2961
+bash CVE-2024-12797
+glibc CVE-2025-4802
 systemd CVE-2024-2398
 """
 EXP4 = ("export LC_ALL=C; cat > /tmp/.q4.list <<'EOF'\n" + LIST4 + "EOF\n: > /tmp/.q4.exp; "
         "while read p c; do rpm -q --changelog \"$p\" > /tmp/.q4.cl 2>/dev/null; grep -qw -- \"$c\" /tmp/.q4.cl || echo \"$p $c\" >> /tmp/.q4.exp; done < /tmp/.q4.list; sort -o /tmp/.q4.exp /tmp/.q4.exp; "
         "sed -e 's/[[:space:]][[:space:]]*/ /g' -e 's/^ //' -e 's/ $//' /tmp/q4.txt 2>/dev/null | sort -u > /tmp/.q4.got; ")
-b.nt('버전 번호는 낡았는데 이미 패치된 취약점 가리기',
-     '취약점 스캐너가 이 서버의 패키지 버전 번호만 보고 8건을 "취약" 으로 보고했습니다(`/srv/lab/scan-report.txt`, 한 줄이 `패키지 CVE번호`). RHEL 계열은 보안 수정을 버전 번호를 올리지 않고 옛 버전에 패치로 넣는 경우가 많아, 버전만으로는 알 수 없습니다.\n\n이 서버에 설치된 패키지에 **아직 반영되지 않은 항목**만 보고서의 줄 그대로 **`/tmp/q4.txt`** 에 한 줄에 하나씩 적으세요. (그 패키지의 변경 이력에 해당 CVE 가 없으면 반영되지 않은 것으로 봅니다. 패키지를 잘못 짝지은 항목도 있을 수 있습니다.)',
+b.nt('버전 번호만 보고 신고된 취약점, 변경 이력으로 가리기',
+     '취약점 스캐너가 이 서버의 패키지 버전 번호만 보고 8건을 "취약" 으로 보고했습니다(`/srv/lab/scan-report.txt`, 한 줄이 `패키지 CVE번호`). RHEL 계열은 보안 수정을 버전 번호를 올리지 않고 옛 버전에 패치로 넣는 경우가 많아, 버전만으로는 알 수 없습니다.\n\n그래서 먼저 변경 이력에 CVE 번호가 나오는지로 보고서를 나눕니다. **그 패키지의 변경 이력에서 CVE 번호를 찾을 수 없어 더 알아봐야 하는 항목**만 보고서의 줄 그대로 **`/tmp/q4.txt`** 에 한 줄에 하나씩 적으세요. (번호가 없다고 모두 취약한 것은 아닙니다. 스캐너가 패키지를 잘못 짝지은 항목도 있을 수 있습니다.)',
      '설치된 패키지의 변경 이력은 rpm 의 질의 옵션으로 볼 수 있고, 저장소에 접속할 필요가 없습니다. 이력이 길면 CVE 번호로 거르세요. 항목마다 "그 줄의 패키지" 의 이력을 봐야 합니다.',
      "cat /srv/lab/scan-report.txt\nrpm -q --changelog openssl-libs | grep CVE\nwhile read p c; do\n  rpm -q --changelog \"$p\" | grep -qw \"$c\" || echo \"$p $c\"\ndone < /srv/lab/scan-report.txt > /tmp/q4.txt\ncat /tmp/q4.txt\n\n# changelog 에 CVE 번호가 있으면 그 수정이 이미 들어온 것이다. 번호가 없으면 아직 반영되지 않았거나, 그 패키지의 문제가 아닌 것이다",
      "rm -rf /srv/lab /tmp/q4.txt /tmp/.q4.*; mkdir -p /srv/lab; cat > /srv/lab/scan-report.txt <<'EOF'\n" + LIST4 + "EOF\n",
      [chk('한 줄에 하나씩 보고서 형식으로 적혀 있다', '[ -s /tmp/q4.txt ] && ! grep -qvE "^[a-z0-9._+-]+[[:space:]]+CVE-[0-9]+-[0-9]+[[:space:]]*$" /tmp/q4.txt'),
-      chk('이미 패치된 항목이 섞이지 않았다', EXP4 + 'comm -13 /tmp/.q4.exp /tmp/.q4.got > /tmp/.q4.extra; [ -s /tmp/.q4.exp ] && [ ! -s /tmp/.q4.extra ]; r=$?; rm -f /tmp/.q4.*; exit $r'),
-      chk('아직 반영되지 않은 항목을 빠짐없이 적었다', EXP4 + 'comm -23 /tmp/.q4.exp /tmp/.q4.got > /tmp/.q4.miss; [ -s /tmp/.q4.exp ] && [ ! -s /tmp/.q4.miss ]; r=$?; rm -f /tmp/.q4.*; exit $r')])
+      chk('이력에 번호가 있는 항목이 섞이지 않았다', EXP4 + 'comm -13 /tmp/.q4.exp /tmp/.q4.got > /tmp/.q4.extra; [ -s /tmp/.q4.exp ] && [ ! -s /tmp/.q4.extra ]; r=$?; rm -f /tmp/.q4.*; exit $r'),
+      chk('이력에서 찾을 수 없는 항목을 빠짐없이 적었다', EXP4 + 'comm -23 /tmp/.q4.exp /tmp/.q4.got > /tmp/.q4.miss; [ -s /tmp/.q4.exp ] && [ ! -s /tmp/.q4.miss ]; r=$?; rm -f /tmp/.q4.*; exit $r')])
 
 # 5 ---------------------------------------------------------------
 CONF5 = """# agentd 설정 (운영)
@@ -209,6 +209,39 @@ b.order('패치 작업 중 설정 파일을 챙기는 순서', '패치 작업 �
         '무엇이 바뀌었는지는 바뀌기 전 상태가 있어야 비교됩니다. 서비스가 설정을 읽는 시점도 생각해 보세요.',
         ['현재 설정과 `.rpmnew` 를 나란히 읽고 필요한 변경을 합친다', '`dnf upgrade` 로 패치를 적용한다', '재시작한 서비스의 상태와 로그로 정상 동작을 확인한다', '`find /etc -name "*.rpmnew" -o -name "*.rpmsave"` 로 패치가 남긴 파일을 찾는다', '영향받는 서비스를 재시작해 합친 설정을 읽게 한다', '`rpm -Va` 결과를 파일로 저장해 패치 전 기준선을 남긴다'], [5, 1, 3, 0, 4, 2],
         '패치로 생기는 변화는 패치 전 상태와 비교해야 하므로 먼저 `rpm -Va` 로 기준선을 남깁니다. 그다음 `dnf upgrade` 로 적용하고, 패치가 남긴 `.rpmnew`·`.rpmsave` 를 `find` 로 찾습니다. 찾은 파일을 현재 설정과 나란히 읽고 필요한 변경을 합친 뒤, 서비스를 재시작해 합친 설정을 읽게 하고, 마지막에 재시작한 서비스의 상태와 로그로 정상 동작을 확인합니다.')
+
+from plain_sol import plain
+plain(b, {
+    1: '''# rpm -Va 만 치면 2천 줄이 넘게 나온다(이 이미지에는 번역·문서 파일이 빠져 있어 missing 이 많다)
+# 앞 9칸의 세 번째 자리가 5 면 내용(해시)이 다르다. 그런 줄만 본다
+rpm -Va | grep '^..5'
+
+# 경로 앞에 c 가 있는 줄은 설정 파일이라 정상 변경일 수 있다. 그 자리가 빈 줄(일반 파일)의 경로만 적는다
+echo /usr/bin/nl > /tmp/q1.txt
+echo /usr/bin/column >> /tmp/q1.txt
+
+# M(모드)·T(시각)만 다른 줄과 P(capability) 줄은 내용이 바뀐 것이 아니므로 뺀다''',
+    4: '''cat /srv/lab/scan-report.txt
+
+# 보고서에 나온 패키지의 변경 이력에서 CVE 가 적힌 줄만 본다
+rpm -q --changelog openssl-libs | grep CVE
+rpm -q --changelog curl-minimal | grep CVE
+rpm -q --changelog bash | grep CVE
+rpm -q --changelog glibc | grep CVE
+rpm -q --changelog systemd | grep CVE
+
+# 보고서의 줄마다 그 패키지의 이력에 같은 번호가 있는지 견준다. 없는 줄만 적는다
+echo 'openssl-libs CVE-2025-4802' > /tmp/q4.txt
+echo 'curl-minimal CVE-2024-6197' >> /tmp/q4.txt
+echo 'bash CVE-2024-12797' >> /tmp/q4.txt
+echo 'systemd CVE-2024-2398' >> /tmp/q4.txt
+
+# 이력에 번호가 있으면 대개 그 수정이 들어온 것이다. 번호 옆의 설명을 읽어 고쳤다는 내용인지 확인한다
+# 번호가 없는 까닭은 여러 가지라, 남은 항목은 배포판의 보안 공지로 확인한다
+# - 짝이 틀렸다: CVE-2025-4802 는 glibc, CVE-2024-12797 은 openssl, CVE-2024-2398 은 curl 의 취약점이다
+# - 이 버전은 영향이 없다: CVE-2024-6197 은 더 새로운 curl 에만 있는 문제라 RHEL 9 의 curl 7.76 은 고칠 것이 없다
+# - 패키지를 새 버전으로 통째로 올려(rebase) 고쳐졌지만 번호가 안 적혔거나, 정말 아직 고쳐지지 않았다''',
+})
 
 if __name__ == '__main__':
     preview(b)
