@@ -1,0 +1,8 @@
+{
+  "setId": 1803,
+  "answers": {
+    "1": "cat > /root/algo/find_number.py <<'EOF'\nclass Solution:\n    def findNumber(self, values: List[int], target: int) -> int:\n        lo, hi = 0, len(values) - 1             # 아직 답이 있을 수 있는 구간(양 끝 포함)\n        while lo <= hi:\n            mid = (lo + hi) // 2\n            if values[mid] == target:\n                return mid\n            if values[mid] < target:\n                lo = mid + 1\n            else:\n                hi = mid - 1\n        return -1\nEOF",
+    "2": "cat > /root/algo/first_at_least.py <<'EOF'\nclass Solution:\n    def firstAtLeast(self, values: List[int], x: int) -> int:\n        lo, hi = 0, len(values)                 # 답은 lo ~ hi 에 있다. 끝(길이)도 답이 될 수 있다\n        while lo < hi:\n            mid = (lo + hi) // 2\n            if values[mid] >= x:\n                hi = mid\n            else:\n                lo = mid + 1\n        return lo\nEOF",
+    "3": "cat > /root/algo/widest_square.py <<'EOF'\nclass Solution:\n    def widestSquare(self, tiles: int) -> int:\n        lo, hi = 0, 10 ** 9                     # 답은 lo ~ hi 에 있다\n        while lo < hi:\n            mid = (lo + hi + 1) // 2            # 올림. 내림이면 lo = mid 에서 줄지 않을 수 있다\n            if mid * mid <= tiles:\n                lo = mid\n            else:\n                hi = mid - 1\n        return lo\nEOF"
+  }
+}

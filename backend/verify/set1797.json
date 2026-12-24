@@ -1,0 +1,9 @@
+{
+  "setId": 1797,
+  "answers": {
+    "2": "cat > /root/algo/tail_zeros.py <<'EOF'\nclass Solution:\n    def tailZeros(self, n: int) -> int:\n        count = 0\n        while n:\n            n //= 5                             # 5 의 배수, 25 의 배수, 125 의 배수 …의 수\n            count += n\n        return count\nEOF",
+    "3": "cat > /root/algo/most_divisors.py <<'EOF'\nclass Solution:\n    def mostDivisors(self, n: int) -> List[int]:\n        count = [1] * (n + 1)                   # 1 은 모든 수의 약수\n        for d in range(2, n + 1):\n            for m in range(d, n + 1, d):\n                count[m] += 1\n        best = 1\n        for x in range(2, n + 1):\n            if count[x] > count[best]:          # 같으면 바꾸지 않아 가장 작은 수가 남는다\n                best = x\n        return [best, count[best]]\nEOF",
+    "5": "cat > /root/algo/exact_packs.py <<'EOF'\nclass Solution:\n    def exactPacks(self, a: int, b: int, total: int) -> List[int]:\n        g = gcd(a, b)\n        if total % g:\n            return [-1, -1]\n        a, b, total = a // g, b // g, total // g\n        x = total * pow(a, -1, b) % b           # a * x 를 b 로 나눈 나머지가 total 과 같은 가장 작은 x\n        if a * x > total:\n            return [-1, -1]\n        return [x, (total - a * x) // b]\nEOF",
+    "6": "cat > /root/algo/line_up_again.py <<'EOF'\nclass Solution:\n    def lineUpAgain(self, move: List[int]) -> int:\n        seen = [False] * len(move)\n        answer = 1\n        for start in range(len(move)):\n            size = 0\n            i = start\n            while not seen[i]:                  # 고리 하나를 다 돈다\n                seen[i] = True\n                i = move[i]\n                size += 1\n            if size:\n                answer = answer * size // gcd(answer, size)\n        return answer % 1000000007\nEOF"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "setId": 1776,
+  "answers": {
+    "1": "cat > /root/algo/seg_build.py <<'EOF'\nclass Solution:\n    def segBuild(self, values: List[int]) -> List[int]:\n        n = len(values)\n        tree = [0] * n + values            # 뒤쪽 n 칸이 잎\n        for i in range(n - 1, 0, -1):\n            tree[i] = max(tree[2 * i], tree[2 * i + 1])\n        return tree\nEOF",
+    "2": "cat > /root/algo/seg_update.py <<'EOF'\nclass Solution:\n    def segUpdate(self, values: List[int], updates: List[List[int]]) -> List[int]:\n        n = len(values)\n        tree = [0] * n + values\n        for i in range(n - 1, 0, -1):\n            tree[i] = max(tree[2 * i], tree[2 * i + 1])\n\n        answer = []\n        for i, x in updates:\n            at = i + n\n            tree[at] = x\n            while at > 1:\n                at //= 2\n                tree[at] = max(tree[2 * at], tree[2 * at + 1])\n            answer.append(tree[1])\n        return answer\nEOF",
+    "3": "cat > /root/algo/seg_range_min.py <<'EOF'\nclass Solution:\n    def segRangeMin(self, values: List[int], queries: List[List[int]]) -> List[int]:\n        n = len(values)\n        tree = [0] * n + values\n        for i in range(n - 1, 0, -1):\n            tree[i] = min(tree[2 * i], tree[2 * i + 1])\n\n        answer = []\n        for a, z in queries:\n            lo, hi = a + n, z + n + 1      # hi 는 구간 끝의 다음 칸\n            best = inf\n            while lo < hi:\n                if lo % 2 == 1:\n                    best = min(best, tree[lo])\n                    lo += 1\n                if hi % 2 == 1:\n                    hi -= 1\n                    best = min(best, tree[hi])\n                lo //= 2\n                hi //= 2\n            answer.append(best)\n        return answer\nEOF"
+  }
+}

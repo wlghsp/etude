@@ -1,0 +1,8 @@
+{
+  "setId": 1777,
+  "answers": {
+    "1": "cat > /root/algo/double_steps.py <<'EOF'\nclass Solution:\n    def doubleSteps(self, next_of: List[int], k: int) -> List[int]:\n        jump = next_of[:]                  # 지금은 한 걸음(2^0) 뒤\n        for _ in range(k):\n            jump = [jump[jump[i]] for i in range(len(jump))]\n        return jump\nEOF",
+    "2": "cat > /root/algo/sparse_min.py <<'EOF'\nclass Solution:\n    def sparseMin(self, values: List[int], queries: List[List[int]]) -> List[int]:\n        n = len(values)\n        table = [values[:]]\n        half = 1\n        while half * 2 <= n:\n            low = table[-1]                # 길이 half 구간의 최솟값\n            table.append([min(low[i], low[i + half]) for i in range(n - 2 * half + 1)])\n            half *= 2\n\n        answer = []\n        for a, z in queries:\n            k = (z - a + 1).bit_length() - 1    # 2^k 가 구간 길이를 넘지 않는 가장 큰 k\n            answer.append(min(table[k][a], table[k][z - 2 ** k + 1]))\n        return answer\nEOF",
+    "3": "cat > /root/algo/common_boss.py <<'EOF'\nclass Solution:\n    def commonBoss(self, boss: List[int], pairs: List[List[int]]) -> List[int]:\n        depth = [0] * len(boss)\n        for i in range(1, len(boss)):      # 윗사람 번호가 더 작으니 앞에서부터 채워진다\n            depth[i] = depth[boss[i]] + 1\n\n        answer = []\n        for a, z in pairs:\n            while depth[a] > depth[z]:\n                a = boss[a]\n            while depth[z] > depth[a]:\n                z = boss[z]\n            while a != z:\n                a, z = boss[a], boss[z]\n            answer.append(a)\n        return answer\nEOF"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "setId": 1801,
+  "answers": {
+    "1": "cat > /root/algo/same_letters.py <<'EOF'\nclass Solution:\n    def sameLetters(self, a: str, b: str) -> bool:\n        count = {}                              # 글자 -> 남은 개수\n        for c in a:\n            count[c] = count.get(c, 0) + 1\n        for c in b:\n            count[c] = count.get(c, 0) - 1\n        return all(n == 0 for n in count.values())\nEOF",
+    "2": "cat > /root/algo/first_alone.py <<'EOF'\nclass Solution:\n    def firstAlone(self, text: str) -> int:\n        count = Counter(text)                   # 글자 -> 나온 횟수\n        for i, c in enumerate(text):\n            if count[c] == 1:\n                return i\n        return -1\nEOF",
+    "3": "cat > /root/algo/group_hosts.py <<'EOF'\nclass Solution:\n    def groupHosts(self, hosts: List[str]) -> List[List[str]]:\n        groups = {}                             # 앞 이름 -> 서버 목록\n        for host in hosts:\n            kind = host.split('-')[0]\n            if kind not in groups:\n                groups[kind] = []\n            groups[kind].append(host)\n        return list(groups.values())\nEOF"
+  }
+}

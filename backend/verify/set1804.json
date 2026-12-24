@@ -1,0 +1,8 @@
+{
+  "setId": 1804,
+  "answers": {
+    "1": "cat > /root/algo/slide_sum.py <<'EOF'\nclass Solution:\n    def slideSum(self, values: List[int], k: int) -> int:\n        total = sum(values[:k])                 # 첫 구간의 합\n        best = total\n        for i in range(k, len(values)):         # i 번 칸이 새로 들어온다\n            total += values[i] - values[i - k]\n            best = max(best, total)\n        return best\nEOF",
+    "2": "cat > /root/algo/close_in.py <<'EOF'\nclass Solution:\n    def closeIn(self, values: List[int], target: int) -> List[int]:\n        left, right = 0, len(values) - 1\n        while left < right:\n            total = values[left] + values[right]\n            if total == target:\n                return [left, right]\n            if total < target:\n                left += 1\n            else:\n                right -= 1\n        return [-1, -1]\nEOF",
+    "3": "cat > /root/algo/zeros_last.py <<'EOF'\nclass Solution:\n    def zerosLast(self, values: List[int]) -> List[int]:\n        write = 0                               # 0 이 아닌 값을 놓을 다음 자리\n        for read in range(len(values)):\n            if values[read] != 0:\n                values[write], values[read] = values[read], values[write]\n                write += 1\n        return values\nEOF"
+  }
+}

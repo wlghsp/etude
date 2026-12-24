@@ -1,0 +1,8 @@
+{
+  "setId": 1807,
+  "answers": {
+    "1": "cat > /root/algo/add_span.py <<'EOF'\nclass Solution:\n    def addSpan(self, spans: List[List[int]], new: List[int]) -> List[List[int]]:\n        start, end = new\n        before, after = [], []\n        for s, e in spans:\n            if e < start:                       # 새것보다 먼저 끝난다\n                before.append([s, e])\n            elif s > end:                       # 새것보다 나중에 시작한다\n                after.append([s, e])\n            else:\n                start = min(start, s)\n                end = max(end, e)\n        return before + [[start, end]] + after\nEOF",
+    "2": "cat > /root/algo/attend_all.py <<'EOF'\nclass Solution:\n    def attendAll(self, meetings: List[List[int]]) -> bool:\n        order = sorted(meetings)                # 시작이 이른 것부터\n        for i in range(1, len(order)):\n            if order[i][0] < order[i - 1][1]:\n                return False\n        return True\nEOF",
+    "3": "cat > /root/algo/relay_reach.py <<'EOF'\nclass Solution:\n    def relayReach(self, power: List[int]) -> int:\n        far = 0                                 # 지금까지 신호가 닿는 가장 먼 자리\n        for i, p in enumerate(power):\n            if i > far:                         # 여기까지는 신호가 오지 않는다\n                break\n            far = max(far, i + p)\n        return min(far, len(power) - 1)\nEOF"
+  }
+}

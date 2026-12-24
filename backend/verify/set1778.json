@@ -1,0 +1,8 @@
+{
+  "setId": 1778,
+  "answers": {
+    "1": "cat > /root/algo/fair_shuffle.py <<'EOF'\nclass Solution:\n    def fairShuffle(self, items: List[str], picks: List[int]) -> List[str]:\n        out = items[:]\n        i = len(out) - 1                   # 맨 뒤 자리부터\n        for j in picks:\n            out[i], out[j] = out[j], out[i]\n            i -= 1\n        return out\nEOF",
+    "2": "cat > /root/algo/weighted_pick.py <<'EOF'\nclass Solution:\n    def weightedPick(self, weights: List[int], draws: List[int]) -> List[int]:\n        edges = list(accumulate(weights))\n        answer = []\n        for d in draws:\n            answer.append(bisect_right(edges, d))\n        return answer\nEOF",
+    "3": "cat > /root/algo/reservoir.py <<'EOF'\nclass Solution:\n    def reservoir(self, logs: List[str], k: int, picks: List[int]) -> List[str]:\n        kept = []\n        for i, line in enumerate(logs):\n            if i < k:\n                kept.append(line)\n            else:\n                j = picks[i - k]\n                if j < k:\n                    kept[j] = line\n        return kept\nEOF"
+  }
+}

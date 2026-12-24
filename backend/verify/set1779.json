@@ -1,0 +1,8 @@
+{
+  "setId": 1779,
+  "answers": {
+    "1": "cat > /root/algo/check_guard.py <<'EOF'\nclass Solution:\n    def checkGuard(self, links: List[List[int]], guards: List[int], limit: int) -> bool:\n        spots = set(guards)\n        if len(spots) > limit:\n            return False\n        for a, z in links:\n            if a not in spots and z not in spots:\n                return False\n        return True\nEOF",
+    "2": "cat > /root/algo/cover_twice.py <<'EOF'\nclass Solution:\n    def coverTwice(self, links: List[List[int]]) -> List[int]:\n        has = set()                        # 장비가 있는 곳\n        answer = []\n        for a, z in links:\n            if a not in has and z not in has:\n                answer += [a, z]\n                has.update([a, z])\n        return answer\nEOF",
+    "3": "cat > /root/algo/first_box.py <<'EOF'\nclass Solution:\n    def firstBox(self, sizes: List[int], capacity: int) -> List[int]:\n        room = []                          # 테이프마다 남은 용량\n        answer = []\n        for size in sizes:\n            for t in range(len(room)):\n                if room[t] >= size:\n                    break\n            else:\n                t = len(room)\n                room.append(capacity)\n            room[t] -= size\n            answer.append(t)\n        return answer\nEOF"
+  }
+}

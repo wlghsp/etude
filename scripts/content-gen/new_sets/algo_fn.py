@@ -179,7 +179,7 @@ class Fn:
         exec(self.gen, ns)
         self.ns = ns
         ref = {'__name__': 'solution'}
-        exec(sol, ref)
+        exec(PRELUDE + sol, ref)
         plain = lambda v: json.loads(json.dumps(v))   # 채점과 같은 모양(튜플 없음)
         self.examples = [(list(a), plain(ref['solution'](*plain(a)))) for a in examples]
         # 타입 힌트는 예시와 숨은 테스트에 실제로 나온 값으로 정한다
@@ -306,6 +306,18 @@ def fn(b, name, title, params, desc, limits, examples, why, hint, sol, note, gen
     F.slow_start = bool(start)
     assert name not in FNS, name
     FNS[name] = F
+
+
+def jfn(b, name, title, params, desc, limits, examples, why, hint, sol, note, tests, brute, big=None, start=None):
+    """fn 과 같되 숨은 테스트와 느린 풀이를 글이 아니라 인자로 바로 적는다.
+    tests: args(r) -> [인자 튜플] (r 은 시드를 고정한 Random) / big: big_args(r) -> 인자 튜플 / brute: slow(인자) -> 답"""
+    fn(b, name, title, params, desc, limits, examples, why, hint, sol, note,
+       gen=tests.strip('\n') + '\n' + (big or '').strip('\n') + """
+def cases(): return [json.dumps(a) for a in args(random.Random(1))]
+def big(): return json.dumps(big_args(random.Random(2)))
+""",
+       read='json.loads(s)', show='json.dumps(r)', big=bool(big), start=start,
+       brute='import sys, json\nsys.setrecursionlimit(10 ** 6)\n' + brute.strip('\n') + '\nprint(json.dumps(slow(*json.loads(sys.stdin.read()))))\n')
 
 
 def _calls(F, x):

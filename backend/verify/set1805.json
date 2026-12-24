@@ -1,0 +1,8 @@
+{
+  "setId": 1805,
+  "answers": {
+    "1": "cat > /root/algo/vanish_pairs.py <<'EOF'\nclass Solution:\n    def vanishPairs(self, text: str) -> str:\n        stack = []                              # 지금까지 남은 글자들\n        for c in text:\n            if stack and stack[-1] == c:\n                stack.pop()\n            else:\n                stack.append(c)\n        return ''.join(stack)\nEOF",
+    "2": "cat > /root/algo/recent_calls.py <<'EOF'\nclass Solution:\n    def recentCalls(self, times: List[int], window: int) -> List[int]:\n        queue = deque()                         # 최근 window 초 안의 시각들\n        answer = []\n        for t in times:\n            queue.append(t)\n            while queue[0] <= t - window:\n                queue.popleft()\n            answer.append(len(queue))\n        return answer\nEOF",
+    "3": "cat > /root/algo/next_bigger.py <<'EOF'\nclass Solution:\n    def nextBigger(self, values: List[int]) -> List[int]:\n        answer = [-1] * len(values)\n        waiting = []                            # 아직 답이 없는 자리들. 값은 아래로 갈수록 크거나 같다\n        for i, x in enumerate(values):\n            while waiting and values[waiting[-1]] < x:\n                answer[waiting.pop()] = x\n            waiting.append(i)\n        return answer\nEOF"
+  }
+}

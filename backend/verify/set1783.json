@@ -1,0 +1,9 @@
+{
+  "setId": 1783,
+  "answers": {
+    "4": "cat > /root/algo/gray_order.py <<'EOF'\nclass Solution:\n    def grayOrder(self, n: int) -> List[int]:\n        order = [0]\n        for k in range(n):\n            order += [x | 1 << k for x in reversed(order)]\n        return order\nEOF",
+    "5": "cat > /root/algo/single_of_three.py <<'EOF'\nclass Solution:\n    def singleOfThree(self, ids: List[int]) -> int:\n        answer = 0\n        for k in range(31):\n            ones = sum(x >> k & 1 for x in ids)   # k 번 비트가 켜진 수\n            if ones % 3:\n                answer |= 1 << k\n        return answer\nEOF",
+    "7": "cat > /root/algo/xor_ranges.py <<'EOF'\nclass Solution:\n    def xorRanges(self, blocks: List[int], queries: List[List[int]]) -> List[int]:\n        p = [0]                              # p[i]: 앞에서 i 개를 XOR 한 값\n        for x in blocks:\n            p.append(p[-1] ^ x)\n        return [p[z + 1] ^ p[a] for a, z in queries]\nEOF",
+    "9": "cat > /root/algo/disjoint_teams.py <<'EOF'\nclass Solution:\n    def disjointTeams(self, teams: List[List[str | int]]) -> int:\n        best = {}                            # 기술 비트 -> 가장 큰 점수\n        for skills, score in teams:\n            mask = 0\n            for c in skills:\n                mask |= 1 << ord(c) - ord('a')\n            best[mask] = max(best.get(mask, 0), score)\n        items = sorted(best.items(), key=lambda x: -x[1])\n        answer = -1\n        for i, (a, x) in enumerate(items):\n            if 2 * x <= answer:              # 뒤의 팀은 점수가 더 작다\n                break\n            for b, y in items[i + 1:]:\n                if x + y <= answer:\n                    break\n                if a & b == 0:\n                    answer = x + y\n        return answer\nEOF"
+  }
+}

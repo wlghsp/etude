@@ -1,0 +1,9 @@
+{
+  "setId": 1781,
+  "answers": {
+    "4": "cat > /root/algo/heap_check.py <<'EOF'\nclass Solution:\n    def heapCheck(self, heap: List[int]) -> int:\n        for i in range(1, len(heap)):\n            if heap[i] < heap[(i - 1) // 2]:\n                return i\n        return -1\nEOF",
+    "6": "cat > /root/algo/radix_rounds.py <<'EOF'\nclass Solution:\n    def radixRounds(self, numbers: List[int]) -> List[List[int]]:\n        now = numbers\n        rounds = []\n        place = 1                            # 1, 10, 100 …\n        for _ in range(len(str(max(numbers)))):\n            boxes = [[] for _ in range(10)]\n            for x in now:\n                boxes[x // place % 10].append(x)\n            now = [x for box in boxes for x in box]\n            rounds.append(now)\n            place *= 10\n        return rounds\nEOF",
+    "7": "cat > /root/algo/unsorted_span.py <<'EOF'\nclass Solution:\n    def unsortedSpan(self, times: List[int]) -> List[int]:\n        n = len(times)\n        first, last = -1, -1\n        high = times[0]\n        for i in range(n):                   # 앞의 최댓값보다 작으면 제자리가 아니다\n            if times[i] < high:\n                last = i\n            else:\n                high = times[i]\n        low = times[-1]\n        for i in range(n - 1, -1, -1):       # 뒤의 최솟값보다 크면 제자리가 아니다\n            if times[i] > low:\n                first = i\n            else:\n                low = times[i]\n        return [first, last]\nEOF",
+    "9": "cat > /root/algo/biggest_code.py <<'EOF'\nclass Solution:\n    def biggestCode(self, parts: List[int]) -> str:\n        def order(a, b):                     # a 가 앞이면 음수\n            if a + b > b + a:\n                return -1\n            if a + b < b + a:\n                return 1\n            return 0\n\n        text = ''.join(sorted(map(str, parts), key=cmp_to_key(order)))\n        return '0' if text[0] == '0' else text\nEOF"
+  }
+}

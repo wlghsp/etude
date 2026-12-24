@@ -1,0 +1,8 @@
+{
+  "setId": 1802,
+  "answers": {
+    "1": "cat > /root/algo/score_board.py <<'EOF'\nclass Solution:\n    def scoreBoard(self, names: List[str], scores: List[int]) -> List[str]:\n        order = list(range(len(names)))         # 사람 번호를 세운다\n        order.sort(key=lambda i: (-scores[i], names[i]))\n        return [names[i] for i in order]\nEOF",
+    "2": "cat > /root/algo/keep_largest.py <<'EOF'\nclass Solution:\n    def keepLargest(self, stream: List[int], k: int) -> List[int]:\n        heap = []                               # 지금까지 큰 것 k 개. heap[0] 이 그중 가장 작다\n        for x in stream:\n            heappush(heap, x)\n            if len(heap) > k:\n                heappop(heap)\n        return sorted(heap, reverse=True)\nEOF",
+    "3": "cat > /root/algo/join_files.py <<'EOF'\nclass Solution:\n    def joinFiles(self, sizes: List[int]) -> int:\n        heap = sizes[:]\n        heapify(heap)\n        total = 0\n        for _ in range(len(sizes) - 1):         # 한 번 합칠 때마다 하나씩 준다\n            both = heappop(heap) + heappop(heap)\n            total += both\n            heappush(heap, both)\n        return total\nEOF"
+  }
+}
