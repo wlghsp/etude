@@ -20,7 +20,7 @@ N = "n=$(( $(od -An -tu2 -N2 /dev/urandom | tr -d ' ') % 200 + 300 ))\n"
 DB = 'mariadb -e "DROP DATABASE IF EXISTS app; CREATE DATABASE app; USE app; '
 RID = 'u=$(( $(date +%N | sed "s/^0*//") % 100000 + 100000 )); '
 
-b = SetBuilder(1082, '형식 바꾸기 실습 3: 옛 앱과 함께 열 이름 바꾸기, ENUM 에 새 값, 옛 INSERT 가 사는 NOT NULL 열, 섞인 JSON 을 한 모양으로, 지울 열을 쓰는 곳 찾기',
+b = SetBuilder(1082, 'DB 열과 JSON 형식 바꾸기 실습: 옛 앱과 함께 열 이름 바꾸기, ENUM 에 새 값, 옛 INSERT 가 사는 NOT NULL 열, 섞인 JSON 을 한 모양으로, 지울 열을 쓰는 곳 찾기',
                '진짜 MariaDB 에서 옛 앱과 새 앱이 함께 도는 동안 스키마를 바꿉니다. 열 이름을 바꾸는 기간에 두 열을 트리거로 맞추고, ENUM 에 새 값을 즉시 바뀌는 방식으로 붙이고, '
                '옛 앱의 INSERT 가 깨지지 않게 NOT NULL 새 열을 더하고, 두 형식이 섞인 JSON 이벤트를 한 모양으로 읽는 뷰를 만들고, 지우려는 열을 아직 쓰는 뷰·프로시저를 찾습니다.',
                'linux-db', '시스템 설계', 93, 0, '🧬',

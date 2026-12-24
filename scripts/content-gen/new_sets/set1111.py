@@ -67,7 +67,7 @@ def SHOW(be):
 def wr(port):
     return f'redis-cli -p {port}'
 
-b = SetBuilder(1111, '주 서버 전환 실습 3: HAProxy 가 주인만 골라 쓰기, 읽기는 복제본에만, 감지 시간 맞추기, 서버 하나만 빼기, 쓰기 잃지 않는 계획 전환, 지금 주인 찾기',
+b = SetBuilder(1111, 'HAProxy 로 주 서버 전환하기 실습: HAProxy 가 주인만 골라 쓰기, 읽기는 복제본에만, 감지 시간 맞추기, 서버 하나만 빼기, 쓰기 잃지 않는 계획 전환, 지금 주인 찾기',
                '진짜 Redis 셋과 HAProxy 로 주 서버가 바뀌어도 앱이 알아서 따라가게 만듭니다. HAProxy 점검으로 지금 주인에게만 쓰기를 보내고, 읽기는 복제본에만 나누고, '
                '점검 주기·판정 횟수로 장애 감지 시간을 정하고, 점검 작업할 서버 하나를 소켓으로 빼고, 계획된 전환에서 쓰기를 잃지 않고, 지금 주인을 찾는 스크립트를 씁니다.',
                'linux-db', '시스템 설계', 96, 0, '🔀',
@@ -114,7 +114,7 @@ b.nt('장애 감지 시간을 점검 주기와 판정 횟수로 맞추기',
      '다시 읽기는 `haproxy -D -f 설정 -p /run/haproxy.pid -sf $(cat /run/haproxy.pid)`(pid 파일을 새 프로세스로 갱신). `inter` 는 점검 주기, `fall` 은 연속 실패 몇 번에 빼는지, `rise` 는 연속 성공 몇 번에 넣는지입니다. 예: `inter 1s fall 3 rise 2` 는 약 3초 만에 빠집니다.',
      f"sed -i 's/check inter 5s fall 4 rise 1/check inter 1s fall 3 rise 2/' {C}\ngrep server {C}\n{RELOAD}\n"
      f"redis-cli -p 6481 debug sleep 5 & sleep 4; echo 'show servers state redis_write' | socat stdio {SOCK} | awk '{{print $4, $6}}'    # r1 이 빠졌다(2=UP, 0=DOWN)\nwait\n\n"
-     "# 너무 짧게 잡으면 잠깐의 느려짐(GC, 디스크)에도 전환된다(916 의 1초 판정). 실제 감지 시간은 점검 시간 초과(timeout check)까지 더해 본다\n"
+     "# 너무 짧게 잡으면 잠깐의 느려짐(GC, 디스크)에도 전환된다. 실제 감지 시간은 점검 시간 초과(timeout check)까지 더해 본다\n"
      "# rise 를 2 이상 두면 죽었다 살았다 하는 서버가 곧바로 다시 트래픽을 받지 않는다",
      setup("topo 6481\n", CFG_FLAP, post="cat /run/haproxy.pid > /srv/.lab_pid"),
      [chk('세 서버 모두 조건을 만족한다',
@@ -235,7 +235,7 @@ haproxy -c -q -f /srv/haproxy/haproxy.cfg && haproxy -D -f /srv/haproxy/haproxy.
 redis-cli -p 6481 debug sleep 5 & sleep 4; echo 'show servers state redis_write' | socat stdio /run/haproxy.sock | awk '{print $4, $6}'    # r1 이 빠졌다(2=UP, 0=DOWN)
 wait
 
-# 너무 짧게 잡으면 잠깐의 느려짐(GC, 디스크)에도 전환된다(916 의 1초 판정). 실제 감지 시간은 점검 시간 초과(timeout check)까지 더해 본다
+# 너무 짧게 잡으면 잠깐의 느려짐(GC, 디스크)에도 전환된다. 실제 감지 시간은 점검 시간 초과(timeout check)까지 더해 본다
 # rise 를 2 이상 두면 죽었다 살았다 하는 서버가 곧바로 다시 트래픽을 받지 않는다''',
     6: '''# 세 포트에 차례로 role 을 물어, master 라고 답하는 포트를 찍고 끝낸다
 ```edit /srv/lab/find_master.sh
