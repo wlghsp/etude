@@ -1,0 +1,8 @@
+{
+  "setId": 1771,
+  "answers": {
+    "1": "cat > /root/algo/prefix_table.py <<'EOF'\nclass Solution:\n    def prefixTable(self, counts: List[int], queries: List[List[int]]) -> List[int]:\n        n = len(counts)\n        total = [0] * (n + 1)              # total[i]: 앞에서 i 개를 더한 값\n        for i in range(n):\n            total[i + 1] = total[i] + counts[i]\n        answer = []\n        for a, z in queries:\n            answer.append(total[z + 1] - total[a])\n        return answer\nEOF",
+    "2": "cat > /root/algo/booking_days.py <<'EOF'\nclass Solution:\n    def bookingDays(self, days: int, bookings: List[List[int]]) -> List[int]:\n        change = [0] * (days + 1)          # change[d]: d 날에 전날보다 얼마나 바뀌나\n        for start, end, count in bookings:\n            change[start] += count\n            change[end + 1] -= count\n        answer = []\n        now = 0\n        for d in range(days):\n            now += change[d]\n            answer.append(now)\n        return answer\nEOF",
+    "3": "cat > /root/algo/rect_total.py <<'EOF'\nclass Solution:\n    def rectTotal(self, grid: List[List[int]], queries: List[List[int]]) -> List[int]:\n        rows, cols = len(grid), len(grid[0])\n        t = [[0] * (cols + 1) for _ in range(rows + 1)]    # t[i][j]: 위 i 줄, 왼쪽 j 칸의 합\n        for i in range(rows):\n            for j in range(cols):\n                t[i + 1][j + 1] = grid[i][j] + t[i][j + 1] + t[i + 1][j] - t[i][j]\n        answer = []\n        for r1, c1, r2, c2 in queries:\n            answer.append(t[r2 + 1][c2 + 1] - t[r1][c2 + 1] - t[r2 + 1][c1] + t[r1][c1])\n        return answer\nEOF"
+  }
+}
