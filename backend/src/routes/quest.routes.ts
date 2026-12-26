@@ -3,7 +3,7 @@ import { canAccessQuestSet, getChoiceQuest, getQuestContext, getQuests, getQuest
 import { getSession } from "../services/session-registry.js";
 import { recordAttempt } from "../services/progress.js";
 import { recordSetCompletion } from "../services/set-completion.js";
-import { checkRun, startRun, type RunCheck } from "../services/set-run.js";
+import { checkRun, finishRun, startRun, type RunCheck } from "../services/set-run.js";
 import { findResumableRun } from "../services/set-resume.js";
 import { failedAttempts, isTimedSet, sessionCompleted } from "../services/answer-reveal.js";
 import { aidFlags, getAidQuest, passedInSession, recordAid } from "../services/quest-aid.js";
@@ -48,6 +48,20 @@ export const questRoutes: FastifyPluginAsync = async (app) => {
         const allowed = await canAccessQuestSet(req.user.userId, req.user.role, questSetId)
         if (!allowed) return reply.code(403).send({ error: '이 세트에 접근할 권한이 없습니다.' })
         return startRun(req.user.userId, questSetId, sessionId)
+    })
+
+    // 시험을 일찍 마친다 (docs/specs/spec_coding_interview.md). 마친 뒤에는 제출할 수 없고 풀이를 볼 수 있다.
+    app.post<{ Params: { id: string }, Body: { sessionId?: string } }>('/quest-sets/:id/finish', { preHandler: authMiddleware }, async (req: any, reply) => {
+        const questSetId = Number(req.params.id)
+        const sessionId = req.body?.sessionId
+        if (!Number.isInteger(questSetId) || typeof sessionId !== 'string' || sessionId.length === 0 || sessionId.length > 36) {
+            return reply.code(400).send({ error: '요청이 올바르지 않습니다.' })
+        }
+        if (!(await canAccessQuestSet(req.user.userId, req.user.role, questSetId))) return reply.code(403).send({ error: '이 세트에 접근할 권한이 없습니다.' })
+        const done = await finishRun(req.user.userId, questSetId, sessionId)
+        if (done === 'untimed') return reply.code(404).send({ error: '시간 제한이 있는 세트가 아니에요.' })
+        if (done === 'not_started') return reply.code(403).send(runRejection({ ok: false, reason: 'not_started' }))
+        return { finished: true }
     })
 
     // 객관식 답 제출 (docs/specs/spec_quiz_sets.md). 컨테이너 없이 서버가 정답을 판정하고 채점 기록을 남긴다.
@@ -120,8 +134,12 @@ export const questRoutes: FastifyPluginAsync = async (app) => {
         }
         if (!(await canAccessQuestSet(req.user.userId, req.user.role, questSetId))) return reply.code(403).send({ error: '이 세트에 접근할 권한이 없습니다.' })
         const run = await checkRun(req.user.userId, questSetId, sessionId)
-        if (!run.ok) return reply.code(403).send(runRejection(run))
-        if (await isTimedSet(questSetId)) return reply.code(403).send({ error: '시험형 세트에서는 힌트와 풀이를 볼 수 없어요.' })
+        // 시험형 세트: 힌트는 없다. 풀이는 시험이 끝났거나(마감·마치기) 이 세션에서 통과한 문제만 준다 (docs/specs/spec_coding_interview.md)
+        const timedOver = !run.ok && run.reason === 'expired' && kind === 'solution'
+        if (!run.ok && !timedOver) return reply.code(403).send(runRejection(run))
+        if (run.ok && (await isTimedSet(questSetId)) && (kind === 'hint' || !(await passedInSession(req.user.userId, questId as number, sessionId)))) {
+            return reply.code(403).send({ error: kind === 'hint' ? '시험형 세트에는 힌트가 없어요.' : '풀이는 문제를 맞히거나 시험을 마친 뒤에 볼 수 있어요.' })
+        }
         const quest = await getAidQuest(questId as number)
         const text = kind === 'hint' ? quest?.hint : quest?.kind === 'terminal' ? quest.solution : null
         if (!quest || quest.questSetId !== questSetId || !text?.trim()) return reply.code(404).send({ error: '볼 수 있는 힌트나 풀이가 없어요.' })

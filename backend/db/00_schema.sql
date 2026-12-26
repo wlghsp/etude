@@ -222,5 +222,6 @@ CREATE TABLE IF NOT EXISTS set_run (
   quest_set_id INT NOT NULL,
   session_id   VARCHAR(36) NOT NULL,
   started_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  finished_at  DATETIME NULL, -- 마감 전에 스스로 마친 시각 (docs/specs/spec_coding_interview.md)
   PRIMARY KEY (user_id, quest_set_id, session_id)
 );

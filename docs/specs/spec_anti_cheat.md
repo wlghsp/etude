@@ -30,7 +30,7 @@ XP·랭킹·월간 선물이 생기면서 점수를 쉽게 올리는 길을 막�
 - `first_seen` 은 풀이에 나오는 명령 이름을 알려 주지만 학습 안내라 일부러 남긴다 (명령 이름만으로는 풀이가 되지 않는다).
 - 새 `POST /quest-sets/:id/aid` `{ questId, sessionId, kind: 'hint' | 'solution' }` → `{ text }`.
   - 세트 접근 권한·시작 기록(`checkRun`)·문제가 이 세트 소속인지 확인한다 (기존 `/reveal` 과 같은 순서).
-  - 시험형(시간 제한) 세트는 403. `solution` 은 실습(terminal) 문제만, 아니면 404. 글이 비어 있으면 404.
+  - 시험형(시간 제한) 세트는 403. (2026-12-26 바뀜: 시험이 끝났거나 이 세션에서 통과한 문제의 풀이는 준다. [spec_coding_interview.md](spec_coding_interview.md)) `solution` 은 실습(terminal) 문제만, 아니면 404. 글이 비어 있으면 404.
   - 이 세션에서 이미 통과한 문제면 기록하지 않고 글만 준다 (맞힌 뒤 "모범 풀이 보기").
   - 아니면 `quest_aid` 에 한 줄 남긴다 (같은 사람·문제·세션·종류는 한 번).
 - `/quest-sets/:id/reveal`(순서·빈칸 정답 보기)는 정답을 주기 전에 `hint` 로 기록한다.

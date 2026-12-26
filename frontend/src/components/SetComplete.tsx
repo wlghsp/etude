@@ -32,6 +32,7 @@ interface Props {
     onHome: () => void
     onNext: (setId: number, sandboxType: string) => void // 다음 추천 세트를 바로 시작한다 (docs/specs/spec_advanced_sets.md)
     onReview: (index: number) => void
+    examOver?: boolean // 시험이 끝난 결과 화면이면 다시 풀 수 있다고 말하지 않는다
 }
 
 function StatCard({ icon, label, value, sub }: { icon: string; label: string; value: string; sub?: string }) {
@@ -46,7 +47,7 @@ function StatCard({ icon, label, value, sub }: { icon: string; label: string; va
     )
 }
 
-export function SetComplete({ userId, setId, quests, records, saveState, xpGain, useCase, onRetrySave, onHome, onNext, onReview }: Props) {
+export function SetComplete({ userId, setId, quests, records, saveState, xpGain, useCase, onRetrySave, onHome, onNext, onReview, examOver = false }: Props) {
     const total = quests.length
     // 이 세트를 처음 끝냈고 단원의 모든 세트가 완료되면 단원 완료를 축하한다
     const [unitDone, setUnitDone] = useState<{ title: string; category: string } | null>(null)
@@ -144,7 +145,7 @@ export function SetComplete({ userId, setId, quests, records, saveState, xpGain,
                 <p className="font-sans text-body-md text-on-surface-variant mt-2">
                     {allDone
                         ? `세트${setId !== null ? ` #${setId}` : ''}의 모든 퀘스트(${total}개)를 끝냈어요.`
-                        : `${total}개 중 ${done.length}개를 완료했어요. 건너뛴 문제는 아래에서 다시 풀어 볼 수 있어요.`}
+                        : `${total}개 중 ${done.length}개를 완료했어요.${examOver ? '' : ' 건너뛴 문제는 아래에서 다시 풀어 볼 수 있어요.'}`}
                 </p>
                 {learnLineAtDone(useCase, allDone) && (
                     <p className="mt-3 max-w-md rounded-lg border border-gold/30 bg-gold/5 px-4 py-2 font-sans text-body-md text-on-surface"><b className="text-gold">🛠️ 현장에서 이렇게 써요</b> {useCase}</p>

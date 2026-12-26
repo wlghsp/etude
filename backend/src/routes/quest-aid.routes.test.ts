@@ -12,7 +12,7 @@ vi.mock('../services/quest.js', async () => {
 })
 vi.mock('../services/quest-aid.js', () => ({ getAidQuest: vi.fn(), recordAid: vi.fn(async () => {}), aidFlags: vi.fn(), passedInSession: vi.fn() }))
 vi.mock('../services/answer-reveal.js', () => ({ failedAttempts: vi.fn(async () => 2), isTimedSet: vi.fn(async () => false), sessionCompleted: vi.fn(async () => false) }))
-vi.mock('../services/set-run.js', () => ({ checkRun: vi.fn(async () => ({ ok: true })), startRun: vi.fn() }))
+vi.mock('../services/set-run.js', () => ({ checkRun: vi.fn(async () => ({ ok: true })), startRun: vi.fn(), finishRun: vi.fn() }))
 vi.mock('../services/progress.js', () => ({ recordAttempt: vi.fn(async () => {}) }))
 vi.mock('../services/set-completion.js', () => ({ recordSetCompletion: vi.fn() }))
 vi.mock('../services/session-registry.js', () => ({ getSession: vi.fn() }))
@@ -21,7 +21,7 @@ vi.mock('../plugins/docker.js', () => ({ docker: {} }))
 import { canAccessQuestSet, getChoiceQuest, getQuestContext, getQuests, gradeQuest } from '../services/quest.js'
 import { aidFlags, getAidQuest, passedInSession, recordAid } from '../services/quest-aid.js'
 import { isTimedSet } from '../services/answer-reveal.js'
-import { checkRun } from '../services/set-run.js'
+import { checkRun, finishRun } from '../services/set-run.js'
 import { recordAttempt } from '../services/progress.js'
 import { getSession } from '../services/session-registry.js'
 import { questRoutes } from './quest.routes.js'
@@ -95,6 +95,28 @@ describe('POST /quest-sets/:id/aid', () => {
         expect(recordAid).not.toHaveBeenCalled()
     })
 
+    it('시험형: 시험 중에는 통과한 문제의 풀이만, 끝난 뒤에는 풀이를 준다. 힌트는 늘 403 (docs/specs/spec_coding_interview.md)', async () => {
+        vi.mocked(isTimedSet).mockResolvedValue(true)
+        const solution = { questId: 5, sessionId: 's1', kind: 'solution' }
+        expect((await aid(solution)).statusCode).toBe(403)
+        expect(recordAid).not.toHaveBeenCalled()
+
+        vi.mocked(passedInSession).mockResolvedValue(true)
+        expect((await aid(solution)).json()).toEqual({ text: 'ls -la' })
+        expect((await aid({ ...solution, kind: 'hint' })).statusCode).toBe(403)
+        expect(recordAid).not.toHaveBeenCalled()
+
+        // 끝난 뒤: 풀지 못한 문제의 풀이는 사용으로 적는다 (새 세션으로 다시 풀어도 스스로 푼 것이 아니다)
+        vi.mocked(passedInSession).mockResolvedValue(false)
+        vi.mocked(checkRun).mockResolvedValue({ ok: false, reason: 'expired' } as any)
+        expect((await aid(solution)).json()).toEqual({ text: 'ls -la' })
+        expect(recordAid).toHaveBeenCalledWith(7, 5, 3, 's1', 'solution')
+        expect((await aid({ ...solution, kind: 'hint' })).statusCode).toBe(403)
+
+        vi.mocked(checkRun).mockResolvedValue({ ok: false, reason: 'not_started' } as any)
+        expect((await aid(solution)).statusCode).toBe(403)
+    })
+
     it('다른 세트의 문제, 없는 문제, 퀴즈의 풀이, 빈 글은 404', async () => {
         vi.mocked(getAidQuest).mockResolvedValueOnce({ ...lab, questSetId: 99 })
         expect((await aid({ questId: 5, sessionId: 's1', kind: 'hint' })).statusCode).toBe(404)
@@ -105,6 +127,29 @@ describe('POST /quest-sets/:id/aid', () => {
         vi.mocked(getAidQuest).mockResolvedValueOnce({ ...lab, hint: '  ' })
         expect((await aid({ questId: 5, sessionId: 's1', kind: 'hint' })).statusCode).toBe(404)
         expect(recordAid).not.toHaveBeenCalled()
+    })
+})
+
+describe('POST /quest-sets/:id/finish (시험 마치기)', () => {
+    const finish = async (body: any, h: any = headers) => (await app()).inject({ method: 'POST', url: '/quest-sets/3/finish', headers: h, payload: body })
+
+    it('자기 세션을 끝낸다. 시간 제한이 없는 세트는 404, 시작 기록이 없으면 403', async () => {
+        vi.mocked(finishRun).mockResolvedValueOnce('finished')
+        expect((await finish({ sessionId: 's1' })).json()).toEqual({ finished: true })
+        expect(finishRun).toHaveBeenCalledWith(7, 3, 's1')
+        vi.mocked(finishRun).mockResolvedValueOnce('untimed')
+        expect((await finish({ sessionId: 's1' })).statusCode).toBe(404)
+        vi.mocked(finishRun).mockResolvedValueOnce('not_started')
+        expect((await finish({ sessionId: 's1' })).statusCode).toBe(403)
+    })
+
+    it('형식이 틀리면 400, 접근 권한이 없으면 403, 토큰이 없으면 401 이고 끝내지 않는다', async () => {
+        expect((await finish({})).statusCode).toBe(400)
+        expect((await finish({ sessionId: 'x'.repeat(37) })).statusCode).toBe(400)
+        vi.mocked(canAccessQuestSet).mockResolvedValueOnce(false)
+        expect((await finish({ sessionId: 's1' })).statusCode).toBe(403)
+        expect((await finish({ sessionId: 's1' }, {})).statusCode).toBe(401)
+        expect(finishRun).not.toHaveBeenCalled()
     })
 })
 

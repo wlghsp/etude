@@ -158,6 +158,16 @@ export async function fetchResume(setId: number): Promise<ResumeRun> {
   return r.json()
 }
 
+// 시간 제한 세트를 마감 전에 마친다 (docs/specs/spec_coding_interview.md). 그 뒤에는 제출할 수 없고 풀이를 볼 수 있다
+export async function finishSet(setId: number, sessionId: string): Promise<void> {
+  const r = await fetch(`${BASE}/quest-sets/${setId}/finish`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ sessionId }),
+  })
+  if (!r.ok) throw await requestError(r)
+}
+
 export async function startSet(setId: number, sessionId: string): Promise<{ limitSec: number | null; remainingSec: number | null }> {
   const r = await fetch(`${BASE}/quest-sets/${setId}/start`, {
     method: 'POST',

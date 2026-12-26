@@ -9,7 +9,7 @@ export const isFileUnsupported = (err: unknown) => err instanceof GradeRequestEr
 // 파일 편집기의 읽기·저장 오류 안내
 export function fileErrorMessage(err: unknown): string {
   const status = err instanceof GradeRequestError ? err.status : null
-  if (err instanceof GradeRequestError && err.expired) return '시간이 끝났어요.'
+  if (err instanceof GradeRequestError && err.expired) return '시험이 끝났어요. 다시 풀려면 세트를 새로 열어 주세요.'
   if (status === 400) return '파일이 너무 커서 저장하지 못했어요 (64KB 까지).'
   if (status === 401) return '로그인 시간이 지났어요. 다시 로그인해 주세요. 쓴 글은 이 브라우저에 남아 있어요.'
   if (status === 403) return '실습 환경 연결이 끊긴 것 같아요. 다시 연결하면 파일이 처음 내용으로 돌아가니, 쓰던 글을 복사해 둔 뒤 터미널의 "다시 연결" 을 눌러 주세요.'

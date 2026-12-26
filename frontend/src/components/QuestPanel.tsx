@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Quest } from '../types'
-import { gradeQuest, answerChoice, revealAnswer, fetchAid, GradeRequestError, saveCode, type CodeTest } from '../api/quest'
+import { gradeQuest, answerChoice, revealAnswer, fetchAid, finishSet, GradeRequestError, saveCode, type CodeTest } from '../api/quest'
 import { codeRunErrorMessage } from '../codeRunError'
 import { editInsertText, solutionSteps, type EditLine } from '../solutionSteps'
 import { useQuestTimer, formatClock, formatDuration } from './useQuestTimer'
@@ -77,6 +77,8 @@ interface Props {
     // 시간 제한 세트(시험형): 서버가 알려 준 제한과 마감 시각. 없으면 일반 세트. 마감되면 onExpire 를 부른다.
     run?: { limitSec: number; deadlineMs: number } | null
     onExpire?: () => void
+    over?: boolean // 시험이 끝났는지(마감·마치기). 끝난 뒤에는 문제를 다시 열어 풀이를 본다 (docs/specs/spec_coding_interview.md)
+    onFinishExam?: () => Promise<void> // 시험을 일찍 마친다. 실패하면 던진다
     hidden?: boolean // 터미널 전체보기로 이 패널이 가려져 있는지 (가려진 동안에는 효과음 안내를 본 것으로 치지 않는다)
     combo?: number // 이 문제 전까지 한 번에 맞힌 연속 수 (위 막대의 콤보와 같은 값)
     onTour?: () => void // 문제 화면 둘러보기를 다시 연다
@@ -128,13 +130,13 @@ function successLine(attempts: number, helped: boolean, questIndex: number): str
     return ['한 번에 해냈어요! 멋져요', '깔끔해요! 이제 손에 익었어요', '바로 맞혔네요, 감이 좋아요'][questIndex % 3]!
 }
 
-export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, combo = 0, onTour, hidden = false, gradeRequest = 0, leftIndices, onJump, getCode, saveFiles, resultSlot, onGrading, paneControl }: Props) {
+export function QuestPanel({ quest, setId, containerId, sessionId, total, index, completedIndices, onPrev, onNext, onFinish, onReset, onComplete, run = null, onExpire, over = false, onFinishExam, combo = 0, onTour, hidden = false, gradeRequest = 0, leftIndices, onJump, getCode, saveFiles, resultSlot, onGrading, paneControl }: Props) {
     const timer = useQuestTimer(sessionId, quest.id)
     const left = useCountdown(run ? run.deadlineMs : null)
     const exam = run !== null || quest.timed === true // 시작 응답 전에도 서버가 붙인 표시로 시험형을 안다
-    useEffect(() => { if (exam && left === 0) onExpire?.() }, [exam, left, onExpire])
+    useEffect(() => { if (exam && left === 0 && !over) onExpire?.() }, [exam, left, over, onExpire])
     // 시험형 마지막 10초는 1초마다 조용히 째깍
-    useEffect(() => { if (exam && run && left !== null && left > 0 && left <= 10) playTick(run.deadlineMs, left) }, [exam, run, left])
+    useEffect(() => { if (exam && run && !over && left !== null && left > 0 && left <= 10) playTick(run.deadlineMs, left) }, [exam, run, over, left])
     // 다른 문제로 넘어간 뒤 늦게 온 채점 응답은 소리를 내지 않는다 (이 화면은 문제마다 새로 만들어진다)
     const alive = useRef(true)
     useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
@@ -155,6 +157,8 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
         setAidError(null)
         if (setId === null) { setAidError('불러오지 못했어요. 잠시 후 다시 해 보세요.'); return }
         try {
+            // 화면의 시계가 먼저 끝나도 서버는 몇 초 여유를 둔다. 풀이를 열기 전에 끝냈다고 알려 바로 받게 한다
+            if (kind === 'solution' && over) await finishSet(setId, sessionId)
             const text = await fetchAid(setId, { questId: quest.id, sessionId, kind })
             try { sessionStorage.setItem(aidKey(kind), text) } catch { /* 다시 열면 한 번 더 받는다 */ }
             if (alive.current) setAidText((prev) => ({ ...prev, [kind]: text }))
@@ -170,10 +174,10 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     const [tab, setTab] = useState<'task' | 'hint' | 'solution'>('task')
     const [solutionConfirmOpen, setSolutionConfirmOpen] = useState(false)
     const hasHint = quest.has_hint === true
-    const hasSolution = quest.has_solution === true
 
     const openTab = (next: 'task' | 'hint' | 'solution') => {
         if (next === 'hint' && hasHint) { setHintUsed(true); void loadAid('hint'); if (tab !== 'hint') playHint() }
+        if (next === 'solution' && !solutionUsed && over) { confirmSolution(); return } // 끝난 시험의 풀이는 묻지 않고 연다
         if (next === 'solution' && !solutionUsed) { setSolutionConfirmOpen(true); return }
         if (next === 'solution') void loadAid('solution') // 이미 본 풀이를 받지 못했으면 다시 받는다 (받은 글이 있으면 바로 끝)
         setTab(next)
@@ -243,6 +247,8 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     const offerSoundOnce = () => { if (alive.current && !soundEnabled() && !soundAsked()) setSoundOffer(true) }
     useEffect(() => { if (soundOffer && !hidden) markSoundAsked() }, [soundOffer, hidden]) // 실제로 보인 순간 물어본 것으로 친다 (가려져 있었다면 다시 보일 때)
     const [result, setResult] = useState<boolean | null>(null)
+    // 시험형은 맞힌 문제이거나 시험이 끝난 뒤에만 풀이가 있다 (docs/specs/spec_coding_interview.md)
+    const hasSolution = exam ? quest.kind === 'terminal' && (over || result === true || completedIndices.has(index)) : quest.has_solution === true
     // 정답과 함께 알릴 단계 완료·연속 정답 (없으면 null)
     const [milestone, setMilestone] = useState<{ stepDone: number | null; combo: number | null } | null>(null)
     const celebrate = (attempts: number) => {
@@ -267,6 +273,8 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
     const [tests, setTests] = useState<CodeTest[] | null>(null) // 함수 문제의 테스트별 결과
     const checkLabels = !isPick && !isCode ? quest.check_labels : null
     const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
+    const [finishConfirmOpen, setFinishConfirmOpen] = useState(false)
+    const [finishError, setFinishError] = useState<string | null>(null)
     const ns = containerId ? `quest-${containerId.slice(0, 8)}` : '$NS'
     const resolve = (text: string) => text.replace(/\$NS/g, ns)
     const allDone = completedIndices.size >= total
@@ -333,7 +341,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
         } catch (err) {
             setResult(null)
             const cause = err instanceof CodeSaveError ? err.cause : err
-            if (cause instanceof GradeRequestError && cause.expired) { onExpire?.(); return }
+            if (cause instanceof GradeRequestError && cause.expired) { if (over) setGradeError('시험이 끝나 제출할 수 없어요. 다시 풀려면 세트를 새로 열어 주세요.'); else onExpire?.(); return }
             setGradeError(err instanceof CodeSaveError ? codeRunErrorMessage(err.cause) : gradeErrorMessage(err, quest.kind === 'terminal'))
         } finally {
             setLoading(false)
@@ -556,7 +564,9 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                     </ol>
                 </nav>
                 <div className="flex shrink-0 items-center gap-1">
-                    {run && left !== null ? (() => {
+                    {exam && over ? (
+                        <span className="px-1 font-sans text-code-sm text-on-surface-variant">시험 끝</span>
+                    ) : run && left !== null ? (() => {
                         const ratio = left / run.limitSec
                         const tone = left <= 60 ? 'border-error/60 bg-error/10 text-error' : ratio <= 0.2 ? 'border-warning/60 bg-warning/10 text-warning' : 'border-sky/40 bg-sky/10 text-on-surface'
                         return (
@@ -584,7 +594,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                 {([
                     { id: 'task', label: '문제', icon: 'assignment', show: true },
                     { id: 'hint', label: '힌트', icon: 'lightbulb', show: !exam },
-                    { id: 'solution', label: '풀이', icon: 'task_alt', show: !isPick && !exam && hasSolution },
+                    { id: 'solution', label: '풀이', icon: 'task_alt', show: !isPick && hasSolution },
                 ] as const).filter((t) => t.show).map((t) => (
                     <button
                         key={t.id}
@@ -599,6 +609,16 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                         {t.id === 'solution' && solutionUsed && <span className="w-1.5 h-1.5 rounded-full bg-warning" aria-label="풀이 사용함" />}
                     </button>
                 ))}
+                {exam && over && (
+                    <button onClick={onFinish} className="ml-auto self-center rounded-lg px-2 py-1 flex items-center gap-1 font-sans text-label-caps text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors">
+                        <span className="material-symbols-outlined text-[16px]">flag</span>결과로 돌아가기
+                    </button>
+                )}
+                {exam && run !== null && !over && onFinishExam && (
+                    <button disabled={loading} onClick={() => { setFinishError(null); setFinishConfirmOpen(true) }} className="disabled:opacity-40 ml-auto self-center rounded-lg px-2 py-1 flex items-center gap-1 font-sans text-label-caps text-on-surface-variant hover:bg-warning/10 hover:text-warning transition-colors">
+                        <span className="material-symbols-outlined text-[16px]">flag</span>마치고 풀이 보기
+                    </button>
+                )}
                 {/* 환경 초기화는 시간 표시와 떨어진 곳에 둔다 (잘못 누르면 터미널이 재시작된다) */}
                 {!isPick && !isCode && (
                     <button onClick={() => setResetConfirmOpen(true)} title="환경 초기화 (터미널을 처음 상태로)" className="ml-auto self-center rounded-lg px-2 py-1 flex items-center gap-1 font-sans text-label-caps text-on-surface-variant hover:bg-warning/10 hover:text-warning transition-colors">
@@ -763,7 +783,7 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                     {tab === 'solution' && !isPick && (
                         <div className="border border-warning/40 bg-surface-container p-4">
                             <div className="font-sans text-label-caps text-warning mb-1 flex items-center gap-1.5"><span className="material-symbols-outlined text-[16px]">task_alt</span>{quest.editor ? '풀이: 코드를 읽고 직접 써 보세요' : '풀이: 한 단계씩 따라 쳐 보세요'}</div>
-                            <p className="mb-3 font-sans text-code-sm text-on-surface-variant">{quest.editor ? '따라 해서 맞혀도 완료로 인정돼요. 코드 복사로 편집기에 붙여 넣을 수 있어요.' : '따라 해서 맞혀도 완료로 인정돼요. 명령 옆 복사 버튼으로 터미널에 붙여 넣을 수 있어요.'}</p>
+                            <p className="mb-3 font-sans text-code-sm text-on-surface-variant">{exam ? '세트를 새로 열면 다시 도전할 수 있어요.' : quest.editor ? '따라 해서 맞혀도 완료로 인정돼요. 코드 복사로 편집기에 붙여 넣을 수 있어요.' : '따라 해서 맞혀도 완료로 인정돼요. 명령 옆 복사 버튼으로 터미널에 붙여 넣을 수 있어요.'}</p>
                             {aidText.solution !== undefined ? (quest.editor ? <CodeSolution text={aidText.solution} /> : <SolutionSteps text={resolve(aidText.solution)} />) : <AidPending error={aidError} />}
                             <button onClick={() => setTab('task')} className="mt-4 border border-outline-variant hover:bg-surface-container-high px-3 py-1.5 font-sans text-label-caps text-on-surface transition-colors">문제로 돌아가기</button>
                         </div>
@@ -788,6 +808,15 @@ export function QuestPanel({ quest, setId, containerId, sessionId, total, index,
                 cancelLabel="조금 더 해 볼게요"
                 onConfirm={confirmSolution}
                 onCancel={() => setSolutionConfirmOpen(false)}
+            />
+            <ConfirmModal
+                open={finishConfirmOpen}
+                title="여기서 마칠까요?"
+                message={finishError ?? '마치면 더 제출할 수 없고, 못 푼 문제의 풀이를 볼 수 있어요. 세트를 새로 열면 다시 도전할 수 있어요.'}
+                confirmLabel="마치고 풀이 보기"
+                cancelLabel="계속 풀기"
+                onConfirm={() => { onFinishExam?.().then(() => setFinishConfirmOpen(false)).catch(() => setFinishError('마치지 못했어요. 잠시 뒤 다시 눌러 주세요.')) }}
+                onCancel={() => setFinishConfirmOpen(false)}
             />
             <ConfirmModal
                 open={resetConfirmOpen}

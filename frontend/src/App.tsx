@@ -16,7 +16,7 @@ import { Hall } from './pages/Hall'
 import { Review } from './pages/Review'
 import { Admin } from './pages/Admin'
 import type { Quest } from './types'
-import { fetchQuests, fetchQuestSets, fetchResume, completeSet, startSet, type CompletionXp } from './api/quest'
+import { fetchQuests, fetchQuestSets, fetchResume, completeSet, finishSet, startSet, type CompletionXp } from './api/quest'
 import { learnLineMap } from './useCase'
 import { fetchMe, fetchPasswordStatus, keepPasswordNudge, token } from './api/auth'
 import { useSessionKeepAlive } from './useSessionKeepAlive'
@@ -113,7 +113,8 @@ function App() {
   const [loadTry, setLoadTry] = useState(0)
   // 시간 제한 세트(시험형): 서버가 기록한 시작 시각 기준의 마감. 없으면 일반 세트. 마감되면 결과 화면으로 넘어간다.
   const [run, setRun] = useState<{ limitSec: number; deadlineMs: number } | null>(null)
-  const [expired, setExpired] = useState(false)
+  const [expired, setExpired] = useState(false) // 시험이 끝났다 (마감되었거나 스스로 마쳤다)
+  const [finishedEarly, setFinishedEarly] = useState(false)
   // 문제 풀이 화면의 카드 레이아웃: 문제 패널의 폭 비율(기억해 둔다)과 한쪽만 크게 보는 전체보기
   const [splitPct, setSplitPct] = useState<number>(() => {
     try { const v = Number(localStorage.getItem('etude.split')); return v >= 25 && v <= 70 ? v : SPLIT_DEFAULT } catch { return SPLIT_DEFAULT }
@@ -319,6 +320,7 @@ function App() {
         setMaximized(null)
         setRun(null)
         setExpired(false)
+        setFinishedEarly(false)
         startSet(selectedSetId, sid)
           .then((r) => { if (!cancelled && r.limitSec !== null && r.remainingSec !== null) setRun({ limitSec: r.limitSec, deadlineMs: Date.now() + r.remainingSec * 1000 }) })
           .catch(() => { /* 시작 기록에 실패하면 일반 세트처럼 둔다 (시험형이면 서버가 제출을 거부한다) */ })
@@ -336,6 +338,14 @@ function App() {
   // 결과 화면은 문제 칸에 그린다. 코드 칸만 보고 있었어도 결과가 보이게 한다
   function openSummary() { setSummaryOpen(true); setMobilePane('task'); setMaximized(null) }
   function handleExpire() { setExpired(true); openSummary() }
+  async function handleFinishExam() {
+    if (selectedSetId === null) return
+    const origin = { setId: selectedSetId, sessionId }
+    await finishSet(selectedSetId, sessionId)
+    if (!isSameGradeOrigin(origin, currentOrigin.current)) return // 기다리는 사이 다른 세트를 열었다
+    setFinishedEarly(true)
+    handleExpire()
+  }
 
   // replace: 결과 화면에서 다음 세트로 넘어갈 때는 지금 세트의 방문 기록을 바꿔 끼운다 (뒤로 가면 처음 들어온 화면으로 돌아가게)
   function handleSetSelect(id: number, sandboxType: string, replace = false) {
@@ -518,7 +528,7 @@ function App() {
           )}
           {summaryOpen && expired && (
             <div className="mx-6 mt-4 flex items-center gap-2 rounded-lg border border-warning/50 bg-warning/10 px-4 py-3 font-sans text-body-md text-warning" role="status">
-              <span className="material-symbols-outlined text-[20px]">hourglass_bottom</span>시간이 끝났어요. 지금까지 푼 기록이에요.
+              <span className="material-symbols-outlined text-[20px]">{finishedEarly ? 'flag' : 'hourglass_bottom'}</span>{finishedEarly ? '여기까지 풀고 마쳤어요.' : '시간이 끝났어요.'} 아래에서 문제를 누르면 풀이를 볼 수 있어요.
             </div>
           )}
           {summaryOpen
@@ -533,6 +543,7 @@ function App() {
                 onRetrySave={() => setSaveState('idle')}
                 onHome={() => navigate('home')}
                 onNext={(id, sandbox) => handleSetSelect(id, sandbox, true)}
+                examOver={expired}
                 onReview={(i) => { setQuestIndex(i); setSummaryOpen(false) }}
               />
             : quest && (
@@ -560,6 +571,8 @@ function App() {
               onFinish={openSummary}
               run={run}
               onExpire={handleExpire}
+              over={expired}
+              onFinishExam={handleFinishExam}
               combo={combo}
               onReset={() => setResetKey(k => k + 1)}
               onComplete={(i, record, origin) => {
