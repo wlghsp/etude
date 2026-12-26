@@ -62,6 +62,8 @@ export function SetComplete({ userId, setId, quests, records, saveState, xpGain,
     const perfect = allDone && done.every((r) => !r.hintUsed && !r.solutionUsed)
     const firstTry = allDone && done.every((r) => r.attempts === 1)
 
+    const goalsDone = goals?.today.goals.filter((g) => g.done) ?? [] // 이룬 것만 보인다
+
     useEffect(() => {
         if (allDone) playFanfare()
     }, [allDone])
@@ -119,6 +121,7 @@ export function SetComplete({ userId, setId, quests, records, saveState, xpGain,
         return () => { cancelled = true }
     }, [setId, saveState, allDone])
 
+    const showNext = nextSet !== null && allDone && saveState === 'saved'
     const review = quests
         .map((q, i) => ({ q, i, r: records[i] }))
         .filter(({ r }) => r && (r.solutionUsed || r.attempts >= 3))
@@ -172,16 +175,12 @@ export function SetComplete({ userId, setId, quests, records, saveState, xpGain,
                                 </div>
                             </div>
                         )}
-                        <div className="mt-2 flex items-center justify-between font-sans text-code-sm text-on-surface-variant">
+                        <div className="mt-2 font-sans text-code-sm text-on-surface-variant">
                             <span>Lv.{xpGain.level.level} {xpGain.level.title}</span>
-                            <span className="tabular-nums">{xpGain.level.into} / {xpGain.level.need} XP</span>
                         </div>
                         <div className="mt-1 h-2.5 rounded-full bg-surface-container-highest overflow-hidden" role="progressbar" aria-valuenow={xpGain.level.pct} aria-valuemin={0} aria-valuemax={100}>
                             <div className="h-full rounded-full bg-gradient-to-r from-gold via-rose to-accent transition-all duration-700" style={{ width: `${xpGain.level.pct}%` }} />
                         </div>
-                        <p className="mt-2 font-sans text-label-caps text-on-surface-variant">
-                            {xpGain.level.need - xpGain.level.into > 0 ? `다음 레벨까지 ${xpGain.level.need - xpGain.level.into} XP` : ''}
-                        </p>
                     </div>
                 )}
                 {unitDone && (
@@ -191,19 +190,18 @@ export function SetComplete({ userId, setId, quests, records, saveState, xpGain,
                         <p className="font-sans text-body-md text-on-surface-variant mt-1">이 단원을 끝냈어요. 홈에서 다음 단원을 만나 보세요.</p>
                     </div>
                 )}
-                {goals && (
+                {goals && (goalsDone.length > 0 || goals.month.current > 0) && (
                     <div className="fx-pop mt-5 w-full max-w-[420px] rounded-xl border border-gold/40 bg-gold/10 px-5 py-4 text-left" style={{ animationDelay: '0.5s' }}>
-                        <p className="font-sans text-label-caps text-gold">🎁 오늘의 목표</p>
+                        <p className="font-sans text-label-caps text-gold">🎁 오늘 해낸 것</p>
                         <ul className="mt-2 space-y-1">
-                            {goals.today.goals.map((g) => (
+                            {goalsDone.map((g) => (
                                 <li key={g.key} className="flex items-center gap-2 font-sans text-body-md text-on-surface">
-                                    <span className={g.done ? 'text-success' : 'text-on-surface-variant'}>{g.done ? '✅' : '⬜'}</span>
+                                    <span className="text-success">✅</span>
                                     <span className="flex-1">{g.title}</span>
-                                    <span className="tabular-nums text-on-surface-variant">{g.current}/{g.target}</span>
                                 </li>
                             ))}
                         </ul>
-                        <p className="mt-3 font-sans text-body-md text-on-surface">{goals.month.done ? `🎉 ${goals.month.label}의 도전을 ${goals.month.tier ? '모두 ' : ''}완료했어요!` : `${goals.month.label}의 도전 ${goals.month.tier ? `${goals.month.tier}단계 ` : ''}${goals.month.current}/${goals.month.target} — 잘하고 있어요!`}</p>
+                        <p className="mt-3 font-sans text-body-md text-on-surface">{goals.month.done ? `🎉 ${goals.month.label}의 도전을 ${goals.month.tier ? '모두 ' : ''}완료했어요!` : `${goals.month.label}에 ${goals.month.current}세트를 끝냈어요. 잘하고 있어요!`}</p>
                     </div>
                 )}
                 {allDone && saveState !== 'idle' && (
@@ -217,6 +215,18 @@ export function SetComplete({ userId, setId, quests, records, saveState, xpGain,
             </div>
 
             <div className="p-6 space-y-6">
+                {/* 다음 한 걸음은 기록 표보다 먼저 보인다 (docs/specs/spec_small_goals.md) */}
+                {showNext && (
+                    <div className="space-y-2">
+                        <button onClick={() => onNext(nextSet.id, nextSet.sandbox_type)} className="w-full bg-success text-on-primary py-3 px-4 font-sans font-bold hover:brightness-110 transition-all flex items-center justify-center gap-2">
+                            <span className="truncate">다음 세트: {nextSet.is_advanced ? '⛰️ ' : ''}{nextSet.title}</span> <span className="material-symbols-outlined shrink-0">arrow_forward</span>
+                        </button>
+                        <button onClick={onHome} className="w-full border border-outline-variant text-on-surface-variant py-2 font-sans text-body-md hover:text-on-surface hover:border-on-surface-variant transition-colors flex items-center justify-center gap-2">
+                            홈으로 <span className="material-symbols-outlined text-[18px]">home</span>
+                        </button>
+                    </div>
+                )}
+
                 <div className="flex gap-3">
                     <StatCard icon="timer" label="총 걸린 시간" value={formatDuration(totalSeconds)} sub={done.length > 0 ? `문제당 평균 ${formatDuration(Math.round(totalSeconds / done.length))}` : undefined} />
                     <StatCard icon="lightbulb" label="힌트 없이" value={`${noHint} / ${done.length}`} />
@@ -268,16 +278,7 @@ export function SetComplete({ userId, setId, quests, records, saveState, xpGain,
                     </section>
                 )}
 
-                {nextSet && allDone && saveState === 'saved' ? (
-                    <div className="space-y-2">
-                        <button onClick={() => onNext(nextSet.id, nextSet.sandbox_type)} className="w-full bg-success text-on-primary py-3 px-4 font-sans font-bold hover:brightness-110 transition-all flex items-center justify-center gap-2">
-                            <span className="truncate">다음 세트: {nextSet.is_advanced ? '⛰️ ' : ''}{nextSet.title}</span> <span className="material-symbols-outlined shrink-0">arrow_forward</span>
-                        </button>
-                        <button onClick={onHome} className="w-full border border-outline-variant text-on-surface-variant py-2 font-sans text-body-md hover:text-on-surface hover:border-on-surface-variant transition-colors flex items-center justify-center gap-2">
-                            홈으로 <span className="material-symbols-outlined text-[18px]">home</span>
-                        </button>
-                    </div>
-                ) : (
+                {!showNext && (
                     <button onClick={onHome} className="w-full bg-success text-on-primary py-3 font-sans font-bold hover:brightness-110 transition-all flex items-center justify-center gap-2">
                         홈으로 <span className="material-symbols-outlined">home</span>
                     </button>

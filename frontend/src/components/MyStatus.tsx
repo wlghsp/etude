@@ -2,30 +2,35 @@ import { ProgressRing } from './ProgressRing'
 import { WeekStrip } from './WeekStrip'
 import type { DayActivity } from '../activity'
 import type { LevelInfo } from '../api/user'
+import type { CurrentUnit } from '../smallGoals'
 import { Character } from './Character'
 import { stageOf } from '../characters'
 
 interface Props {
     userName: string
-    totalPct: number // 전체 진행(%)
+    unit: CurrentUnit | null | undefined // 지금 단원 (모두 끝냈으면 null, 볼 수 있는 세트가 없으면 undefined)
     level: LevelInfo
     streak: number
     week: DayActivity[]
     gear?: string[] // 정복한 분야(장비)
 }
 
-/** 내 진행현황 맨 위의 "내 상태" 카드: 전체 진행, 레벨·XP, 연속 학습일, 최근 7일. 홈에서는 한 줄 띠로 줄여 보인다. */
-export function MyStatus({ userName, totalPct, level, streak, week, gear = [] }: Props) {
+/** 내 진행현황 맨 위의 "내 상태" 카드: 지금 단원의 진행, 레벨·XP, 연속 학습일, 최근 7일. 홈에서는 한 줄 띠로 줄여 보인다. */
+export function MyStatus({ userName, unit, level, streak, week, gear = [] }: Props) {
     return (
         <section className="relative overflow-hidden rounded-xl border border-outline-variant bg-gradient-to-br from-accent/20 via-info/10 to-warning/10 p-6">
             <span className="fx-sparkle pointer-events-none absolute top-4 right-6 material-symbols-outlined text-[28px] text-gold" style={{ fontVariationSettings: "'FILL' 1" }}>auto_awesome</span>
             <div className="flex flex-col md:flex-row md:items-center gap-6">
-                <ProgressRing value={totalPct} size={104} stroke={9} className="text-gold">
-                    <div className="text-center leading-tight">
-                        <div className="font-sans text-[24px] font-extrabold text-on-surface tabular-nums">{totalPct}%</div>
-                        <div className="font-sans text-[11px] text-on-surface-variant">전체 진행</div>
-                    </div>
-                </ProgressRing>
+                {/* 전체 세트 대신 지금 단원의 진행을 보여 준다 (docs/specs/spec_small_goals.md) */}
+                {unit !== undefined && <div className="flex flex-col items-center shrink-0 md:w-32" aria-label="지금 단원">
+                    <ProgressRing value={unit ? Math.round((unit.done / unit.total) * 100) : 100} size={104} stroke={9} className="text-gold">
+                        <div className="text-center leading-tight">
+                            <div className="font-sans text-[24px] font-extrabold text-on-surface tabular-nums">{unit ? `${unit.done}/${unit.total}` : '🎉'}</div>
+                            <div className="font-sans text-[11px] text-on-surface-variant">{unit ? '지금 단원' : '모두 완료'}</div>
+                        </div>
+                    </ProgressRing>
+                    {unit && <span className="mt-1 line-clamp-2 text-center font-sans text-code-sm text-on-surface-variant">{unit.category} · {unit.title ?? '기타 세트'}</span>}
+                </div>}
                 <div className="flex flex-col items-center shrink-0 md:w-28" aria-label="내 캐릭터">
                     <Character level={level.level} gear={gear} size={64} />
                     <span className="mt-1 font-sans text-label-caps text-gold">{stageOf(level.level).name}</span>

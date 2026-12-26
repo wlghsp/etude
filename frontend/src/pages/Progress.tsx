@@ -3,6 +3,8 @@ import { groupByUnit } from "../units"
 import { fetchGamification, fetchGoals, fetchProgress, type CompletionRecord, type Gamification, type Goals, type SetProgress } from "../api/user"
 import { weekActivity } from "../activity"
 import { MyStatus } from "../components/MyStatus"
+import { currentUnit } from "../smallGoals"
+import { unitComplete } from "../nextSet"
 import { conqueredCategories } from "../characters"
 import { GoalsPanel } from "../components/GoalsPanel"
 import { TopNav } from "../components/TopNav"
@@ -57,7 +59,6 @@ export function Progress({ onBack, onLeaderboard, onHall, onReview, onFeed, onAd
     const allRecords = list.flatMap((s) => s.completions)
     const totalSeconds = allRecords.reduce((sum, r) => sum + r.totalSeconds, 0)
     const weekCount = allRecords.filter((r) => Date.now() - new Date(r.completedAt).getTime() <= WEEK_MS).length
-    const rate = list.length > 0 ? Math.round((completedSets / list.length) * 100) : 0
     const categories = useMemo(() => Array.from(new Set(list.map((s) => s.category))), [list])
     // 진행이 있는 첫 코스(없으면 첫 코스)만 기본으로 펼친다
     const defaultOpenCat = categories.find((c) => list.some((s) => s.category === c && s.completions.length > 0)) ?? categories[0]
@@ -144,11 +145,11 @@ export function Progress({ onBack, onLeaderboard, onHall, onReview, onFeed, onAd
                         )}
 
                         {sets && <>
-                            {gami && <MyStatus userName={userName} totalPct={rate} level={gami.level} streak={gami.streak} week={weekActivity(sets, new Date())} gear={conqueredCategories(sets)} />}
+                            {gami && <MyStatus userName={userName} unit={sets.length > 0 ? currentUnit(sets) : undefined} level={gami.level} streak={gami.streak} week={weekActivity(sets, new Date())} gear={conqueredCategories(sets)} />}
                             {goals && <GoalsPanel goals={goals} />}
 
                             <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                                {card('task_alt', 'text-success', '완료한 세트', `${completedSets}`, `/ ${list.length}개 (${rate}%)`)}
+                                {card('task_alt', 'text-success', '완료한 세트', `${completedSets}`, '개')}
                                 {card('repeat', 'text-primary', '총 완료 횟수', `${allRecords.length}`, '회')}
                                 {card('timer', 'text-primary', '총 학습 시간', totalSeconds > 0 ? formatDuration(totalSeconds) : '-')}
                                 {card('calendar_month', 'text-primary', '이번 주 완료', `${weekCount}`, '회')}
@@ -181,8 +182,9 @@ export function Progress({ onBack, onLeaderboard, onHall, onReview, onFeed, onAd
                                 <h2 className="font-sans text-headline-md text-on-surface">단원별 진행</h2>
                                 {categories.map((c) => {
                                     const inCat = list.filter((s) => s.category === c)
-                                    const catDone = inCat.filter((s) => s.completions.length > 0).length
-                                    const catPct = inCat.length === 0 ? 0 : Math.round((catDone / inCat.length) * 100)
+                                    const units = groupByUnit(inCat, (s) => ({ unitId: s.unitId, unitTitle: s.unitTitle, unitOrder: s.unitOrder }))
+                                    const unitsDone = units.filter((g) => unitComplete(g.items.map((s) => ({ id: s.questSetId, is_advanced: s.isAdvanced })), (id) => g.items.some((s) => s.questSetId === id && s.completions.length > 0))).length
+                                    const catPct = Math.round((unitsDone / units.length) * 100)
                                     const catOpen = (c === defaultOpenCat) !== toggledCats.has(c)
                                     return (
                                     <div key={c} className="border border-outline-variant bg-surface-container-low flex flex-col">
@@ -193,20 +195,22 @@ export function Progress({ onBack, onLeaderboard, onHall, onReview, onFeed, onAd
                                             className="flex w-full items-center gap-3 p-5 text-left hover:bg-surface-container-high transition-colors"
                                         >
                                             <span className="font-sans text-body-lg font-semibold text-on-surface">{c}</span>
-                                            <span className="font-sans text-code-sm text-on-surface-variant tabular-nums">{catDone}/{inCat.length} 세트</span>
+                                            <span className="font-sans text-code-sm text-on-surface-variant tabular-nums">{unitsDone}/{units.length} 단원</span>
                                             <div className="ml-auto hidden h-1.5 w-32 bg-surface-container-highest sm:block" role="progressbar" aria-valuenow={catPct} aria-valuemin={0} aria-valuemax={100}>
                                                 <div className="h-full bg-primary transition-all" style={{ width: `${catPct}%` }} />
                                             </div>
                                             <span className="material-symbols-outlined text-[22px] text-on-surface-variant" aria-hidden="true">{catOpen ? 'expand_less' : 'expand_more'}</span>
                                         </button>
-                                        {catOpen && <div className="flex flex-col gap-4 px-5 pb-5">{groupByUnit(list.filter((s) => s.category === c), (s) => ({ unitId: s.unitId, unitTitle: s.unitTitle, unitOrder: s.unitOrder })).map((g) => {
-                                            const done = g.items.filter((s) => s.completions.length > 0).length
-                                            const pct = Math.round((done / g.items.length) * 100)
+                                        {catOpen && <div className="flex flex-col gap-4 px-5 pb-5">{units.map((g) => {
+                                            // 홈의 단원 머리글처럼 심화는 빼고 센다 (docs/specs/spec_advanced_sets.md)
+                                            const core = g.items.some((s) => !s.isAdvanced) ? g.items.filter((s) => !s.isAdvanced) : g.items
+                                            const done = core.filter((s) => s.completions.length > 0).length
+                                            const pct = Math.round((done / core.length) * 100)
                                             return (
                                                 <div key={g.unitId ?? 'none'} className="flex flex-col gap-1.5">
                                                     <div className="flex items-baseline justify-between gap-3">
                                                         <span className="font-sans text-body-md text-on-surface">{g.title ?? '기타'}</span>
-                                                        <span className="font-sans text-code-sm text-on-surface-variant tabular-nums">{done}/{g.items.length} 세트</span>
+                                                        <span className="font-sans text-code-sm text-on-surface-variant tabular-nums">{done}/{core.length} 세트</span>
                                                     </div>
                                                     <div className="h-1.5 bg-surface-container-highest" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
                                                         <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
@@ -271,7 +275,7 @@ export function Progress({ onBack, onLeaderboard, onHall, onReview, onFeed, onAd
                                         type="button"
                                         onClick={() => setShown((n) => n + PAGE_SIZE * 2)}
                                         className="self-center rounded-xl border border-outline-variant px-5 py-2.5 font-sans text-body-md font-semibold text-on-surface hover:bg-surface-container-high transition-colors"
-                                    >더 보기 ({visible.length - shown}개 남음)</button>
+                                    >더 보기</button>
                                 )}
                             </section>
                         </>}

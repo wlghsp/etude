@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { fetchMonthlyLeaderboard, type MonthlyLeaderboard } from '../api/user'
-import { monthlyNote } from './rankingNotes'
+import { fetchGoals, fetchMonthlyLeaderboard, type MonthlyLeaderboard } from '../api/user'
+import { monthlyNote, type MonthStage } from './rankingNotes'
 
 // 월간 종합 순위. 자격(그 달 서로 다른 세트 N개 이상)을 갖춘 사람 중 XP 1~3등에게 작은 선물. 규칙의 기준은 서버 응답이다. docs/specs/spec_monthly_ranking.md
 const MEDALS = ['🥇', '🥈', '🥉']
@@ -18,6 +18,11 @@ export function MonthlyRanking({ isAdmin = false }: { isAdmin?: boolean }) {
     const [reload, setReload] = useState(0)
     const [data, setData] = useState<MonthlyLeaderboard | null>(null)
     const [error, setError] = useState(false)
+    const [stage, setStage] = useState<MonthStage | null>(null) // 이달의 도전의 지금 단계 (docs/specs/spec_small_goals.md)
+
+    useEffect(() => {
+        fetchGoals().then(({ month: { target, tier, tiers } }) => setStage(tier && tiers ? { target, tier, tiers } : null)).catch(() => { /* 단계를 몰라도 순위는 보인다 */ })
+    }, [reload])
 
     useEffect(() => {
         let alive = true
@@ -73,7 +78,7 @@ export function MonthlyRanking({ isAdmin = false }: { isAdmin?: boolean }) {
                                     {isMe && <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-info/20 text-info font-sans text-[11px]">나</span>}
                                     {e.prizeRank && <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-gold/20 text-gold font-sans text-[11px]">🎁 선물</span>}
                                 </span>
-                                <span className={`block font-sans text-code-sm tabular-nums ${e.eligible ? 'text-success' : 'text-on-surface-variant'}`}>{e.eligible ? '✅ 자격 · ' : ''}완료 {e.completions}/{data.threshold}세트</span>
+                                <span className={`block font-sans text-code-sm tabular-nums ${e.eligible ? 'text-success' : 'text-on-surface-variant'}`}>{e.eligible ? '✅ 자격 · ' : ''}완료 {e.completions}{isMe && !data.final && stage && e.completions < stage.target ? `/${stage.target}` : ''}세트</span>
                             </span>
                             <span className="w-24 text-right font-sans text-body-md font-bold text-gold tabular-nums">{e.xp} XP</span>
                         </li>
@@ -81,8 +86,8 @@ export function MonthlyRanking({ isAdmin = false }: { isAdmin?: boolean }) {
                     })}
                 </ol>
             )}
-            {data && !data.final && monthlyNote(data.me, data.threshold, isAdmin) && (
-                <p className="rounded-xl bg-info/10 px-4 py-3 font-sans text-body-md text-on-surface">{monthlyNote(data.me, data.threshold, isAdmin)}</p>
+            {data && !data.final && monthlyNote(data.me, stage, isAdmin) && (
+                <p className="rounded-xl bg-info/10 px-4 py-3 font-sans text-body-md text-on-surface">{monthlyNote(data.me, stage, isAdmin)}</p>
             )}
         </section>
     )

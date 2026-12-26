@@ -24,17 +24,31 @@ const me = (o: Partial<{ xp: number; completions: number; prizeRank: number | nu
     ({ xp: 0, completions: 0, prizeRank: null, eligible: false, ...o })
 
 test('관리자에게는 이번 달 내 안내를 보이지 않는다', () => {
-    assert.equal(monthlyNote(me(), 30, true), null)
+    assert.equal(monthlyNote(me(), null, true), null)
 })
 
 test('이번 달 기록이 없는 회원 안내는 "나"의 이야기임을 밝힌다', () => {
-    assert.match(monthlyNote(me(), 30, false)!, /^나는 이번 달에 아직/)
+    assert.match(monthlyNote(me(), null, false)!, /^나는 이번 달에 아직/)
 })
 
-test('자격 전 회원에게 남은 세트 수를 알려 준다', () => {
-    assert.match(monthlyNote(me({ completions: 4, xp: 623 }), 30, false)!, /26세트 남았어요/)
+test('자격 전 회원에게는 지금 단계까지 남은 세트 수를 알려 준다', () => {
+    const note = monthlyNote(me({ completions: 4, xp: 623 }), { target: 10, tier: 1, tiers: 3 }, false)!
+    assert.match(note, /1단계까지 6세트 남았어요/)
+    assert.match(note, /623 XP/)
+})
+
+test('마지막 단계에서는 선물 자격까지 남은 세트 수를 알려 준다', () => {
+    assert.match(monthlyNote(me({ completions: 24, xp: 623 }), { target: 30, tier: 3, tiers: 3 }, false)!, /선물 자격까지 6세트 남았어요/)
+})
+
+test('단계를 모르면(불러오기 실패, 방금 단계를 넘김) 남은 수 없이 XP 만 알려 준다', () => {
+    for (const stage of [null, { target: 10, tier: 1, tiers: 3 }]) {
+        const note = monthlyNote(me({ completions: 10, xp: 623 }), stage, false)!
+        assert.match(note, /623 XP/)
+        assert.doesNotMatch(note, /남았어요/)
+    }
 })
 
 test('상 순위 회원', () => {
-    assert.match(monthlyNote(me({ completions: 31, xp: 900, eligible: true, prizeRank: 2 }), 30, false)!, /2등/)
+    assert.match(monthlyNote(me({ completions: 31, xp: 900, eligible: true, prizeRank: 2 }), null, false)!, /2등/)
 })

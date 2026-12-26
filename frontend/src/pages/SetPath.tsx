@@ -5,6 +5,7 @@ import { Logo } from '../components/Logo'
 import { MAX_WIDTH, OFFSETS, pathLayout } from './pathLayout'
 import { partialProgress, type InProgress } from '../partialProgress'
 import { unitComplete } from '../nextSet'
+import { pathFlags } from '../smallGoals'
 import { shortTitle } from '../setTitle'
 import { learnLineAtPick } from '../useCase'
 
@@ -89,6 +90,11 @@ export function SetPath({ items, unitItems, hiddenDone = 0, completedCount, inPr
     }
     const nextIndex = items.findIndex((s) => s.id === nextId)
     const height = (n + 1) * ROW
+    // 긴 단원은 5세트마다 깃발을 세운다. 구간은 접힌 세트까지 포함한 단원 전체로 나누고, 깃발은 그 구간에서 보이는 마지막 세트 뒤에 둔다 (docs/specs/spec_small_goals.md)
+    const flags = pathFlags(all, items, isDone, nextId).map((f) => {
+        const a = pts[f.after]!, b = pts[f.after + 1]!
+        return { ...f, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+    })
 
     return (
         <div ref={boxRef} className="relative" style={{ width: '100%', maxWidth: MAX_WIDTH, height }}>
@@ -172,6 +178,13 @@ export function SetPath({ items, unitItems, hiddenDone = 0, completedCount, inPr
                     </div>
                 )
             })}
+
+            {flags.map((f) => (
+                <span key={f.y} className="pointer-events-none absolute z-[5] flex -translate-y-1/2 items-center gap-1.5" style={{ left: f.x - 14, top: f.y }}>
+                    <span role="img" aria-label={f.done ? '깃발에 닿았어요' : '깃발'} className={`flex h-7 w-7 items-center justify-center rounded-full border bg-surface-container text-[15px] leading-none ${f.done ? 'border-success' : 'border-outline-variant'}`}>🚩</span>
+                    {f.here && !f.done && <span className="whitespace-nowrap rounded-full border border-gold/50 bg-surface-container px-2 py-0.5 font-sans text-label-caps text-gold">깃발까지 {f.left}세트</span>}
+                </span>
+            ))}
 
             {/* 길 끝의 보물상자: 이 단원의 세트를 모두 끝내면 열린다. 누르면 무슨 상자인지 알려 준다. */}
             {n + hiddenDone > 0 && (() => {

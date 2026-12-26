@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { QuestSet } from "../types";
 import { fetchQuestSets } from "../api/quest";
 import { pickNext, unitComplete } from '../nextSet'
+import { reachedFlags } from '../smallGoals'
 import { shortTitle } from '../setTitle'
 import { learnLineAtPick } from '../useCase'
 import { fetchGamification, fetchGoals, fetchProgress, fetchReport, fetchTeamGoal, type Gamification, type Goals, type LevelInfo, type Report, type TeamGoal } from "../api/user";
@@ -288,6 +289,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                                 const unitDone = unitComplete(g.items, isDoneId)
                                                 // 끝낸 세트가 3개 이상이면 접어서 다음에 할 세트가 먼저 보이게 한다 (펼치면 전부 보인다)
                                                 const unitKey = `${category}-${g.unitId ?? 'none'}`
+                                                const flagsReached = reachedFlags(g.items, isDoneId) // 접으면 길에서 안 보이는 깃발을 수로 알린다
                                                 const collapsible = done >= COLLAPSE_DONE_FROM
                                                 const collapsed = collapsible && !expandedUnits.has(unitKey)
                                                 const unitOpen = gi === openIdx !== toggledUnits.has(unitKey) // 단원 없는 묶음도 "기타 세트" 머리글로 접고 편다
@@ -315,7 +317,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                                             <button
                                                                 onClick={() => setExpandedUnits((prev) => { const next = new Set(prev); if (next.has(unitKey)) next.delete(unitKey); else next.add(unitKey); return next })}
                                                                 className="mb-3 font-sans text-label-caps text-info hover:underline"
-                                                            >{collapsed ? `✅ 끝낸 ${done}개 펼치기` : '끝낸 세트 접기'}</button>
+                                                            >{collapsed ? `✅ 끝낸 ${done}개${flagsReached > 0 ? ` · 🚩 깃발 ${flagsReached}개` : ''} 펼치기` : '끝낸 세트 접기'}</button>
                                                         )}
                                                         {unitOpen && <SetPath items={shown} unitItems={g.items} hiddenDone={g.items.length - shown.length} completedCount={completedCount} inProgress={inProgress} perfectIds={perfectIds} nextId={heroSet?.id ?? null} firstTime={(stats?.completed ?? 0) === 0} tone={meta} onSelect={enterSet} />}
                                                     </div>

@@ -25,7 +25,6 @@ export function LevelUpCelebration({ level, prevLevel, confetti = true, onClose 
     if (!level) return null
     const stage = stageOf(level.level)
     const grew = prevLevel !== undefined && stageOf(prevLevel).name !== stage.name
-    const left = level.need - level.into
     return (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70" role="dialog" aria-modal="true" aria-label="레벨 업 축하" onClick={onClose}>
             {confetti && <Celebration />}
@@ -36,7 +35,7 @@ export function LevelUpCelebration({ level, prevLevel, confetti = true, onClose 
                 <p className="mt-2 font-sans text-body-md text-on-surface">칭호 <b>'{level.title}'</b>을(를) 달았어요.</p>
                 {grew && <p className="mt-1 font-sans text-body-md text-on-surface-variant">{stageOf(prevLevel!).name} → <b className="text-gold">{stage.name}</b>(으)로 성장했어요!</p>}
                 <p className="mt-3 rounded-lg bg-gold/10 px-3 py-2 font-sans text-code-sm text-on-surface-variant">
-                    {level.nextTitle ? <>다음 칭호 <b className="text-on-surface">'{level.nextTitle}'</b>까지 <span className="tabular-nums">{left}</span> XP</> : '최고 칭호예요! 👑'}
+                    {level.nextTitle ? <>다음 칭호는 <b className="text-on-surface">'{level.nextTitle}'</b></> : '최고 칭호예요! 👑'}
                 </p>
                 <button autoFocus onClick={onClose} className="mt-5 rounded-xl bg-gold px-6 py-2 font-sans text-body-md font-bold text-surface-container-low hover:brightness-110 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container-low">좋아요!</button>
             </div>
