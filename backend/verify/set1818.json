@@ -1,0 +1,7 @@
+{
+  "setId": 1818,
+  "answers": {
+    "1": "cat > /root/algo/cheapest_tag.py <<'EOF'\nclass Solution:\n    def cheapestTag(self, tag: str, k: int) -> str:\n        kept = []\n        for digit in tag:\n            while k and kept and kept[-1] > digit:    # 앞의 큰 숫자를 떼면 앞자리가 작아진다\n                kept.pop()\n                k -= 1\n            kept.append(digit)\n        if k:                                         # 남은 몫은 뒤에서 뗀다. 이제 뒤로 갈수록 크거나 같다\n            kept = kept[:-k]\n        return ''.join(kept).lstrip('0') or '0'\nEOF",
+    "2": "cat > /root/algo/burn_time.py <<'EOF'\nclass Solution:\n    def burnTime(self, nodes: List[List[int]], start: int) -> int:\n        linked = [[] for _ in nodes]                 # 위아래를 가리지 않는 이웃\n        for i, children in enumerate(nodes):\n            for child in children:\n                if child != -1:\n                    linked[i].append(child)\n                    linked[child].append(i)\n\n        minute = {start: 0}\n        queue = deque([start])\n        last = 0\n        while queue:\n            at = queue.popleft()\n            last = minute[at]                        # 가까운 곳부터 나오니 마지막이 가장 늦다\n            for other in linked[at]:\n                if other not in minute:\n                    minute[other] = last + 1\n                    queue.append(other)\n        return last\nEOF"
+  }
+}

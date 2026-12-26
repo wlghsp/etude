@@ -1,0 +1,7 @@
+{
+  "setId": 1813,
+  "answers": {
+    "1": "cat > /root/algo/still_inside.py <<'EOF'\nclass Solution:\n    def stillInside(self, log: List[List[str]]) -> List[str]:\n        inside = {}                         # 딕셔너리는 넣은 순서를 기억한다\n        for name, move in log:\n            if move == 'in':\n                if name not in inside:\n                    inside[name] = True\n            else:\n                inside.pop(name, None)      # 없으면 아무 일도 하지 않는다\n        return list(inside)\nEOF",
+    "2": "cat > /root/algo/burst_k.py <<'EOF'\nclass Solution:\n    def burstK(self, beads: str, k: int) -> str:\n        groups = []                          # [색, 이어진 개수]\n        for color in beads:\n            if groups and groups[-1][0] == color:\n                groups[-1][1] += 1\n            else:\n                groups.append([color, 1])\n            if groups[-1][1] == k:           # 터진다. 그러면 앞 묶음이 다시 맨 끝이 된다\n                groups.pop()\n        return ''.join(color * count for color, count in groups)\nEOF"
+  }
+}

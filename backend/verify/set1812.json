@@ -1,0 +1,7 @@
+{
+  "setId": 1812,
+  "answers": {
+    "1": "cat > /root/algo/live_leader.py <<'EOF'\nclass Solution:\n    def liveLeader(self, votes: List[str]) -> List[str]:\n        count = defaultdict(int)\n        leader = None\n        answer = []\n        for song in votes:\n            count[song] += 1\n            # 표가 늘기만 하므로, 1등이 될 수 있는 것은 방금 표를 받은 노래뿐이다\n            if leader is None or count[song] > count[leader]:\n                leader = song\n            answer.append(leader)\n        return answer\nEOF",
+    "3": "cat > /root/algo/leader_undo.py <<'EOF'\nclass Solution:\n    def leaderUndo(self, events: List[List[str | int]]) -> List[str]:\n        count = defaultdict(int)\n        heap = []                                   # (-표 수, 이름). 낡은 것이 섞여 있다\n        answer = []\n        for song, change in events:\n            count[song] += change\n            if count[song] > 0:\n                heappush(heap, (-count[song], song))\n            while heap and -heap[0][0] != count[heap[0][1]]:\n                heappop(heap)                       # 지금 표 수와 다르면 낡은 것이다\n            answer.append(heap[0][1] if heap else '')\n        return answer\nEOF"
+  }
+}

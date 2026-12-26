@@ -1,0 +1,7 @@
+{
+  "setId": 1815,
+  "answers": {
+    "1": "cat > /root/algo/lowest_free.py <<'EOF'\nclass Solution:\n    def lowestFree(self, used: List[int]) -> int:\n        seen = set(used)\n        number = 1\n        while number in seen:\n            number += 1\n        return number\nEOF",
+    "2": "cat > /root/algo/board_rolls.py <<'EOF'\nclass Solution:\n    def boardRolls(self, size: int, warps: List[List[int]]) -> int:\n        warp = dict(warps)\n        moves = {1: 0}                           # 칸 -> 이동 횟수\n        queue = deque([1])\n        while queue:\n            at = queue.popleft()\n            if at == size:\n                return moves[at]\n            for step in range(1, 7):\n                to = at + step\n                if to > size:\n                    break\n                to = warp.get(to, to)            # 멈춘 칸에서 한 번만 옮겨진다\n                if to not in moves:\n                    moves[to] = moves[at] + 1\n                    queue.append(to)\n        return -1\nEOF"
+  }
+}

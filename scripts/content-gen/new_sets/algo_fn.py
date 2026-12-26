@@ -270,13 +270,14 @@ def _split(sol):
 _BAD = ('/root', 'python3 ', '.py`', 'cat >', 'stdin', '표준 입력', '표준 출력', '출력하세요', '출력합니다', '입력 첫 줄', '첫 줄은 `')
 
 
-def fn(b, name, title, params, desc, limits, examples, why, hint, sol, note, gen, read, brute, show='str(r)', big=True, start=None):
+def fn(b, name, title, params, desc, limits, examples, why, hint, sol, note, gen, read, brute, show='str(r)', big=True, start=None, buggy=False):
     """함수 문제 하나를 세트에 넣는다.
     params: 'logs, k' / desc: 상황과 구할 것 / limits: 제약 조건 줄들 / examples: 인자 튜플 2개 이상 / why: 예시마다의 풀이 설명
     sol: solution 함수를 정의한 코드(풀이 탭이자 기준 답) / note: 풀이 뒤 설명 줄들
     gen: cases()->[글], big()->글 / read: 글을 인자 튜플로 바꾸는 식(s 글, t 낱말, L 줄, I 정수로) / brute: 글을 받아 답을 찍는 느린 풀이
     show: 값 r(인자 a)을 brute 의 출력 글로 바꾸는 식 (점검에만 쓴다)
-    start: 처음 놓아 둘 코드. 느리지만 맞는 코드를 주고 고치게 하는 문제에서만 쓴다(없으면 sol 의 표시 또는 빈 메서드)"""
+    start: 처음 놓아 둘 코드. 느리지만 맞는 코드를 주고 고치게 하는 문제에서만 쓴다(없으면 sol 의 표시 또는 빈 메서드)
+    buggy: start 가 느린 코드가 아니라 틀린 코드다. 점검에서 처음 코드가 통과하면 안 된다"""
     ps = [p.strip() for p in params.split(',')]
     assert len(examples) >= 2 and len(why) == len(examples), f'{name}: 예시와 설명은 2개 이상이고 수가 같아야 한다'
     clean, starter = _split(sol)
@@ -303,12 +304,12 @@ def fn(b, name, title, params, desc, limits, examples, why, hint, sol, note, gen
     b.Q[-1]['editor'] = dict(
         file=F.path, starter=starter, run=F.cmd('run'),
         examples=[dict(input=[[p, pretty(v)] for p, v in zip(ps, a)], output=pretty(w), why=y.strip()) for (a, w), y in zip(F.examples, why)])
-    F.slow_start = bool(start)
+    F.slow_start = bool(start) and not buggy
     assert name not in FNS, name
     FNS[name] = F
 
 
-def jfn(b, name, title, params, desc, limits, examples, why, hint, sol, note, tests, brute, big=None, start=None):
+def jfn(b, name, title, params, desc, limits, examples, why, hint, sol, note, tests, brute, big=None, start=None, buggy=False):
     """fn 과 같되 숨은 테스트와 느린 풀이를 글이 아니라 인자로 바로 적는다.
     tests: args(r) -> [인자 튜플] (r 은 시드를 고정한 Random) / big: big_args(r) -> 인자 튜플 / brute: slow(인자) -> 답"""
     fn(b, name, title, params, desc, limits, examples, why, hint, sol, note,
@@ -316,7 +317,7 @@ def jfn(b, name, title, params, desc, limits, examples, why, hint, sol, note, te
 def cases(): return [json.dumps(a) for a in args(random.Random(1))]
 def big(): return json.dumps(big_args(random.Random(2)))
 """,
-       read='json.loads(s)', show='json.dumps(r)', big=bool(big), start=start,
+       read='json.loads(s)', show='json.dumps(r)', big=bool(big), start=start, buggy=buggy,
        brute='import sys, json\nsys.setrecursionlimit(10 ** 6)\n' + brute.strip('\n') + '\nprint(json.dumps(slow(*json.loads(sys.stdin.read()))))\n')
 
 

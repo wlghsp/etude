@@ -1,0 +1,7 @@
+{
+  "setId": 1816,
+  "answers": {
+    "1": "cat > /root/algo/column_name.py <<'EOF'\nclass Solution:\n    def columnName(self, number: int) -> str:\n        letters = []\n        while number > 0:\n            number, rest = divmod(number - 1, 26)    # 1 ~ 26 을 0 ~ 25 로 옮겨 나눈다\n            letters.append(chr(ord('A') + rest))\n        return ''.join(reversed(letters))            # 끝 글자부터 나왔으니 뒤집는다\nEOF",
+    "2": "cat > /root/algo/fit_lines.py <<'EOF'\nclass Solution:\n    def fitLines(self, words: List[str], width: int) -> List[str]:\n        def make(line, last):\n            gaps = len(line) - 1\n            if last or gaps == 0:\n                return ' '.join(line).ljust(width)\n            spaces = width - sum(map(len, line))\n            each, extra = divmod(spaces, gaps)           # 앞의 extra 군데는 한 칸 더\n            text = line[0]\n            for i, word in enumerate(line[1:]):\n                text += ' ' * (each + (1 if i < extra else 0)) + word\n            return text\n\n        answer = []\n        line, letters = [], 0                            # 이번 줄의 낱말과 글자 수\n        for word in words:\n            if letters + len(line) + len(word) > width:  # 사이 빈칸은 적어도 낱말 수만큼\n                answer.append(make(line, False))\n                line, letters = [], 0\n            line.append(word)\n            letters += len(word)\n        answer.append(make(line, True))\n        return answer\nEOF"
+  }
+}

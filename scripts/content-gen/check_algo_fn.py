@@ -1,7 +1,7 @@
 # 알고리즘 함수 문제 점검 (docs/specs/spec_code_editor_quests.md). 풀이(sol)와 접근이 다른 느린 풀이(brute)가 모든 숨은 테스트에서 같은 답을 내는지,
 # 처음 코드가 통과하지 않는지, 큰 입력에서 풀이는 빠르고 느린 풀이는 한도를 크게 넘는지 본다. --fast 는 느린 풀이의 큰 입력 시간을 재지 않는다.
 # 운영과 같은 환경에서 잰다: docker run --rm --cpus=1 -v "$PWD":/w -w /w etude-linux python3 scripts/content-gen/check_algo_fn.py 1750 1751
-import copy, importlib.util, json, os, subprocess, sys, tempfile, time
+import copy, importlib.util, json, os, signal, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path[:0] = [HERE, os.path.join(HERE, 'new_sets')]
@@ -9,6 +9,10 @@ import algo_fn
 FAST = '--fast' in sys.argv
 SLOW = 15  # 느린 풀이는 이 시간을 넘겨야 한다(한도 3초의 5배)
 bad = 0
+
+
+def _late(*_): raise TimeoutError
+signal.signal(signal.SIGALRM, _late)
 
 
 def norm(x):
@@ -59,8 +63,11 @@ for n in [a for a in sys.argv[1:] if not a.startswith('--')]:
             if norm(show(r, a)) != b:
                 diff += 1
                 if diff < 3: print('DIFF', name, repr(c[:200]), 'args', repr(a)[:200], '\n  sol  ', norm(show(r, a))[:8], '\n  brute', b[:8] if b else b)
-            try: free = free and json.loads(json.dumps(getattr(st['Solution'](), F.method)(*copy.deepcopy(a)))) == r
-            except Exception: free = False
+            if free:   # 끝나지 않는 처음 코드(고치기 문제)도 있어 2초에 끊는다
+                signal.alarm(2)
+                try: free = json.loads(json.dumps(getattr(st['Solution'](), F.method)(*copy.deepcopy(a)))) == r
+                except Exception: free = False
+                finally: signal.alarm(0)
         ok, note = not diff and cases > 0 and free == F.slow_start, ''   # 느린 코드를 고치는 문제는 처음 코드도 답은 맞는다
         if len(outs) < 3 and outs != {'true', 'false'}: note += f' 서로 다른 답이 {len(outs)}개뿐'
         if F.big:

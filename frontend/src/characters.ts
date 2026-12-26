@@ -42,6 +42,7 @@ export const GEAR: Record<string, { icon: string; name: string }> = {
   'AI': { icon: '🪄', name: '지팡이' },
   '서비스 간 통신': { icon: '📯', name: '나팔' },
   'NoSQL·시계열': { icon: '⌛', name: '모래시계' },
+  '코딩 인터뷰': { icon: '👔', name: '정장' },
 }
 
 /** 모든 세트를 한 번 이상 끝낸 분야 이름들 */

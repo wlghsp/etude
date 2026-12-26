@@ -63,6 +63,7 @@ const CATEGORY_META: Record<string, { icon: string; text: string; border: string
     'AI': { icon: '🤖', text: 'text-indigo', border: 'border-indigo/60', ring: 'text-indigo', grad: 'from-indigo/15', bar: 'from-indigo/70', nodeRing: 'ring-indigo/60' },
     '서비스 간 통신': { icon: '📡', text: 'text-success', border: 'border-success/60', ring: 'text-success', grad: 'from-success/15', bar: 'from-success/70', nodeRing: 'ring-success/60' },
     'NoSQL·시계열': { icon: '📈', text: 'text-accent', border: 'border-accent/60', ring: 'text-accent', grad: 'from-accent/15', bar: 'from-accent/70', nodeRing: 'ring-accent/60' },
+    '코딩 인터뷰': { icon: '🎤', text: 'text-coral', border: 'border-coral/60', ring: 'text-coral', grad: 'from-coral/15', bar: 'from-coral/70', nodeRing: 'ring-coral/60' },
 }
 const DEFAULT_META = { icon: '📁', text: 'text-info', border: 'border-info/60', ring: 'text-info', grad: 'from-info/15', bar: 'from-info/70', nodeRing: 'ring-info/60' }
 

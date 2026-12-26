@@ -1,0 +1,7 @@
+{
+  "setId": 1819,
+  "answers": {
+    "1": "cat > /root/algo/sort_pieces.py <<'EOF'\nclass Solution:\n    def sortPieces(self, items: List[int]) -> int:\n        n = len(items)\n        smallest_after = [inf] * (n + 1)             # i 번부터 끝까지의 가장 작은 값\n        for i in range(n - 1, -1, -1):\n            smallest_after[i] = min(items[i], smallest_after[i + 1])\n\n        pieces = 0\n        largest = -inf\n        for i in range(n):\n            largest = max(largest, items[i])\n            if largest <= smallest_after[i + 1]:     # 왼쪽이 모두 오른쪽보다 작거나 같다\n                pieces += 1\n        return pieces\nEOF",
+    "2": "cat > /root/algo/woven_logs.py <<'EOF'\nclass Solution:\n    def wovenLogs(self, left: str, right: str, mixed: str) -> bool:\n        if len(left) + len(right) != len(mixed):\n            return False\n        # can[j]: left 의 앞 i 개와 right 의 앞 j 개로 mixed 의 앞 i + j 개를 만들 수 있나\n        can = [True] + [False] * len(right)\n        for j, letter in enumerate(right):\n            can[j + 1] = can[j] and letter == mixed[j]\n        for i, a in enumerate(left):\n            can[0] = can[0] and a == mixed[i]\n            for j, letter in enumerate(right):\n                target = mixed[i + j + 1]\n                can[j + 1] = (can[j + 1] and a == target) or (can[j] and letter == target)\n        return can[-1]\nEOF"
+  }
+}

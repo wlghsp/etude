@@ -6,7 +6,7 @@ import { avatarTone } from '../avatar'
 import { LevelChip } from '../components/LevelChip'
 import { ConfirmModal } from '../components/ConfirmModal'
 
-const CATEGORY_TEXT: Record<string, string> = { '리눅스': 'text-warning', '도커': 'text-sky', 'k8s': 'text-accent', 'Git': 'text-lime', '미들웨어': 'text-teal', '데이터베이스': 'text-rose', '가상화': 'text-coral', '스토리지': 'text-gold', '네트워크': 'text-success', 'OpenStack': 'text-info', '시스템 설계': 'text-indigo', '알고리즘': 'text-teal', '로드밸런서': 'text-sky', '관측': 'text-lime', '메시지 큐': 'text-gold', 'Elasticsearch': 'text-warning', '배포 파이프라인': 'text-coral', 'SQL 튜닝': 'text-rose', 'AI': 'text-indigo', '서비스 간 통신': 'text-success', 'NoSQL·시계열': 'text-accent' }
+const CATEGORY_TEXT: Record<string, string> = { '리눅스': 'text-warning', '도커': 'text-sky', 'k8s': 'text-accent', 'Git': 'text-lime', '미들웨어': 'text-teal', '데이터베이스': 'text-rose', '가상화': 'text-coral', '스토리지': 'text-gold', '네트워크': 'text-success', 'OpenStack': 'text-info', '시스템 설계': 'text-indigo', '알고리즘': 'text-teal', '로드밸런서': 'text-sky', '관측': 'text-lime', '메시지 큐': 'text-gold', 'Elasticsearch': 'text-warning', '배포 파이프라인': 'text-coral', 'SQL 튜닝': 'text-rose', 'AI': 'text-indigo', '서비스 간 통신': 'text-success', 'NoSQL·시계열': 'text-accent', '코딩 인터뷰': 'text-coral' }
 const COMMENT_MAX = 300
 
 // 축하마다 다른 색. 키(서버가 내려 준 cheer.key)별로 고르고, 없으면 종류별 색을 쓴다.

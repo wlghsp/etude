@@ -1,0 +1,9 @@
+{
+  "setId": 1811,
+  "answers": {
+    "2": "cat > /root/algo/last_not_over.py <<'EOF'\nclass Solution:\n    def lastNotOver(self, prices: List[int], budget: int) -> int:\n        low, high = -1, len(prices) - 1      # 답은 low 이상 high 이하\n        while low < high:\n            mid = (low + high + 1) // 2      # 위쪽으로 올려, 이웃할 때 high 를 고른다\n            if prices[mid] <= budget:\n                low = mid\n            else:\n                high = mid - 1\n        return low\nEOF",
+    "3": "cat > /root/algo/longest_busy.py <<'EOF'\nclass Solution:\n    def longestBusy(self, jobs: List[List[int]]) -> int:\n        jobs = sorted(jobs)\n        best = 0\n        start, end = jobs[0]\n        for s, e in jobs:\n            if s > end:                      # 사이가 비었다. 새로 시작한다\n                start, end = s, e\n            else:\n                end = max(end, e)            # 안에 품긴 것이면 끝이 줄어들면 안 된다\n            best = max(best, end - start)\n        return best\nEOF",
+    "4": "cat > /root/algo/seat_board.py <<'EOF'\nclass Solution:\n    def seatBoard(self, rows: int, cols: int, sold: List[List[int]]) -> List[str]:\n        board = [['.'] * cols for _ in range(rows)]   # 줄마다 새 리스트를 만든다\n        for r, c in sold:\n            board[r][c] = '#'\n        return [''.join(line) for line in board]\nEOF",
+    "5": "cat > /root/algo/keep_active.py <<'EOF'\nclass Solution:\n    def keepActive(self, sessions: List[List[str | int]], now: int, limit: int) -> List[str]:\n        return [name for name, used in sessions if now - used <= limit]\nEOF"
+  }
+}

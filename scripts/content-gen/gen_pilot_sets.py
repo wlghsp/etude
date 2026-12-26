@@ -37,6 +37,12 @@ def USE_CASE_SQL(b, sid):
     return f"\nALTER TABLE quest_set ADD COLUMN IF NOT EXISTS use_case VARCHAR(255) NULL;\nUPDATE quest_set SET use_case = '{sq(text)}' WHERE id = {sid};"
 
 
+# 시간 제한 세트(모의 인터뷰, docs/specs/spec_coding_interview.md)
+def TIME_LIMIT_SQL(b, sid):
+    sec = getattr(b, 'time_limit', None)
+    return f"\nUPDATE quest_set SET time_limit_sec = {int(sec)} WHERE id = {sid};" if sec else ''
+
+
 # 코드 편집기 문제 (docs/specs/spec_code_editor_quests.md). 열 추가 전에 세트 마이그레이션이 돌 수 있어 열을 함께 보장한다
 def EDITOR_SQL(bs):
     ups = [f"UPDATE quest SET code_editor = {lit(j(q['editor']))} WHERE quest_set_id = {b.sid} AND order_index = {q['n']};"
@@ -51,6 +57,7 @@ class SetBuilder:
         self.sid, self.title, self.desc, self.sandbox, self.category = sid, title, desc, sandbox, category
         self.unit_id, self.display_order, self.icon, self.docs, self.pos_seed = unit_id, display_order, icon, docs, pos_seed
         self.advanced = False  # 심화 세트면 세트 원본에서 b.advanced = True (docs/specs/spec_advanced_sets.md)
+        self.time_limit = None  # 시간 제한 세트면 b.time_limit = 초 (docs/specs/spec_coding_interview.md)
         self.use_case = None  # 세트 원본에서 b.use_case = '현장 쓰임 한 줄' (docs/specs/spec_set_use_case.md)
         self.Q = []
 
@@ -101,7 +108,7 @@ def mig_sql(b, rows):
 INSERT INTO quest_set (id, title, description, sandbox_type, category)
 SELECT {sid}, {lit(b.title)}, {lit(b.desc)}, '{b.sandbox}', '{b.category}'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest_set WHERE id = {sid});
-UPDATE quest_set SET display_order = {b.display_order}, unit_id = (SELECT id FROM unit WHERE id = {b.unit_id}), icon = '{b.icon}' WHERE id = {sid};{ADV_SQL(b, sid)}{USE_CASE_SQL(b, sid)}
+UPDATE quest_set SET display_order = {b.display_order}, unit_id = (SELECT id FROM unit WHERE id = {b.unit_id}), icon = '{b.icon}' WHERE id = {sid};{ADV_SQL(b, sid)}{USE_CASE_SQL(b, sid)}{TIME_LIMIT_SQL(b, sid)}
 """
     for q, r in zip(b.Q, rows):
         mig += f"\nINSERT INTO quest ({COLS})\nSELECT {r[1:-1]}\nFROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = {sid} AND order_index = {q['n']});\n"
