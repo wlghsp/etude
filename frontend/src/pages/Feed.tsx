@@ -10,6 +10,7 @@ interface Props {
     onLeaderboard: () => void
     onHall: () => void
     onReview: () => void
+    onDrill: () => void
     onAdmin?: () => void
     onLogout: () => void
     onChangePassword: () => void
@@ -18,7 +19,7 @@ interface Props {
     userRole?: string
 }
 
-export function Feed({ onHome, onProgress, onLeaderboard, onHall, onReview, onAdmin, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
+export function Feed({ onHome, onProgress, onLeaderboard, onHall, onReview, onDrill, onAdmin, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
     // 소식을 열면 내 소식에 달린 반응을 본 것으로 기록한다 (사이드바 배지가 사라진다)
     useEffect(() => { markFeedSeen().catch(() => { /* 실패해도 화면은 그대로다 */ }) }, [])
 
@@ -26,7 +27,7 @@ export function Feed({ onHome, onProgress, onLeaderboard, onHall, onReview, onAd
         <div className="dark min-h-screen bg-surface flex flex-col">
             <TopNav onHome={onHome} />
             <div className="flex flex-1 pt-14">
-                <SideNav activePage="feed" userName={userName} userEmail={userEmail} userRole={userRole} onHome={onHome} onProgress={onProgress} onLeaderboard={onLeaderboard} onHall={onHall} onReview={onReview} onFeed={() => {}} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
+                <SideNav activePage="feed" userName={userName} userEmail={userEmail} userRole={userRole} onHome={onHome} onProgress={onProgress} onLeaderboard={onLeaderboard} onHall={onHall} onReview={onReview} onDrill={onDrill} onFeed={() => {}} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
                 <main className="fx-page flex-1 md:ml-60 p-margin-page bg-surface overflow-y-auto">
                     <div className="mx-auto w-full max-w-[760px]">
                         <div className="flex flex-col gap-2 mb-8">

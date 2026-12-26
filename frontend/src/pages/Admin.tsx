@@ -18,6 +18,7 @@ interface Props {
     onLeaderboard: () => void
     onHall: () => void
     onReview: () => void
+    onDrill: () => void
     onFeed: () => void
     onLogout: () => void
     onChangePassword: () => void
@@ -27,7 +28,7 @@ interface Props {
 }
 
 
-export function Admin({ onHome, onProgress, onLeaderboard, onHall, onReview, onFeed, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
+export function Admin({ onHome, onProgress, onLeaderboard, onHall, onReview, onDrill, onFeed, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
     const [users, setUsers] = useState<AdminUser[]>([])
     const [sets, setSets] = useState<AdminQuestSet[]>([])
     // 브라우저 기본 확인 창 대신 쓰는 확인 모달. 확인하면 action 을 실행한다
@@ -100,7 +101,7 @@ export function Admin({ onHome, onProgress, onLeaderboard, onHall, onReview, onF
     <div className="dark min-h-screen bg-surface flex flex-col">
       <TopNav onHome={onHome} />
       <div className="flex flex-1 pt-14">
-        <SideNav activePage="admin" userName={userName} userEmail={userEmail} userRole={userRole} onHome={onHome} onProgress={onProgress} onLeaderboard={onLeaderboard} onHall={onHall} onReview={onReview} onFeed={onFeed} onAdmin={onHome} onLogout={onLogout} onChangePassword={onChangePassword} />
+        <SideNav activePage="admin" userName={userName} userEmail={userEmail} userRole={userRole} onHome={onHome} onProgress={onProgress} onLeaderboard={onLeaderboard} onHall={onHall} onReview={onReview} onDrill={onDrill} onFeed={onFeed} onAdmin={onHome} onLogout={onLogout} onChangePassword={onChangePassword} />
 
         <main className="flex-1 min-w-0 md:ml-60 flex flex-col items-center px-gutter py-8 bg-surface">
           <div className="w-full max-w-[900px] flex flex-col gap-8">

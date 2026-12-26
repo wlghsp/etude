@@ -29,6 +29,7 @@ interface Props {
     onLeaderboard: () => void
     onHall: () => void
     onReview: () => void
+    onDrill: () => void
     onFeed: () => void
     onAdmin?: () => void
     onLogout: () => void
@@ -80,7 +81,7 @@ interface Stats {
 // 한 단원에서 끝낸 세트가 이 수 이상이면 접는다
 const COLLAPSE_DONE_FROM = 3
 
-export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onReview, onFeed, onAdmin, onLogout, onChangePassword, userId, userName, userEmail, userRole }: Props) {
+export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onReview, onDrill, onFeed, onAdmin, onLogout, onChangePassword, userId, userName, userEmail, userRole }: Props) {
     const [sets, setSets] = useState<QuestSet[]>([])
     // 세트별 완료 횟수. 세트 완료만 기록으로 보여 주고, 문제별 진행은 보여 주지 않는다.
     const [completedCount, setCompletedCount] = useState<Record<number, number>>({})
@@ -190,7 +191,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
             <TopNav onHome={() => {}} />
 
             <div className="flex flex-1 pt-14">
-                <SideNav activePage="home" userName={userName} userEmail={userEmail} userRole={userRole} onHome={() => {}} onProgress={onProgress} onLeaderboard={onLeaderboard} onHall={onHall} onReview={onReview} onFeed={onFeed} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
+                <SideNav activePage="home" userName={userName} userEmail={userEmail} userRole={userRole} onHome={() => {}} onProgress={onProgress} onLeaderboard={onLeaderboard} onHall={onHall} onReview={onReview} onDrill={onDrill} onFeed={onFeed} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
 
                 <main className="fx-page flex-1 min-w-0 md:ml-60 p-4 sm:p-8 bg-surface bg-[radial-gradient(ellipse_at_top_right,rgba(167,139,250,0.14),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(56,189,248,0.08),transparent_50%)]">
                     <div className="max-w-[1000px] mx-auto space-y-8">
