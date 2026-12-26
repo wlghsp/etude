@@ -9,6 +9,7 @@ interface Props {
     onLeaderboard: () => void
     onFeed: () => void
     onReview: () => void
+    onDrill: () => void
     onAdmin?: () => void
     onLogout: () => void
     onChangePassword: () => void
@@ -19,7 +20,7 @@ interface Props {
 
 const MEDALS = ['🥇', '🥈', '🥉']
 
-export function Hall({ onHome, onProgress, onLeaderboard, onReview, onFeed, onAdmin, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
+export function Hall({ onHome, onProgress, onLeaderboard, onReview, onDrill, onFeed, onAdmin, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
     const [report, setReport] = useState<Report | null>(null)
     const [reportError, setReportError] = useState(false)
 
@@ -29,7 +30,7 @@ export function Hall({ onHome, onProgress, onLeaderboard, onReview, onFeed, onAd
         <div className="dark min-h-screen bg-surface flex flex-col">
             <TopNav onHome={onHome} />
             <div className="flex flex-1 pt-14">
-                <SideNav activePage="hall" userName={userName} userEmail={userEmail} userRole={userRole} onHome={onHome} onProgress={onProgress} onLeaderboard={onLeaderboard} onHall={() => {}} onReview={onReview} onFeed={onFeed} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
+                <SideNav activePage="hall" userName={userName} userEmail={userEmail} userRole={userRole} onHome={onHome} onProgress={onProgress} onLeaderboard={onLeaderboard} onHall={() => {}} onReview={onReview} onDrill={onDrill} onFeed={onFeed} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
                 <main className="fx-page flex-1 md:ml-60 p-margin-page bg-surface overflow-y-auto">
                     <div className="flex flex-col gap-2 mb-8">
                         <h1 className="font-sans text-headline-lg text-on-surface">명예의 전당</h1>

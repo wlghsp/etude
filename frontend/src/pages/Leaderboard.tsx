@@ -12,6 +12,7 @@ interface Props {
     onProgress: () => void
     onHall: () => void
     onReview: () => void
+    onDrill: () => void
     onFeed: () => void
     onAdmin?: () => void
     onLogout: () => void
@@ -22,7 +23,7 @@ interface Props {
     userRole?: string
 }
 
-export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAdmin, onLogout, onChangePassword, userId, userName, userEmail, userRole }: Props) {
+export function Leaderboard({ onBack, onProgress, onHall, onReview, onDrill, onFeed, onAdmin, onLogout, onChangePassword, userId, userName, userEmail, userRole }: Props) {
     const [rows, setRows] = useState<MemberProgress[] | null>(null) // null = 불러오는 중
     const [rowsError, setRowsError] = useState(false)
     const [weekly, setWeekly] = useState<WeeklyLeaderboard | null>(null)
@@ -59,7 +60,7 @@ export function Leaderboard({ onBack, onProgress, onHall, onReview, onFeed, onAd
         <div className="dark min-h-screen bg-surface flex flex-col">
             <TopNav onHome={onBack} />
             <div className="flex flex-1 pt-14">
-                <SideNav activePage="leaderboard" userName={userName} userEmail={userEmail} userRole={userRole} onHome={onBack} onProgress={onProgress} onLeaderboard={() => {}} onHall={onHall} onReview={onReview} onFeed={onFeed} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
+                <SideNav activePage="leaderboard" userName={userName} userEmail={userEmail} userRole={userRole} onHome={onBack} onProgress={onProgress} onLeaderboard={() => {}} onHall={onHall} onReview={onReview} onDrill={onDrill} onFeed={onFeed} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
 
                 <main className="fx-page flex-1 md:ml-60 p-margin-page bg-surface overflow-y-auto">
                     <div className="flex flex-col gap-2 mb-8">

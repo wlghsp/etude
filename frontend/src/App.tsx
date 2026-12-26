@@ -14,6 +14,7 @@ import { Leaderboard } from './pages/Leaderboard'
 import { Feed } from './pages/Feed'
 import { Hall } from './pages/Hall'
 import { Review } from './pages/Review'
+import { Drill } from './pages/Drill'
 import { Admin } from './pages/Admin'
 import type { Quest } from './types'
 import { fetchQuests, fetchQuestSets, fetchResume, completeSet, startSet, type CompletionXp } from './api/quest'
@@ -46,7 +47,7 @@ const TERMINAL_STATUS_VIEW: Record<TerminalStatus, { dot: string; label: string 
   ended: { dot: 'bg-error', label: '연결 끊김' },
 }
 
-type Page = 'home' | 'progress' | 'leaderboard' | 'hall' | 'review' | 'feed' | 'admin'
+type Page = 'home' | 'progress' | 'leaderboard' | 'hall' | 'review' | 'drill' | 'feed' | 'admin'
 
 // 한쪽 패널을 화면 가득 크게 보거나 되돌리는 버튼 (Esc 로도 되돌린다)
 function PaneToggle({ active, onClick }: { active: boolean; onClick: () => void }) {
@@ -373,27 +374,32 @@ function App() {
   const handleLogout = signOut
 
   if (page === 'progress') return <>
-    <Progress onBack={() => navigate('home')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
+    <Progress onBack={() => navigate('home')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onDrill={() => navigate('drill')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="progress" />
     <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
   </>
   if (page === 'leaderboard') return <>
-    <Leaderboard onBack={() => navigate('home')} onProgress={() => navigate('progress')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userId={user.id} userName={user.name} userEmail={user.email} userRole={user.role} />
+    <Leaderboard onBack={() => navigate('home')} onProgress={() => navigate('progress')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onDrill={() => navigate('drill')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userId={user.id} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="leaderboard" />
     <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
   </>
   if (page === 'review') return <>
-    <Review onHome={() => navigate('home')} onSelect={handleSetSelect} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
+    <Review onHome={() => navigate('home')} onSelect={handleSetSelect} onDrill={() => navigate('drill')} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="review" />
     <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
   </>
+  if (page === 'drill') return <>
+    <Drill onHome={() => navigate('home')} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
+    <FeedbackButton page="drill" />
+    <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
+  </>
   if (page === 'hall') return <>
-    <Hall onHome={() => navigate('home')} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onReview={() => navigate('review')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
+    <Hall onHome={() => navigate('home')} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onReview={() => navigate('review')} onDrill={() => navigate('drill')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="hall" />
     <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
   </>
   if (page === 'feed') return <>
-    <Feed onHome={() => navigate('home')} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
+    <Feed onHome={() => navigate('home')} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onDrill={() => navigate('drill')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="feed" />
     <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
   </>
@@ -404,7 +410,7 @@ function App() {
         onHome={() => navigate('home')}
         onProgress={() => navigate('progress')}
         onLeaderboard={() => navigate('leaderboard')}
-        onHall={() => navigate('hall')} onReview={() => navigate('review')} onFeed={() => navigate('feed')}
+        onHall={() => navigate('hall')} onReview={() => navigate('review')} onDrill={() => navigate('drill')} onFeed={() => navigate('feed')}
         onLogout={handleLogout}
         onChangePassword={openChangePassword}
         userName={user.name}
@@ -422,7 +428,7 @@ function App() {
           onSelect={handleSetSelect}
           onProgress={() => navigate('progress')}
           onLeaderboard={() => navigate('leaderboard')}
-          onHall={() => navigate('hall')} onReview={() => navigate('review')} onFeed={() => navigate('feed')}
+          onHall={() => navigate('hall')} onReview={() => navigate('review')} onDrill={() => navigate('drill')} onFeed={() => navigate('feed')}
           onAdmin={() => navigate('admin')}
           onLogout={handleLogout}
           onChangePassword={openChangePassword}

@@ -16,6 +16,7 @@ interface Props {
     onLeaderboard: () => void
     onHall: () => void
     onReview: () => void
+    onDrill: () => void
     onFeed: () => void
     onAdmin?: () => void
     onLogout: () => void
@@ -33,7 +34,7 @@ const PAGE_SIZE = 10 // 세트 목록에서 처음 보여 주는 개수 (더 보
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).replaceAll('-', '.')
 
 // 세트 완료가 기록의 단위다. 문제별 체크나 진행률은 보여 주지 않고, 완료 기록 안에 문제별 내역을 읽기 전용으로 둔다.
-export function Progress({ onBack, onLeaderboard, onHall, onReview, onFeed, onAdmin, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
+export function Progress({ onBack, onLeaderboard, onHall, onReview, onDrill, onFeed, onAdmin, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
     const [sets, setSets] = useState<SetProgress[] | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [gami, setGami] = useState<Gamification | null>(null)
@@ -128,7 +129,7 @@ export function Progress({ onBack, onLeaderboard, onHall, onReview, onFeed, onAd
         <div className="dark min-h-screen bg-surface flex flex-col">
             <TopNav onHome={onBack} />
             <div className="flex flex-1 pt-14">
-                <SideNav activePage="progress" userName={userName} userEmail={userEmail} userRole={userRole} onHome={onBack} onProgress={() => {}} onLeaderboard={onLeaderboard} onHall={onHall} onReview={onReview} onFeed={onFeed} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
+                <SideNav activePage="progress" userName={userName} userEmail={userEmail} userRole={userRole} onHome={onBack} onProgress={() => {}} onLeaderboard={onLeaderboard} onHall={onHall} onReview={onReview} onDrill={onDrill} onFeed={onFeed} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
 
                 <main className="fx-page flex-1 min-w-0 md:ml-60 flex flex-col items-center px-gutter py-8 bg-surface">
                     <div className="w-full max-w-[900px] flex flex-col gap-8">

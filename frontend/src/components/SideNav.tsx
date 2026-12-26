@@ -6,7 +6,7 @@ import { fetchGamification, type LevelInfo } from '../api/user'
 import { TOGGLE_NAV_EVENT } from './navDrawer'
 import { Snowfall } from './Snowfall'
 
-type Page = 'home' | 'review' | 'progress' | 'leaderboard' | 'hall' | 'feed' | 'admin'
+type Page = 'home' | 'review' | 'drill' | 'progress' | 'leaderboard' | 'hall' | 'feed' | 'admin'
 
 interface Props {
     activePage: Page
@@ -17,6 +17,7 @@ interface Props {
     onProgress: () => void
     onLeaderboard: () => void
     onReview: () => void
+    onDrill: () => void
     onHall: () => void
     onFeed: () => void
     onAdmin?: () => void
@@ -28,6 +29,7 @@ interface Props {
 const COLORS: Record<Page, { chip: string; bar: string; bg: string }> = {
     home:        { chip: 'bg-sky/15', bar: 'border-sky',     bg: 'from-sky/20' },
     review:      { chip: 'bg-info/15', bar: 'border-info',    bg: 'from-info/20' },
+    drill:       { chip: 'bg-primary/15', bar: 'border-primary', bg: 'from-primary/20' },
     progress:    { chip: 'bg-success/15', bar: 'border-success', bg: 'from-success/20' },
     leaderboard: { chip: 'bg-gold/15', bar: 'border-gold',    bg: 'from-gold/20' },
     hall:        { chip: 'bg-warning/15', bar: 'border-warning', bg: 'from-warning/20' },
@@ -38,7 +40,7 @@ const COLORS: Record<Page, { chip: string; bar: string; bg: string }> = {
 // 화면을 옮길 때마다 사이드바가 새로 그려져도 레벨이 깜빡이지 않도록 마지막으로 받은 값을 기억해 둔다
 let levelCache: LevelInfo | null = null
 
-export function SideNav({ activePage, userName, userEmail, userRole, onHome, onProgress, onLeaderboard, onReview, onHall, onFeed, onAdmin, onLogout, onChangePassword }: Props) {
+export function SideNav({ activePage, userName, userEmail, userRole, onHome, onProgress, onLeaderboard, onReview, onDrill, onHall, onFeed, onAdmin, onLogout, onChangePassword }: Props) {
     // 내 소식에 달린 안 본 좋아요·댓글 수 (소식 화면을 열면 서버에서 '본 시각'이 갱신된다)
     const [newForMe, setNewForMe] = useState(0)
     // 좁은 화면(md 미만)에서만 쓰는 서랍 열림 상태. 화면을 옮기면 SideNav 가 새로 그려져 저절로 닫힌다.
@@ -92,6 +94,7 @@ export function SideNav({ activePage, userName, userEmail, userRole, onHome, onP
                 {item('👑', '명예의 전당', 'hall', onHall)}
                 {item('💬', '소식', 'feed', onFeed, newForMe)}
                 {caption('더 연습')}
+                {item('🎯', '계산 훈련', 'drill', onDrill)}
                 {item('🔁', '복습', 'review', onReview)}
                 {userRole === 'admin' && onAdmin && <>{caption('관리')}{item('🛠️', '관리자', 'admin', onAdmin)}</>}
             </nav>

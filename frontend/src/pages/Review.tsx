@@ -10,6 +10,7 @@ interface Props {
     onSelect: (id: number, sandboxType: string) => void
     onProgress: () => void
     onLeaderboard: () => void
+    onDrill: () => void
     onHall: () => void
     onFeed: () => void
     onAdmin?: () => void
@@ -22,7 +23,7 @@ interface Props {
 
 const CATEGORY_ICON: Record<string, string> = { '리눅스': '🐧', '도커': '🐳', 'k8s': '☸️', 'Git': '🌿', '미들웨어': '🧩', '데이터베이스': '🗄️', '가상화': '🖥️', '스토리지': '💾', '네트워크': '🌐', 'OpenStack': '☁️', '시스템 설계': '🏗️', '알고리즘': '🧮', '로드밸런서': '⚖️', '관측': '🔭', '메시지 큐': '📨', 'Elasticsearch': '🔎', '배포 파이프라인': '🚀', 'SQL 튜닝': '⚡', 'AI': '🤖', '서비스 간 통신': '📡', 'NoSQL·시계열': '📈' }
 
-export function Review({ onHome, onSelect, onProgress, onLeaderboard, onHall, onFeed, onAdmin, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
+export function Review({ onHome, onSelect, onProgress, onLeaderboard, onDrill, onHall, onFeed, onAdmin, onLogout, onChangePassword, userName, userEmail, userRole }: Props) {
     const [data, setData] = useState<ReviewData | null>(null)
     const [error, setError] = useState(false)
     const [sets, setSets] = useState<QuestSet[]>([])
@@ -70,7 +71,7 @@ export function Review({ onHome, onSelect, onProgress, onLeaderboard, onHall, on
         <div className="dark min-h-screen bg-surface flex flex-col">
             <TopNav onHome={onHome} />
             <div className="flex flex-1 pt-14">
-                <SideNav activePage="review" userName={userName} userEmail={userEmail} userRole={userRole} onHome={onHome} onProgress={onProgress} onLeaderboard={onLeaderboard} onReview={() => {}} onHall={onHall} onFeed={onFeed} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
+                <SideNav activePage="review" userName={userName} userEmail={userEmail} userRole={userRole} onHome={onHome} onProgress={onProgress} onLeaderboard={onLeaderboard} onReview={() => {}} onDrill={onDrill} onHall={onHall} onFeed={onFeed} onAdmin={onAdmin} onLogout={onLogout} onChangePassword={onChangePassword} />
                 <main className="fx-page flex-1 md:ml-60 p-margin-page bg-surface overflow-y-auto">
                     <div className="mx-auto w-full max-w-[820px] space-y-8">
                         <div className="flex flex-col gap-2">
