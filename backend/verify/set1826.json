@@ -1,0 +1,7 @@
+{
+  "setId": 1826,
+  "answers": {
+    "1": "cat > /root/algo/live_total.py <<'EOF'\nclass Solution:\n    def liveTotal(self, calls: List[str]) -> List[int]:\n        scores = []\n        total = 0\n        answer = []\n        for call in calls:\n            if call == 'cancel':\n                if scores:\n                    total -= scores.pop()\n            elif call == 'double':\n                if scores:\n                    scores.append(scores[-1] * 2)\n                    total += scores[-1]\n            else:\n                scores.append(int(call))\n                total += scores[-1]\n            answer.append(total)\n        return answer\nEOF",
+    "2": "cat > /root/algo/same_code.py <<'EOF'\nclass Solution:\n    def sameCode(self, plain: str, coded: str) -> bool:\n        forward, backward = {}, {}\n        for a, b in zip(plain, coded):\n            if forward.setdefault(a, b) != b:      # 이미 다른 글자로 바뀌기로 했다\n                return False\n            if backward.setdefault(b, a) != a:     # 다른 글자가 이미 b 를 쓰고 있다\n                return False\n        return True\nEOF"
+  }
+}

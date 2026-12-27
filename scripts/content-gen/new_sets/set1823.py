@@ -1,10 +1,8 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-from capture_kit import setup
 from plain_sol import plain
-import textwrap
+from write_kit import grade, start, write
 # 세트 1823: 코딩 인터뷰 단원 223(행동 인터뷰). 내 이야기를 직접 쓴다. 이야기 목록, 답 하나, 1분 소개. docs/specs/spec_coding_interview.md
 # 기계는 이야기가 좋은지 모른다. 셀 수 있는 것(칸이 찼는지, 길이, 숫자, '저는')만 채점하고 글에도 그렇게 적는다.
-# count.py 는 학습자가 길이를 보는 도구, 채점은 같은 셈법을 채점 명령 안에 따로 둔다(학습자가 도구를 고쳐도 채점은 그대로).
 b = SetBuilder(1823, '내 이야기 쓰기: 이야기 세 개, 답 하나, 1분 소개',
                '질문마다 답을 외우는 대신 내가 겪은 일 세 가지를 적어 여러 질문에 씁니다. 그 가운데 하나를 2분 답으로 다듬고, 1분 소개를 씁니다. 채점은 칸과 길이처럼 셀 수 있는 것만 봅니다.',
                'linux', '코딩 인터뷰', 223, 1023, '✍️',
@@ -22,40 +20,6 @@ b.fill('밖에서 말해도 되는 것',
        '"○○은행 결제 서버에서" → {0}\n"하루 매출 3억 2천만 원이 멈췄고" → {1}\n"아직 발표하지 않은 새 상품에서" → {2}',
        ['다른 이야기를 고른다', '한 금융사의 결제 서버에서', '하루 매출의 10분의 1쯤이 멈췄고', '○○은행의 자회사 결제 서버에서', '여기서만 말씀드리는 건데'], [1, 2, 0],
        '이름은 **종류**로, 금액은 **비율**로 바꾸면 이야기의 크기는 그대로 전해집니다. 바꿔도 알아볼 수 있는 것은 아예 다른 이야기를 고릅니다. 비밀을 흘리는 사람은 옮긴 뒤에도 흘릴 것이라고 생각합니다. 아래 실습에서도 **회사와 사람 이름은 빼고** 쓰세요.')
-
-# 글자 수는 빈칸과 줄바꿈을 빼고 센다
-COUNT = r'''
-import re, sys
-def body(p):
-    return re.sub(r'<!--.*?-->', '', open(p, encoding='utf-8').read(), flags=re.S)
-def size(t): return len(re.sub(r'\s', '', t))
-def parts(t):
-    # '## 제목' 아래의 글
-    x = re.split(r'(?m)^##[ \t]+(.+?)[ \t]*$', t)
-    return list(zip(x[1::2], [v.strip() for v in x[2::2]]))
-'''
-TOOL = COUNT + r'''
-t = body(sys.argv[1])
-for name, text in parts(t) or [('글 전체', t)]:
-    print(f'{name}: {size(text)}글자, 숫자 {len(re.findall("[0-9]+", text))}개, "저는/제가" {len(re.findall("(?<![가-힣])(?:저는|제가)", text))}번')
-print(f'모두 {size("".join(x for _, x in parts(t)) or t)}글자 (빈칸은 세지 않음)')
-'''
-
-
-def start(name, text):
-    return setup(f'fresh("/root/interview")\nput("/root/interview/count.py", {TOOL.lstrip()!r})\nput("/root/interview/{name}", {textwrap.dedent(text).lstrip()!r})')
-
-
-def grade(name, *checks):
-    out = []
-    for label, src in checks:
-        out.append(chk(label, "python3 -B - <<'PY'\n" + COUNT + f"\ntry: t = body('/root/interview/{name}')\nexcept Exception: sys.exit(1)\np = dict(parts(t))\n" + textwrap.dedent(src).strip() + '\nPY\n'))
-    return out
-
-
-def write(name, text):
-    return f"cat > /root/interview/{name} <<'EOF'\n{textwrap.dedent(text).strip()}\nEOF"
-
 
 KEEP = '\n\n이 글은 **다음 문제로 넘어가면 사라집니다.** 채점이 끝나면 내 메모에 복사해 두세요. 회사와 사람 이름은 적지 마세요.'
 

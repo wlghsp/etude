@@ -1,0 +1,7 @@
+{
+  "setId": 1827,
+  "answers": {
+    "1": "cat > /root/algo/squeeze_text.py <<'EOF'\nclass Solution:\n    def squeezeText(self, text: str) -> str:\n        parts = []\n        start = 0\n        for i in range(1, len(text) + 1):\n            if i == len(text) or text[i] != text[start]:    # 끝에 닿았거나 글자가 바뀌었다\n                count = i - start\n                parts.append(text[start] + (str(count) if count > 1 else ''))\n                start = i\n        return ''.join(parts)\nEOF",
+    "2": "cat > /root/algo/change_ok.py <<'EOF'\nclass Solution:\n    def changeOk(self, bills: List[int]) -> int:\n        five = ten = 0\n        for sold, bill in enumerate(bills):\n            if bill == 5000:\n                five += 1\n            elif bill == 10000:\n                if five == 0:\n                    return sold\n                five -= 1\n                ten += 1\n            elif ten and five:          # 5,000원짜리를 아끼려고 10,000원짜리부터 쓴다\n                ten -= 1\n                five -= 1\n            elif five >= 3:\n                five -= 3\n            else:\n                return sold\n        return len(bills)\nEOF"
+  }
+}

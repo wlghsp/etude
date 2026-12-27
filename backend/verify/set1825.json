@@ -1,0 +1,7 @@
+{
+  "setId": 1825,
+  "answers": {
+    "1": "cat > /root/algo/letters_enough.py <<'EOF'\nclass Solution:\n    def lettersEnough(self, magazine: str, note: str) -> str:\n        have = Counter(magazine)\n        need = Counter(note)\n        missing = []\n        for letter in sorted(need):\n            missing.append(letter * max(0, need[letter] - have[letter]))\n        return ''.join(missing)\nEOF",
+    "2": "cat > /root/algo/best_seat.py <<'EOF'\nclass Solution:\n    def bestSeat(self, seats: List[int]) -> int:\n        n = len(seats)\n        near = [inf] * n                     # 가장 가까운 사람까지의 거리\n        last = -inf\n        for i in range(n):                   # 왼쪽 사람까지\n            if seats[i]:\n                last = i\n            near[i] = i - last\n        last = inf\n        for i in range(n - 1, -1, -1):       # 오른쪽 사람까지\n            if seats[i]:\n                last = i\n            near[i] = min(near[i], last - i)\n        return near.index(max(near))         # 사람이 앉은 자리는 0 이라 뽑히지 않는다\nEOF"
+  }
+}
