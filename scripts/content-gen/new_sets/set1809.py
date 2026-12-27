@@ -1,8 +1,8 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
-# 세트 1809: 코딩 인터뷰 단원 221. 유형을 섞어 놓고 방법 고르기 (1). 알고리즘 분야는 단원 이름이 답을 알려 주므로 여기서는 섞는다.
+# 세트 1809: 코딩 인터뷰 단원 229. 유형을 섞어 놓고 방법 고르기 (1). 알고리즘 분야는 단원 이름이 답을 알려 주므로 여기서는 섞는다.
 b = SetBuilder(1809, '문제만 보고 방법 고르기 1: 어떤 말이 어떤 방법을 가리키나',
                '알고리즘 단원에서는 단원 이름이 답을 알려 줍니다. 인터뷰에서는 아무도 알려 주지 않습니다. 짧은 문제를 읽고 어떤 방법으로 풀지, 어떤 말을 보고 그렇게 정했는지 고릅니다.',
-               'quiz', '코딩 인터뷰', 221, 1002, '🧭',
+               'quiz', '코딩 인터뷰', 229, 1050, '🧭',
                [{"title": "Tech Interview Handbook: Algorithms study cheatsheets", "url": "https://www.techinterviewhandbook.org/algorithms/study-cheatsheet/"}], 1809)
 b.use_case = '처음 보는 문제에서 단서가 되는 말을 찾아내고, 왜 그 방법인지 한 문장으로 설명할 수 있어요.'
 

@@ -1,0 +1,7 @@
+{
+  "setId": 1842,
+  "answers": {
+    "1": "cat > /root/algo/both_open.py <<'EOF'\nclass Solution:\n    def bothOpen(self, first: List[List[int]], second: List[List[int]]) -> List[List[int]]:\n        i = j = 0\n        answer = []\n        while i < len(first) and j < len(second):\n            start = max(first[i][0], second[j][0])\n            end = min(first[i][1], second[j][1])\n            if start < end:\n                answer.append([start, end])\n            if first[i][1] < second[j][1]:       # 먼저 닫는 쪽은 뒤의 어느 것과도 겹치지 않는다\n                i += 1\n            else:\n                j += 1\n        return answer\nEOF",
+    "2": "cat > /root/algo/bake_time.py <<'EOF'\nclass Solution:\n    def bakeTime(self, ovens: List[int], count: int) -> int:\n        def baked(minutes):                      # 그때까지 다 구운 빵의 수\n            return sum(minutes // oven for oven in ovens)\n\n        low, high = 1, min(ovens) * count        # 가장 빠른 오븐 하나로만 구워도 high 면 된다\n        while low < high:\n            middle = (low + high) // 2\n            if baked(middle) >= count:\n                high = middle                    # 된다. 더 이른 때도 되는지 본다\n            else:\n                low = middle + 1\n        return low\nEOF"
+  }
+}

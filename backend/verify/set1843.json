@@ -1,0 +1,7 @@
+{
+  "setId": 1843,
+  "answers": {
+    "1": "cat > /root/algo/even_streak.py <<'EOF'\nclass Solution:\n    def evenStreak(self, results: str) -> int:\n        first_seen = {0: 0}                      # 이긴 수 - 진 수 -> 처음 그 값이 된 때(지난 날 수)\n        lead = 0\n        longest = 0\n        for day, result in enumerate(results, 1):\n            lead += {'W': 1, 'L': -1, 'D': 0}[result]\n            if lead in first_seen:\n                longest = max(longest, day - first_seen[lead])\n            else:\n                first_seen[lead] = day           # 가장 이른 때만 남긴다. 그래야 가장 길다\n        return longest\nEOF",
+    "2": "cat > /root/algo/fill_signs.py <<'EOF'\nclass Solution:\n    def fillSigns(self, digits: str, target: int) -> List[str]:\n        answer = []\n\n        def place(start, text, total):               # start 부터 남음, 지금까지의 식과 값\n            if start == len(digits):\n                if total == target:\n                    answer.append(text)\n                return\n            for end in range(start + 1, len(digits) + 1):\n                part = digits[start:end]\n                if len(part) > 1 and part[0] == '0': # 더 늘려도 0 으로 시작하니 그만둔다\n                    break\n                if start == 0:\n                    place(end, part, int(part))\n                else:\n                    place(end, text + '+' + part, total + int(part))\n                    place(end, text + '-' + part, total - int(part))\n\n        place(0, '', 0)\n        return sorted(answer)\nEOF"
+  }
+}

@@ -1,9 +1,9 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
 from algo_fn import jfn
-# 세트 1812: 코딩 인터뷰 단원 221. 풀고 나면 오는 다음 질문. 조건이 하나 바뀌면 무엇이 바뀌나.
+# 세트 1812: 코딩 인터뷰 단원 229. 풀고 나면 오는 다음 질문. 조건이 하나 바뀌면 무엇이 바뀌나.
 b = SetBuilder(1812, '풀고 나면 오는 다음 질문: 취소가 생기면, 메모리에 안 들어가면, 서버가 여러 대면',
                '한 문제를 풀면 면접관은 조건을 하나 바꿉니다. 같은 문제를 이어서 두 번 풀며 조건 하나가 자료구조를 어떻게 바꾸는지 겪고, 데이터가 커지거나 나뉘었을 때의 대답을 골라 봅니다.',
-               'linux', '코딩 인터뷰', 221, 1005, '➡️',
+               'linux', '코딩 인터뷰', 229, 1052, '➡️',
                [{"title": "Python 문서: heapq (우선순위 큐 구현 참고 사항)", "url": "https://docs.python.org/ko/3/library/heapq.html#priority-queue-implementation-notes"}], 1812)
 b.use_case = '지금 코드가 어떤 조건에 기대고 있는지 알고, 요구 사항이 바뀔 때 무엇을 다시 써야 하는지 바로 말할 수 있어요.'
 

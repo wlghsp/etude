@@ -1,9 +1,9 @@
 import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..')); sys.path.insert(0, os.path.dirname(__file__)); from gen_pilot_sets import *
 from algo_fn import steps
-# 세트 1810: 코딩 인터뷰 단원 221. 유형을 섞어 놓고 방법 고르기 (2). 비슷해 보여도 조건 하나로 방법이 갈리는 것 위주.
+# 세트 1810: 코딩 인터뷰 단원 229. 유형을 섞어 놓고 방법 고르기 (2). 비슷해 보여도 조건 하나로 방법이 갈리는 것 위주.
 b = SetBuilder(1810, '문제만 보고 방법 고르기 2: 조건 하나로 갈리는 문제',
                '비슷해 보이는데 조건 하나 때문에 다른 방법을 써야 하는 문제들입니다. 늘 쓰던 방법이 왜 여기서는 안 되는지 찾고, 틀렸다는 것을 보여 줄 작은 예시도 골라 봅니다.',
-               'quiz', '코딩 인터뷰', 221, 1003, '🔀',
+               'quiz', '코딩 인터뷰', 229, 1051, '🔀',
                [{"title": "Tech Interview Handbook: Algorithms study cheatsheets", "url": "https://www.techinterviewhandbook.org/algorithms/study-cheatsheet/"}], 1810)
 b.use_case = '외운 방법을 그대로 대지 않고, 그 방법이 기대는 조건이 지금도 맞는지 따져 볼 수 있어요.'
 
