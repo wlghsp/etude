@@ -63,21 +63,20 @@ def put(state):                         # 새 파일에 다 쓴 뒤 이름을 �
     with open(state_path + '.new', 'w') as f:
         json.dump(state, f)
     os.replace(state_path + '.new', state_path)
+    crash()                             # 저장한 바로 뒤가 가장 위험한 고비다
 state = json.load(open(state_path)) if os.path.exists(state_path) else {'count': 0, 'offset': 0}
 count, offset = state['count'], state['offset']
 lines = open(path).read().split()
 for i in range(offset, len(lines)):
     count += int(lines[i])
     if (i + 1) % 100 == 0 or i + 1 == len(lines):
-        #[ 아래 세 줄을 put() 한 번으로 바꾼다. count 와, 다음에 읽을 자리 offset(i + 1)을 함께 담는다
+        #[ 아래 두 줄을 put() 한 번으로 바꾼다. count 와, 다음에 읽을 자리 offset(i + 1)을 함께 담는다
         #> 둘이 한 파일에 한 번에 들어가니, 언제 죽어도 "여기까지 읽은 합계" 가 맞다
         #| put({'count': count, 'offset': offset})
-        #| crash()
         #| put({'count': count, 'offset': i + 1})
         put({'count': count, 'offset': i + 1})
         #]
         offset = i + 1
-        crash()
 print(f'{offset}줄까지 읽음, 합계 {count}')
 '''
 def flow(n=220):
@@ -108,7 +107,7 @@ for a in A:
     want, got = run(d + '/ref.py', a), run('%s', a)
     if not got or want != got: sys.exit(1)'''
 b = SetBuilder(1976, '흐르는 집계를 만들어 보기: 창을 닫는 시각, 고친 수 받기, 죽었다 살아나도 맞는 합계',
-               '앞에서 판단만 했던 세 가지를 직접 채웁니다. 늦은 기록을 기다렸다 창을 닫고, 고쳐서 다시 온 수를 바르게 받고, 도중에 죽여도 합계가 맞게 만듭니다.',
+               '흐르는 집계에서 사고가 잦은 세 곳을 직접 채웁니다. 늦은 기록을 기다렸다 창을 닫고, 고쳐서 다시 온 수를 바르게 받고, 도중에 죽여도 합계가 맞게 만듭니다.',
                'linux', '시스템 설계', 254, 0, '🚰',
                [{"title": "Apache Flink: Generating Watermarks", "url": "https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/event-time/generating_watermarks/"},
                 {"title": "Python: os.replace", "url": "https://docs.python.org/ko/3/library/os.html#os.replace"}], 1976)

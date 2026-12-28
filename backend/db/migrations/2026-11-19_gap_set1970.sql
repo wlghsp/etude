@@ -78,7 +78,7 @@ cd /srv/lab; for k in cart theme cart theme; do python3 repair.py $k n?.txt; don
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 1970 AND order_index = 3);
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
-SELECT 1970, 4, '몇 대가 죽어도 될까', '복제본 5곳에 W=3, R=3 으로 씁니다. 죽은 복제본은 답하지 않습니다.', '쓰기는 3곳의 답이 필요합니다. 5곳 가운데 몇 곳이 없어도 3곳이 남나요? 셋째 칸은 W=5, R=1 일 때입니다.', NULL, NULL, '[]', 'fill', '["2곳", "3곳", "한 곳", "쓰기를 할 수 없다", "읽기를 할 수 없다"]', NULL, 'W=5, R=1 도 5 + 1 > 5 이니 낡은 값은 없습니다. 읽기는 한 곳만 물으면 되어 아주 빠릅니다. 대신 쓰기는 다섯 곳이 **모두** 살아 있어야 합니다. 한 달에 한 번 바꾸고 1초에 만 번 읽는 설정이라면 고를 만합니다. W 와 R 은 "무엇을 더 자주 하고, 무엇이 멈추면 더 곤란한가" 로 정합니다.', '[0, 2, 3]', '{0} 까지 죽어도 읽고 쓸 수 있다. W=5, R=1 로 바꾸면 읽기는 빠르지만 {1}만 죽어도 {2}', NULL, NULL
+SELECT 1970, 4, '몇 대가 죽어도 될까', '복제본 5곳이 있고 죽은 복제본은 답하지 않습니다. 먼저 W=3, R=3 일 때, 그다음 W=5, R=1 일 때를 셈하세요.', '쓰기는 3곳의 답이 필요합니다. 5곳 가운데 몇 곳이 없어도 3곳이 남나요? 둘째와 셋째 칸은 W=5, R=1 일 때입니다.', NULL, NULL, '[]', 'fill', '["2곳", "3곳", "한 곳", "쓰기를 할 수 없다", "읽기를 할 수 없다"]', NULL, 'W=5, R=1 도 5 + 1 > 5 이니 낡은 값은 없습니다. 읽기는 한 곳만 물으면 되어 아주 빠릅니다. 대신 쓰기는 다섯 곳이 **모두** 살아 있어야 합니다. 한 달에 한 번 바꾸고 1초에 만 번 읽는 설정이라면 고를 만합니다. W 와 R 은 "무엇을 더 자주 하고, 무엇이 멈추면 더 곤란한가" 로 정합니다.', '[0, 2, 3]', '{0} 까지 죽어도 읽고 쓸 수 있다. W=5, R=1 로 바꾸면 읽기는 빠르지만 {1}만 죽어도 {2}', NULL, NULL
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 1970 AND order_index = 4);
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)

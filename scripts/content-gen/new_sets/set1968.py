@@ -97,11 +97,12 @@ def grade(script, ref, label, bloom=False, merge=False):
     return py(label, f"""
 import random, subprocess, sys, tempfile
 r = random.Random(); d = tempfile.mkdtemp(); P = []
+top, per = (3000, 700) if {bloom} else (300, 120)
 for t in range(5):
     p = f'{{d}}/t{{t}}'; P.append(p)
-    ks = sorted(r.sample(range(300), 120))
+    ks = sorted(r.sample(range(top), per))
     open(p, 'w').write(''.join(f'k{{k:05d}} {{"-" if r.random() < 0.3 else r.randint(100, 999)}}\\n' for k in ks))
-open(d + '/q', 'w').write('\\n'.join(f'k{{r.randint(0, 900):05d}}' for _ in range(300)))
+open(d + '/q', 'w').write('\\n'.join(f'k{{r.randint(0, 9000):05d}}' for _ in range(900)))
 open(d + '/ref.py', 'w').write({full!r})
 A = [[d + '/q', *P]] if {bloom} else [[d + '/out', *P]] if {merge} else [[f'k{{k:05d}}', *P] for k in r.sample(range(300), 25)]
 def run(s, a):

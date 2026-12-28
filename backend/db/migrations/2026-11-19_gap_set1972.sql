@@ -38,7 +38,7 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 1972 AND or
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
 SELECT 1972, 2, '몇 번까지 확정됐다고 말해도 될까', '주 서버가 번호를 매긴 기록을 다른 서버들에 보냅니다. 서버 다섯 대가 받은 마지막 번호는 주 서버부터 `9 7 9 4 6` 입니다. 주 서버가 지금 사라져도 **절대 잃지 않는** 것은 몇 번까지일까요?
 
-과반(3대)이 가진 기록은, 나중에 어떤 3대가 모여 새 주 서버를 뽑아도 그 가운데 한 대는 가지고 있습니다. 그리고 새 주 서버는 모인 서버 가운데 기록이 가장 앞선 서버가 맡습니다. `/srv/lab/commit.py` 는 지금 가장 큰 번호를 확정으로 치고 있습니다. 고친 뒤 다섯 대와, 서버 하나가 9번까지 따라온 `9 9 9 4 6` 을 견줘 보세요.
+과반(3대)이 가진 기록은, 나중에 어떤 3대가 모여 새 주 서버를 뽑아도 그 가운데 한 대는 가지고 있습니다. 그리고 새 주 서버는 모인 서버 가운데 기록이 가장 앞선 서버가 맡습니다. (이 기록은 모두 지금 주 서버가 뽑힌 뒤에 쓴 것이라고 합시다.) `/srv/lab/commit.py` 는 지금 가장 큰 번호를 확정으로 치고 있습니다. 고친 뒤 다섯 대와, 서버 하나가 9번까지 따라온 `9 9 9 4 6` 을 견줘 보세요.
 
 `/srv/lab/commit.py` 에 뼈대가 있습니다. `TODO` 라고 적힌 한 곳만 채우면 됩니다.', '큰 것부터 세우면 9 9 7 6 4 입니다. 세 번째에 있는 번호를 가진 서버는 몇 대인가요?', '# 큰 순서로 세워 need 번째에 있는 번호는 앞의 서버들도 모두 가지고 있다
 ```edit /srv/lab/commit.py
