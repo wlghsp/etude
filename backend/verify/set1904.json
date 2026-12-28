@@ -1,0 +1,8 @@
+{
+  "setId": 1904,
+  "answers": {
+    "2": "cat > /root/algo/split_few.py <<'EOF'\nclass Solution:\n    def splitFew(self, jobs: List[int]) -> int:\n        total = sum(jobs)\n        sums = [0]                                  # 첫째 서버가 맡을 수 있는 합 모두\n        for x in jobs:\n            sums += [s + x for s in sums]           # 맡지 않는 경우 + 맡는 경우. 두 배가 된다\n        return min(abs(total - 2 * s) for s in sums)\nEOF",
+    "4": "cat > /root/algo/split_small_sum.py <<'EOF'\nclass Solution:\n    def splitSmallSum(self, jobs: List[int]) -> int:\n        total = sum(jobs)\n        bits = 1                            # s 번 비트가 1 이면 합 s 를 만들 수 있다. 처음에는 0 만\n        for x in jobs:\n            bits |= bits << x               # 지금 만들 수 있는 합마다 x 를 더한 것도 된다\n        s = total // 2\n        while not bits >> s & 1:            # 절반에서 아래로 내려오며 처음 만들 수 있는 합\n            s -= 1\n        return total - 2 * s\nEOF",
+    "6": "cat > /root/algo/split_halves.py <<'EOF'\nclass Solution:\n    def splitHalves(self, jobs: List[int]) -> int:\n        total = sum(jobs)\n\n        def all_sums(part):\n            sums = [0]\n            for x in part:\n                sums += [s + x for s in sums]\n            return sorted(sums)\n\n        half = len(jobs) // 2\n        left, right = all_sums(jobs[:half]), all_sums(jobs[half:])\n        best = 0                                    # 전체의 절반을 넘지 않는 가장 큰 합\n        j = len(right) - 1\n        for a in left:\n            while j >= 0 and 2 * (a + right[j]) > total:\n                j -= 1                              # a 는 커지기만 하니 이 값은 다시 쓸 일이 없다\n            if j < 0:\n                break\n            best = max(best, a + right[j])\n        return total - 2 * best\nEOF"
+  }
+}

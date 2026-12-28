@@ -109,7 +109,7 @@ b.nt('느린 점검을 절반씩 불러 처음 깨진 빌드 찾기',
      '셸이라면 `if /root/algo/builds/check_build $mid; then ...` 처럼 종료 코드로 나누고, 파이썬이라면 `subprocess.run([...]).returncode` 를 봅니다.',
      "lo=1; hi=2000\nwhile [ $((hi - lo)) -gt 1 ]; do\n  mid=$(( (lo + hi) / 2 ))\n  if /root/algo/builds/check_build $mid; then lo=$mid; else hi=$mid; fi\ndone\necho $hi > /tmp/first_bad.txt\ncat /tmp/first_bad.txt\n\n"
      "# 2000 개를 11번(2^11 = 2048) 점검으로 찾는다. lo 는 늘 괜찮은 빌드, hi 는 늘 깨진 빌드로 유지하는 것이 경계 실수를 막는 요령\n"
-     "# 커밋 단위로 같은 일을 하는 것이 git bisect run 이다(Git 분야 세트 373)",
+     "# 커밋 단위로 같은 일을 하는 것이 git bisect run 이다",
      BISECT_SETUP,
      [chk('처음 깨진 빌드 번호가 맞다', same('/tmp/first_bad.txt', '/var/tmp/.lab_bad')),
       chk('점검을 20번 이하로 불렀다', 'n=$(grep -c . /var/tmp/.lab_calls 2>/dev/null); [ -n "$n" ] && [ "$n" -ge 1 ] && [ "$n" -le 20 ]')])
