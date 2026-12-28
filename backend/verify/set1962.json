@@ -1,0 +1,7 @@
+{
+  "setId": 1962,
+  "answers": {
+    "3": "cat > /srv/lab/transfer.sql <<'SKELETON'\n-- 사용: mariadb wallet < /srv/lab/transfer.sql      보내기 프로시저를 (다시) 만든다\nDELIMITER //\nCREATE OR REPLACE PROCEDURE send(p_id VARCHAR(40), p_from INT, p_to INT, p_amount BIGINT)\nBEGIN\n  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;\n  START TRANSACTION;\n  INSERT INTO transfer VALUES (p_id, NOW());          -- 같은 번호가 다시 오면 여기서 멈춘다\n  UPDATE account SET balance = balance - p_amount WHERE id = p_from AND balance >= p_amount;\n  IF ROW_COUNT() = 0 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '잔액이 모자랍니다'; END IF;\n  UPDATE account SET balance = balance + p_amount WHERE id = p_to;\n  INSERT INTO entry (transfer_id, account_id, amount) VALUES (p_id, p_from, -p_amount), (p_id, p_to, p_amount);\n  COMMIT;\nEND//\nDELIMITER ;\nSKELETON\nmariadb wallet < /srv/lab/transfer.sql\nmariadb wallet -e \"CALL send('t-1', 1, 2, 3000); SELECT * FROM account; SELECT * FROM entry\"",
+    "4": "mariadb wallet -e \"\nSELECT a.id, a.balance, SUM(e.amount) AS ledger\nFROM account a JOIN entry e ON e.account_id = a.id\nGROUP BY a.id, a.balance\nHAVING a.balance <> SUM(e.amount)\"\n\n# 결과에 나온 번호를 적는다\nmariadb -N wallet -e \"SELECT a.id FROM account a JOIN entry e ON e.account_id = a.id GROUP BY a.id, a.balance HAVING a.balance <> SUM(e.amount)\" > /tmp/bad.txt\ncat /tmp/bad.txt\n\n# 이 질문을 밤마다 돌리면 사람이든 버그든 하루 안에 드러난다. 원장이 없었다면 물어볼 상대조차 없다"
+  }
+}

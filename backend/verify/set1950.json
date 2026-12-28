@@ -1,0 +1,9 @@
+{
+  "setId": 1950,
+  "answers": {
+    "1": "cat /srv/lab/load.txt\n# p95 는 400 단계에서 140ms(지킴), 450 단계에서 230ms(깨짐)\necho 400 > /tmp/safe_tps.txt\n\n# 가장 많이 처리한 값은 485 지만 그때 p95 는 2.4초다. 쓸 수 있는 TPS 는 최대치가 아니라 약속이 깨지기 직전 값이다.\n# 처리량이 멈추는 곳(500 단계)보다 약속이 깨지는 곳(450 단계)이 먼저 온다. 평균은 450 에서도 98ms 라 멀쩡해 보인다",
+    "2": "cd /srv/lab\ncat a.txt b.txt c.txt | wc -l                         # 20000 줄 → 20000 × 0.99 = 19800 번째\ncat a.txt b.txt c.txt | sort -n | sed -n '19800p' > /tmp/p99.txt\ncat /tmp/p99.txt\nwc -l a.txt b.txt c.txt\nsort -n a.txt | sed -n '8910p'; sort -n b.txt | sed -n '8910p'; sort -n c.txt | sed -n '1980p'\n\n# 서버별 p99 는 90, 90, 1342 이고 평균은 507 이다. 진짜 값 888 과 다르다.\n# 백분위는 줄을 세운 자리의 값이라 더하거나 평균 낼 수 없다. 요청이 적은 서버 c 도 평균에서는 똑같이 1/3 을 차지해 버린다",
+    "3": "cd /srv/lab\npaste s1.txt s2.txt\n# 전체 6000 + 1200 = 7200 건, 95% 는 6840 번째\nawk 'FNR > 1 {n[$1] += $2} END {for (u in n) print u, n[u]}' s1.txt s2.txt | sort -n\n# 누적이 처음으로 6840 을 넘는 줄은 300\necho 300 > /tmp/le.txt\n\n# 구간 표로는 'p95 가 이 구간 안에 있다' 까지만 알 수 있다. 그래서 약속한 값(예: 200ms)을 구간의 경계로 꼭 넣어 둔다. 그러면 약속을 지킨 비율은 정확히 알 수 있다",
+    "4": "cd /srv/lab\nawk '$3 > 500 {print $1}' calls.txt | sort -u | wc -l        # 156 화면\n# 156 ÷ 2000 × 100 = 7.8\necho 7.8 > /tmp/slow_pct.txt\n\n# 여덟 곳이 모두 빠를 확률은 0.99 를 여덟 번 곱한 약 92.3% 다. 나머지 약 7.7% 가 느린 화면이 된다.\n# 부르는 곳이 늘수록 '드문 느림' 은 흔한 느림이 된다. 그래서 여러 곳을 부르는 화면은 서비스마다 p99.9 를 본다"
+  }
+}
