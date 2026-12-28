@@ -68,7 +68,7 @@ SELECT 1953, 7, '시험에 필요한 가상 사용자 수', '가상 사용자 �
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 1953 AND order_index = 7);
 
 INSERT INTO quest (quest_set_id, order_index, title, description, hint, solution, setup_cmd, grade_cmd, kind, choices, answer_index, explanation, answer_spec, template, checks, docs)
-SELECT 1953, 8, '출시 전에 버틸 양을 확인하는 순서', '새 서비스가 이벤트를 버틸지 확인하려 합니다. 목표가 있어야 시험의 끝을 정할 수 있고, 요청의 모양은 목표 TPS 를 채울 재료입니다. 한 대의 한계를 알아야 전체를 어림할 수 있고, 어림이 맞는지는 모두 이어 붙여 시험해 봐야 압니다. 가장 붐빌 때 한 대를 끄는 시험은 그 양을 버티는 것이 확인된 뒤에 합니다.', '앞 단계에서 얻은 숫자를 다음 단계가 씁니다.', NULL, NULL, '[]', 'order', '["전체를 이어 붙여 목표 TPS 까지 올려 본다", "한 대만 놓고 약속이 깨지는 TPS 를 찾는다", "이벤트의 목표 TPS 와 지킬 p95 를 적는다", "목표 TPS 에서 서버 한 대를 꺼 본다", "운영 기록에서 요청 종류와 상품이 흩어진 모양을 뽑는다"]', NULL, '한 대의 한계(예: 400 TPS)를 먼저 알면 전체 시험이 어림과 다를 때 "서버가 아니라 함께 쓰는 DB 나 캐시가 막혔다" 고 바로 알 수 있습니다. 전체 시험만 하면 어디가 막혔는지 모릅니다.
+SELECT 1953, 8, '이벤트 전에 버틸 양을 확인하는 순서', '지금 쓰는 서비스가 다음 달 이벤트를 버틸지 확인하려 합니다. 어떤 기록을 뽑을지는 목표를 보고 정하고, 시험은 크든 작든 모두 그 기록의 모양대로 보냅니다. 시험은 작은 것에서 큰 것으로, 멀쩡할 때에서 고장 났을 때로 넓혀 갑니다.', '앞 단계에서 얻은 숫자를 다음 단계가 씁니다.', NULL, NULL, '[]', 'order', '["전체를 이어 붙여 목표 TPS 까지 올려 본다", "한 대만 놓고 약속이 깨지는 TPS 를 찾는다", "이벤트의 목표 TPS 와 지킬 p95 를 적는다", "목표 TPS 에서 서버 한 대를 꺼 본다", "운영 기록에서 요청 종류와 상품이 흩어진 모양을 뽑는다"]', NULL, '한 대의 한계(예: 400 TPS)를 먼저 알면 전체 시험이 어림과 다를 때 "서버가 아니라 함께 쓰는 DB 나 캐시가 막혔다" 고 바로 알 수 있습니다. 전체 시험만 하면 어디가 막혔는지 모릅니다.
 
 마지막의 한 대 끄기를 자주 빼먹습니다. 버티는 양은 모두 멀쩡할 때의 값이고, 붐비는 날에 서버 한 대가 죽는 일은 드물지 않습니다.', '[2, 4, 1, 0, 3]', NULL, NULL, NULL
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM quest WHERE quest_set_id = 1953 AND order_index = 8);

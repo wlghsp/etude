@@ -80,13 +80,13 @@ INSERT INTO entry (transfer_id, account_id, amount) SELECT CONCAT('c', seq), seq
 INSERT INTO entry (transfer_id, account_id, amount) SELECT CONCAT('m', seq), 1 + (seq * 37) % 200, -(1 + seq % 90) * 10 FROM seq_1_to_3000;
 INSERT INTO entry (transfer_id, account_id, amount) SELECT CONCAT('m', seq), 1 + (seq * 53) % 200, (1 + seq % 90) * 10 FROM seq_1_to_3000;
 UPDATE account a SET balance = (SELECT SUM(amount) FROM entry e WHERE e.account_id = a.id);
-UPDATE account SET balance = balance + 30000 WHERE id = 1 + UNIX_TIMESTAMP() % 200;"""),
-     [chk('원장과 잔액이 다른 계좌를 적었다', f'[ "$(tr -d "[:space:]" < /tmp/bad.txt)" = "$({Q} "SELECT a.id FROM account a JOIN entry e ON e.account_id = a.id GROUP BY a.id, a.balance HAVING a.balance <> SUM(e.amount)")" ]')])
+UPDATE account SET balance = balance + 30000 WHERE id = 137;"""),
+     [chk('원장과 잔액이 다른 계좌를 적었다', '[ "$(tr -d "[:space:]" < /tmp/bad.txt 2>/dev/null)" = 137 ]')])
 b.choice('잘못 보낸 돈',
          S + '프로그램 버그로 어제 30명에게 1,000원씩 두 번 입금되었습니다. 원장에도 두 번씩 적혀 있습니다. 어떻게 바로잡을까요?',
          '어제 저녁 고객이 내려받은 거래 내역에는 두 줄이 다 있습니다. 오늘 한 줄이 사라지면요?',
-         ['원장에서 잘못 들어간 30줄을 찾아 지우고, 잔액도 1,000원씩 줄여 처음부터 없던 일로 만든다', '원장의 잘못된 줄의 금액을 0 으로 고치고 이유를 적는다', '원장은 그대로 두고 잔액만 1,000원씩 줄인다', '−1,000원짜리 "바로잡음" 줄을 30개 덧붙이고, 원래 줄의 번호를 함께 적는다'], 3,
-         '원장은 **지나간 일의 기록**이라 고치거나 지우지 않습니다. 두 번 들어온 것도, 바로잡은 것도 실제로 있었던 일입니다. 덧붙이면 잔액은 맞고, 누가 언제 왜 바로잡았는지도 남습니다.\n\n'
+         ['원장에서 잘못 들어간 30줄을 찾아 지우고, 잔액도 1,000원씩 줄여 처음부터 없던 일로 만든다', '원장의 잘못된 줄의 금액을 0 으로 고치고 이유를 적는다', '원장은 그대로 두고 잔액만 1,000원씩 줄인다', '원래 줄은 두고 −1,000원 "바로잡음" 줄을 덧붙이며, 같은 트랜잭션에서 잔액도 줄인다'], 3,
+         '원장은 **지나간 일의 기록**이라 고치거나 지우지 않습니다. 두 번 들어온 것도, 바로잡은 것도 실제로 있었던 일입니다. 줄을 덧붙이면서 잔액을 함께 줄이면 둘이 맞고, 누가 언제 왜 바로잡았는지도 남습니다. 어느 줄을 바로잡은 것인지 원래 줄의 번호도 적어 둡니다.\n\n'
          '- 지우거나 0 으로 고치면 고객이 가진 내역과 달라지고, 어제의 마감 숫자도 바뀝니다.\n- 잔액만 줄이면 앞의 실습에서 찾은 것과 똑같은 "안 맞는 계좌" 가 30개 생깁니다.\n\n'
          '이미 돈을 써서 잔액이 1,000원보다 적은 사람은 어떻게 할지도 정해야 합니다. 이것은 코드가 아니라 회사가 정할 일이니 먼저 물어보세요.')
 b.choice('한 계좌에 모두가 몰릴 때',

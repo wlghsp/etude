@@ -86,7 +86,7 @@ if __name__ == '__main__':
     print(f'평소 성공률: {usual:.1f}%')
 '''
 ns = {}; exec(SCALE, ns); scale = ns['simulate']; ns2 = {}; exec(RECOVER, ns2)
-MAXCOST = 7500   # 대·분. 125대·시간 (100%+12대 118, 90%+10대 124, TARGET 만 45% 면 184)
+MAXCOST = 7500   # 대·분. 125대·시간 (100%+12대 118, 90%+10대 124, TARGET 만 47% 면 178)
 def okscale(t, s):
     a, c = scale(dict(TARGET=t, SPARE=s), T); return not a and c <= MAXCOST
 SECS = [rnd.randint(3000, 4300) for _ in range(600)]
@@ -117,7 +117,7 @@ b.nt('자동 확장이 늦는 4분을 가장 싸게 메우기',
      '`TARGET` 을 낮추면 하루 종일 서버가 트래픽에 비례해 늘어납니다. 오르는 4분 동안 모자라는 양은 1분에 300 TPS × 4분입니다. 그것은 몇 대인가요?',
      "cat > /srv/lab/scale.conf <<'EOF'\nTARGET=100\nSPARE=12\nEOF\npython3 /srv/lab/scale.py\n\n"
      "# 4분 동안 오르는 양은 300 × 4 = 1,200 TPS, 곧 12대다. 쓴 서버는 118대·시간이다.\n"
-     "# TARGET 만으로 0분을 만들려면 45% 까지 내려야 하고 184대·시간이 든다. 트래픽이 많은 시간 내내 서버를 두 배 넘게 켜 두기 때문이다.\n"
+     "# TARGET 만으로 0분을 만들려면 47% 까지 내려야 하고 178대·시간이 든다. 트래픽이 많은 시간 내내 서버를 두 배 넘게 켜 두기 때문이다.\n"
      "# 오르는 속도가 늘 비슷하면 '몇 대 더' 가 싸고, 트래픽이 많을수록 더 가파르게 오르면 '몇 %' 가 안전하다. 실제로는 둘을 섞는다.\n"
      "# 여기서는 TARGET 100 도 통과하지만, 서버를 끝까지 쓰면 응답이 길어진다. 약속한 p95 를 지키는 TPS 를 한 대의 '100' 으로 잡았다고 본 것이다",
      setup(('/srv/lab/scale.py', SCALE_MAIN), ('/srv/lab/scale.conf', CONF1), ('/srv/lab/tps.txt', '\n'.join(map(str, T)) + '\n')),
