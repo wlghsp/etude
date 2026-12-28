@@ -1,0 +1,8 @@
+{
+  "setId": 1900,
+  "answers": {
+    "2": "cat > /root/algo/halving_steps.py <<'EOF'\nclass Solution:\n    def halvingSteps(self, n: int) -> int:\n        count = 0\n        start, times = 1, 1             # start 부터 start * 2 - 1 까지는 안쪽이 times 번 돈다\n        while start <= n:\n            end = min(n, start * 2 - 1)\n            count += (end - start + 1) * times\n            start *= 2\n            times += 1\n        return count\nEOF",
+    "4": "cat > /root/algo/harmonic_steps.py <<'EOF'\nclass Solution:\n    def harmonicSteps(self, n: int) -> int:\n        count = 0\n        step = 1\n        while step <= n:\n            v = n // step               # 지금 step 의 안쪽 횟수\n            last = n // v               # 횟수가 똑같이 v 인 마지막 step\n            count += v * (last - step + 1)\n            step = last + 1\n        return count\nEOF",
+    "6": "cat > /root/algo/call_count.py <<'EOF'\nclass Solution:\n    def callCount(self, n: int, steps: List[int]) -> int:\n        calls = [1] * (n + 1)               # calls[k]: f(k) 를 한 번 불렀을 때의 총횟수\n        for k in range(1, n + 1):\n            for s in steps:\n                calls[k] += calls[k - s] if k >= s else 1\n        return calls[n]\nEOF"
+  }
+}

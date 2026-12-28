@@ -1,0 +1,8 @@
+{
+  "setId": 1901,
+  "answers": {
+    "2": "cat > /root/algo/batch_totals.py <<'EOF'\nclass Solution:\n    def batchTotals(self, items: List[int], size: int) -> List[int]:\n        answer = []\n        for start in range(0, len(items), size):\n            answer.append(sum(items[start:start + size]))   # 자른 만큼만 복사한다\n        return answer\nEOF",
+    "4": "cat > /root/algo/below_peak.py <<'EOF'\nclass Solution:\n    def belowPeak(self, values: List[int]) -> List[int]:\n        answer = []\n        peak = values[0]\n        for x in values:\n            peak = max(peak, x)         # 어제까지의 최고치와 오늘 값, 둘만 견준다\n            answer.append(peak - x)\n        return answer\nEOF",
+    "6": "cat > /root/algo/third_largest.py <<'EOF'\nclass Solution:\n    def thirdLargest(self, values: List[int]) -> List[int]:\n        top = []                        # 지금까지 큰 것 셋, 큰 것부터\n        answer = []\n        for x in values:\n            top.append(x)\n            top.sort(reverse=True)      # 많아야 네 개를 세운다\n            top = top[:3]\n            answer.append(top[2] if len(top) == 3 else -1)\n        return answer\nEOF"
+  }
+}

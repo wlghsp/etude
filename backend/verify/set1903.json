@@ -1,0 +1,8 @@
+{
+  "setId": 1903,
+  "answers": {
+    "2": "cat > /root/algo/cheapest_climb.py <<'EOF'\nclass Solution:\n    def cheapestClimb(self, fees: List[int], jump: int) -> int:\n        n = len(fees)\n\n        @lru_cache(None)                    # i 마다 한 번만 계산하고 답을 적어 둔다\n        def go(i):                          # i 번 거점을 밟은 뒤 끝까지의 가장 적은 합\n            if i == n - 1:\n                return fees[i]\n            return fees[i] + min(go(j) for j in range(i + 1, min(n, i + jump + 1)))\n\n        return go(0)\nEOF",
+    "4": "cat > /root/algo/chain_total.py <<'EOF'\nclass Solution:\n    def chainTotal(self, parent: List[int], sizes: List[int]) -> List[int]:\n        total = sizes[:]\n        for i in range(len(parent) - 1, 0, -1):     # 큰 번호부터 보면 i 의 아래는 이미 다 더해졌다\n            total[parent[i]] += total[i]\n        return total\nEOF",
+    "6": "cat > /root/algo/memo_entries.py <<'EOF'\nclass Solution:\n    def memoEntries(self, sizes: List[int], space: int) -> int:\n        lefts = {space}                     # 이 층에서 나올 수 있는 남은 자리들\n        count = 1\n        for size in sizes:\n            lefts |= {left - size for left in lefts if size <= left}\n            count += len(lefts)\n        return count\nEOF"
+  }
+}

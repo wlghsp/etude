@@ -226,7 +226,7 @@ def solution(logs, queries):
     return answer
 ''', r'''
 기록 시작 위치를 모으는 데 O(N) 한 번 + 질문마다 O(log 기록 수). 딸린 줄은 시작 목록에 넣지 않는다
-질문마다 기록을 훑으면 12만 줄 × 10만 질문이다
+질문마다 기록을 훑으면 19만 줄 × 10만 질문이다
 ''',
     gen=r'''
 import random, bisect
@@ -313,7 +313,7 @@ def solution(policies, versions):
             answer.append('unsupported')
     return answer
 ''', r'''
-정렬 O(N log N) 한 번 + 버전마다 O(log N). 1157 ip_owner 와 같은 '시작 이하 마지막 구간 + 끝 확인' 틀을 버전 키로 쓴 것
+정렬 O(N log N) 한 번 + 버전마다 O(log N). IP 대역의 주인을 찾을 때와 같은 '시작 이하 마지막 구간 + 끝 확인' 틀을 버전 키로 쓴 것
 끝의 0 을 떼는 대신 모든 버전을 같은 자릿수로 0 을 채워 맞춰도 된다. 문자열 그대로 비교하면 1.10 < 1.9 가 된다
 겹치지 않는다는 보장이 없으면 한 줄만 보는 이 방법은 틀린다(겹치는 구간 중 어느 것이 우선인지 규칙과 다른 구조가 필요)
 ''',

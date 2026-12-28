@@ -95,7 +95,7 @@ def solution(meetings):
     return answer
 ''', r'''
 회의마다 힙 넣기·꺼내기 O(log N), 방은 쓰는 중 힙과 빈 방 힙 사이를 오갈 뿐이라 전체 O(N log N)
-마지막 opened 가 1165 의 '필요한 회의실 수'와 같다. 작업을 가장 번호가 작은 빈 워커에 넣는 배치 스케줄러도 같은 구조다
+마지막 opened 가 '필요한 회의실 수' 문제의 답과 같다. 작업을 가장 번호가 작은 빈 워커에 넣는 배치 스케줄러도 같은 구조다
 ''',
     gen=r'''
 import random, heapq
