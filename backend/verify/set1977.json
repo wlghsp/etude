@@ -1,0 +1,8 @@
+{
+  "setId": 1977,
+  "answers": {
+    "1": "cat /srv/lab/backup.log\n# 12:00 은 실패했고 18:00 은 끝나지 않았다. 쓸 수 있는 가장 새것은 06:00 에 시작한 백업이다\n# 06:00 → 18:20 은 12시간 20분 = 12 × 60 + 20\necho $((12 * 60 + 20)) > /tmp/rpo.txt\ncat /tmp/rpo.txt\n\n# \"6시간마다 백업하니 많아야 6시간\" 이라는 말이 틀렸다. 한 번 실패하면 12시간이 되고, 되살릴 수 있는 것은 끝난 백업뿐이다.\n# 실패한 백업을 다음 날 알아챘다면 더 길어진다. 그래서 \"마지막으로 성공한 지 몇 시간\" 에 경보를 건다",
+    "2": "cat /srv/lab/incident.txt\n# 18:20→18:31, 18:31→19:14, 19:14→20:26, 20:26→20:41\ncat > /tmp/phases.txt <<'EOF'\ndetect 11\ndecide 43\nrestore 72\nswitch 15\nEOF\nawk '{s += $2} END {print s}' /tmp/phases.txt     # 모두 더하면 141 이어야 한다\n\n# 되살리기가 72분으로 가장 길지만, 결정에도 43분이 걸렸다. 기계가 아니라 \"이걸 해도 되나?\" 를 묻고 다닌 시간이다.\n# \"10분 안에 고쳐지지 않으면 당번이 혼자 결정해 되살린다\" 고 미리 정해 두면 돈을 들이지 않고 30분쯤 줄인다",
+    "3": "# 서비스마다의 약속을 기억해 두고, 기대는 것의 약속과 견준다\nawk '$1 != \"#\" {t[$1] = $2} END {for (k in t) print k, t[k]}' /srv/lab/dep.txt | sort\nawk 'NR == FNR {t[$1] = $2; next} $3 in t && $2 < t[$3] {print $1}' /srv/lab/dep.txt /srv/lab/dep.txt | sort -u > /tmp/broken.txt\ncat /tmp/broken.txt\n\n# checkout(30분)은 payment(60분)를, login(10분)은 user-db(25분)를 기다려야 한다.\n# 고치는 길은 셋이다. 기대는 것을 더 빨리 되살리거나, 그것 없이도 도는 길을 만들거나(결제는 나중에), 약속을 고친다"
+  }
+}

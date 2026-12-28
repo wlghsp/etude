@@ -1,0 +1,8 @@
+{
+  "setId": 1979,
+  "answers": {
+    "1": "cat > /srv/lab/route.py <<'SKELETON'\n# 사용: python3 /srv/lab/route.py 상태파일 사용자...      상태파일은 \"지역 up|down\" 두 줄\nimport sys, zlib\nup = dict(line.split() for line in open(sys.argv[1]))\nREGIONS = ['busan', 'seoul']\nfor user in sys.argv[2:]:\n    home = REGIONS[zlib.crc32(user.encode()) % 2]\n    target = home if up[home] == 'up' else next(r for r in REGIONS if r != home)\n    print(user, 'home', home, 'to', target)\nSKELETON\ncd /srv/lab; for f in ok.txt down.txt; do echo \"[$f]\"; python3 route.py $f minji junho seoyeon jihun; done",
+    "2": "cd /srv/lab\nsort acked.txt > /tmp/a\ncut -d' ' -f1 busan.txt | sort > /tmp/b\ncomm -23 /tmp/a /tmp/b > /tmp/lost.txt\ncat /tmp/lost.txt\n\n# 7건이다. 몇 건인지만이 아니라 \"어느 주문인지\" 를 알기에 손님에게 연락하거나 다시 넣을 수 있다.\n# 이 일이 가능한 것은 답한 번호를 DB 가 아닌 다른 곳(입구 서버의 기록)에도 남겼기 때문이다. 같은 지역에만 남겼다면 함께 사라졌을 것이다",
+    "3": "cat > /srv/lab/merge.py <<'SKELETON'\n# 사용: python3 /srv/lab/merge.py 옛서울 넘긴뒤부산      줄마다 \"주문 판 상태\". 넘기기 전에 둘은 같았다가 갈라졌다\nimport sys\ndef load(p): return {k: (int(v), s) for k, v, s in map(str.split, open(p))}\nold, new = load(sys.argv[1]), load(sys.argv[2])\nonly_old, clash, merged = [], [], dict(new)\nfor order, (ver, state) in sorted(old.items()):\n    if order not in new:\n        only_old.append(order)\n        merged[order] = (ver, state)\n    if order in new and new[order][0] == ver and new[order][1] != state:\n        clash.append(order)\nprint('서울에만 있던 주문:', *only_old)\nprint('사람이 볼 주문:', *clash)\nprint('합친 주문 수:', len(merged))\nSKELETON\ncd /srv/lab; python3 merge.py seoul.txt busan.txt"
+  }
+}
