@@ -5,7 +5,7 @@ from write_kit import grade, start, write
 # 기계는 이야기가 좋은지 모른다. 셀 수 있는 것(칸이 찼는지, 길이, 숫자, '저는')만 채점하고 글에도 그렇게 적는다.
 b = SetBuilder(1823, '내 이야기 쓰기: 이야기 세 개, 답 하나, 1분 소개',
                '질문마다 답을 외우는 대신 내가 겪은 일 세 가지를 적어 여러 질문에 씁니다. 그 가운데 하나를 2분 답으로 다듬고, 1분 소개를 씁니다. 채점은 칸과 길이처럼 셀 수 있는 것만 봅니다.',
-               'linux', '코딩 인터뷰', 223, 1027, '✍️',
+               'linux', '코딩 인터뷰', 223, 1028, '✍️',
                [{"title": "Tech Interview Handbook: Self introduction", "url": "https://www.techinterviewhandbook.org/self-introduction/"}], 1823)
 b.use_case = '면접 전날 몰아서 떠올리지 않고, 내 이야기 세 개로 여러 질문에 답할 준비를 마칠 수 있어요.'
 

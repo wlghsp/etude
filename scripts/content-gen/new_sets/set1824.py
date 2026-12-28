@@ -3,7 +3,7 @@ from algo_fn import steps
 # 세트 1824: 코딩 인터뷰 단원 223(행동 인터뷰). 모르는 것을 물었을 때, 거꾸로 물어볼 것, 마무리. 질문과 답은 모두 새로 썼다. docs/specs/spec_coding_interview.md
 b = SetBuilder(1824, '모르는 것을 물었을 때, 거꾸로 물어볼 것, 마무리',
                '모르는 기술을 물었을 때 정직하면서도 아는 것을 보여 주는 말, 이 팀에서 일하고 싶은지 알아낼 수 있는 질문, 끝난 뒤에 할 일을 연습합니다.',
-               'quiz', '코딩 인터뷰', 223, 1028, '🤝',
+               'quiz', '코딩 인터뷰', 223, 1029, '🤝',
                [{"title": "Tech Interview Handbook: Questions to ask", "url": "https://www.techinterviewhandbook.org/final-questions/"}], 1824)
 b.use_case = '모르는 것 앞에서 얼버무리지 않고 아는 데까지 말할 수 있고, "질문 있으세요?" 를 팀을 알아보는 시간으로 쓸 수 있어요.'
 
