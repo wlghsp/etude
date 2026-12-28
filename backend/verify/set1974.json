@@ -1,0 +1,8 @@
+{
+  "setId": 1974,
+  "answers": {
+    "1": "cat > /srv/lab/hour.py <<'SKELETON'\n# 사용: python3 /srv/lab/hour.py 기록      줄마다 \"도착시각 번호 일어난시각 사용자\"\nimport sys\nfrom collections import Counter\ncount, seen = Counter(), set()\nfor line in open(sys.argv[1]):\n    arrived, event, happened, user = line.split()\n    if event in seen:\n        continue\n    seen.add(event)\n    hour = happened[:2]\n    count[hour] += 1\nfor hour in sorted(count):\n    print(f'{hour}시 {count[hour]}건')\nprint('합계', sum(count.values()))\nSKELETON\npython3 /srv/lab/hour.py /srv/lab/events.txt",
+    "2": "cat > /srv/lab/people.py <<'SKELETON'\n# 사용: python3 /srv/lab/people.py 서버1 서버2 ...      파일마다 방문한 사용자가 한 줄에 하나씩\nimport sys\nparts = [set(open(p).read().split()) for p in sys.argv[1:]]\nfor path, users in zip(sys.argv[1:], parts):\n    print(f'{path.split(\"/\")[-1]}: {len(users)}명')\ntotal = len(set().union(*parts))\nprint(f'모두 {total}명')\nSKELETON\ncd /srv/lab; python3 people.py s1.txt s2.txt s3.txt",
+    "3": "cat > /srv/lab/top.py <<'SKELETON'\n# 사용: python3 /srv/lab/top.py 보낼개수 서버1 서버2 ...      파일은 \"상품 판매수\". 서버마다 상위 몇 개만 보내 합친다\nimport sys\nfrom collections import Counter\nk, paths = int(sys.argv[1]), sys.argv[2:]\nmerged = Counter()\nfor path in paths:\n    counts = Counter({name: int(n) for name, n in map(str.split, open(path))})\n    for name, n in counts.most_common(k):\n        merged[name] += n\nfor name, n in merged.most_common(3):\n    print(name, n)\nSKELETON\ncd /srv/lab; python3 top.py 2 a.txt b.txt c.txt\ncd /srv/lab; python3 top.py 5 a.txt b.txt c.txt"
+  }
+}

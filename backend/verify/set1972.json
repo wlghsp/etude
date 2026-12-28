@@ -1,0 +1,8 @@
+{
+  "setId": 1972,
+  "answers": {
+    "1": "cat > /srv/lab/merge.py <<'SKELETON'\n# 사용: python3 /srv/lab/merge.py 내기록 받은기록...      기록은 \"지역 그지역이더한수\" 이다\nimport sys\nmine = {}\nfor path in sys.argv[1:]:\n    for line in open(path):\n        region, n = line.split()\n        mine[region] = max(mine.get(region, 0), int(n))\nprint(' '.join(f'{r}={n}' for r, n in sorted(mine.items())), '합계', sum(mine.values()))\nSKELETON\ncd /srv/lab; python3 merge.py seoul.txt tokyo.txt\ncd /srv/lab; python3 merge.py seoul.txt tokyo.txt tokyo.txt",
+    "2": "cat > /srv/lab/commit.py <<'SKELETON'\n# 사용: python3 /srv/lab/commit.py 서버마다_받은_마지막_번호...      (주 서버 자신의 것도 넣는다)\nimport sys\nhave = [int(x) for x in sys.argv[1:]]\nneed = len(have) // 2 + 1                # 과반\nsure = sorted(have, reverse=True)[need - 1]\nprint(f'서버 {len(have)}대, 과반 {need}대. {sure}번까지 확정. 아직 확정 아님: {max(have) - sure}건')\nSKELETON\npython3 /srv/lab/commit.py 9 7 9 4 6\npython3 /srv/lab/commit.py 9 9 9 4 6",
+    "3": "cat > /srv/lab/follow.py <<'SKELETON'\n# 사용: python3 /srv/lab/follow.py 받은메시지      줄마다 \"임기 보낸서버 번호 값\". 주 서버가 바뀔 때마다 임기가 1 오른다\nimport sys\nterm, log, refused = 0, {}, 0\nfor line in open(sys.argv[1]):\n    t, sender, index, value = line.split()\n    t, index = int(t), int(index)\n    if t < term:\n        refused += 1\n        continue\n    term = t\n    log[index] = (value, sender)\nfor i in sorted(log):\n    print(f'{i}번 {log[i][0]} ({log[i][1]})')\nprint(f'지금 임기 {term}, 거절 {refused}건')\nSKELETON\npython3 /srv/lab/follow.py /srv/lab/msg.txt"
+  }
+}
