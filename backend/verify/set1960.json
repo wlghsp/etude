@@ -1,0 +1,7 @@
+{
+  "setId": 1960,
+  "answers": {
+    "3": "cat > /srv/lab/same.py <<'SKELETON'\n# 사용: python3 /srv/lab/same.py 주소목록      같은 페이지를 가리키는 주소를 하나로 친다\nimport sys\nfrom urllib.parse import urlsplit, parse_qsl\nseen = set()\ntotal = 0\nfor line in open(sys.argv[1]):\n    total += 1\n    u = urlsplit(line.strip())\n    query = parse_qsl(u.query)            # [('id', '3'), ('page', '1')] 처럼 나뉜다\n    query = sorted((k, v) for k, v in query if not k.startswith('utm_'))\n    key = (u.netloc.lower(), u.path, tuple(query))\n    seen.add(key)\nprint(f'주소 {total}개, 서로 다른 페이지 {len(seen)}개')\nSKELETON\npython3 /srv/lab/same.py /srv/lab/links.txt",
+    "4": "cat > /srv/lab/polite.py <<'SKELETON'\n# 사용: python3 /srv/lab/polite.py 할일목록      한 줄에 \"사이트 경로\"\nimport sys, heapq\nfrom collections import defaultdict, deque\nGAP = 1000                # 같은 사이트에는 1초(1000ms)에 한 번만 간다\nqueues = defaultdict(deque)\nfor line in open(sys.argv[1]):\n    host, path = line.split()\n    queues[host].append(path)\n\nready = [(0, h) for h in queues]    # (갈 수 있는 시각, 사이트). 가장 이른 것이 먼저 나온다\nheapq.heapify(ready)\nnow, last, rude = 0, {}, 0\nwhile ready:\n    t, host = heapq.heappop(ready)\n    now = max(now + 10, t)          # 우리 쪽은 10ms 마다 하나씩 보낼 수 있다\n    queues[host].popleft()\n    if host in last and now - last[host] < GAP:\n        rude += 1\n    last[host] = now\n    if queues[host]:\n        heapq.heappush(ready, (now + GAP, host))\nprint(f'끝난 시각 {now / 1000:.2f}초, 1초 안에 다시 찾아간 횟수 {rude}번')\nSKELETON\npython3 /srv/lab/polite.py /srv/lab/todo.txt"
+  }
+}
