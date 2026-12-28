@@ -1,0 +1,6 @@
+{
+  "setId": 1957,
+  "answers": {
+    "3": "cat > /srv/lab/near.py <<'SKELETON'\n# 사용: python3 /srv/lab/near.py 기사위치 내x 내y      (m 단위 평면. 1km 네모 칸으로 나눠 찾는다)\nimport sys, math\nfrom collections import defaultdict\nSIZE = 1000\nme = (float(sys.argv[2]), float(sys.argv[3]))\ncells = defaultdict(list)\nfor line in open(sys.argv[1]):\n    name, x, y = line.split()\n    cells[int(float(x) // SIZE), int(float(y) // SIZE)].append((name, float(x), float(y)))\n\ncx, cy = int(me[0] // SIZE), int(me[1] // SIZE)\nnear = []\nfor dx in (-1, 0, 1):\n    for dy in (-1, 0, 1):\n        near += cells[cx + dx, cy + dy]\nfound = []\nfor name, x, y in near:\n    d = math.dist(me, (x, y))\n    if d <= 1000:\n        found.append((d, name))\nfound.sort()\nprint(f'살펴본 기사 {len(near)}명, 1km 안 {len(found)}명')\nfor d, name in found[:3]:\n    print(f'{name} {d:.0f}m')\nSKELETON\npython3 /srv/lab/near.py /srv/lab/drivers.txt 5030 7040"
+  }
+}

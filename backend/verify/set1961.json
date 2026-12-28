@@ -1,0 +1,6 @@
+{
+  "setId": 1961,
+  "answers": {
+    "2": "cat > /srv/lab/chunk.py <<'SKELETON'\n# 사용: python3 /srv/lab/chunk.py 옛파일 새파일      조각으로 잘라 새로 보낼 것만 센다\nimport sys, zlib, hashlib\ndef cut(data):\n    out, start = [], 0\n    for i in range(16, len(data) + 1):\n        here = zlib.crc32(data[i - 16:i]) % 1024 == 0\n        if here:\n            out.append(data[start:i]); start = i\n    if start < len(data):\n        out.append(data[start:])\n    return out\nold, new = (cut(open(p, 'rb').read()) for p in sys.argv[1:3])\nhave = {hashlib.sha256(c).digest() for c in old}\nsend = [c for c in new if hashlib.sha256(c).digest() not in have]\nprint(f'조각 {len(new)}개 가운데 {len(send)}개, {sum(map(len, send))}바이트를 보낸다')\nSKELETON\npython3 /srv/lab/chunk.py /srv/lab/old.txt /srv/lab/new.txt"
+  }
+}
