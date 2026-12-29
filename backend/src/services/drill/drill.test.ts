@@ -22,6 +22,34 @@ describe('문제 생성기', () => {
         expect(ALL.every((s) => s.key.length <= 40 && s.title && s.tip)).toBe(true)
     })
 
+    it('유형 이름은 바뀌거나 사라지지 않는다 (배포하면 drill_progress.skill 에 저장된다)', () => {
+        const shipped = 'zeros units percent powers sums change divide loops count hidden space recursion twovars structure limit ops scale measure halving memory tps percentile tailcount average combine peak little capacity servers saturation fanout availability bandwidth split fraction compound original combos crossover doubling btree path cache backlog retention retry speedup burn'
+        expect(ALL.map((s) => s.key).sort()).toEqual(shipped.split(' ').sort())
+    })
+
+    /** 유형의 숫자 문제를 여러 개 만들어, 굵게 쓴 수와 답을 돌려준다 */
+    const solved = (key: string) => SEEDS.flatMap((seed) => {
+        const q = ALL.find((s) => s.key === key)!.make(seeded(seed))
+        return q.kind === 'number' ? [{ prompt: q.prompt, nums: [...q.prompt.matchAll(/\*\*([\d,]+)/g)].map((m) => Number(m[1]!.replace(/,/g, ''))), answer: q.steps.at(-1)!.answer }] : []
+    })
+    it('배열에 하나씩 넣으며 실제로 옮긴 수를 세면 답과 같다', () => {
+        for (const { prompt, nums, answer } of solved('doubling')) {
+            const twice = prompt.includes('두 배'), n = nums.at(-1)!, start = nums[0]!
+            let room = start, moved = 0
+            for (let have = 0; have < n; have++) if (have === room) { moved += have; room = twice ? room * 2 : room + start }
+            expect(moved, prompt).toBe(answer)
+        }
+    })
+    it('밀린 일을 1초씩 흉내 내면 답과 같은 때에 비워진다', () => {
+        for (const { prompt, nums, answer } of solved('backlog').slice(0, 40)) {
+            const [does, comes, minutes, after] = nums as [number, number, number, number]
+            let left = 0, sec = 0
+            for (let i = 0; i < minutes * 60; i++) left += comes - does
+            while (left > 0) { left -= does - after; sec++ }
+            expect(sec / 60, prompt).toBeCloseTo(answer, 6)
+        }
+    })
+
     it.each(ALL.map((s) => [s.key, s] as const))('%s: 어떤 씨앗에서도 풀 수 있는 문제가 나온다', (_, skill) => {
         const prompts = new Set<string>(), keys = new Set<string>()
         for (const seed of SEEDS) {
