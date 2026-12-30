@@ -2,7 +2,7 @@
 //   backend/node_modules/.bin/tsx --test frontend/src/drill.test.ts
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { afterAnswer, isRight, parseAnswer, roundingNote, skillStatus, toTurns } from './drill.ts'
+import { afterAnswer, drillCardLabel, isRight, parseAnswer, roundingNote, skillStatus, toTurns } from './drill.ts'
 import type { DrillItem, DrillStep } from './api/drill.ts'
 
 const step = (answer: number, exact: number | null = null, ask = '얼마인가요?'): DrillStep => ({ ask, unit: '', answer, exact, calc: '' })
@@ -44,6 +44,9 @@ describe('한 판', () => {
         const more = afterAnswer(turns, 0, false)
         assert.deepEqual(more.map((t) => t.question.prompt), ['a 1', 'b 1', 'a 2'])
         assert.equal(afterAnswer(more, 2, false).length, 3)
+    })
+    it('분야 목록의 카드는 다시 볼 유형이 있을 때만 그 수를 말한다', () => {
+        assert.deepEqual([3, 0, null].map(drillCardLabel), ['오늘 다시 3', '짧은 한 판', '짧은 한 판'])
     })
     it('유형의 상태를 말로 바꾼다', () => {
         assert.deepEqual(skillStatus({ box: null, dueInDays: null }), { label: '처음', tone: 'new' })

@@ -28,6 +28,9 @@ export const afterAnswer = (turns: Turn[], index: number, correct: boolean): Tur
     return correct || t.retry ? turns : [...turns, { item: t.item, question: t.item.again, retry: true }]
 }
 
+/** 트레이닝 세트 화면의 계산 훈련 카드에 붙는 글. due 는 오늘 다시 볼 유형 수(아직 모르면 null) */
+export const drillCardLabel = (due: number | null) => due ? `오늘 다시 ${due}` : '짧은 한 판'
+
 export function skillStatus(s: Pick<DrillSkill, 'box' | 'dueInDays'>): { label: string; tone: 'new' | 'due' | 'later' | 'solid' } {
     if (s.box === null || s.dueInDays === null) return { label: '처음', tone: 'new' }
     if (s.dueInDays <= 0) return { label: '오늘 다시', tone: 'due' }

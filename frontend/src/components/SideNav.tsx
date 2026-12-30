@@ -88,14 +88,13 @@ export function SideNav({ activePage, userName, userEmail, userRole, onHome, onP
             <nav className="flex-1 space-y-0.5 overflow-y-auto">
                 {caption('학습')}
                 {item('📚', '트레이닝 세트', 'home', onHome)}
+                {item('🎯', '계산 훈련', 'drill', onDrill)}
+                {item('🔁', '복습', 'review', onReview)}
                 {item('📈', '내 진행현황', 'progress', onProgress)}
                 {caption('함께')}
                 {item('🏆', '랭킹', 'leaderboard', onLeaderboard)}
                 {item('👑', '명예의 전당', 'hall', onHall)}
                 {item('💬', '소식', 'feed', onFeed, newForMe)}
-                {caption('더 연습')}
-                {item('🎯', '계산 훈련', 'drill', onDrill)}
-                {item('🔁', '복습', 'review', onReview)}
                 {userRole === 'admin' && onAdmin && <>{caption('관리')}{item('🛠️', '관리자', 'admin', onAdmin)}</>}
             </nav>
             <div className="border-t border-outline-variant pt-4 px-2">
