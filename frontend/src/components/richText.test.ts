@@ -40,3 +40,16 @@ test('``` 코드 블록 안의 백틱도 블록 내용으로 남는다', () => {
         { kind: 'code', text: "\ntar: Removing leading `/' from member names\n" },
     ])
 })
+
+test('``` 뒤에 붙인 언어 이름은 내용이 아니라서 보이지 않는다 (세트 1337)', () => {
+    assert.deepEqual(parseRich('코드입니다.\n\n```python\nfor a in names:\n    print(a)\n```'), [
+        { kind: 'text', text: '코드입니다.\n\n' },
+        { kind: 'code', text: '\nfor a in names:\n    print(a)\n' },
+    ])
+})
+
+test('언어 이름이 없는 ``` 블록의 첫 줄과 한 줄짜리 코드는 그대로 둔다', () => {
+    assert.deepEqual(parseRich('```\npython\nls\n```'), [{ kind: 'code', text: '\npython\nls\n' }])
+    assert.deepEqual(parseRich('```python```'), [{ kind: 'code', text: 'python' }])
+    assert.deepEqual(parseRich('`a\nb`'), [{ kind: 'code', text: 'a\nb' }])
+})
