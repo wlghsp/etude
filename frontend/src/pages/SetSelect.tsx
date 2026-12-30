@@ -17,6 +17,7 @@ import { MVP_SEEN_KEY, shouldCelebrateMvp, weekKey } from "../mvpCelebration";
 import { SideNav } from "../components/SideNav";
 import { TopNav } from "../components/TopNav";
 import { defaultOpenGroupIndex, groupByUnit } from "../units";
+import { groupCategories } from "../categoryGroups";
 import { SetPath } from "./SetPath";
 import { Logo } from "../components/Logo";
 import { ProgressRing } from "../components/ProgressRing";
@@ -89,6 +90,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
     const [completedCount, setCompletedCount] = useState<Record<number, number>>({})
     // 사용자가 직접 펼치거나 접은 분야만 기억하고, 그 밖에는 "이어서 학습할 분야"를 펼쳐 둔다
     const [chosen, setChosen] = useState<string | null>(() => { try { return localStorage.getItem('etude.category') } catch { return null } })
+    const [openGroup, setOpenGroup] = useState<string | null | undefined>(undefined) // 휴대폰에서 펼친 분야 묶음. undefined 면 고른 분야의 묶음, null 이면 모두 접음
     const [stats, setStats] = useState<Stats | null>(null)
     const [goals, setGoals] = useState<Goals | null>(null)
     const [drillDue, setDrillDue] = useState<number | null>(null) // 계산 훈련에서 오늘 다시 볼 유형 수
@@ -183,7 +185,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
     const categoryStarted = (grouped[selectedCategory] ?? []).some((s) => (completedCount[s.id] ?? 0) > 0)
 
     // 탭을 눌러 구경하는 것은 기억하지 않는다. 세트에 들어갈 때만 그 분야를 "마지막에 풀던 분야"로 기억한다 (docs/specs/spec_quest_layout_and_home.md).
-    function chooseCategory(category: string) { setChosen(category) }
+    function chooseCategory(category: string) { setChosen(category); setOpenGroup(undefined) }
     function enterSet(setId: number, sandboxType: string) {
         const category = sets.find((s) => s.id === setId)?.category
         if (category) { try { localStorage.setItem('etude.category', category) } catch { /* 기억하지 못해도 화면은 그대로다 */ } }
@@ -249,7 +251,7 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                 <button onClick={onReview} className="mt-3 font-sans text-label-caps text-info hover:underline">복습 보러 가기 →</button>
                             </section>
                         ))}
-                        <div className="flex flex-wrap gap-2">
+                        <div className="space-y-2 md:space-y-3">
                             {/* 계산 훈련은 세트가 아니라 따로 여는 화면이지만, 분야를 고르는 자리에서 함께 보이게 한다 (docs/specs/spec_drill.md) */}
                             {sets.length > 0 && (
                                 <button onClick={onDrill} title="숫자가 매번 바뀌는 계산·복잡도·성능 수치 문제" className="flex items-center gap-2 rounded-lg border-2 border-primary/50 bg-gradient-to-br from-primary/15 to-transparent px-3 py-1.5 text-left transition-all hover:border-primary">
@@ -259,33 +261,52 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                     <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-on-surface-variant">chevron_right</span>
                                 </button>
                             )}
-                            <div role="tablist" aria-label="분야" className="contents">
-                                {Object.entries(grouped).map(([category, items]) => {
-                                    const meta = CATEGORY_META[category] ?? DEFAULT_META
-                                    const catDone = items.filter((s) => (completedCount[s.id] ?? 0) > 0).length
-                                    const catPct = items.length > 0 ? Math.round((catDone / items.length) * 100) : 0
-                                    // 탭에는 세트 수(예: 4/135) 대신 단원 진행을 보여 준다. 분모가 크면 끝이 안 보여 의욕이 꺾인다
-                                    const units = groupByUnit(items, (s) => ({ unitId: s.unit_id, unitTitle: s.unit_title, unitOrder: s.unit_order }))
-                                    const unitsDone = units.filter((u) => unitComplete(u.items, isDoneId)).length
-                                    const nextHere = nextIn(category)
-                                    const selected = category === selectedCategory
-                                    return (
+                            {/* 분야가 늘어도 찾기 쉽게 묶는다. PC 는 묶음마다 한 줄로 모두 펼치고, 휴대폰은 한 묶음만 펼친다 (docs/specs/spec_category_groups.md) */}
+                            {groupCategories(categoryOrder).map((group) => {
+                                const open = openGroup === undefined ? group.categories.includes(selectedCategory) : openGroup === group.name
+                                return (
+                                    <div key={group.name} className="md:flex md:items-start md:gap-4">
                                         <button
-                                            key={category}
-                                            role="tab"
-                                            aria-selected={selected}
-                                            title={nextHere ? `다음: #${nextHere.id} ${nextHere.title}` : '모두 끝냈어요! 🎉'}
-                                            onClick={() => chooseCategory(category)}
-                                            className={`relative flex items-center gap-2 overflow-hidden rounded-lg border-2 px-3 py-1.5 text-left transition-all ${selected ? `bg-gradient-to-br ${meta.grad} to-transparent ${meta.border} shadow-[0_0_24px_rgba(129,140,248,0.15)]` : 'bg-surface-container-low border-outline-variant hover:border-outline'}`}
+                                            onClick={() => setOpenGroup(open ? null : group.name)}
+                                            aria-expanded={open}
+                                            className="flex w-full items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-low px-3 py-2.5 text-left md:hidden"
                                         >
-                                            <span className="text-[20px] leading-none">{meta.icon}</span>
-                                            <h2 className={`font-sans text-body-md font-bold ${selected ? meta.text : 'text-on-surface'}`}>{category}</h2>
-                                            <span className="font-sans text-code-sm text-on-surface-variant tabular-nums" title={`끝낸 단원 ${unitsDone}/${units.length} · 세트 ${catDone}/${items.length}`}>{unitsDone}/{units.length}</span>
-                                            <span aria-hidden className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10"><span className={`block h-full bg-current ${selected ? meta.ring : 'text-outline'}`} style={{ width: `${catPct}%` }} /></span>
+                                            <span className="shrink-0 font-sans text-body-md font-bold text-on-surface">{group.name}</span>
+                                            <span className="min-w-0 flex-1 truncate font-sans text-code-sm text-on-surface-variant">{!open && (group.categories.includes(selectedCategory) ? `지금 보는 분야: ${selectedCategory}` : group.categories.join(', '))}</span>
+                                            <span aria-hidden="true" className="material-symbols-outlined text-[20px] text-on-surface-variant">{open ? 'expand_less' : 'expand_more'}</span>
                                         </button>
-                                    )
-                                })}
-                            </div>
+                                        <span aria-hidden="true" className="hidden w-28 shrink-0 pt-2.5 font-sans text-label-caps text-on-surface-variant md:block">{group.name}</span>
+                                        <div role="tablist" aria-label={`${group.name} 분야`} className={`${open ? 'flex' : 'hidden'} flex-wrap gap-2 pt-2 md:flex md:min-w-0 md:flex-1 md:pt-0`}>
+                                            {group.categories.map((category) => {
+                                                const items = grouped[category]
+                                                const meta = CATEGORY_META[category] ?? DEFAULT_META
+                                                const catDone = items.filter((s) => (completedCount[s.id] ?? 0) > 0).length
+                                                const catPct = items.length > 0 ? Math.round((catDone / items.length) * 100) : 0
+                                                // 탭에는 세트 수(예: 4/135) 대신 단원 진행을 보여 준다. 분모가 크면 끝이 안 보여 의욕이 꺾인다
+                                                const units = groupByUnit(items, (s) => ({ unitId: s.unit_id, unitTitle: s.unit_title, unitOrder: s.unit_order }))
+                                                const unitsDone = units.filter((u) => unitComplete(u.items, isDoneId)).length
+                                                const nextHere = nextIn(category)
+                                                const selected = category === selectedCategory
+                                                return (
+                                                    <button
+                                                        key={category}
+                                                        role="tab"
+                                                        aria-selected={selected}
+                                                        title={nextHere ? `다음: #${nextHere.id} ${nextHere.title}` : '모두 끝냈어요! 🎉'}
+                                                        onClick={() => chooseCategory(category)}
+                                                        className={`relative flex items-center gap-2 overflow-hidden rounded-lg border-2 px-3 py-1.5 text-left transition-all ${selected ? `bg-gradient-to-br ${meta.grad} to-transparent ${meta.border} shadow-[0_0_24px_rgba(129,140,248,0.15)]` : 'bg-surface-container-low border-outline-variant hover:border-outline'}`}
+                                                    >
+                                                        <span className="text-[20px] leading-none">{meta.icon}</span>
+                                                        <h2 className={`font-sans text-body-md font-bold ${selected ? meta.text : 'text-on-surface'}`}>{category}</h2>
+                                                        <span className="font-sans text-code-sm text-on-surface-variant tabular-nums" title={`끝낸 단원 ${unitsDone}/${units.length} · 세트 ${catDone}/${items.length}`}>{unitsDone}/{units.length}</span>
+                                                        <span aria-hidden className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10"><span className={`block h-full bg-current ${selected ? meta.ring : 'text-outline'}`} style={{ width: `${catPct}%` }} /></span>
+                                                    </button>
+                                                )
+                                            })}
+                                        </div>
+                                    </div>
+                                )
+                            })}
                         </div>
                         {Object.entries(grouped).filter(([category]) => category === selectedCategory).map(([category, items]) => {
                             const meta = CATEGORY_META[category] ?? DEFAULT_META
