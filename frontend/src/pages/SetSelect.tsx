@@ -33,6 +33,7 @@ interface Props {
     onHall: () => void
     onReview: () => void
     onDrill: () => void
+    onToefl: () => void
     onFeed: () => void
     onAdmin?: () => void
     onLogout: () => void
@@ -84,7 +85,7 @@ interface Stats {
 // 한 단원에서 끝낸 세트가 이 수 이상이면 접는다
 const COLLAPSE_DONE_FROM = 3
 
-export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onReview, onDrill, onFeed, onAdmin, onLogout, onChangePassword, userId, userName, userEmail, userRole }: Props) {
+export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onReview, onDrill, onToefl, onFeed, onAdmin, onLogout, onChangePassword, userId, userName, userEmail, userRole }: Props) {
     const [sets, setSets] = useState<QuestSet[]>([])
     // 세트별 완료 횟수. 세트 완료만 기록으로 보여 주고, 문제별 진행은 보여 주지 않는다.
     const [completedCount, setCompletedCount] = useState<Record<number, number>>({})
@@ -258,6 +259,15 @@ export function SetSelect({ onSelect, onProgress, onLeaderboard, onHall, onRevie
                                     <span aria-hidden="true" className="text-[20px] leading-none">🎯</span>
                                     <span className="font-sans text-body-md font-bold text-on-surface">계산 훈련</span>
                                     <span className={`font-sans text-code-sm tabular-nums ${drillDue ? 'font-bold text-primary' : 'text-on-surface-variant'}`}>{drillCardLabel(drillDue)}</span>
+                                    <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-on-surface-variant">chevron_right</span>
+                                </button>
+                            )}
+                            {/* 토플 연습은 관리자만 쓴다 (docs/specs/spec_toefl.md) */}
+                            {userRole === 'admin' && (
+                                <button onClick={onToefl} title="읽기·듣기·쓰기·말하기 (관리자만 보여요)" className="flex items-center gap-2 rounded-lg border-2 border-teal/50 bg-gradient-to-br from-teal/15 to-transparent px-3 py-1.5 text-left transition-all hover:border-teal">
+                                    <span aria-hidden="true" className="text-[20px] leading-none">🎧</span>
+                                    <span className="font-sans text-body-md font-bold text-on-surface">토플 연습</span>
+                                    <span className="font-sans text-code-sm text-on-surface-variant">네 영역</span>
                                     <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-on-surface-variant">chevron_right</span>
                                 </button>
                             )}

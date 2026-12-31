@@ -13,6 +13,7 @@ import { feedRoutes } from './routes/feed.routes.js'
 import { codeRoutes } from './routes/code.routes.js'
 import { fileRoutes } from './routes/file.routes.js'
 import { drillRoutes } from './routes/drill.routes.js'
+import { toeflRoutes } from './routes/toefl.routes.js'
 import { MAX_FILES, MAX_FILE_BYTES } from './services/feedback-attachments.js'
 
 // 앱 구성만 한다. 기동 정리·종료 훅·listen 같은 인프라 작업은 index.ts가 맡는다.
@@ -35,6 +36,7 @@ export async function buildApp(options: { logger?: boolean } = {}) {
     await app.register(codeRoutes)
     await app.register(fileRoutes)
     await app.register(drillRoutes)
+    await app.register(toeflRoutes)
 
     return app
 }

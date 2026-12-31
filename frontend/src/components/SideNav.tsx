@@ -6,7 +6,7 @@ import { fetchGamification, type LevelInfo } from '../api/user'
 import { TOGGLE_NAV_EVENT } from './navDrawer'
 import { Snowfall } from './Snowfall'
 
-type Page = 'home' | 'review' | 'drill' | 'progress' | 'leaderboard' | 'hall' | 'feed' | 'admin'
+type Page = 'home' | 'review' | 'drill' | 'toefl' | 'progress' | 'leaderboard' | 'hall' | 'feed' | 'admin'
 
 interface Props {
     activePage: Page
@@ -30,6 +30,7 @@ const COLORS: Record<Page, { chip: string; bar: string; bg: string }> = {
     home:        { chip: 'bg-sky/15', bar: 'border-sky',     bg: 'from-sky/20' },
     review:      { chip: 'bg-info/15', bar: 'border-info',    bg: 'from-info/20' },
     drill:       { chip: 'bg-primary/15', bar: 'border-primary', bg: 'from-primary/20' },
+    toefl:       { chip: 'bg-teal/15', bar: 'border-teal', bg: 'from-teal/20' }, // 메뉴에는 없고 홈의 카드로 연다 (docs/specs/spec_toefl.md)
     progress:    { chip: 'bg-success/15', bar: 'border-success', bg: 'from-success/20' },
     leaderboard: { chip: 'bg-gold/15', bar: 'border-gold',    bg: 'from-gold/20' },
     hall:        { chip: 'bg-warning/15', bar: 'border-warning', bg: 'from-warning/20' },

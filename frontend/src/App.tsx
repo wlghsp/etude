@@ -15,6 +15,7 @@ import { Feed } from './pages/Feed'
 import { Hall } from './pages/Hall'
 import { Review } from './pages/Review'
 import { Drill } from './pages/Drill'
+import { Toefl } from './pages/Toefl'
 import { Admin } from './pages/Admin'
 import type { Quest } from './types'
 import { fetchQuests, fetchQuestSets, fetchResume, completeSet, finishSet, startSet, type CompletionXp } from './api/quest'
@@ -47,7 +48,7 @@ const TERMINAL_STATUS_VIEW: Record<TerminalStatus, { dot: string; label: string 
   ended: { dot: 'bg-error', label: '연결 끊김' },
 }
 
-type Page = 'home' | 'progress' | 'leaderboard' | 'hall' | 'review' | 'drill' | 'feed' | 'admin'
+type Page = 'home' | 'progress' | 'leaderboard' | 'hall' | 'review' | 'drill' | 'toefl' | 'feed' | 'admin'
 
 // 한쪽 패널을 화면 가득 크게 보거나 되돌리는 버튼 (Esc 로도 되돌린다)
 function PaneToggle({ active, onClick }: { active: boolean; onClick: () => void }) {
@@ -403,6 +404,13 @@ function App() {
     <FeedbackButton page="drill" />
     <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
   </>
+  if (page === 'toefl') {
+    if (user.role !== 'admin') { setPage('home'); return null } // 관리자만 (서버도 막는다)
+    return <>
+      <Toefl onDrill={() => navigate('drill')} onHome={() => navigate('home')} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onHall={() => navigate('hall')} onReview={() => navigate('review')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
+      <ChangePasswordModal open={changePasswordOpen} onClose={closeChangePassword} guest={passwordGuest} />
+    </>
+  }
   if (page === 'hall') return <>
     <Hall onHome={() => navigate('home')} onProgress={() => navigate('progress')} onLeaderboard={() => navigate('leaderboard')} onReview={() => navigate('review')} onDrill={() => navigate('drill')} onFeed={() => navigate('feed')} onAdmin={() => navigate('admin')} onLogout={handleLogout} onChangePassword={openChangePassword} userName={user.name} userEmail={user.email} userRole={user.role} />
     <FeedbackButton page="hall" />
@@ -438,7 +446,7 @@ function App() {
           onSelect={handleSetSelect}
           onProgress={() => navigate('progress')}
           onLeaderboard={() => navigate('leaderboard')}
-          onHall={() => navigate('hall')} onReview={() => navigate('review')} onDrill={() => navigate('drill')} onFeed={() => navigate('feed')}
+          onHall={() => navigate('hall')} onReview={() => navigate('review')} onDrill={() => navigate('drill')} onToefl={() => navigate('toefl')} onFeed={() => navigate('feed')}
           onAdmin={() => navigate('admin')}
           onLogout={handleLogout}
           onChangePassword={openChangePassword}
